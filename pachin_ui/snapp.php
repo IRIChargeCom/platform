@@ -199,6 +199,23 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
     background: #10b981;
     color: white;
 }
+
+/* هایلایت اخطار برای فیلد محدوده آدرس در صورت خالی بودن */
+.address-area-highlight {
+    border: 3px solid #f59e0b !important;
+    background-color: #fffbeb !important;
+    font-size: 1.15rem !important;
+    font-weight: 700 !important;
+    color: #92400e !important;
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.55) !important;
+    transition: all 0.25s ease-in-out !important;
+}
+.address-label-highlight {
+    color: #d97706 !important;
+    font-size: 1rem !important;
+    font-weight: 800 !important;
+    transition: all 0.25s ease-in-out !important;
+}
 </style>
 
 <!-- ======================================================== -->
@@ -395,15 +412,15 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                         <!-- شماره تماس مشتری -->
                         <div class="mb-2">
                             <label class="form-label fw-bold small text-secondary mb-1">
-                                <i class="bi bi-telephone-fill text-primary"></i> موبایل مشتری (دریافت از پیک):
+                                <i class="bi bi-telephone-fill text-primary"></i> موبایل مشتری (دریافت از پیک): <span class="text-danger fw-bold">*</span>
                             </label>
                             <input type="tel" id="mobile-customer-phone-input" class="form-control form-control-sm text-center font-monospace rounded-3" 
-                                   placeholder="0912..." maxlength="15" inputmode="tel">
+                                   placeholder="0912..." maxlength="15" inputmode="tel" required>
                         </div>
 
                         <!-- محله و آدرس -->
                         <div class="mb-2">
-                            <label class="form-label fw-bold small text-secondary mb-1">
+                            <label id="mobile-address-area-label" class="form-label fw-bold small text-secondary mb-1">
                                 <i class="bi bi-geo-alt-fill text-danger"></i> محدوده محله مقصد:
                             </label>
                             <input type="text" id="mobile-address-area-input" class="form-control form-control-sm rounded-3" 
@@ -621,15 +638,15 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                             <!-- Customer Phone (From Courier) -->
                             <div class="mb-3">
                                 <label class="form-label fw-bold small text-secondary mb-1">
-                                    <i class="bi bi-telephone-fill text-primary"></i> شماره موبایل مشتری (دریافت از پیک):
+                                    <i class="bi bi-telephone-fill text-primary"></i> شماره موبایل مشتری (دریافت از پیک): <span class="text-danger fw-bold">*</span>
                                 </label>
                                 <input type="tel" id="customer-phone-input" class="form-control text-center font-monospace" 
-                                       placeholder="مثال: 09123456789" maxlength="15" style="border-radius: 10px;">
+                                       placeholder="مثال: 09123456789" maxlength="15" style="border-radius: 10px;" required>
                             </div>
 
                             <!-- Address Area / Neighborhood (From Courier) -->
                             <div class="mb-3">
-                                <label class="form-label fw-bold small text-secondary mb-1">
+                                <label id="address-area-label" class="form-label fw-bold small text-secondary mb-1">
                                     <i class="bi bi-geo-alt-fill text-danger"></i> محدوده آدرس / محله مقصد:
                                 </label>
                                 <input type="text" id="address-area-input" class="form-control" 
@@ -1456,7 +1473,10 @@ function renderOrderDetails(data, query) {
     let itemsSummaryList = [];
     if (items && items.length > 0) {
         items.forEach(it => {
-            const itTitle = it.title || it.product_name || (it.vendor_inventory ? it.vendor_inventory.title : '') || it.name || 'کالا';
+            const itSnappTitle = it.title || it.product_name || (it.vendor_inventory ? it.vendor_inventory.title : '') || it.name || 'کالا';
+            const itPachinTitle = it.pachin_title ? String(it.pachin_title).trim() : '';
+            // اگر نام کالا در پاچین یافت شده باشد، اول نام پاچین و بعد داخل پرانتز نام محصول در اسنپ
+            const itTitle = itPachinTitle ? `${itPachinTitle} (نام محصول در اسنپ: ${itSnappTitle})` : itSnappTitle;
             const itQty = it.quantity || it.count || 1;
             itemsSummaryList.push(`${itTitle} (${itQty} عدد)`);
         });
@@ -1540,7 +1560,7 @@ function renderOrderDetails(data, query) {
 
         items.forEach((item, idx) => {
             const inv = item.vendor_inventory || {};
-            const title = item.title || item.product_name || inv.title || item.name || `کالای شماره ${idx + 1}`;
+            const snappTitle = item.title || item.product_name || inv.title || item.name || `کالای شماره ${idx + 1}`;
             
             // استخراج رنگ و ویژگی‌ها
             let variant = item.variant_title || item.variant || item.color || item.size || '';
@@ -1554,11 +1574,24 @@ function renderOrderDetails(data, query) {
             const price = item.special_price || item.price || inv.price || 0;
             const priceFormatted = price ? Number(price).toLocaleString('fa-IR') + ' تومان' : '-';
 
+            // نام محصول در پاچین (استخراج‌شده بر اساس کد SKU از دیتابیس مرکزی پاچین)
+            const pachinTitle = item.pachin_title ? String(item.pachin_title).trim() : '';
+
+            // تشکیل عنوان نمایشی کالا:
+            // در صورت تطابق SKU در دیتابیس پاچین: ابتدا نام در پاچین، سپس داخل پرانتز (نام محصول در اسنپ: ...)
+            // در صورت عدم وجود SKU یا پیدا نشدن در دیتابیس پاچین: فقط نام محصول در اسنپ
+            let displayTitle = '';
+            if (pachinTitle) {
+                displayTitle = `${pachinTitle} <span class="text-secondary fw-normal small">(نام محصول در اسنپ: ${snappTitle})</span>`;
+            } else {
+                displayTitle = snappTitle;
+            }
+
             // رندر ردیف جدول دسکتاپ
             if (tbody) {
                 tbody.innerHTML += `
                     <tr>
-                        <td class="text-end ps-3 fw-bold text-dark">${title}</td>
+                        <td class="text-end ps-3 fw-bold text-dark">${displayTitle}</td>
                         <td><span class="badge bg-secondary-subtle text-secondary border px-2 py-1">${variant}</span></td>
                         <td class="font-monospace small text-muted">${sku}</td>
                         <td><span class="badge bg-success fs-6 px-3 py-1 rounded-pill">${count} عدد</span></td>
@@ -1572,7 +1605,7 @@ function renderOrderDetails(data, query) {
                 mobItemsContainer.innerHTML += `
                     <div class="mobile-item-row">
                         <div class="d-flex justify-content-between align-items-start mb-1">
-                            <span class="fw-bold text-dark small">${title}</span>
+                            <span class="fw-bold text-dark small">${displayTitle}</span>
                             <span class="badge bg-success rounded-pill px-2 py-1 ms-2" style="font-size: 0.78rem;">${count} عدد</span>
                         </div>
                         <div class="d-flex justify-content-between align-items-center text-muted" style="font-size: 0.75rem;">
@@ -1666,6 +1699,19 @@ function renderOrderDetails(data, query) {
             codeInput.focus();
         }
 
+        // پاکسازی فیلدهای ورودی مشتری و حذف استایل‌های هشدار برای سفارش جدید
+        ['customer-phone-input', 'address-area-input', 'notes-input', 'mobile-customer-phone-input', 'mobile-address-area-input', 'mobile-notes-input'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.value = '';
+                el.classList.remove('address-area-highlight', 'is-invalid');
+            }
+        });
+        const dAreaLabel = document.getElementById('address-area-label');
+        const mAreaLabel = document.getElementById('mobile-address-area-label');
+        if (dAreaLabel) dAreaLabel.classList.remove('address-label-highlight');
+        if (mAreaLabel) mAreaLabel.classList.remove('address-label-highlight');
+
         if (mobBtnSubmit) {
             mobBtnSubmit.disabled = false;
             mobBtnSubmit.className = 'btn btn-success btn-lg w-100 py-3 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-2';
@@ -1722,7 +1768,49 @@ function submitDeliveryCode(e, isMobile = false) {
 
     if (!code) {
         alert('لطفاً کد اعلامی پیک را وارد نمایید.');
+        if (isMobile && mobCodeInput) mobCodeInput.focus();
+        else if (deskCodeInput) deskCodeInput.focus();
         return;
+    }
+
+    const currentPhoneEl = isMobile ? document.getElementById('mobile-customer-phone-input') : document.getElementById('customer-phone-input');
+    const currentAreaEl = isMobile ? document.getElementById('mobile-address-area-input') : document.getElementById('address-area-input');
+    const currentAreaLabelEl = isMobile ? document.getElementById('mobile-address-area-label') : document.getElementById('address-area-label');
+
+    // ۱. بررسی اجباری بودن شماره موبایل مشتری
+    if (!customerPhone) {
+        alert('⚠️ فیلد «شماره موبایل مشتری (دریافت از پیک)» اجباری است. لطفاً آن را وارد نمایید.');
+        if (currentPhoneEl) {
+            currentPhoneEl.classList.add('is-invalid');
+            currentPhoneEl.focus();
+            currentPhoneEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            currentPhoneEl.addEventListener('input', function() {
+                currentPhoneEl.classList.remove('is-invalid');
+            }, { once: true });
+        }
+        return;
+    }
+
+    // ۲. در صورت خالی بودن محدوده آدرس، هشدار داده شود و فیلد با رنگ و فونت بولد و بزرگتر مشخص شود
+    if (!addressArea) {
+        if (currentAreaEl) {
+            currentAreaEl.classList.add('address-area-highlight');
+            if (currentAreaLabelEl) currentAreaLabelEl.classList.add('address-label-highlight');
+            currentAreaEl.focus();
+            currentAreaEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+            const clearAreaHighlight = () => {
+                currentAreaEl.classList.remove('address-area-highlight');
+                if (currentAreaLabelEl) currentAreaLabelEl.classList.remove('address-label-highlight');
+            };
+            currentAreaEl.addEventListener('input', clearAreaHighlight, { once: true });
+        }
+
+        const confirmProceed = confirm('⚠️ توجه: فیلد «محدوده آدرس / محله مقصد» هنوز خالی است!\n\nپر کردن این فیلد برای ثبت اطلاعات دقیق مشتری توصیه می‌شود.\nآیا مایلید ابتدا این فیلد را تکمیل کنید؟\n\n- برای تکمیل آدرس: روی دکمه Cancel (انصراف) کلیک کنید.\n- برای ثبت بدون آدرس: روی دکمه OK (تایید) کلیک کنید.');
+        if (!confirmProceed) {
+            if (currentAreaEl) currentAreaEl.focus();
+            return;
+        }
     }
 
     const btn = document.getElementById('btn-verify-submit');
@@ -1787,6 +1875,19 @@ function submitDeliveryCode(e, isMobile = false) {
             const mobHandoverBox = document.getElementById('mobile-handover-action-box');
             if (deskHandoverBox) deskHandoverBox.classList.add('d-none');
             if (mobHandoverBox) mobHandoverBox.classList.add('d-none');
+
+            // پاکسازی فیلدهای ورودی و حذف استایل‌های هشدار
+            ['customer-phone-input', 'address-area-input', 'notes-input', 'mobile-customer-phone-input', 'mobile-address-area-input', 'mobile-notes-input'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.value = '';
+                    el.classList.remove('address-area-highlight', 'is-invalid');
+                }
+            });
+            const deskAreaLabel = document.getElementById('address-area-label');
+            const mobAreaLabel = document.getElementById('mobile-address-area-label');
+            if (deskAreaLabel) deskAreaLabel.classList.remove('address-label-highlight');
+            if (mobAreaLabel) mobAreaLabel.classList.remove('address-label-highlight');
 
             const deskQueryInput = document.getElementById('order-query-input');
             const mobQueryInput = document.getElementById('mobile-order-query-input');

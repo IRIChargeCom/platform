@@ -128,6 +128,97 @@ function snapp_http_request($method, $path, $data = null) {
     ];
 }
 
+/**
+ * دریافت نام محصول از سرویس مرکزی پاچین (central_api) با استفاده از کد SKU
+ * این تابع بدون کوئری مستقیم به دیتابیس و از طریق اندپوینت رسمی /variants.php عمل می‌کند.
+ *
+ * @param string $sku کد SKU محصول
+ * @return string|null نام محصول در پاچین یا null
+ */
+function get_pachin_product_title_by_sku($sku) {
+    static $cache = [];
+    $sku = trim((string)$sku);
+    if (empty($sku) || $sku === '-') {
+        return null;
+    }
+
+    if (array_key_exists($sku, $cache)) {
+        return $cache[$sku];
+    }
+
+    try {
+        require_once __DIR__ . '/api_client.php';
+        $res = api_get('/variants.php', ['sku' => $sku]);
+        if (!empty($res) && is_array($res) && isset($res[0]['full_name'])) {
+            $cache[$sku] = trim((string)$res[0]['full_name']);
+            return $cache[$sku];
+        }
+    } catch (Exception $e) {
+        // در صورت عدم دسترسی موقت به سرویس central_api، مقدار null برمی‌گردد
+    }
+
+    $cache[$sku] = null;
+    return null;
+}
+
+/**
+ * دریافت نام محصولات از سرویس central_api و الصاق آن به اقلام سفارش
+ *
+ * @param array $items لیست اقلام کالا
+ * @return array لیست اقلام کالا غنی‌شده با نام محصول در پاچین (pachin_title)
+ */
+function enrich_items_with_pachin_names($items) {
+    if (empty($items) || !is_array($items)) {
+        return $items;
+    }
+
+    foreach ($items as &$item) {
+        $inv = $item['vendor_inventory'] ?? [];
+        $sku = trim((string)($item['sku'] ?? $inv['sku'] ?? $item['code'] ?? $item['barcode'] ?? ''));
+        $pachinTitle = get_pachin_product_title_by_sku($sku);
+        if (!empty($pachinTitle)) {
+            $item['pachin_title'] = $pachinTitle;
+        } else {
+            $item['pachin_title'] = null;
+        }
+    }
+    unset($item);
+
+    return $items;
+}
+
+/**
+ * پیمایش عمیق در ساختار داده سفارشات و الصاق نام‌های پاچین به اقلام
+ */
+function enrich_batch_data_with_pachin_names($batchData) {
+    if (empty($batchData)) return $batchData;
+
+    if (is_array($batchData)) {
+        // در صورتی که ساختار بازگشتی آرایه‌ای از سفارش‌ها یا بسته‌ها باشد
+        if (isset($batchData[0])) {
+            foreach ($batchData as &$singleBatch) {
+                $singleBatch = enrich_batch_data_with_pachin_names($singleBatch);
+            }
+            unset($singleBatch);
+            return $batchData;
+        }
+
+        // در صورتی که دیتای سفارش داخل کلید data باشد
+        if (isset($batchData['data']) && is_array($batchData['data'])) {
+            $batchData['data'] = enrich_batch_data_with_pachin_names($batchData['data']);
+        }
+
+        // بررسی کلیدهای استاندارد اقلام کالا
+        foreach (['items', 'order_items', 'products'] as $key) {
+            if (isset($batchData[$key]) && is_array($batchData[$key])) {
+                $batchData[$key] = enrich_items_with_pachin_names($batchData[$key]);
+            }
+        }
+    }
+
+    return $batchData;
+}
+
 // -------------------------------------------------------------
 // پردازش دستورات (Actions)
 // -------------------------------------------------------------
@@ -374,6 +465,9 @@ switch ($action) {
             exit();
         }
 
+        // تطبیق کد SKU اقلام با دیتابیس پاچین و الصاق نام‌های تعریف‌شده در پاچین
+        $batchData = enrich_batch_data_with_pachin_names($batchData);
+
         echo json_encode([
             'success' => true,
             'data' => $batchData
@@ -582,9 +676,13 @@ switch ($action) {
             exit();
         }
 
+        $expressOrders = $result['data']['data'] ?? [];
+        // تطبیق اقلام سفارش‌های اکسپرس با دیتابیس پاچین
+        $expressOrders = enrich_batch_data_with_pachin_names($expressOrders);
+
         echo json_encode([
             'success' => true,
-            'data' => $result['data']['data'] ?? [],
+            'data' => $expressOrders,
             'meta' => $result['data']['meta'] ?? []
         ]);
         break;
