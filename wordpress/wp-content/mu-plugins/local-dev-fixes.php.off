@@ -1,0 +1,51 @@
+<?php
+/**
+ * Plugin Name: Local Development Fixes
+ * Description: رفع مشکلات دسترسی WooCommerce REST API در حالت لوکال
+ *              وقتی اینترنت وصل شد و از بیرون به سایت دسترسی دارید، هیچ تأثیری ندارد.
+ * Version: 2.0
+ */
+
+if ( ! defined( 'ABSPATH' ) ) exit;
+
+// فقط در محیط لوکال اجرا شود
+$_local_dev = (
+    ( isset($_SERVER['SERVER_ADDR']) && in_array($_SERVER['SERVER_ADDR'], ['127.0.0.1', '::1']) ) ||
+    ( isset($_SERVER['REMOTE_ADDR']) && in_array($_SERVER['REMOTE_ADDR'], ['127.0.0.1', '::1']) )
+);
+if ( ! $_local_dev ) return;
+
+// ============================================================
+// فیکس اصلی: برای درخواست‌های WooCommerce REST API
+// مشکل: روی HTTP، ووکامرس از OAuth 1.0a استفاده می‌کند
+//        و consumer_key/secret را از query string قبول نمی‌کند.
+// راه‌حل: به ووکامرس بگوییم این درخواست HTTPS است
+//         تا از Basic Authentication (query params) استفاده کند.
+// ============================================================
+$request_uri = $_SERVER['REQUEST_URI'] ?? '';
+if ( strpos( $request_uri, '/wp-json/wc/' ) !== false || strpos( $request_uri, '/wc-api/' ) !== false ) {
+    $_SERVER['HTTPS'] = 'on';
+}
+
+// خاموش کردن اجبار SSL در WooCommerce
+add_filter( 'woocommerce_force_ssl_checkout', '__return_false', 100 );
+add_filter( 'pre_option_woocommerce_force_ssl_checkout', function() { return 'no'; }, 100 );
+
+// جلوگیری از redirect به HTTPS توسط WooCommerce
+add_action( 'init', function() {
+    remove_action( 'template_redirect', 'wc_force_ssl' );
+}, 1 );
+
+// Preserve HTTPS REST URLs on the public site.
+add_filter( 'rest_url', function( $url ) {
+    return $url;
+}, 100 );
+
+// لاگ برای دیباگ
+if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+    add_action( 'rest_api_init', function() {
+        if ( isset( $_GET['consumer_key'] ) ) {
+            error_log( '[LOCAL-DEV] WC REST API request detected. HTTPS=' . ($_SERVER['HTTPS'] ?? 'not set') . ' is_ssl()=' . (is_ssl() ? 'true' : 'false') );
+        }
+    });
+}

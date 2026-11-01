@@ -1,0 +1,284 @@
+<?php
+/**
+ * فایل: includes/orders/class-wsc-order-sync-repository.php
+ * مدیریت جدول سفارشات اسنپ شاپ (CRUD و جستجو)
+ * 
+ * @package WooCommerce SnappShop Connector
+ * @since 2.0.0
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+class WSC_Order_Sync_Repository {
+
+    private $table_name;
+
+    public function __construct() {
+        global $wpdb;
+        $this->table_name = $wpdb->prefix . 'wsc_snapp_orders';
+    }
+
+    /**
+     * ذخیره یا به‌روزرسانی سفارش از رویداد API
+     *
+     * @param array $event_data شامل order_number, event_type, event_at, items, total_amount
+     * @return int|WP_Error
+     */
+    public function save_order_from_event( $event_data ) {
+        global $wpdb;
+
+        $order_number = $event_data['order_number'];
+        $existing = $wpdb->get_row( $wpdb->prepare( "SELECT id, wc_order_id FROM {$this->table_name} WHERE order_number = %s", $order_number ) );
+
+        $items_with_cost = self::snapshot_items_purchase_price( isset( $event_data['items'] ) && is_array( $event_data['items'] ) ? $event_data['items'] : array() );
+
+        $data = array(
+            'order_number'    => $order_number,
+            'snapp_order_id'  => isset( $event_data['snapp_order_id'] ) ? $event_data['snapp_order_id'] : null,
+            'snapp_status'    => $event_data['event_type'],
+            'order_date'      => $event_data['event_at'],
+            'items_json'      => wp_json_encode( $items_with_cost ),
+            'total_amount'    => isset( $event_data['total_amount'] ) ? $event_data['total_amount'] : 0,
+            'updated_at'      => current_time( 'mysql' ),
+        );
+
+        if ( $existing ) {
+            // به‌روزرسانی وضعیت (لغو، مرجوعی)
+            if ( $event_data['event_type'] === 'CANCELLATION' ) {
+                $data['local_status'] = 'cancelled';
+                $data['cancel_date']  = $event_data['event_at'];
+            } elseif ( $event_data['event_type'] === 'RETURN_REQUESTED' ) {
+                $data['local_status'] = 'return_requested';
+                $data['return_request_date'] = $event_data['event_at'];
+            } elseif ( $event_data['event_type'] === 'RETURN_CONFIRMED' ) {
+                $data['local_status'] = 'returned';
+                $data['return_confirmed_date'] = $event_data['event_at'];
+            }
+            // اگر سفارش قبلاً ایجاد شده در ووکامرس، wc_order_id را نگه دار
+            if ( $existing->wc_order_id ) {
+                $data['wc_order_id'] = $existing->wc_order_id;
+                $data['wc_order_created'] = 1;
+            }
+            $updated = $wpdb->update( $this->table_name, $data, array( 'id' => $existing->id ) );
+            if ( $updated === false ) {
+                WSC_Logger::error( "DB Update Error for order {$order_number}: " . $wpdb->last_error );
+                return new WP_Error( 'db_update_failed', $wpdb->last_error );
+            }
+            return $existing->id;
+        } else {
+            // ثبت سفارش جدید
+            $data['local_status'] = 'pending';
+            $inserted = $wpdb->insert( $this->table_name, $data );
+
+            if ( $inserted === false ) {
+                // اگر به خاطر duplicate بود، رکورد را دوباره بگیر
+                $existing_id = $wpdb->get_var(
+                    $wpdb->prepare(
+                        "SELECT id FROM {$this->table_name} WHERE order_number = %s",
+                        $order_number
+                    )
+                );
+
+                if ( $existing_id ) {
+                    return $existing_id;
+                }
+
+                WSC_Logger::error( "DB Insert Error for order {$order_number}: " . $wpdb->last_error );
+                return new WP_Error( 'db_insert_failed', $wpdb->last_error );
+            }
+
+            return $wpdb->insert_id;
+        }
+    }
+
+    /**
+     * ثبت ایجاد سفارش در ووکامرس
+     *
+     * @param string $order_number
+     * @param int    $wc_order_id
+     * @return bool
+     */
+    public function mark_wc_order_created( $order_number, $wc_order_id ) {
+        global $wpdb;
+        return $wpdb->update(
+            $this->table_name,
+            array(
+                'wc_order_id'      => $wc_order_id,
+                'wc_order_created' => 1,
+                'local_status'     => 'created',
+            ),
+            array( 'order_number' => $order_number ),
+            array( '%d', '%d', '%s' ),
+            array( '%s' )
+        ) !== false;
+    }
+
+    /**
+     * ثبت خطای sync (مثلاً SKU یافت نشد)
+     *
+     * @param string $order_number
+     * @param string $error_message
+     * @return bool
+     */
+    public function add_sync_error( $order_number, $error_message ) {
+        global $wpdb;
+        $existing = $wpdb->get_var( $wpdb->prepare( "SELECT sync_errors FROM {$this->table_name} WHERE order_number = %s", $order_number ) );
+        $new_errors = $existing ? $existing . "\n" . $error_message : $error_message;
+        return $wpdb->update( $this->table_name, array( 'sync_errors' => $new_errors ), array( 'order_number' => $order_number ) );
+    }
+
+    /**
+     * به‌روزرسانی تاریخ برگشت فیزیکی (دستی توسط ادمین)
+     *
+     * @param int    $order_id
+     * @param string $date (Y-m-d)
+     * @return bool
+     */
+    public function update_return_received_date( $order_id, $date ) {
+        global $wpdb;
+        return $wpdb->update( $this->table_name, array( 'return_received_date' => $date ), array( 'id' => $order_id ) );
+    }
+
+    /**
+     * دریافت سفارشات با فیلتر (برای صفحه ادمین)
+     *
+     * @param array $filters   local_status, order_number, return_received (yes/no)
+     * @param int   $per_page
+     * @param int   $page
+     * @return array ['items' => [], 'total' => int]
+     */
+    public function get_orders( $filters = array(), $per_page = 20, $page = 1 ) {
+        global $wpdb;
+        $where = array( '1=1' );
+        $params = array();
+
+        if ( ! empty( $filters['local_status'] ) ) {
+            $where[] = 'local_status = %s';
+            $params[] = $filters['local_status'];
+        }
+        if ( ! empty( $filters['order_number'] ) ) {
+            $where[] = 'order_number LIKE %s';
+            $params[] = '%' . $wpdb->esc_like( $filters['order_number'] ) . '%';
+        }
+        if ( isset( $filters['return_received'] ) && $filters['return_received'] === 'yes' ) {
+            $where[] = 'return_received_date IS NOT NULL';
+        } elseif ( isset( $filters['return_received'] ) && $filters['return_received'] === 'no' ) {
+            $where[] = 'return_received_date IS NULL';
+        }
+
+        $where_sql = implode( ' AND ', $where );
+        $offset = ( $page - 1 ) * $per_page;
+
+        $total = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name} WHERE {$where_sql}" );
+        $items = $wpdb->get_results( $wpdb->prepare(
+            "SELECT * FROM {$this->table_name} WHERE {$where_sql} ORDER BY order_date DESC LIMIT %d OFFSET %d",
+            $per_page, $offset
+        ) );
+
+        return array( 'items' => $items, 'total' => $total );
+    }
+
+    /**
+     * دریافت یک سفارش با شناسه
+     *
+     * @param int $id
+     * @return object|null
+     */
+    public function get_order_by_id( $id ) {
+        global $wpdb;
+        return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$this->table_name} WHERE id = %d", $id ) );
+    }
+	public function get_wc_order_id_by_snapp_order( $order_number ) {
+		global $wpdb;
+
+		return $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT wc_order_id
+				 FROM {$this->table_name}
+				 WHERE order_number = %s
+				 LIMIT 1",
+				$order_number
+			)
+		);
+	}
+
+    /**
+     * ثبت دائمی و فریز کردن قیمت خرید و انبار کالاها در لحظه سفارش
+     *
+     * @param array $items
+     * @return array
+     */
+    public static function snapshot_items_purchase_price( array $items ) {
+        if ( empty( $items ) ) {
+            return $items;
+        }
+
+        $skus = array();
+        foreach ( $items as $it ) {
+            $s = isset( $it['sku'] ) ? trim( $it['sku'] ) : '';
+            if ( empty( $s ) && ! empty( $it['vendor_product_info_id'] ) ) {
+                global $wpdb;
+                $map_table = $wpdb->prefix . 'wsc_snappshop_mapping';
+                $s = $wpdb->get_var( $wpdb->prepare( "SELECT wc_variation_sku FROM {$map_table} WHERE snapp_shop_id = %s", trim( $it['vendor_product_info_id'] ) ) );
+            }
+            if ( ! empty( $s ) ) {
+                $skus[] = $s;
+            }
+        }
+
+        if ( empty( $skus ) ) {
+            return $items;
+        }
+
+        // استخراج قیمت خرید و انبار از پایگاه داده مرکزی dafeir_server
+        try {
+            $pdo = new PDO( "mysql:host=localhost;dbname=dafeir_server;charset=utf8mb4", "root", "", array(
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            ) );
+            $placeholders = implode( ',', array_fill( 0, count( $skus ), '?' ) );
+            $stmt = $pdo->prepare( "
+                SELECT pv.sku, pv.purchase_price, pv.default_accounting_warehouse_id, w.name as warehouse_name
+                FROM product_variants pv
+                LEFT JOIN warehouses w ON w.id = pv.default_accounting_warehouse_id
+                WHERE pv.sku IN ({$placeholders})
+            " );
+            $stmt->execute( $skus );
+            $variant_info = array();
+            while ( $r = $stmt->fetch() ) {
+                $variant_info[ $r['sku'] ] = $r;
+            }
+
+            foreach ( $items as &$it ) {
+                $sku = isset( $it['sku'] ) ? trim( $it['sku'] ) : '';
+                if ( empty( $sku ) && ! empty( $it['vendor_product_info_id'] ) ) {
+                    global $wpdb;
+                    $map_table = $wpdb->prefix . 'wsc_snappshop_mapping';
+                    $sku = $wpdb->get_var( $wpdb->prepare( "SELECT wc_variation_sku FROM {$map_table} WHERE snapp_shop_id = %s", trim( $it['vendor_product_info_id'] ) ) );
+                    $it['sku'] = $sku;
+                }
+
+                // اگر قبلاً قیمت خرید فریز نشده بود، قیمت لحظه‌ای فعلی را فریز کن
+                if ( ! isset( $it['purchase_price'] ) || $it['purchase_price'] === null ) {
+                    if ( isset( $variant_info[ $sku ] ) ) {
+                        $it['purchase_price'] = floatval( $variant_info[ $sku ]['purchase_price'] );
+                        $it['warehouse_id']   = intval( $variant_info[ $sku ]['default_accounting_warehouse_id'] );
+                        $it['warehouse_name'] = $variant_info[ $sku ]['warehouse_name'];
+                    } else {
+                        $it['purchase_price'] = 0;
+                        $it['warehouse_id']   = 2;
+                        $it['warehouse_name'] = 'پژواک';
+                    }
+                }
+            }
+            unset( $it );
+        } catch ( Exception $e ) {
+            WSC_Logger::error( "WSC Snapshot purchase price error: " . $e->getMessage() );
+        }
+
+        return $items;
+    }
+
+}

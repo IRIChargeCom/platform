@@ -1,0 +1,314 @@
+<?php
+/**
+ * CategoryService
+ * 
+ * لایه منطق کسب‌وکار برای مدیریت دسته‌بندی‌ها.
+ * با پشتیبانی از:
+ * ۱. ساختار درختی و سلسله‌مراتبی
+ * ۲. انتقال محصولات بین شاخه‌ها (از دسته اصلی به زیرمجموعه‌ها یا بالعکس)
+ * ۳. تغییر والد دسته و سازماندهی مجدد ساختار دسته‌بندی‌ها
+ * ۴. مدیریت متادیتای پیشرفته سئو و هماهنگی با ووکامرس
+ */
+require_once __DIR__ . '/../repositories/CategoryRepository.php';
+require_once __DIR__ . '/../repositories/CategoryTagRepository.php';
+require_once __DIR__ . '/../models/Category.php';
+
+class CategoryService {
+    private CategoryRepository $categoryRepository;
+    private CategoryTagRepository $categoryTagRepository;
+
+    public function __construct($db) {
+        $this->categoryRepository = new CategoryRepository($db);
+        $this->categoryTagRepository = new CategoryTagRepository($db);
+    }
+
+    /**
+     * دریافت لیست ساده تمام دسته‌بندی‌ها
+     */
+    public function getAllCategories(bool $onlyActive = false) {
+        return $this->categoryRepository->findAll($onlyActive);
+    }
+
+    /**
+     * دریافت ساختار درختی کامل دسته‌بندی‌ها به همراه زیردسته‌ها (Hierarchy Tree)
+     */
+    public function getCategoryTree(?int $rootParentId = null, bool $onlyActive = false) {
+        return $this->categoryRepository->getCategoryTree($rootParentId, $onlyActive);
+    }
+
+    /**
+     * دریافت اطلاعات یک دسته‌بندی با شناسه
+     */
+    public function getCategoryById(int $id) {
+        return $this->categoryRepository->findById($id);
+    }
+
+    /**
+     * دریافت اطلاعات تفصیلی یک دسته‌بندی شامل:
+     * - اطلاعات اصلی دسته
+     * - مسیر اجداد (Breadcrumb)
+     * - زیردسته‌های مستقیم (Children)
+     * - تگ‌های فیلتر اختصاصی و ارث‌بری شده از دسته‌های والد
+     * - تعداد محصولات موجود
+     */
+    public function getCategoryDetails(int $id) {
+        $category = $this->categoryRepository->findById($id);
+        if (!$category) {
+            return null;
+        }
+
+        // ۱. دریافت اجداد برای محاسبه ارث‌بری تگ‌ها و ساخت مسیر
+        $ancestors = $this->categoryRepository->getAncestors($id);
+        $ancestorIds = array_map(fn($a) => (int)$a['id'], $ancestors);
+
+        // ۲. تگ‌های متصل همراه با وضعیت ارث‌بری
+        $tags = $this->categoryTagRepository->findTagsWithInheritance($id, $ancestorIds);
+
+        // ۳. گروه‌بندی تگ‌ها بر اساس نوع (gender, style, usage, etc.) برای فیلترهای Faceted
+        $groupedTags = [];
+        foreach ($tags as $tag) {
+            $type = $tag['tag_type'] ?: 'other';
+            $groupedTags[$type][] = $tag;
+        }
+
+        // ۴. زیردسته‌های مستقیم
+        $children = $this->categoryRepository->findChildren($id);
+
+        // ۵. آمار محصولات
+        $directProductCount = $this->categoryRepository->getProductCount($id, false);
+        $totalProductCount = $this->categoryRepository->getProductCount($id, true);
+
+        return [
+            "category" => $category,
+            "ancestors" => $ancestors,
+            "children" => $children,
+            "tags" => $tags,
+            "tags_grouped" => $groupedTags,
+            "product_count_direct" => $directProductCount,
+            "product_count_total" => $totalProductCount
+        ];
+    }
+
+    /**
+     * ایجاد دسته‌بندی جدید
+     */
+    public function createCategory(stdClass $data) {
+        if ($this->categoryRepository->findByName($data->name)) {
+            return ["error" => "دسته‌بندی با این نام از قبل وجود دارد."];
+        }
+
+        // بررسی یکتا بودن slug در صورت ارسال
+        $slug = !empty($data->slug) ? $this->sanitizeSlug($data->slug) : $this->generateSlugFromName($data->name);
+        if (!empty($slug) && $this->categoryRepository->findBySlug($slug)) {
+            return ["error" => "آدرس slug '{$slug}' قبلاً برای دسته‌بندی دیگری ثبت شده است."];
+        }
+
+        // اعتبارسنجی parent_id
+        $parentId = null;
+        if (isset($data->parent_id) && $data->parent_id !== null && (int)$data->parent_id > 0) {
+            $parentCat = $this->categoryRepository->findById((int)$data->parent_id);
+            if (!$parentCat) {
+                return ["error" => "دسته‌بندی والد با شناسه {$data->parent_id} یافت نشد."];
+            }
+            $parentId = (int)$data->parent_id;
+        }
+
+        $category = new Category();
+        $category->parent_id = $parentId;
+        $category->name = trim($data->name);
+        $category->slug = $slug;
+        $category->sort_order = isset($data->sort_order) ? (int)$data->sort_order : 0;
+        $category->is_active = isset($data->is_active) ? (int)$data->is_active : 1;
+        $category->meta_title = $data->meta_title ?? null;
+        $category->meta_description = $data->meta_description ?? null;
+        $category->category_description = $data->category_description ?? null;
+        $category->seo_noindex = isset($data->seo_noindex) ? (int)$data->seo_noindex : 0;
+        $category->woo_category_id = isset($data->woo_category_id) ? (int)$data->woo_category_id : null;
+        $category->sku_format_rule = $data->sku_format_rule ?? null;
+        $category->shipping_matrix = $data->shipping_matrix ?? null;
+
+        $created = $this->categoryRepository->create($category);
+
+        // در صورت ارسال لیست تگ‌های اولیه برای این دسته
+        if ($created && isset($data->tag_ids) && is_array($data->tag_ids)) {
+            $this->categoryTagRepository->syncCategoryTags($created->id, $data->tag_ids);
+        }
+
+        return $created;
+    }
+
+    /**
+     * ویرایش دسته‌بندی موجود
+     */
+    public function updateCategory(int $id, stdClass $data) {
+        $existing = $this->categoryRepository->findById($id);
+        if (!$existing) {
+            return ["error" => "دسته‌بندی مورد نظر یافت نشد."];
+        }
+
+        // بررسی تکراری نبودن نام
+        if (!empty($data->name) && $data->name !== $existing['name']) {
+            $duplicate = $this->categoryRepository->findByName($data->name);
+            if ($duplicate && (int)$duplicate['id'] !== $id) {
+                return ["error" => "دسته‌بندی با نام جدید از قبل وجود دارد."];
+            }
+        }
+
+        // بررسی slug
+        $slug = isset($data->slug) ? $this->sanitizeSlug($data->slug) : $existing['slug'];
+        if (!empty($slug) && $slug !== $existing['slug']) {
+            $duplicateSlug = $this->categoryRepository->findBySlug($slug);
+            if ($duplicateSlug && (int)$duplicateSlug['id'] !== $id) {
+                return ["error" => "آدرس slug '{$slug}' قبلاً برای دسته‌بندی دیگری ثبت شده است."];
+            }
+        }
+
+        // بررسی parent_id جهت جلوگیری از Circular Dependency
+        $parentId = $existing['parent_id'] !== null ? (int)$existing['parent_id'] : null;
+        if (property_exists($data, 'parent_id')) {
+            if ($data->parent_id === null || (int)$data->parent_id === 0) {
+                $parentId = null; // تبدیل به ریشه
+            } else {
+                $newParentId = (int)$data->parent_id;
+                if ($newParentId === $id) {
+                    return ["error" => "یک دسته‌بندی نمی‌تواند والد خودش باشد."];
+                }
+                $descendants = $this->categoryRepository->getDescendantIds($id);
+                if (in_array($newParentId, $descendants, true)) {
+                    return ["error" => "دسته‌بندی والد نمی‌تواند از زیرمجموعه‌ها یا نوادگان همین دسته انتخاب شود."];
+                }
+                $parentId = $newParentId;
+            }
+        }
+
+        $category = new Category();
+        $category->id = $id;
+        $category->parent_id = $parentId;
+        $category->name = !empty($data->name) ? trim($data->name) : $existing['name'];
+        $category->slug = $slug;
+        $category->sort_order = isset($data->sort_order) ? (int)$data->sort_order : (int)$existing['sort_order'];
+        $category->is_active = isset($data->is_active) ? (int)$data->is_active : (int)$existing['is_active'];
+        $category->meta_title = property_exists($data, 'meta_title') ? $data->meta_title : $existing['meta_title'];
+        $category->meta_description = property_exists($data, 'meta_description') ? $data->meta_description : $existing['meta_description'];
+        $category->category_description = property_exists($data, 'category_description') ? $data->category_description : $existing['category_description'];
+        $category->seo_noindex = isset($data->seo_noindex) ? (int)$data->seo_noindex : (int)$existing['seo_noindex'];
+        $category->woo_category_id = property_exists($data, 'woo_category_id') ? $data->woo_category_id : $existing['woo_category_id'];
+        $category->woo_synced_at = property_exists($data, 'woo_synced_at') ? $data->woo_synced_at : $existing['woo_synced_at'];
+        $category->sku_format_rule = property_exists($data, 'sku_format_rule') ? $data->sku_format_rule : $existing['sku_format_rule'];
+        $category->shipping_matrix = property_exists($data, 'shipping_matrix') ? $data->shipping_matrix : $existing['shipping_matrix'];
+
+        $updated = $this->categoryRepository->update($category);
+
+        // در صورت ارسال تگ‌ها در بدنه آپدیت
+        if ($updated && isset($data->tag_ids) && is_array($data->tag_ids)) {
+            $this->categoryTagRepository->syncCategoryTags($id, $data->tag_ids);
+        }
+
+        return $updated;
+    }
+
+    /**
+     * تغییر والد دسته‌بندی (جابجایی شاخه)
+     */
+    public function changeCategoryParent(int $categoryId, ?int $newParentId) {
+        $category = $this->categoryRepository->findById($categoryId);
+        if (!$category) {
+            return ["error" => "دسته‌بندی با شناسه {$categoryId} یافت نشد."];
+        }
+
+        if ($newParentId !== null && $newParentId > 0) {
+            if ($newParentId === $categoryId) {
+                return ["error" => "یک دسته‌بندی نمی‌تواند والد خودش باشد."];
+            }
+            $targetParent = $this->categoryRepository->findById($newParentId);
+            if (!$targetParent) {
+                return ["error" => "دسته‌بندی والد مقصد یافت نشد."];
+            }
+            $descendants = $this->categoryRepository->getDescendantIds($categoryId);
+            if (in_array($newParentId, $descendants, true)) {
+                return ["error" => "نمی‌توانید دسته را به یکی از زیرمجموعه‌های خودش منتقل کنید."];
+            }
+        } else {
+            $newParentId = null;
+        }
+
+        $ok = $this->categoryRepository->updateParent($categoryId, $newParentId);
+        return $ok ? ["success" => true, "message" => "دسته‌بندی با موفقیت جابجا شد."] : ["error" => "خطا در تغییر والد دسته‌بندی."];
+    }
+
+    /**
+     * انتقال کالاها بین دو دسته‌بندی
+     * به عنوان مثال: انتقال کالاهای دسته کیف به کیف دستی، یا کیف ورزشی
+     * 
+     * @param int $fromCategoryId دسته مبدا
+     * @param int $toCategoryId دسته مقصد
+     * @param array|null $productIds در صورت مشخص بودن، فقط این کالاها منتقل می‌شوند؛ در غیر این صورت تمام کالاهای دسته مبدا منتقل می‌شوند
+     */
+    public function moveProducts(int $fromCategoryId, int $toCategoryId, ?array $productIds = null) {
+        if ($fromCategoryId === $toCategoryId) {
+            return ["error" => "دسته‌بندی مبدا و مقصد یکسان هستند."];
+        }
+
+        $fromCat = $this->categoryRepository->findById($fromCategoryId);
+        if (!$fromCat) {
+            return ["error" => "دسته‌بندی مبدا یافت نشد."];
+        }
+
+        $toCat = $this->categoryRepository->findById($toCategoryId);
+        if (!$toCat) {
+            return ["error" => "دسته‌بندی مقصد یافت نشد."];
+        }
+
+        if (!empty($productIds)) {
+            $movedCount = $this->categoryRepository->moveProductsByIds($productIds, $toCategoryId);
+        } else {
+            $movedCount = $this->categoryRepository->moveAllProducts($fromCategoryId, $toCategoryId);
+        }
+
+        return [
+            "success" => true,
+            "moved_count" => $movedCount,
+            "from_category" => $fromCat['name'],
+            "to_category" => $toCat['name'],
+            "message" => "تعداد {$movedCount} کالا با موفقیت از '{$fromCat['name']}' به '{$toCat['name']}' منتقل شدند."
+        ];
+    }
+
+    /**
+     * حذف دسته‌بندی
+     */
+    public function deleteCategory(int $id) {
+        // بررسی وجود کالاها در این دسته قبل از حذف
+        $productCount = $this->categoryRepository->getProductCount($id, false);
+        if ($productCount > 0) {
+            return [
+                "error" => "امکان حذف دسته‌بندی وجود ندارد؛ زیرا هنوز {$productCount} کالا در این دسته قرار دارند. ابتدا کالاها را منتقل کنید."
+            ];
+        }
+
+        // بررسی وجود زیردسته‌ها
+        $children = $this->categoryRepository->findChildren($id);
+        if (!empty($children)) {
+            return [
+                "error" => "امکان حذف دسته‌بندی وجود ندارد؛ این دسته دارای " . count($children) . " زیردسته است. ابتدا زیردسته‌ها را حذف یا جابجا کنید."
+            ];
+        }
+
+        return $this->categoryRepository->delete($id);
+    }
+
+    /**
+     * ساخت Slug تمیز از نام دسته یا رشته ورودی
+     */
+    private function sanitizeSlug(string $slug): string {
+        $slug = trim($slug);
+        $slug = preg_replace('/[^\p{L}\p{Nd}\/_-]+/u', '-', $slug);
+        $slug = trim($slug, '-');
+        return strtolower($slug);
+    }
+
+    private function generateSlugFromName(string $name): string {
+        return $this->sanitizeSlug($name);
+    }
+}
+?>

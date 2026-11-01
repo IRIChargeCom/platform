@@ -1,0 +1,188 @@
+<?php
+/**
+ * فایل: class-wsc-activator.php (نسخه جدید و بهینه‌شده)
+ * هدف: جلوگیری از Memory Exhausted / Timeout در فعال‌سازی
+ * روش: ایجاد سریع جداول و اجرای Migration به صورت Background با Action Scheduler
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+class WSC_Activator {
+
+    const DB_SCHEMA_VERSION = '3.0.0';
+
+    /**
+     * فعال‌سازی افزونه — سریع و امن
+     */
+    public static function activate() {
+		error_log( "[WSC-DEBUG-ACTIVATE] activate() called | old_version={$old_version} | mem=" . round(memory_get_usage()/1048576,1) . "MB | backtrace=" . wp_debug_backtrace_summary() );
+
+error_log('[WSC Memory] Activator::activate() START: ' . round(memory_get_usage(true)/1024/1024, 2) . ' MB | peak: ' . round(memory_get_peak_usage(true)/1024/1024, 2) . ' MB');
+error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary());
+
+
+        // نسخه قبلی دیتابیس
+        $old_version = get_option( 'wsc_db_version', '0' );
+
+        // ایجاد جداول (فقط dbDelta سریع، بدون هیچ Migration)
+        self::create_tables_only();
+
+        // ذخیره نسخه جدید
+        update_option( 'wsc_db_version', self::DB_SCHEMA_VERSION );
+
+        // اگر لازم است ارتقا انجام شود، Job پس‌زمینه ثبت کن
+        if ( version_compare( $old_version, self::DB_SCHEMA_VERSION, '<' ) ) {
+            self::schedule_background_migrations( $old_version );
+        }
+
+        error_log( "WSC Activator: Fast activation completed. Old version: {$old_version}" );
+    }
+
+
+    /**
+     * فقط ایجاد جداول — بدون Migration
+     */
+    private static function create_tables_only() {
+
+        global $wpdb;
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+        // ---- جدول mapping
+        $table = $wpdb->prefix . WSC_MAPPING_TABLE;
+        $charset = $wpdb->get_charset_collate();
+
+        $sql = "CREATE TABLE $table (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            wc_product_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            wc_variation_sku varchar(100) NOT NULL,
+            snapp_shop_id varchar(100) NOT NULL,
+            snapp_product_name varchar(255) DEFAULT '',
+            is_ignored tinyint(1) DEFAULT 0,
+            snapp_price bigint(20) unsigned DEFAULT 0,
+            snapp_stock int(11) DEFAULT 0,
+            last_synced timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY unique_mapping (wc_variation_sku, snapp_shop_id),
+            UNIQUE KEY unique_snapp_id (snapp_shop_id),
+            KEY idx_wc_product (wc_product_id),
+            KEY idx_wc_sku (wc_variation_sku),
+            KEY idx_last_synced (last_synced)
+        ) $charset;";
+        dbDelta( $sql );
+
+        // ---- جدول sync log
+        $log_table = $wpdb->prefix . WSC_SYNC_LOG_TABLE;
+        $sql2 = "CREATE TABLE $log_table (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            product_id bigint(20) unsigned NOT NULL,
+            parent_id bigint(20) unsigned DEFAULT 0,
+            sku varchar(100) NOT NULL,
+            snapp_id varchar(100) NOT NULL,
+            price_sent bigint(20) unsigned NOT NULL,
+            stock_sent int(11) NOT NULL,
+            status varchar(20) NOT NULL,
+            attempt tinyint(1) DEFAULT 1,
+            error_message text,
+            created_at datetime NOT NULL,
+            PRIMARY KEY (id),
+            KEY idx_product (product_id),
+            KEY idx_parent (parent_id),
+            KEY idx_sku (sku),
+            KEY idx_snapp (snapp_id),
+            KEY idx_status (status),
+            KEY idx_created (created_at)
+        ) $charset;";
+        dbDelta( $sql2 );
+
+        // ---- جدول سفارشات
+        $orders = $wpdb->prefix . 'wsc_snapp_orders';
+        $sql3 = "CREATE TABLE $orders (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            order_number varchar(100) NOT NULL,
+            snapp_order_id varchar(100) DEFAULT NULL,
+            wc_order_id bigint(20) unsigned DEFAULT NULL,
+            wc_order_created tinyint(1) DEFAULT 0,
+            snapp_status varchar(50) NOT NULL,
+            local_status varchar(50) NOT NULL DEFAULT 'pending',
+            order_date datetime NOT NULL,
+            cancel_date datetime DEFAULT NULL,
+            return_request_date datetime DEFAULT NULL,
+            return_confirmed_date datetime DEFAULT NULL,
+            return_received_date date DEFAULT NULL,
+            items_json longtext NOT NULL,
+            total_amount bigint(20) unsigned DEFAULT 0,
+            notes text DEFAULT NULL,
+            sync_errors text DEFAULT NULL,
+            stock_manually_adjusted tinyint(1) DEFAULT 0,
+            is_damaged tinyint(1) DEFAULT 0,
+            damage_reason varchar(255) DEFAULT NULL,
+            claim_ticket_no varchar(100) DEFAULT NULL,
+            claim_status varchar(50) DEFAULT 'none',
+            claim_amount bigint(20) unsigned DEFAULT 0,
+            claim_settled_date date DEFAULT NULL,
+            claim_notes text DEFAULT NULL,
+            store_settled tinyint(1) DEFAULT 0,
+            store_settled_date date DEFAULT NULL,
+            store_settlement_notes text DEFAULT NULL,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            updated_at datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY order_number (order_number)
+        ) $charset;";
+        dbDelta( $sql3 );
+
+        // ---- جدول اعلان‌ها
+        $notifications = $wpdb->prefix . 'wsc_notifications';
+        $sql4 = "CREATE TABLE $notifications (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            type varchar(50) NOT NULL,
+            title varchar(255) NOT NULL,
+            message text NOT NULL,
+            order_id bigint(20) unsigned DEFAULT NULL,
+            is_read tinyint(1) DEFAULT 0,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_type (type),
+            KEY idx_is_read (is_read),
+            KEY idx_created (created_at)
+        ) $charset;";
+        dbDelta( $sql4 );
+    }
+
+
+    /**
+     * ثبت Job برای انجام Migration در پس‌زمینه
+     */
+    private static function schedule_background_migrations( $old_version ) {
+
+        if ( ! function_exists( 'as_schedule_single_action' ) ) {
+            // اگر action scheduler نیست، مهاجرت را به کرون منتقل کن
+            wp_schedule_single_event( time() + 10, 'wsc_run_background_migration', array( $old_version ) );
+            return;
+        }
+
+        // WooCommerce Action Scheduler (بهترین حالت)
+        as_schedule_single_action(
+            time() + 5,
+            'wsc_run_background_migration',
+            array( $old_version ),
+            'wsc-migrations'
+        );
+    }
+}
+
+
+/**
+ * اجرای Background Migration (خارج از Activation)
+ * این تابع سبک است و می‌تواند بزرگ باشد چون در background است.
+ */
+add_action( 'wsc_run_background_migration', function( $old_version ) {
+
+    require_once WSC_PLUGIN_DIR . 'includes/class-wsc-migration-runner.php';
+
+    $runner = new WSC_Migration_Runner( $old_version );
+    $runner->run_all();
+
+}, 10, 1 );

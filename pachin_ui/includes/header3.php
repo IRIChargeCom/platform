@@ -1,0 +1,786 @@
+<?php
+session_start();
+require_once 'api_client.php';
+
+// Check if user is logged in
+$current_page = basename($_SERVER['PHP_SELF']);
+if (!isset($_SESSION['user_logged_in']) && $current_page !== 'login.php') {
+    header('Location: login.php');
+    exit();
+}
+?>
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <!-- PWA Settings -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#343a40">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="assets/icon-192.png">
+    
+    <title>پنل مدیریت پاچین</title>
+    
+    <!-- Fonts & Icons (Local) -->
+    <link href="assets/css/vazir.css" rel="stylesheet" type="text/css" />
+    <link href="assets/css/bootstrap-icons.min.css" rel="stylesheet">
+    
+    <!-- Local Assets -->
+    <link href="assets/css/bootstrap.rtl.min.css" rel="stylesheet">
+    
+    <!-- Animate.css -->
+    <link rel="stylesheet" href="assets/css/animate.min.css"/>
+
+    <style>
+        /* ---------- CSS Variables for Light/Dark Theme ---------- */
+        :root {
+            --bg-body: #f0f2f5;
+            --bg-surface: rgba(255, 255, 255, 0.95);
+            --text-primary: #1e293b;
+            --text-secondary: #475569;
+            --border-light: rgba(0,0,0,0.05);
+            --nav-bg: rgba(255, 255, 255, 0.85);
+            --sidebar-bg: #212529;
+            --sidebar-text: #ced4da;
+            --card-shadow: 0 10px 20px rgba(0,0,0,0.05);
+            --gradient-start: #667eea;
+            --gradient-end: #764ba2;
+            --scrollbar-track: #e2e8f0;
+            --scrollbar-thumb: #94a3b8;
+            --scrollbar-thumb-hover: #64748b;
+        }
+        body.dark {
+            --bg-body: #121212;
+            --bg-surface: rgba(30, 30, 35, 0.95);
+            --text-primary: #e2e8f0;
+            --text-secondary: #94a3b8;
+            --border-light: rgba(255,255,255,0.05);
+            --nav-bg: rgba(20, 20, 25, 0.85);
+            --sidebar-bg: #1a1c23;
+            --sidebar-text: #a0aec0;
+            --card-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            --scrollbar-track: #2d3748;
+            --scrollbar-thumb: #4a5568;
+            --scrollbar-thumb-hover: #718096;
+        }
+        
+        /* --- Global Reset & Transitions --- */
+        * {
+            transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        
+        body {
+            background-color: var(--bg-body);
+            font-family: 'Vazirmatn', sans-serif;
+            padding-top: 70px;
+            padding-bottom: 80px;
+            overflow-x: hidden;
+            color: var(--text-primary);
+        }
+        
+        /* --- Modern Glassmorphism Top Navbar --- */
+        .glass-navbar {
+            position: fixed;
+            top: 0;
+            right: 0;
+            left: 0;
+            z-index: 1030;
+            background: var(--nav-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            padding: 0.5rem 1rem;
+        }
+        
+        .navbar-search {
+            background: rgba(255,255,255,0.15);
+            border-radius: 40px;
+            border: none;
+            padding: 0.5rem 1rem;
+            color: var(--text-primary);
+            width: 240px;
+            transition: all 0.3s;
+        }
+        .navbar-search:focus {
+            width: 280px;
+            background: rgba(255,255,255,0.25);
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(102,126,234,0.3);
+        }
+        .navbar-search::placeholder {
+            color: var(--text-secondary);
+            opacity: 0.7;
+        }
+        .dark .navbar-search {
+            background: rgba(0,0,0,0.3);
+            color: #fff;
+        }
+        
+        .avatar-btn {
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .avatar-btn:hover {
+            transform: scale(1.05);
+        }
+        
+        .notification-badge {
+            position: relative;
+            display: inline-block;
+        }
+        .badge-dot {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background: #ff416c;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: 2px solid white;
+        }
+        
+        /* Custom Dropdown (Pure CSS + minimal JS) */
+        .custom-dropdown {
+            position: relative;
+        }
+        .dropdown-menu-custom {
+            position: absolute;
+            top: 110%;
+            left: 0;
+            background: var(--bg-surface);
+            backdrop-filter: blur(12px);
+            border-radius: 16px;
+            padding: 0.5rem 0;
+            min-width: 180px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            border: 1px solid var(--border-light);
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-10px);
+            transition: all 0.2s ease;
+            z-index: 1050;
+            animation: slideDown 0.3s ease;
+            transform-origin: top;
+        }
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .custom-dropdown.show .dropdown-menu-custom {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+        }
+        .dropdown-menu-custom a {
+            display: block;
+            padding: 0.5rem 1rem;
+            color: var(--text-primary);
+            text-decoration: none;
+            transition: background 0.2s;
+        }
+        .dropdown-menu-custom a:hover {
+            background: rgba(102,126,234,0.1);
+        }
+        
+        /* --- Collapsible Sidebar (Desktop) --- */
+        .sidebar-container {
+            width: 260px;
+            position: fixed;
+            top: 70px;
+            right: 0;
+            padding-left: 4px;
+            height: calc(100vh - 70px);
+            background: var(--sidebar-bg);
+            box-shadow: -5px 0 20px rgba(0,0,0,0.1);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 1020;
+            overflow-y: auto;
+        }
+        
+        .sidebar-container.collapsed {
+            width: 80px;
+        }
+        .sidebar-container.collapsed .nav-link span:not(.icon-only),
+        .sidebar-container.collapsed .sidebar-header-text,
+        .sidebar-container.collapsed .nav-link i.bi-chevron-down,
+        .sidebar-container.collapsed .nav-link .menu-text {
+            display: none;
+        }
+        .sidebar-container.collapsed .nav-link {
+            justify-content: center;
+            padding: 0.75rem;
+        }
+        .sidebar-container.collapsed .nav-link i {
+            font-size: 1.5rem;
+            margin: 0;
+        }
+        /* دیگر زیرمنوها را مخفی نمی‌کنیم، فقط در حالت collapsed فضای کافی ندارند */
+        
+        .content-container {
+            margin-right: 260px;
+            transition: margin-right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            padding: 20px;
+            margin-top: 0;
+        }
+        .sidebar-container.collapsed ~ .content-container {
+            margin-right: 80px;
+        }
+        
+        /* Sidebar Items Styling */
+        .sidebar .nav-link {
+            border-radius: 12px;
+            margin: 5px 10px;
+            color: var(--sidebar-text);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 16px;
+            transition: all 0.2s;
+            position: relative;
+        }
+        .sidebar .nav-link i {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .sidebar .nav-link:hover {
+            transform: translateX(-5px);
+            background: var(--bg-surface);
+        }
+        .sidebar .nav-link.active {
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            border-right: 4px solid var(--gradient-end);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .sidebar .nav-link.active i {
+            color: #a78bfa;
+        }
+        
+        /* --- Cards & Other Existing Enhancements --- */
+        .card {
+            border: none;
+            border-radius: 20px;
+            box-shadow: var(--card-shadow);
+            transition: transform 0.3s, box-shadow 0.3s;
+            background: var(--bg-surface);
+            backdrop-filter: blur(10px);
+            margin-bottom: 20px;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 35px rgba(0,0,0,0.1);
+        }
+        
+        /* Buttons Modern */
+        .btn-primary {
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            border: none;
+            box-shadow: 0 4px 15px rgba(118, 75, 162, 0.4);
+            border-radius: 12px;
+        }
+        
+        /* Dark Mode Toggle Switch */
+        .theme-switch {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 1.3rem;
+        }
+        
+        /* Mobile adjustments */
+        @media (max-width: 991.98px) {
+            body {
+                padding-top: 60px;
+            }
+            .sidebar-container {
+                display: none;
+            }
+            .content-container {
+                margin-right: 0 !important;
+                padding: 15px;
+                padding-top: 10px;
+            }
+            .glass-navbar .navbar-search {
+                width: 160px;
+            }
+            .glass-navbar .navbar-search:focus {
+                width: 180px;
+            }
+        }
+        
+        /* ========== COMPLETE MOBILE BOTTOM NAV STYLES ========== */
+        .mobile-bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 1030;
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            height: 65px;
+            background: var(--nav-bg);
+            backdrop-filter: blur(15px);
+            border-top: 1px solid var(--border-light);
+            box-shadow: 0 -4px 20px rgba(0,0,0,0.08);
+        }
+        .mobile-nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.65rem;
+            flex: 1;
+            padding: 8px 0;
+            transition: color 0.2s;
+        }
+        .mobile-nav-item i {
+            font-size: 1.3rem;
+        }
+        .mobile-nav-item.active {
+            color: var(--gradient-start);
+        }
+        .mobile-fab {
+            width: 50px;
+            height: 50px;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 1.4rem;
+            box-shadow: 0 4px 15px rgba(102,126,234,0.5);
+            margin-bottom: 10px;
+        }
+        
+        /* Scrollbar with CSS variables */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: var(--scrollbar-track);
+            border-radius: 10px;
+            margin-block: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: var(--scrollbar-thumb);
+            border-radius: 10px;
+            border: 1px solid var(--scrollbar-track);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: var(--scrollbar-thumb-hover);
+        }
+        .custom-scrollbar {
+            scrollbar-width: auto;
+            scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+        }
+    </style>
+</head>
+<body class="animate__animated animate__fadeIn">
+
+<?php
+// --- Menu items array (با مجوزها) ---
+$menu_items = [
+    ['href' => 'index.php', 'icon' => 'bi-grid-fill', 'title' => 'داشبورد', 'permission' => 'dashboard_view'],
+    ['href' => 'products.php', 'icon' => 'bi-receipt', 'title' => 'جستجوی سریع', 'permission' => 'product_search'],
+    ['href' => 'variant_form_legacy.php', 'icon' => 'bi-plus-circle-dotted', 'title' => 'ایجاد محصول', 'permission' => 'product_create'],
+    [
+        'title' => 'مدیریت اطلاعات پایه',
+        'icon' => 'bi-database-fill',
+        'permission' => 'base_info_manage',
+        'submenu' => [
+            ['href' => 'brands.php', 'title' => 'مدیریت برندها', 'permission' => 'base_info_manage'],
+            ['href' => 'models.php', 'title' => 'مدیریت مدل‌ها', 'permission' => 'base_info_manage'],
+            ['href' => 'colors.php', 'title' => 'مدیریت رنگ‌ها', 'permission' => 'base_info_manage'],
+            ['href' => 'tags.php', 'title' => 'مدیریت تگ‌ها', 'permission' => 'base_info_manage'],
+            ['href' => 'categories.php', 'title' => 'مدیریت دسته‌بندی‌ها', 'permission' => 'category_manage'],
+            ['href' => 'warehouses.php', 'title' => 'مدیریت انبارها', 'permission' => 'warehouse_manage'],
+        ]
+    ],
+    [
+        'title' => 'عملیات گروهی',
+        'icon' => 'bi-collection-fill',
+        'permission' => 'bulk_operations',
+        'submenu' => [
+            ['href' => 'bulk_entry.php', 'title' => 'ثبت ورودی گروهی', 'permission' => 'bulk_entry'],
+            ['href' => 'products.php', 'title' => 'جستجوی محصولات', 'permission' => 'product_search'],
+            ['href' => 'stock_adjustment_form.php', 'title' => 'اصلاح موجودی', 'permission' => 'stock_adjust'],
+            ['href' => 'stock_take_wizard.php', 'title' => 'انبارگردانی (موبایل)', 'permission' => 'stock_adjust'],
+            ['href' => 'stock_take_wizard_v2.php', 'title' => 'انبارگردانی ۲ (لمسی)', 'permission' => 'stock_adjust'],
+            ['href' => 'inventory_history.php', 'title' => 'تاریخچه موجودی', 'permission' => 'product_search'],
+            ['href' => 'price_updater.php', 'title' => 'آپدیت گروهی قیمت', 'permission' => 'price_update'],
+        ]
+    ],
+    [
+        'title' => 'مدیریت عمده‌فروشی',
+        'icon' => 'bi-shop-window',
+        'permission' => 'bulk_operations',
+        'submenu' => [
+            ['href' => 'warehouse_panel.php', 'title' => 'پنل انبار (LPN)', 'permission' => 'warehouse_manage'],
+            ['href' => 'bulk_products.php', 'title' => 'محصولات عمده', 'permission' => 'bulk_operations'],
+            ['href' => 'currency_dashboard.php', 'title' => 'داشبورد نرخ ارز', 'permission' => 'bulk_operations'],
+            ['href' => 'admin_families.php', 'title' => 'خانواده‌ها و قیمت‌گذاری', 'permission' => 'bulk_operations'],
+            ['href' => 'inventory_report.php', 'title' => 'گزارش موجودی بسته‌ها', 'permission' => 'bulk_operations'],
+            ['href' => 'wholesale_sync_queue.php', 'title' => 'صف عمده → ووکامرس', 'permission' => 'queue_manage'],
+        ]
+    ],
+    [
+        'title' => 'اتصالات و تنظیمات',
+        'icon' => 'bi-gear-fill',
+        'permission' => 'settings_manage',
+        'submenu' => [
+            ['href' => 'telegram_channels.php', 'title' => 'مدیریت تلگرام', 'permission' => 'settings_manage'],
+            ['href' => 'telegram_users.php', 'title' => 'کاربران ربات', 'permission' => 'users_manage'],
+            ['href' => 'category_mapping.php', 'title' => 'اتصال دسته‌بندی‌ها', 'permission' => 'settings_manage'],
+            ['href' => 'attribute_mapping.php', 'title' => 'اتصال ویژگی‌ها', 'permission' => 'settings_manage'],
+            ['href' => 'queue.php', 'title' => 'صف همگام سازی', 'permission' => 'queue_manage'],
+            ['href' => 'woocommerce_queue.php', 'title' => 'صف ووکامرس', 'permission' => 'queue_manage'],
+            ['href' => 'roles.php', 'title' => 'مدیریت نقش‌ها', 'permission' => 'users_manage'],
+            ['href' => 'users.php', 'title' => 'مدیریت کاربران', 'permission' => 'users_manage'],
+            ['href' => 'events_log.php', 'title' => 'لاگ رویدادها', 'permission' => 'logs_view'],
+        ]
+    ],
+    ['href' => 'orders.php', 'icon' => 'bi-cart-check-fill', 'title' => 'مدیریت سفارشات', 'permission' => 'orders_manage'],
+    ['href' => 'manual_invoices.php', 'icon' => 'bi-receipt', 'title' => 'فاکتور دستی', 'permission' => 'orders_manage'],
+];
+
+$user_permissions = $_SESSION['user_permissions'] ?? [];
+$user_role_slug = $_SESSION['user_role'] ?? '';
+
+function render_menu($items, $current_page, $user_permissions, $user_role_slug) {
+    $menu_id_counter = 0;
+    $is_super_admin = ($user_role_slug === 'admin');
+    foreach ($items as $item) {
+        $has_access = $is_super_admin || (isset($item['permission']) && in_array($item['permission'], $user_permissions));
+        if (!$has_access) continue;
+        if (isset($item['submenu'])) {
+            $menu_id_counter++;
+            $submenu_id = 'submenu-' . $menu_id_counter;
+            $is_open = false;
+            $child_html = '';
+            foreach ($item['submenu'] as $sub) {
+                $sub_has_access = $is_super_admin || (isset($sub['permission']) && in_array($sub['permission'], $user_permissions));
+                if (!$sub_has_access) continue;
+                $active_class = ($current_page === $sub['href']) ? 'active' : '';
+                if ($current_page === $sub['href']) $is_open = true;
+                $child_html .= '<a href="' . $sub['href'] . '" class="nav-link ps-4 ' . $active_class . '"><i class="bi bi-circle small me-2" style="font-size:6px"></i><span class="menu-text">' . $sub['title'] . '</span></a>';
+            }
+            if (!empty($child_html)) {
+                $collapsed = $is_open ? '' : 'collapsed';
+                $show = $is_open ? 'show' : '';
+                echo '<a class="nav-link d-flex align-items-center justify-content-between ' . $collapsed . '" data-bs-toggle="collapse" href="#' . $submenu_id . '" role="button" aria-expanded="' . ($is_open ? 'true' : 'false') . '">';
+                echo '<span><i class="bi ' . $item['icon'] . '"></i> <span class="menu-text">' . $item['title'] . '</span></span><i class="bi bi-chevron-down small"></i></a>';
+                echo '<div class="collapse ' . $show . '" id="' . $submenu_id . '"><nav class="nav flex-column">' . $child_html . '</nav></div>';
+            }
+        } else {
+            $active_class = ($current_page === $item['href']) ? 'active' : '';
+            echo '<a href="' . $item['href'] . '" class="nav-link ' . $active_class . '"><i class="bi ' . $item['icon'] . '"></i> <span class="menu-text">' . $item['title'] . '</span></a>';
+        }
+    }
+}
+?>
+
+<!-- ========== GLASSMORPHISM TOP NAVBAR ========== -->
+<nav class="glass-navbar">
+    <div class="container-fluid d-flex justify-content-between align-items-center gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="index.php">
+                <div style="width: 35px; height: 35px; background: linear-gradient(45deg, #667eea, #764ba2); border-radius: 10px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold;">P</div>
+                <span class="fw-bold d-none d-sm-inline" style="color: var(--text-primary);">پاچین</span>
+            </a>
+            <button class="btn btn-link text-decoration-none d-none d-lg-block" id="sidebarCollapseBtn" style="color: var(--text-primary);" aria-label="بستن/باز کردن منوی کناری" aria-pressed="false">
+                <i class="bi bi-layout-sidebar-inset fs-5"></i>
+            </button>
+            <button class="btn btn-link d-lg-none p-0" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasSidebar" style="color: var(--text-primary);" aria-label="منوی اصلی">
+                <i class="bi bi-list fs-3"></i>
+            </button>
+        </div>
+        
+        <form class="d-none d-md-block" action="products.php" method="GET">
+            <div class="position-relative">
+                <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
+                <input type="text" name="search" class="navbar-search ps-5" placeholder="جستجوی محصول، برند، ..." aria-label="جستجو">
+            </div>
+        </form>
+        
+        <div class="d-flex align-items-center gap-3">
+            <div class="notification-badge">
+                <i class="bi bi-bell fs-5" style="color: var(--text-primary); cursor: pointer;" aria-label="اعلان‌ها"></i>
+                <span class="badge-dot"></span>
+            </div>
+            <div class="theme-switch" id="darkModeToggle" role="button" tabindex="0" aria-label="تغییر حالت روشن/تاریک" aria-pressed="false">
+                <i class="bi bi-moon-stars"></i>
+            </div>
+            <div class="custom-dropdown" id="userDropdown">
+                <div class="avatar-btn" role="button" tabindex="0" aria-label="منوی کاربر" aria-expanded="false" aria-haspopup="true">
+                    <?php echo strtoupper(substr($_SESSION['full_name'] ?? 'U', 0, 1)); ?>
+                </div>
+                <div class="dropdown-menu-custom">
+                    <a href="profile.php"><i class="bi bi-person"></i> پروفایل</a>
+                    <a href="settings.php"><i class="bi bi-gear"></i> تنظیمات</a>
+                    <hr class="my-1">
+                    <a href="logout.php"><i class="bi bi-box-arrow-right"></i> خروج</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<!-- Mobile Offcanvas Sidebar -->
+<div class="offcanvas offcanvas-end bg-dark text-white" tabindex="-1" id="offcanvasSidebar">
+    <div class="offcanvas-header border-bottom border-secondary">
+        <h5 class="offcanvas-title">منوی کامل</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="بستن"></button>
+    </div>
+    <div class="offcanvas-body">
+        <nav class="nav flex-column">
+            <?php render_menu($menu_items, $current_page, $user_permissions, $user_role_slug); ?>
+        </nav>
+        <hr class="text-white-50">
+        <a href="logout.php" class="btn btn-danger w-100 rounded-pill"><i class="bi bi-power"></i> خروج</a>
+    </div>
+</div>
+
+<!-- Main Container -->
+<div class="main-container">
+    <!-- Desktop Sidebar -->
+    <div class="sidebar-container d-none d-lg-block" id="desktopSidebar">
+        <div class="sidebar vh-100 d-flex flex-column pt-3">
+            <div class="px-3 mb-4 d-flex align-items-center gap-3 sidebar-header-text">
+                <div style="width: 45px; height: 45px; background: linear-gradient(45deg, #667eea, #764ba2); border-radius: 12px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; font-size:1.2rem;">P</div>
+                <div>
+                    <h5 class="text-white mb-0 fw-bold">پاچین</h5>
+                    <small class="text-white-50">سامانه جامع مدیریت هوشمند</small>
+                </div>
+            </div>
+            <div class="flex-grow-1 overflow-auto custom-scrollbar">
+                <nav class="nav flex-column px-2">
+                    <?php render_menu($menu_items, $current_page, $user_permissions, $user_role_slug); ?>
+                </nav>
+            </div>
+            <div class="p-3 mt-auto border-top border-secondary">
+                <div class="d-flex align-items-center gap-2 mb-2 text-white-50 small">
+                    <i class="bi bi-person-circle"></i> <?php echo htmlspecialchars($_SESSION['full_name'] ?? 'کاربر'); ?>
+                </div>
+                <a href="logout.php" class="btn btn-outline-light btn-sm w-100 rounded-pill">خروج</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="content-container" id="main-app-content">
+        <div class="container-fluid">
+            <?php
+            if (isset($_SESSION['message'])) {
+                echo '<div class="alert alert-' . ($_SESSION['message_type'] ?? 'info') . ' alert-dismissible fade show shadow-sm border-0 rounded-3 animate__animated animate__bounceInRight" role="alert">';
+                echo htmlspecialchars($_SESSION['message']);
+                echo '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>';
+                unset($_SESSION['message']);
+                unset($_SESSION['message_type']);
+            }
+            ?>
+            <!-- Page specific content starts here -->
+
+<!-- ========== MOBILE BOTTOM NAVIGATION ========== -->
+<nav class="mobile-bottom-nav d-lg-none">
+    <a href="index.php" class="mobile-nav-item <?php echo ($current_page == 'index.php') ? 'active' : ''; ?>">
+        <i class="bi bi-grid"></i>
+        <span>داشبورد</span>
+    </a>
+    <a href="products.php" class="mobile-nav-item <?php echo ($current_page == 'products.php') ? 'active' : ''; ?>">
+        <i class="bi bi-box-seam"></i>
+        <span>محصولات</span>
+    </a>
+    <a href="variant_form_legacy.php" class="mobile-nav-item">
+        <div class="mobile-fab">
+            <i class="bi bi-plus-lg"></i>
+        </div>
+    </a>
+    <a href="orders.php" class="mobile-nav-item <?php echo ($current_page == 'orders.php') ? 'active' : ''; ?>">
+        <i class="bi bi-cart-check"></i>
+        <span>سفارشات</span>
+    </a>
+    <?php if ($user_role_slug === 'admin' || in_array('users_manage', $user_permissions)): ?>
+    <a href="users.php" class="mobile-nav-item <?php echo ($current_page == 'users.php') ? 'active' : ''; ?>">
+        <i class="bi bi-person-gear"></i>
+        <span>کاربران</span>
+    </a>
+    <?php else: ?>
+    <a href="stock_adjustment_form.php" class="mobile-nav-item <?php echo ($current_page == 'stock_adjustment_form.php') ? 'active' : ''; ?>">
+        <i class="bi bi-clipboard-plus"></i>
+        <span>موجودی</span>
+    </a>
+    <?php endif; ?>
+</nav>
+
+<script src="assets/js/jquery-3.7.1.min.js"></script>
+<!-- Bootstrap JS Bundle (local) -->
+<script src="assets/js/bootstrap.bundle.min.js"></script>
+
+<!-- ========== MAIN SCRIPT (بعد از بوت‌استرپ) ========== -->
+<script>
+// Safe localStorage helpers
+function safeLocalStorageGet(key, defaultValue = null) {
+    try {
+        const value = localStorage.getItem(key);
+        return value !== null ? value : defaultValue;
+    } catch (e) {
+        console.warn('localStorage access denied:', e);
+        return defaultValue;
+    }
+}
+function safeLocalStorageSet(key, value) {
+    try {
+        localStorage.setItem(key, value);
+        return true;
+    } catch (e) {
+        console.warn('localStorage write failed:', e);
+        return false;
+    }
+}
+
+// Sidebar collapse
+const sidebar = document.getElementById('desktopSidebar');
+const collapseBtn = document.getElementById('sidebarCollapseBtn');
+if (collapseBtn && sidebar) {
+    const sidebarState = safeLocalStorageGet('sidebarCollapsed') === 'true';
+    if (sidebarState) {
+        sidebar.classList.add('collapsed');
+        collapseBtn.setAttribute('aria-pressed', 'true');
+    } else {
+        collapseBtn.setAttribute('aria-pressed', 'false');
+    }
+    collapseBtn.addEventListener('click', () => {
+        sidebar.classList.toggle('collapsed');
+        const isCollapsed = sidebar.classList.contains('collapsed');
+        safeLocalStorageSet('sidebarCollapsed', isCollapsed);
+        collapseBtn.setAttribute('aria-pressed', isCollapsed ? 'true' : 'false');
+        // بستن تمام زیرمنوهای باز در حالت جمع‌شده (اختیاری)
+        if (isCollapsed) {
+            document.querySelectorAll('#desktopSidebar .collapse.show').forEach(collapse => {
+                bootstrap.Collapse.getInstance(collapse)?.hide();
+            });
+        }
+        setTimeout(() => toggleTooltips(), 350);
+    });
+}
+
+// Dark Mode
+const darkModeToggle = document.getElementById('darkModeToggle');
+if (darkModeToggle) {
+    const isDark = safeLocalStorageGet('darkMode') === 'true';
+    if (isDark) {
+        document.body.classList.add('dark');
+        darkModeToggle.innerHTML = '<i class="bi bi-sun"></i>';
+        darkModeToggle.setAttribute('aria-pressed', 'true');
+    } else {
+        darkModeToggle.setAttribute('aria-pressed', 'false');
+    }
+    darkModeToggle.addEventListener('click', () => {
+        document.body.classList.toggle('dark');
+        const darkEnabled = document.body.classList.contains('dark');
+        safeLocalStorageSet('darkMode', darkEnabled);
+        darkModeToggle.innerHTML = darkEnabled ? '<i class="bi bi-sun"></i>' : '<i class="bi bi-moon-stars"></i>';
+        darkModeToggle.setAttribute('aria-pressed', darkEnabled ? 'true' : 'false');
+    });
+}
+
+// User Dropdown
+const userDropdown = document.getElementById('userDropdown');
+const avatarBtn = document.querySelector('.avatar-btn');
+if (avatarBtn && userDropdown) {
+    avatarBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const expanded = avatarBtn.getAttribute('aria-expanded') === 'true';
+        userDropdown.classList.toggle('show');
+        avatarBtn.setAttribute('aria-expanded', (!expanded).toString());
+    });
+    document.addEventListener('click', (e) => {
+        if (!userDropdown.contains(e.target)) {
+            userDropdown.classList.remove('show');
+            avatarBtn.setAttribute('aria-expanded', 'false');
+        }
+    });
+}
+
+// ========== TOOLTIP با رعایت عدم تداخل با COLLAPSE ==========
+function toggleTooltips() {
+    if (!sidebar) return;
+    const navLinks = document.querySelectorAll('#desktopSidebar .nav-link');
+    
+    // ابتدا dispose تمام tooltipهای موجود
+    navLinks.forEach(link => {
+        const tooltip = bootstrap.Tooltip.getInstance(link);
+        if (tooltip) tooltip.dispose();
+    });
+    
+    if (sidebar.classList.contains('collapsed')) {
+        // حالت جمع‌شده: به لینک‌هایی که COLLAPSE ندارند، tooltip اضافه کن
+        navLinks.forEach(link => {
+            // اگر لینک دارای data-bs-toggle="collapse" است، tooltip اضافه نکن
+            if (link.getAttribute('data-bs-toggle') === 'collapse') return;
+            const menuText = link.querySelector('.menu-text');
+            if (menuText && menuText.textContent.trim()) {
+                link.setAttribute('data-bs-toggle', 'tooltip');
+                link.setAttribute('data-bs-placement', 'left');
+                link.setAttribute('title', menuText.textContent.trim());
+                new bootstrap.Tooltip(link);
+            }
+        });
+    } else {
+        // حالت باز: فقط tooltipهایی که خودمان اضافه کردیم حذف کن (نه collapse)
+        navLinks.forEach(link => {
+            if (link.getAttribute('data-bs-toggle') === 'tooltip') {
+                link.removeAttribute('data-bs-toggle');
+            }
+            link.removeAttribute('data-bs-placement');
+            link.removeAttribute('title');
+        });
+    }
+}
+
+// اجرای اولیه tooltip بعد از لود صفحه
+document.addEventListener('DOMContentLoaded', function() {
+    toggleTooltips();
+});
+</script>
+
+<!-- Service Worker -->
+<script>
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(err => console.log('SW failed:', err));
+    });
+}
+</script>
+
+</body>
+</html>

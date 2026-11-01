@@ -1,0 +1,279 @@
+# Translation of Plugins - Print Invoice &amp; Delivery Notes for WooCommerce - Stable (latest release) in Persian
+# This file is distributed under the same license as the Plugins - Print Invoice &amp; Delivery Notes for WooCommerce - Stable (latest release) package.
+msgid ""
+msgstr ""
+"PO-Revision-Date: 2026-05-14 10:50:49+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: GlotPress/4.0.3\n"
+"Language: fa\n"
+"Project-Id-Version: Plugins - Print Invoice &amp; Delivery Notes for WooCommerce - Stable (latest release)\n"
+
+#: includes/services/template/class-template-engine.php:965
+msgid "Shop Address"
+msgstr "آدرس فروشگاه"
+
+#: includes/services/template/class-template-engine.php:912
+msgid "Shop Name"
+msgstr "نام فروشگاه"
+
+#: includes/services/template/class-template-engine.php:809
+msgid "Shop Logo"
+msgstr "آرم فروشگاه"
+
+#: includes/component/plugin-deactivation/class-tyche-plugin-deactivation.php:224
+msgid "This plugin is not useful to me."
+msgstr "این افزونه برای من مفید نیست."
+
+#: includes/component/plugin-deactivation/class-tyche-plugin-deactivation.php:218
+msgid "The invoice sent through mail can't be downloaded as PDF directly."
+msgstr "فاکتور ارسال شده از طریق پست نمیتواند مستقیما به صورت PDF دانلود شود."
+
+#: includes/admin/class-backend.php:336
+#: includes/component/plugin-deactivation/class-tyche-plugin-deactivation.php:257
+msgid "Cancel"
+msgstr "لغو"
+
+#: includes/component/plugin-deactivation/class-tyche-plugin-deactivation.php:256
+msgid "Submit & Deactivate"
+msgstr "ارسال و غیر فعال کردن"
+
+#: includes/component/plugin-tracking/class-tyche-plugin-tracking.php:271
+msgid "No thanks"
+msgstr "نه مشتکرم"
+
+#: includes/component/plugin-tracking/class-tyche-plugin-tracking.php:269
+msgid "Allow"
+msgstr "اجازه دادن"
+
+#: includes/component/plugin-tracking/class-tyche-plugin-tracking.php:124
+msgid "Once in a Week"
+msgstr "یک بار در هفته"
+
+#. Author of the plugin
+#: woocommerce-delivery-notes.php build/admin.js:1
+msgid "Tyche Softwares"
+msgstr "Tyche Softwares"
+
+#: includes/services/template/class-template-engine.php:1596
+#: includes/services/template/class-template-engine.php:1618
+msgid "Invoice Date"
+msgstr "تاریخ فاکتور"
+
+#: includes/services/template/class-template-engine.php:2238 build/admin.js:2
+msgid "Policies"
+msgstr "سیاست ها"
+
+#: includes/helpers/class-utils.php:443
+msgid "Show \"Print Receipt\" button"
+msgstr "دکمه \"چاپ رسید\" را نمایش بده"
+
+#: includes/helpers/class-utils.php:428
+msgid "Show \"Print Delivery Note\" button"
+msgstr "دکمه \"چاپ برگه های تحویل\" را نمایش بده"
+
+#: includes/helpers/class-utils.php:413
+msgid "Show \"Print Invoice\" button"
+msgstr "دکمه \"چاپ فاکتور\" را نمایش بده"
+
+#: includes/core/class-hooks.php:72 build/admin.js:1
+msgid "Settings"
+msgstr "تنظیمات"
+
+#: includes/core/class-hooks.php:71
+msgid "Go to the settings page"
+msgstr "رفتن به صفحه تنظیمات"
+
+#: includes/services/template/class-template-engine.php:2133
+#: includes/services/template/class-template-engine.php:2149
+msgid "Customer Note"
+msgstr "برگه های مشتری"
+
+#. translators: %s: number of files
+#: includes/api/class-templates.php:931
+msgid "%s Files"
+msgstr "فایلهای %s"
+
+#: templates/base.php:792 build/admin.js:3
+msgid "Total"
+msgstr "مجموع"
+
+#: templates/base.php:786 build/admin.js:3
+msgid "Quantity"
+msgstr "تعداد"
+
+#: templates/base.php:782 build/admin.js:3
+msgid "Price"
+msgstr "قیمت"
+
+#: templates/base.php:778 build/admin.js:3
+msgid "Product"
+msgstr "کالا"
+
+#: includes/services/template/class-template-engine.php:1371
+#: includes/services/template/class-template-engine.php:1387
+msgid "Shipping Address"
+msgstr "آدرس حمل و نقل"
+
+#: includes/api/class-templates.php:543
+msgid "N/A"
+msgstr "نامشخص"
+
+#: includes/services/template/class-template-engine.php:1180
+#: includes/services/template/class-template-engine.php:1196
+msgid "Billing Address"
+msgstr "آدرس صاحب حساب"
+
+#: includes/functions/template-functions.php:281
+msgid "Order Subtotal"
+msgstr "جمع کل سفارش"
+
+#: includes/functions/template-functions.php:269
+msgid "Refund"
+msgstr "بازپرداخت"
+
+#. translators: %s: Tax label(s) e.g. "$4.50 VAT"
+#. translators: %s: Taxes to delete
+#. translators: %s: Taxes to insert
+#: includes/api/class-templates.php:703
+#: includes/functions/template-functions.php:249
+#: includes/functions/template-functions.php:254
+msgid "(Includes %s)"
+msgstr "(شامل %s)"
+
+#: includes/services/template/class-template-engine.php:1790
+#: includes/services/template/class-template-engine.php:1811
+#: includes/services/template/class-template-renderer.php:285
+msgid "Payment Method"
+msgstr "روش پرداخت"
+
+#: includes/services/template/class-template-engine.php:1729
+msgid "Order Date"
+msgstr "تاریخ سفارش"
+
+#: includes/services/template/class-template-engine.php:1668
+msgid "Order Number"
+msgstr "شماره سفارش"
+
+#: includes/services/template/class-template-engine.php:1534
+msgid "Invoice Number"
+msgstr "شماره فاکتور"
+
+#: includes/admin/class-backend.php:214
+msgid "Invoice date: "
+msgstr "تاریخ فاکتور: "
+
+#: includes/admin/class-backend.php:211
+msgid "Invoice number: "
+msgstr "شماره فاکتور: "
+
+#: includes/admin/class-backend.php:177
+msgid "Order Printing"
+msgstr "در حال چاپ سفارش"
+
+#: includes/admin/class-backend.php:445
+msgid "Print now"
+msgstr "چاپ کن"
+
+#: includes/services/template/class-template-engine.php:1115
+#: includes/services/template/class-template-engine.php:1322
+#: includes/services/template/class-template-renderer.php:329
+#: templates/base.php:303 templates/base.php:332 build/admin.js:3
+msgid "Email"
+msgstr "پست الکترونیکی"
+
+#: includes/services/template/class-template-engine.php:2291
+msgid "Footer"
+msgstr "پاورقی"
+
+#: includes/services/template/class-template-engine.php:2185 build/admin.js:2
+msgid "Complimentary Close"
+msgstr "با افتخار"
+
+#: includes/admin/class-backend.php:340 includes/api/class-settings.php:335
+#: includes/api/class-settings.php:336 includes/api/class-settings.php:355
+#: includes/frontend/class-frontend.php:743
+#: includes/helpers/class-utils.php:580
+msgid "Print"
+msgstr "چاپ"
+
+#: includes/services/template/class-template-engine.php:1450
+msgid "Order"
+msgstr "سفارش"
+
+#: includes/helpers/class-utils.php:442
+msgid "Receipts created."
+msgstr "رسیده ها ساخته شد."
+
+#: includes/helpers/class-utils.php:441
+msgid "Receipt created."
+msgstr "رسید ساخته شد."
+
+#: includes/helpers/class-utils.php:440
+msgid "Print Receipts"
+msgstr "چاپ رسید ها"
+
+#: includes/api/class-settings.php:339 includes/helpers/class-utils.php:439
+msgid "Print Receipt"
+msgstr "چاپ رسید"
+
+#: includes/helpers/class-utils.php:438
+msgid "Receipts"
+msgstr "رسید ها"
+
+#: includes/helpers/class-utils.php:437 includes/helpers/class-utils.php:598
+#: build/admin.js:3
+msgid "Receipt"
+msgstr "رسید"
+
+#: includes/helpers/class-utils.php:427
+msgid "Delivery Notes created."
+msgstr "برگه های تحویل ساخته شد."
+
+#: includes/helpers/class-utils.php:426
+msgid "Delivery Note created."
+msgstr "برگه تحویل ساخته شد."
+
+#: includes/helpers/class-utils.php:425
+msgid "Print Delivery Notes"
+msgstr "چاپ برگه های تحویل"
+
+#: includes/api/class-settings.php:338 includes/helpers/class-utils.php:424
+msgid "Print Delivery Note"
+msgstr "چاپ برگه تحویل"
+
+#: includes/helpers/class-utils.php:423
+msgid "Delivery Notes"
+msgstr "برگه های تحویل"
+
+#: includes/helpers/class-utils.php:422 includes/helpers/class-utils.php:597
+#: build/admin.js:3
+msgid "Delivery Note"
+msgstr "برگه تحویل"
+
+#: includes/helpers/class-utils.php:412
+msgid "Invoices created."
+msgstr "فاکتور ها ساخته شدند."
+
+#: includes/helpers/class-utils.php:411
+msgid "Invoice created."
+msgstr "فاکتور ساخته شد."
+
+#: includes/helpers/class-utils.php:410
+msgid "Print Invoices"
+msgstr "چاپ فاکتور ها"
+
+#: includes/api/class-settings.php:337 includes/helpers/class-utils.php:409
+msgid "Print Invoice"
+msgstr "چاپ فاکتور"
+
+#: includes/helpers/class-utils.php:408
+msgid "Invoices"
+msgstr "فاکتورها"
+
+#: includes/helpers/class-utils.php:407 includes/helpers/class-utils.php:596
+#: build/admin.js:2 build/admin.js:3
+msgid "Invoice"
+msgstr "فاکتور"

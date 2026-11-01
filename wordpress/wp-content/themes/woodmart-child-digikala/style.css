@@ -1,0 +1,920 @@
+/*
+ Theme Name:   Woodmart Child Digikala
+ Description:  Woodmart Child Theme with Digikala style and GSAP animations
+ Author:       Antigravity
+ Template:     woodmart
+ Version:      1.0.0
+ Text Domain:  woodmart-child-digikala
+*/
+
+/* ----------------------------------------------------
+ * Digikala Aesthetic Variables & Base Styling
+ * ------------------------------------------------- */
+:root {
+    --dk-red: #ef4056;
+    --dk-red-hover: #d13045;
+    --dk-dark: #0c0c0c;
+    --dk-gray-text: #707078;
+    --dk-border: #e0e0e2;
+    --dk-bg-light: #f0f0f1;
+    --dk-radius: 12px;
+    --dk-radius-lg: 16px;
+    --dk-shadow: 0 1px 2px 0 rgba(0,0,0,0.03), 0 1px 3px 1px rgba(0,0,0,0.02);
+    --dk-shadow-hover: 0 4px 12px 0 rgba(0,0,0,0.08), 0 2px 4px 0 rgba(0,0,0,0.05);
+}
+
+/* Typography & Layout defaults */
+body {
+    font-family: Vazirmatn, Vazir, Tahoma, sans-serif !important;
+    color: var(--dk-dark);
+}
+
+/* Digikala Rounded & Border Styles for Product Cards */
+.product-grid-item.wd-hover-base,
+.product-grid-item {
+    border: 1px solid var(--dk-border) !important;
+    border-radius: var(--dk-radius) !important;
+    overflow: hidden;
+    background-color: #fff !important;
+    box-shadow: var(--dk-shadow) !important;
+    transition: box-shadow 0.3s ease, border-color 0.3s ease !important;
+}
+
+.product-grid-item:hover {
+    box-shadow: var(--dk-shadow-hover) !important;
+    border-color: transparent !important;
+}
+
+/* Card Elements Clean up */
+.product-grid-item .product-element-top {
+    border-radius: var(--dk-radius) var(--dk-radius) 0 0 !important;
+    overflow: hidden;
+}
+
+/* Primary buttons and actions in Digikala Red */
+.btn-color-primary,
+.single_add_to_cart_button,
+.wd-buy-now-btn,
+.cart-widget-side .widget_shopping_cart_content .buttons .checkout,
+.woocommerce-mini-cart__buttons .checkout {
+    background-color: var(--dk-red) !important;
+    border-color: var(--dk-red) !important;
+    color: #fff !important;
+    border-radius: 8px !important;
+    font-weight: bold !important;
+    transition: background-color 0.2s ease !important;
+}
+
+.btn-color-primary:hover,
+.single_add_to_cart_button:hover,
+.wd-buy-now-btn:hover,
+.cart-widget-side .widget_shopping_cart_content .buttons .checkout:hover {
+    background-color: var(--dk-red-hover) !important;
+    border-color: var(--dk-red-hover) !important;
+}
+
+/* Category lists Digikala rounded style */
+.categories-card-layout .wd-cat {
+    border-radius: 50% !important; /* Circular for subcategories */
+    overflow: hidden;
+}
+
+/* Wholesale specific styles */
+.wholesale-badge {
+    background-color: #f5f5f6;
+    color: #008eb0;
+    border: 1px solid #c4e9f2;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: bold;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+.wholesale-badge::before {
+    content: "🛒";
+}
+
+.wholesale-user-tag {
+    background-color: #e3f2fd;
+    color: #0d47a1;
+    border: 1px solid #90caf9;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-block;
+    margin: 10px 0;
+}
+
+/* Backup: Hide Compare & Wishlist buttons visually if they slip through hooks */
+.wd-compare-btn,
+.wd-wishlist-btn,
+.yith-wcwl-add-to-wishlist,
+.compare-btn-wrapper,
+.wishlist-btn-wrapper,
+.product-actions .wd-compare-btn,
+.product-actions .wd-wishlist-btn,
+.wd-action-btn.wd-wishlist-icon,
+.wd-action-btn.wd-compare-icon {
+    display: none !important;
+}
+
+.wd-loop-footer,
+.product-grid-item .wd-buttons {
+    display: none !important; /* Hide extra loop footer buttons to save DOM node complexity */
+}
+
+/* ----------------------------------------------------
+ * Digikala Incredible Deals Layout & Styles
+ * ------------------------------------------------- */
+.dk-deals-section {
+    background-color: #ef4056;
+    border-radius: 18px;
+    padding: 20px;
+    margin: 30px 0;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(239, 64, 86, 0.25);
+    direction: rtl;
+}
+
+.dk-deals-container {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+/* Deals Sidebar / Promo banner */
+.dk-deals-sidebar {
+    flex: 0 0 160px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    text-align: center;
+}
+
+.dk-deals-title-img {
+    margin-bottom: 10px;
+    width: 100%;
+}
+
+.dk-deals-svg {
+    width: 100%;
+    height: auto;
+}
+
+.dk-deals-box-img {
+    font-size: 56px;
+    line-height: 1;
+    margin: 5px 0 15px 0;
+    filter: drop-shadow(0 4px 10px rgba(255,255,255,0.3));
+    animation: pulseIcon 2s infinite ease-in-out;
+}
+
+@keyframes pulseIcon {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.1); }
+}
+
+/* Countdown Timer */
+.dk-deals-countdown {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 20px;
+    direction: ltr;
+}
+
+.timer-segment {
+    background: #ffffff;
+    color: #ef4056;
+    font-size: 14px;
+    font-weight: 800;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+}
+
+.timer-colon {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 16px;
+    animation: blinkColon 1s infinite steps(1);
+}
+
+@keyframes blinkColon {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+}
+
+.dk-deals-view-all {
+    display: inline-block;
+    padding: 8px 18px;
+    border: 1px dashed #ffffff;
+    border-radius: 8px;
+    color: #ffffff !important;
+    font-size: 13px;
+    font-weight: bold;
+    text-decoration: none;
+    transition: all 0.25s ease;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.dk-deals-view-all:hover {
+    background: #ffffff;
+    color: #ef4056 !important;
+    border-style: solid;
+    box-shadow: 0 4px 12px rgba(255, 255, 255, 0.2);
+}
+
+/* Products Track (CSS Scroll-snap) */
+.dk-deals-products-wrapper {
+    flex-grow: 1;
+    overflow: hidden;
+}
+
+.dk-deals-products-track {
+    display: flex;
+    gap: 15px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding: 10px 5px 15px 5px;
+    scroll-behavior: smooth;
+    scrollbar-width: none; /* Hide standard Firefox scrollbar */
+}
+
+.dk-deals-products-track::-webkit-scrollbar {
+    display: none; /* Hide Chrome/Safari scrollbar */
+}
+
+/* Product Card */
+.dk-deal-card {
+    flex: 0 0 210px;
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 14px;
+    scroll-snap-align: start;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+}
+
+.dk-deal-card:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15);
+}
+
+.dk-deal-card-link {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    text-decoration: none !important;
+    color: inherit;
+}
+
+.dk-deal-image-wrapper {
+    width: 100%;
+    height: 150px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12px;
+    overflow: hidden;
+}
+
+.dk-deal-image {
+    max-width: 90%;
+    max-height: 90%;
+    object-fit: contain;
+    transition: transform 0.3s ease;
+}
+
+.dk-deal-card:hover .dk-deal-image {
+    transform: scale(1.05);
+}
+
+.dk-deal-card-title {
+    font-size: 13px;
+    color: #3f3f46;
+    font-weight: 500;
+    line-height: 1.6;
+    margin: 0 0 12px 0;
+    height: 40px;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+/* Pricing Section */
+.dk-deal-pricing-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: auto;
+    direction: rtl;
+}
+
+.dk-deal-discount-badge {
+    background-color: #ef4056;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    direction: ltr;
+}
+
+.dk-deal-prices {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.dk-deal-current-price {
+    font-size: 15px;
+    font-weight: bold;
+    color: #18181b;
+}
+
+.price-currency {
+    font-size: 11px;
+    font-weight: normal;
+    color: #71717a;
+    margin-right: 2px;
+}
+
+.dk-deal-old-price {
+    font-size: 12px;
+    color: #a1a1aa;
+    text-decoration: line-through;
+    margin-top: 2px;
+}
+
+/* Stock Progress Bar */
+.dk-deal-stock-progress {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dk-deal-stock-progress .dk-stock-bar-wrapper {
+    background: #fee2e2;
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    width: 100%;
+}
+
+.dk-stock-bar {
+    background: #ef4056;
+    height: 100%;
+    border-radius: 2px;
+}
+
+.dk-stock-text {
+    font-size: 10px;
+    color: #ef4056;
+    font-weight: 500;
+    text-align: right;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .dk-deals-container {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    
+    .dk-deals-sidebar {
+        flex: 1 1 auto;
+        padding-bottom: 10px;
+    }
+    
+    .dk-deals-box-img {
+        display: none;
+    }
+    
+    .dk-deals-countdown {
+        margin-bottom: 12px;
+    }
+}
+
+/* ----------------------------------------------------
+ * Digikala Categories Circular Badges
+ * ------------------------------------------------- */
+.dk-categories-section {
+    margin: 40px 0;
+    text-align: center;
+    direction: rtl;
+}
+
+.dk-section-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #1f2937;
+    margin-bottom: 30px;
+    position: relative;
+    display: inline-block;
+}
+
+.dk-section-title::after {
+    content: '';
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 60px;
+    height: 3px;
+    background-color: #ef4056;
+    border-radius: 2px;
+}
+
+.dk-categories-grid {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 25px;
+    flex-wrap: wrap;
+    padding: 10px 0;
+}
+
+.dk-cat-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-decoration: none !important;
+    color: #3f3f46 !important;
+    width: 110px;
+    transition: all 0.25s ease;
+}
+
+.dk-cat-image-wrapper {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    background-color: #f4f4f5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.04);
+    transition: all 0.25s ease;
+}
+
+.dk-cat-image {
+    width: 75%;
+    height: 75%;
+    object-fit: contain;
+    transition: transform 0.25s ease;
+}
+
+.dk-cat-card:hover .dk-cat-image-wrapper {
+    transform: translateY(-5px);
+    box-shadow: 0 8px 18px rgba(239, 64, 86, 0.15);
+    background-color: #fef2f2;
+}
+
+.dk-cat-card:hover .dk-cat-image {
+    transform: scale(1.1);
+}
+
+.dk-cat-card:hover .dk-cat-name {
+    color: #ef4056 !important;
+}
+
+.dk-cat-name {
+    font-size: 13px;
+    font-weight: bold;
+    text-align: center;
+    line-height: 1.5;
+    transition: color 0.25s ease;
+}
+
+/* ----------------------------------------------------
+ * Digikala Category Showcase Grid/Slider
+ * ------------------------------------------------- */
+.dk-showcase-section {
+    margin: 45px 0;
+    direction: rtl;
+    border: 1px solid #e4e4e7;
+    border-radius: 16px;
+    padding: 24px;
+    background: #ffffff;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.02);
+}
+
+.dk-showcase-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    border-bottom: 1px solid #f4f4f5;
+    padding-bottom: 12px;
+}
+
+.dk-showcase-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #18181b;
+    margin: 0;
+    position: relative;
+}
+
+.dk-showcase-title::after {
+    content: '';
+    position: absolute;
+    bottom: -13px;
+    right: 0;
+    width: 45px;
+    height: 3px;
+    background-color: #ef4056;
+    border-radius: 2px;
+}
+
+.dk-showcase-more {
+    font-size: 13px;
+    color: #008eb0 !important;
+    font-weight: bold;
+    text-decoration: none !important;
+    transition: color 0.2s ease;
+}
+
+.dk-showcase-more:hover {
+    color: #00b050 !important;
+}
+
+.dk-showcase-section .products.elements-grid {
+    margin-bottom: 0;
+    padding: 10px 0 0 0;
+}
+
+.dk-showcase-section .product-grid-item {
+    margin-bottom: 20px;
+    border: none !important;
+    background: transparent !important;
+}
+
+/* ----------------------------------------------------
+ * Templated Homepage Layout Elements
+ * ------------------------------------------------- */
+.main-templated-container {
+    max-width: 1250px !important;
+    padding: 0 15px;
+}
+
+.dk-home-hero {
+    margin: 20px 0 35px 0;
+    border-radius: 18px;
+    overflow: hidden;
+}
+
+.dk-fallback-main-banner {
+    background: linear-gradient(135deg, #1e1b4b 0%, #311042 100%);
+    min-height: 380px;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    padding: 60px;
+    color: #ffffff;
+    position: relative;
+    overflow: hidden;
+}
+
+.dk-fallback-main-banner::before {
+    content: '';
+    position: absolute;
+    top: -50px;
+    left: -50px;
+    width: 250px;
+    height: 250px;
+    background: radial-gradient(circle, rgba(239, 64, 86, 0.4) 0%, transparent 70%);
+    border-radius: 50%;
+}
+
+.dk-fallback-banner-content {
+    position: relative;
+    z-index: 5;
+    max-width: 500px;
+}
+
+.dk-fallback-banner-content h2 {
+    font-size: 32px;
+    font-weight: 800;
+    margin-bottom: 15px;
+    color: #ffffff;
+}
+
+.dk-fallback-banner-content p {
+    font-size: 16px;
+    line-height: 1.8;
+    color: #e4e4e7;
+    margin-bottom: 25px;
+}
+
+.dk-banner-btn {
+    display: inline-block;
+    padding: 12px 28px;
+    background: #ef4056;
+    color: #ffffff !important;
+    font-weight: bold;
+    border-radius: 10px;
+    text-decoration: none !important;
+    transition: all 0.25s ease;
+    box-shadow: 0 4px 15px rgba(239, 64, 86, 0.4);
+}
+
+.dk-banner-btn:hover {
+    background: #d13045;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(239, 64, 86, 0.5);
+}
+
+/* Dual Promo Banners */
+.dk-promo-banners-dual {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    background: transparent !important;
+    margin: 40px 0;
+}
+
+.dk-banner-item {
+    min-height: 220px;
+    border-radius: 16px;
+    display: flex;
+    align-items: flex-end;
+    padding: 25px;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+}
+
+.dk-banner-item.banner-left {
+    background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+}
+
+.dk-banner-item.banner-right {
+    background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+}
+
+.dk-banner-item::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 80%);
+    z-index: 1;
+}
+
+.dk-banner-item:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+}
+
+.dk-banner-overlay {
+    position: relative;
+    z-index: 5;
+    color: #ffffff;
+}
+
+.dk-banner-overlay h3 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 8px;
+}
+
+.dk-banner-overlay p {
+    font-size: 13px;
+    color: #e4e4e7;
+    margin-bottom: 15px;
+}
+
+.dk-banner-link {
+    display: inline-block;
+    padding: 6px 14px;
+    background: #ffffff;
+    color: #115e59 !important;
+    font-size: 12px;
+    font-weight: bold;
+    border-radius: 6px;
+    text-decoration: none !important;
+    transition: all 0.2s;
+}
+
+.dk-banner-item.banner-right .dk-banner-link {
+    color: #075985 !important;
+}
+
+.dk-banner-link:hover {
+    transform: scale(1.05);
+    background: #f4f4f5;
+}
+
+/* Quad Banners */
+.dk-promo-banners-quad {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px;
+    margin: 40px 0;
+}
+
+.dk-quad-item {
+    min-height: 120px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.03);
+}
+
+.dk-quad-item.q-one { background: linear-gradient(135deg, #a21caf 0%, #86198f 100%); }
+.dk-quad-item.q-two { background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%); }
+.dk-quad-item.q-three { background: linear-gradient(135deg, #b45309 0%, #92400e 100%); }
+.dk-quad-item.q-four { background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%); }
+
+.dk-quad-item:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.12);
+}
+
+.dk-quad-item a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    color: #ffffff !important;
+    font-size: 14px;
+    font-weight: bold;
+    text-decoration: none !important;
+}
+
+/* Responsive Grid */
+@media (max-width: 991px) {
+    .dk-promo-banners-quad {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .dk-fallback-main-banner {
+        padding: 30px;
+        min-height: 280px;
+    }
+    .dk-fallback-banner-content h2 {
+        font-size: 24px;
+    }
+    .dk-promo-banners-dual {
+        grid-template-columns: 1fr;
+    }
+    .dk-promo-banners-quad {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ----------------------------------------------------
+ * Templated Homepage Layout Elements
+ * ------------------------------------------------- */
+.dk-home-wrapper {
+    width: 100%;
+    position: relative;
+    background: #ffffff;
+    margin-bottom: 40px;
+}
+
+/* 2-Row Product Grid Layout for Showcases */
+.dk-showcase-products-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+    padding: 10px 0;
+    width: 100%;
+}
+
+/* Elegant Section Divider/Separator */
+.dk-section-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 15px;
+    margin: 45px 0;
+    width: 100%;
+    user-select: none;
+}
+
+.dk-divider-line {
+    flex-grow: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #e4e4e7 50%, transparent);
+}
+
+.dk-divider-icon {
+    font-size: 15px;
+    color: #ef4056;
+    opacity: 0.6;
+    animation: pulseDivider 2s infinite ease-in-out;
+}
+
+@keyframes pulseDivider {
+    0%, 100% { transform: scale(1); opacity: 0.5; }
+    50% { transform: scale(1.15); opacity: 0.8; }
+}
+
+/* Hide track margins since we are using grid now */
+.dk-showcase-card {
+    border-left: 1px solid #f4f4f5;
+    padding: 0 10px;
+}
+
+/* Responsive Grid adjustments */
+@media (max-width: 991px) {
+    .dk-showcase-products-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+@media (max-width: 768px) {
+    .dk-showcase-products-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+    }
+    
+    .dk-section-divider {
+        margin: 30px 0;
+    }
+}
+
+/* Custom Colored Showcase Section Tints */
+.dk-showcase-color-orange {
+    background: linear-gradient(180deg, #fffcf6 0%, #ffffff 100%) !important;
+    border: 1px solid #ffedd5 !important;
+}
+.dk-showcase-color-orange .dk-showcase-title::after { background-color: #f97316 !important; }
+
+.dk-showcase-color-rose {
+    background: linear-gradient(180deg, #fff1f2 0%, #ffffff 100%) !important;
+    border: 1px solid #fecdd3 !important;
+}
+.dk-showcase-color-rose .dk-showcase-title::after { background-color: #f43f5e !important; }
+
+.dk-showcase-color-blue {
+    background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%) !important;
+    border: 1px solid #bae6fd !important;
+}
+.dk-showcase-color-blue .dk-showcase-title::after { background-color: #0284c7 !important; }
+
+.dk-showcase-color-teal {
+    background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%) !important;
+    border: 1px solid #99f6e4 !important;
+}
+.dk-showcase-color-teal .dk-showcase-title::after { background-color: #0d9488 !important; }
+
+.dk-showcase-color-purple {
+    background: linear-gradient(180deg, #faf5ff 0%, #ffffff 100%) !important;
+    border: 1px solid #e9d5ff !important;
+}
+.dk-showcase-color-purple .dk-showcase-title::after { background-color: #a855f7 !important; }
+
+.dk-showcase-color-yellow {
+    background: linear-gradient(180deg, #fefce8 0%, #ffffff 100%) !important;
+    border: 1px solid #fef08a !important;
+}
+.dk-showcase-color-yellow .dk-showcase-title::after { background-color: #eab308 !important; }
+
+.dk-showcase-color-indigo {
+    background: linear-gradient(180deg, #e0e7ff 0%, #ffffff 100%) !important;
+    border: 1px solid #c7d2fe !important;
+}
+.dk-showcase-color-indigo .dk-showcase-title::after { background-color: #6366f1 !important; }
+
+/* ----------------------------------------------------
+ * Hide Text Attribute Labels (Color/Size names) on Product Card Images
+ * ------------------------------------------------- */
+.product-labels .attribute-label {
+    display: none !important;
+}
+
+
+
+
+
+
+
+

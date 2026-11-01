@@ -1,0 +1,2 @@
+# Allow WooCommerce Webhook Signature Header
+SetEnvIf X-WC-Webhook-Signature ^(.*)$ HTTP_X_WC_WEBHOOK_SIGNATURE=$1

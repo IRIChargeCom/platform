@@ -1,0 +1,154 @@
+# Copyright (C) 2023 Heidar Ammarloo
+# This file is distributed under the same license as the Dargah No Payment Gateway plugin.
+msgid ""
+msgstr ""
+"Project-Id-Version: Dargah No Payment Gateway 1.0.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/woocommerce-"
+"dargahno\n"
+"POT-Creation-Date: 2023-08-10T05:00:09+00:00\n"
+"PO-Revision-Date: 2023-08-10 08:42+0330\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fa_IR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n==0 || n==1);\n"
+"X-Generator: Poedit 3.0.1\n"
+"X-Domain: dargahno-for-woocommerce\n"
+
+#. Plugin Name of the plugin
+msgid "Dargah No Payment Gateway"
+msgstr "درگاه نو"
+
+#. Plugin URI of the plugin
+msgid "https://www.dargahno.com/"
+msgstr ""
+
+#. Description of the plugin
+msgid "Dargah No payment gateway for WooCommerce."
+msgstr "درگاه پرداخت درگاه نو برای پرداخت ووکامرس."
+
+#. Author of the plugin
+msgid "Heidar Ammarloo"
+msgstr "حیدر عمارلو"
+
+#. Author URI of the plugin
+msgid "https://www.onlinewebsite.ir/"
+msgstr ""
+
+#: dargahno.php:29
+msgid "Dargahno"
+msgstr "درگاه نو"
+
+#: dargahno.php:30
+msgid "Pay with DargahNo"
+msgstr "پرداخت با درگاه نو"
+
+#: dargahno.php:159
+msgid "Order Number {0}"
+msgstr "شماره سفار {0}"
+
+#: dargahno.php:217 dargahno.php:243
+msgid ""
+"The selected payment gateway is currently unavailable. Please use another "
+"payment gateway."
+msgstr ""
+"درگاه پرداخت انتخاب شده در حال حاضر در دسترس نمی باشد. لطفا از درگاه دیگری "
+"استفاده نمایید."
+
+#: dargahno.php:353
+msgid "please wait ..."
+msgstr "لطفا منتظر بمانید ..."
+
+#: dargahno.php:354
+msgid ""
+"Your payment is being processed. Please wait until the payment is confirmed. "
+"After confirming the payment, you will be automatically redirected to the "
+"order page."
+msgstr ""
+"پرداخت شما در حال پردازش می باشد. لطفا تا زمان تایید منتظر بمانید. بعد از "
+"تایید به صفحه سفارش هدایت خواهید شد."
+
+#: dargahno.php:359
+msgid "Back to the site"
+msgstr "برگشت به سایت"
+
+#: dargahno.php:368
+msgid "This operation is not allowed"
+msgstr "عملیات مورد نظر قابل اجرا نمی باشد"
+
+#: dargahno.php:381
+msgid "This order has already been processed and completed."
+msgstr "این سفارش قبلا پردازش و تکمیل شده است."
+
+#: dargahno.php:452
+msgid "Check Payment"
+msgstr "بررسی پرداخت"
+
+#: dargahno.php:530
+msgid "Success Pm"
+msgstr "متن پیام پرداخت موفق"
+
+#: dargahno.php:532
+msgid "Text After Success Payment"
+msgstr "متن نمایشی به کاربر بعد از انجام عملیان پرداخت موفق"
+
+#: dargahno.php:533
+msgid "Thank you for your payment"
+msgstr "از سفارش شما سپاسگزاریم"
+
+#: dargahno.php:537
+msgid "Order Items Title"
+msgstr "عنوان محصولات سفارش"
+
+#. translators: %s: URL
+#: dargahno.php:539 dargahno.php:542
+msgid ""
+"By activating this option, the list of product titles will be sent to the "
+"bank's payment gateway."
+msgstr "با فعال سازی این گزینه، عناوین محصولات به درگاه ارسال خواهد شد."
+
+#: dargahno.php:545
+msgid "Optimizing the user address"
+msgstr "بهینه سازی آدرس پرداخت کاربر"
+
+#: dargahno.php:547
+msgid ""
+"By activating this section, the order of the province and city will be "
+"sorted in the address section during the purchase."
+msgstr ""
+"با فعال سازی این گزینه ترتیب کشور ، استان، شهر و  آدرس کاربر مرتب سازی خواهد "
+"شد."
+
+#. translators: %s: URL
+#: dargahno.php:550
+msgid ""
+"By default, in the user's address field, the name of the city is before the "
+"province. By activating this section, this arrangement will be arranged."
+msgstr ""
+"به حالت پیش فرض آدرس کاربر به ترتیل آدرس ، شهر ، استان و کشور می باشد. با "
+"فعال سازی این گزینه مرتب خواهد شد."
+
+#: dargahno.php:553
+msgid "Iranian currency units"
+msgstr "واحدهای پول ایران"
+
+#: dargahno.php:555
+msgid ""
+"Activate currency units for Iran such as Tomans, Rials, Thousand Tomans."
+msgstr ""
+"با فعال سازی این گزینه واحد های پولی ایران شامل ریال، تومان، هزار تومان "
+"و ... به واحدهای پولی ووکامرس اضافه خواهد شد."
+
+#. translators: %s: URL
+#: dargahno.php:558
+msgid ""
+"Currency units for Iran may be enabled by default in your WooCommerce and "
+"there is no need to activate this option."
+msgstr ""
+"واخدهای پولی ممکن است توسط افزونه های دیگری به ووکامرس اضافه شده باشند و "
+"نیازی به فعال سازی این قسمت نباشد."
+
+msgid "Your transaction was not confirmed."
+msgstr "تراکنش شما تایید نشد."

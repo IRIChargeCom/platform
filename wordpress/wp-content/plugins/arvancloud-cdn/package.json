@@ -1,0 +1,13 @@
+{
+    "name": "arvancloud-cdn-for-wordpress",
+    "version": "0.0.1",
+    "description": "Content Delivery Network plugin for wordpress",
+    "author": "Khorshid <info@khorshidlab.com> (https://khorshidlab.com)",
+    "devDependencies": {
+        "grunt": "1.6.1"
+    },
+    "dependencies": {
+        "grunt-contrib-compass": "^1.1.1",
+        "grunt-contrib-watch": "^1.1.0"
+    }
+}

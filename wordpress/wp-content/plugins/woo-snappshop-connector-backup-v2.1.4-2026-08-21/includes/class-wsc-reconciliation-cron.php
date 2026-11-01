@@ -1,0 +1,202 @@
+<?php
+/**
+ * فایل: includes/class-wsc-reconciliation-cron.php
+ * کرون‌جاب خودکار جهت بررسی و رفع مغایرت موجودی و قیمت بین ووکامرس و اسنپ‌شاپ
+ * 
+ * @package WooCommerce SnappShop Connector
+ * @since 2.1.5
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+class WSC_Reconciliation_Cron {
+
+    const HOOK_NAME = 'wsc_reconcile_mismatched_products';
+    const LOCK_TRANSIENT = 'wsc_reconciliation_running';
+
+    public function __construct() {
+        add_action( 'init', array( $this, 'schedule_events_if_needed' ) );
+        add_action( self::HOOK_NAME, array( $this, 'run_reconciliation' ) );
+        add_filter( 'cron_schedules', array( $this, 'add_cron_intervals' ) );
+    }
+
+    /**
+     * افزودن بازه‌های زمانی اختصاصی به کرون وردپرس
+     *
+     * @param array $schedules
+     * @return array
+     */
+    public function add_cron_intervals( $schedules ) {
+        if ( ! isset( $schedules['every_thirty_minutes'] ) ) {
+            $schedules['every_thirty_minutes'] = array(
+                'interval' => 1800,
+                'display'  => __( 'هر ۳۰ دقیقه', 'woo-snappshop-connector' )
+            );
+        }
+        if ( ! isset( $schedules['every_hour'] ) ) {
+            $schedules['every_hour'] = array(
+                'interval' => 3600,
+                'display'  => __( 'هر یک ساعت', 'woo-snappshop-connector' )
+            );
+        }
+        if ( ! isset( $schedules['every_two_hours'] ) ) {
+            $schedules['every_two_hours'] = array(
+                'interval' => 7200,
+                'display'  => __( 'هر ۲ ساعت', 'woo-snappshop-connector' )
+            );
+        }
+        if ( ! isset( $schedules['every_six_hours'] ) ) {
+            $schedules['every_six_hours'] = array(
+                'interval' => 21600,
+                'display'  => __( 'هر ۶ ساعت', 'woo-snappshop-connector' )
+            );
+        }
+        return $schedules;
+    }
+
+    /**
+     * زمان‌بندی رویداد کرون در صورت فعال بودن در تنظیمات
+     */
+    public function schedule_events_if_needed() {
+        if ( wp_doing_ajax() || wp_doing_cron() ) {
+            return;
+        }
+
+        $enabled = (bool) WSC_Settings::get( 'enable_auto_reconciliation', 1 );
+        $interval = WSC_Settings::get( 'auto_reconciliation_interval', 'every_hour' );
+
+        $timestamp = wp_next_scheduled( self::HOOK_NAME );
+
+        if ( ! $enabled ) {
+            if ( $timestamp ) {
+                wp_unschedule_event( $timestamp, self::HOOK_NAME );
+            }
+            return;
+        }
+
+        if ( ! $timestamp ) {
+            wp_schedule_event( time() + 300, $interval, self::HOOK_NAME, array() );
+        }
+    }
+
+    /**
+     * اجرای خودکار مغایرت‌گیری و همگام‌سازی
+     */
+    public function run_reconciliation() {
+        if ( ! class_exists( 'WooCommerce' ) ) {
+            return;
+        }
+
+        $enabled = (bool) WSC_Settings::get( 'enable_auto_reconciliation', 1 );
+        if ( ! $enabled ) {
+            return;
+        }
+
+        // جلوگیری از اجرای موازی با transient lock
+        if ( get_transient( self::LOCK_TRANSIENT ) ) {
+            WSC_Logger::info( 'WSC Reconciliation: Already running. Skipping this cycle.' );
+            return;
+        }
+        set_transient( self::LOCK_TRANSIENT, true, 600 );
+
+        try {
+            $mismatched_ids = $this->get_mismatched_product_ids( 100 );
+
+            if ( empty( $mismatched_ids ) ) {
+                WSC_Logger::info( 'WSC Reconciliation: No mismatched products found. Everything is in sync.' );
+                delete_transient( self::LOCK_TRANSIENT );
+                return;
+            }
+
+            WSC_Logger::info( sprintf( 'WSC Reconciliation: Found %d mismatched products. Starting bulk sync...', count( $mismatched_ids ) ) );
+
+            $coordinator = WSC_Plugin::get_instance()->get_sync_coordinator();
+            $result = $coordinator->sync_products_bulk( $mismatched_ids );
+
+            if ( is_array( $result ) && isset( $result['stats'] ) ) {
+                WSC_Logger::info( sprintf(
+                    'WSC Reconciliation completed: Total: %d, Success: %d, Failed: %d',
+                    $result['stats']['total'],
+                    $result['stats']['success'],
+                    $result['stats']['failed']
+                ) );
+            }
+            // بررسی و کشف خودکار محصولات جدید ثبت شده در اسنپ (هر ۱۲ ساعت یک‌بار)
+            $last_auto_fetch = (int) get_option( 'wsc_last_auto_id_fetch_time', 0 );
+            if ( time() - $last_auto_fetch > 12 * HOUR_IN_SECONDS ) {
+                update_option( 'wsc_last_auto_id_fetch_time', time() );
+                $queue = WSC_Plugin::get_instance()->get_queue_manager();
+                $queue->schedule_id_fetch_job( 1 );
+                WSC_Logger::info( 'WSC Reconciliation: Triggered background auto-discovery for newly created products in Snapp.' );
+            }
+        } catch ( Exception $e ) {
+            WSC_Logger::error( 'WSC Reconciliation Exception: ' . $e->getMessage() );
+        }
+
+        delete_transient( self::LOCK_TRANSIENT );
+    }
+
+    /**
+     * استخراج شناسه‌های محصولات دارای مغایرت با اولویت کالاهای ناموجود
+     *
+     * @param int $limit
+     * @return array
+     */
+    public function get_mismatched_product_ids( $limit = 100 ) {
+        global $wpdb;
+
+        $map_table = $wpdb->prefix . WSC_MAPPING_TABLE;
+        $default_percent = (float) WSC_Settings::get( 'default_price_percent', 0 );
+
+        // کوئری مستقیم SQL با بهینه‌سازی بالا و بدون لود کردن آبجکت‌های سنگین
+        $sql = "
+            SELECT 
+                p.ID,
+                IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) AS wc_stock,
+                m.snapp_stock,
+                IFNULL(CAST(pm_price.meta_value AS DECIMAL(15,2)), 0) AS wc_price,
+                IFNULL(CAST(pm_manual.meta_value AS DECIMAL(15,2)), 0) AS manual_price,
+                m.snapp_price,
+                CASE 
+                    WHEN (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) <= 0 AND m.snapp_stock > 0) THEN 1
+                    WHEN (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) != m.snapp_stock) THEN 2
+                    ELSE 3
+                END AS priority_level
+            FROM {$wpdb->posts} p
+            INNER JOIN {$wpdb->postmeta} pm_sku ON (p.ID = pm_sku.post_id AND pm_sku.meta_key = '_sku')
+            INNER JOIN {$map_table} m ON (pm_sku.meta_value = m.wc_variation_sku AND m.is_ignored = 0)
+            LEFT JOIN {$wpdb->postmeta} pm_stock ON (p.ID = pm_stock.post_id AND pm_stock.meta_key = '_stock')
+            LEFT JOIN {$wpdb->postmeta} pm_price ON (p.ID = pm_price.post_id AND pm_price.meta_key = '_price')
+            LEFT JOIN {$wpdb->postmeta} pm_manual ON (p.ID = pm_manual.post_id AND pm_manual.meta_key = '_snappshop_manual_price')
+            WHERE p.post_type IN ('product', 'product_variation')
+              AND p.post_status = 'publish'
+              AND pm_sku.meta_value != ''
+              AND (
+                  (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) != m.snapp_stock)
+                  OR (
+                      m.snapp_price != (
+                          CASE 
+                              WHEN IFNULL(CAST(pm_manual.meta_value AS DECIMAL(15,2)), 0) > 0 
+                                  THEN ROUND(CAST(pm_manual.meta_value AS DECIMAL(15,2)), -2)
+                              WHEN {$default_percent} > 0 
+                                  THEN ROUND(CAST(pm_price.meta_value AS DECIMAL(15,2)) * (1 + ({$default_percent} / 100)), -2)
+                              ELSE ROUND(CAST(pm_price.meta_value AS DECIMAL(15,2)), -2)
+                          END
+                      )
+                  )
+              )
+            ORDER BY priority_level ASC, p.ID DESC
+            LIMIT %d
+        ";
+
+        $results = $wpdb->get_results( $wpdb->prepare( $sql, $limit ) );
+
+        if ( empty( $results ) ) {
+            return array();
+        }
+
+        return array_unique( array_map( 'intval', wp_list_pluck( $results, 'ID' ) ) );
+    }
+}

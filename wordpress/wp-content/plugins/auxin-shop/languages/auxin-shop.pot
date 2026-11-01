@@ -1,0 +1,3205 @@
+# Copyright (C) 2024 averta
+# This file is distributed under the same license as the Phlox Shop plugin.
+msgid ""
+msgstr ""
+"Project-Id-Version: Phlox Shop 2.1.5\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/auxin-shop\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2024-12-16T05:21:53+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.8.1\n"
+"X-Domain: auxin-shop\n"
+
+#. Plugin Name of the plugin
+#: auxin-shop.php:88
+msgid "Phlox Shop"
+msgstr ""
+
+#. Plugin URI of the plugin
+msgid "http://phlox.pro/"
+msgstr ""
+
+#. Description of the plugin
+msgid "Make a shop in easiest way using phlox theme."
+msgstr ""
+
+#. Author of the plugin
+msgid "averta"
+msgstr ""
+
+#. Author URI of the plugin
+msgid "http://averta.net"
+msgstr ""
+
+#: admin/includes/admin-functions.php:13
+msgid "Add"
+msgstr ""
+
+#: admin/includes/admin-functions.php:15
+msgid "Meta Name"
+msgstr ""
+
+#: admin/includes/admin-functions.php:16
+msgid "Meta Value"
+msgstr ""
+
+#: admin/includes/admin-functions.php:17
+msgid "Delete"
+msgstr ""
+
+#: admin/includes/admin-hooks.php:26
+msgid "Product Options"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:27
+#: includes/elements/elementor/widgets/advanced-recent-products.php:993
+#: includes/elements/elementor/widgets/products-parallax.php:918
+#: includes/elements/elementor/widgets/recent-products-carousel.php:867
+msgid "Product Info"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:31
+msgid "Product Template"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:32
+#: includes/general-hooks.php:443
+msgid "Specifies the single product layout."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:32
+#: includes/general-hooks.php:443
+msgid "%s Note%s: In order to use of \"Slider\", \"Wide\" & \"Centered wide\" templates, you are expected to install and activate \"Master Slider\" plugin."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:37
+#: admin/includes/metaboxes/metabox-fields-product-info.php:81
+#: admin/includes/metaboxes/metabox-fields-product-info.php:101
+#: admin/includes/metaboxes/metabox-fields-product-info.php:135
+#: admin/includes/metaboxes/metabox-fields-product-info.php:182
+#: admin/includes/metaboxes/metabox-fields-product-info.php:207
+#: admin/includes/metaboxes/metabox-fields-product-info.php:233
+#: admin/includes/metaboxes/metabox-fields-product-info.php:252
+#: admin/includes/metaboxes/metabox-fields-product-info.php:267
+#: admin/includes/metaboxes/metabox-fields-product-info.php:324
+#: admin/includes/metaboxes/metabox-fields-product-info.php:337
+#: admin/includes/metaboxes/metabox-fields-product-info.php:350
+#: admin/includes/metaboxes/metabox-fields-product-info.php:363
+#: admin/includes/metaboxes/metabox-fields-product-info.php:376
+#: admin/includes/metaboxes/metabox-fields-product-info.php:389
+#: admin/includes/metaboxes/metabox-fields-product-related.php:36
+#: admin/includes/metaboxes/metabox-fields-product-related.php:69
+#: admin/includes/metaboxes/metabox-fields-product-related.php:90
+#: admin/includes/metaboxes/metabox-fields-product-related.php:114
+#: admin/includes/metaboxes/metabox-fields-product-related.php:138
+#: admin/includes/metaboxes/metabox-fields-product-related.php:158
+#: admin/includes/metaboxes/metabox-fields-product-related.php:178
+#: admin/includes/metaboxes/metabox-fields-product-related.php:198
+#: admin/includes/metaboxes/metabox-fields-product-related.php:218
+#: admin/includes/metaboxes/metabox-fields-product-related.php:238
+msgid "Theme Default"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:41
+#: includes/general-hooks.php:453
+msgid "Slider"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:45
+#: includes/general-hooks.php:457
+msgid "Grid gallery"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:49
+#: includes/general-hooks.php:461
+msgid "Stack gallery"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:53
+#: includes/general-hooks.php:465
+msgid "Sticky gallery"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:57
+#: includes/general-hooks.php:469
+msgid "Wide"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:61
+#: includes/general-hooks.php:473
+msgid "Centered wide"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:69
+#: includes/general-hooks.php:483
+msgid "Use default WooCommerce Slider"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:70
+#: includes/general-hooks.php:484
+msgid "Enable this to use default WooCommerce Slider instead of Master Slider as product images."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:82
+#: admin/includes/metaboxes/metabox-fields-product-info.php:253
+#: admin/includes/metaboxes/metabox-fields-product-info.php:268
+#: admin/includes/metaboxes/metabox-fields-product-info.php:325
+#: admin/includes/metaboxes/metabox-fields-product-info.php:338
+#: admin/includes/metaboxes/metabox-fields-product-info.php:351
+#: admin/includes/metaboxes/metabox-fields-product-info.php:364
+#: admin/includes/metaboxes/metabox-fields-product-info.php:377
+#: admin/includes/metaboxes/metabox-fields-product-info.php:390
+#: admin/includes/metaboxes/metabox-fields-product-related.php:37
+#: admin/includes/metaboxes/metabox-fields-product-related.php:139
+#: admin/includes/metaboxes/metabox-fields-product-related.php:159
+#: admin/includes/metaboxes/metabox-fields-product-related.php:179
+#: admin/includes/metaboxes/metabox-fields-product-related.php:199
+#: admin/includes/metaboxes/metabox-fields-product-related.php:219
+#: admin/includes/metaboxes/metabox-fields-product-related.php:239
+msgid "Yes"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:83
+#: admin/includes/metaboxes/metabox-fields-product-info.php:254
+#: admin/includes/metaboxes/metabox-fields-product-info.php:269
+#: admin/includes/metaboxes/metabox-fields-product-info.php:326
+#: admin/includes/metaboxes/metabox-fields-product-info.php:339
+#: admin/includes/metaboxes/metabox-fields-product-info.php:352
+#: admin/includes/metaboxes/metabox-fields-product-info.php:365
+#: admin/includes/metaboxes/metabox-fields-product-info.php:378
+#: admin/includes/metaboxes/metabox-fields-product-info.php:391
+#: admin/includes/metaboxes/metabox-fields-product-related.php:38
+#: admin/includes/metaboxes/metabox-fields-product-related.php:140
+#: admin/includes/metaboxes/metabox-fields-product-related.php:160
+#: admin/includes/metaboxes/metabox-fields-product-related.php:180
+#: admin/includes/metaboxes/metabox-fields-product-related.php:200
+#: admin/includes/metaboxes/metabox-fields-product-related.php:220
+#: admin/includes/metaboxes/metabox-fields-product-related.php:240
+msgid "No"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:89
+#: includes/general-hooks.php:693
+msgid "Grid/Masonry template"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:90
+#: includes/general-hooks.php:694
+msgid "Choose your grid/masonry template."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:105
+#: includes/general-hooks.php:707
+msgid "Grid"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:109
+#: includes/general-hooks.php:711
+msgid "Masonry"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:118
+#: includes/general-hooks.php:720
+msgid "Image Aspect Ratio"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:136
+#: includes/elements/advanced-recent-products.php:127
+#: includes/elements/elementor/widgets/advanced-recent-products.php:339
+#: includes/elements/elementor/widgets/products-parallax.php:282
+#: includes/elements/elementor/widgets/recent-products-carousel.php:336
+#: includes/elements/products-parallax.php:108
+#: includes/elements/recent-products-carousel.php:122
+#: includes/general-hooks.php:81
+#: includes/general-hooks.php:738
+#: includes/general-hooks.php:2441
+msgid "Horizontal 4:3"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:137
+#: includes/elements/advanced-recent-products.php:128
+#: includes/elements/elementor/widgets/advanced-recent-products.php:340
+#: includes/elements/elementor/widgets/products-parallax.php:283
+#: includes/elements/elementor/widgets/recent-products-carousel.php:337
+#: includes/elements/products-parallax.php:109
+#: includes/elements/recent-products-carousel.php:123
+#: includes/general-hooks.php:82
+#: includes/general-hooks.php:739
+#: includes/general-hooks.php:2442
+msgid "Horizontal 16:9"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:138
+#: includes/elements/advanced-recent-products.php:129
+#: includes/elements/elementor/widgets/advanced-recent-products.php:341
+#: includes/elements/elementor/widgets/products-parallax.php:284
+#: includes/elements/elementor/widgets/recent-products-carousel.php:338
+#: includes/elements/products-parallax.php:110
+#: includes/elements/recent-products-carousel.php:124
+#: includes/general-hooks.php:83
+#: includes/general-hooks.php:740
+#: includes/general-hooks.php:2443
+msgid "Square 1:1"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:139
+#: includes/elements/advanced-recent-products.php:131
+#: includes/elements/elementor/widgets/advanced-recent-products.php:343
+#: includes/elements/elementor/widgets/products-parallax.php:285
+#: includes/elements/elementor/widgets/recent-products-carousel.php:339
+#: includes/elements/products-parallax.php:111
+#: includes/elements/recent-products-carousel.php:125
+#: includes/general-hooks.php:84
+#: includes/general-hooks.php:741
+#: includes/general-hooks.php:2444
+msgid "Vertical 3:4"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:145
+#: includes/general-hooks.php:748
+msgid "Space"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:146
+msgid "Specifies space between items in pixels. Leave empty to use theme default"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:165
+#: admin/includes/metaboxes/metabox-fields-product-related.php:78
+#: includes/general-hooks.php:770
+#: includes/general-hooks.php:2407
+msgid "Number of Columns"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:190
+#: includes/general-hooks.php:796
+msgid "Number of Columns in Tablet"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:208
+#: includes/elements/elementor/widgets/advanced-recent-products.php:146
+#: includes/elements/elementor/widgets/advanced-recent-products.php:164
+#: includes/elements/elementor/widgets/recent-products-carousel.php:145
+msgid "Inherited from larger"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:216
+#: includes/general-hooks.php:823
+msgid "Number of Columns in Mobile"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:240
+#: includes/general-hooks.php:848
+msgid "Sticky Side Area"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:241
+#: includes/general-hooks.php:849
+msgid "Enable it to stick the side area on page while scrolling.."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:260
+msgid "Display Next & Previous portfolios"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:274
+#: includes/general-hooks.php:909
+msgid "Skin for Next & Previous Links"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:275
+#: includes/general-hooks.php:910
+msgid "Specifies the skin for next and previous navigation block."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:286
+#: includes/general-hooks.php:1273
+#: includes/general-hooks.php:2440
+#: includes/woo-functions.php:67
+#: public/templates/woocommerce/loop/orderby.php:23
+msgid "Default"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:290
+#: includes/general-hooks.php:923
+msgid "Minimal (default)"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:294
+#: includes/general-hooks.php:927
+msgid "Thumbnail with Arrow"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:298
+#: includes/general-hooks.php:931
+msgid "Thumbnail without Arrow"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:302
+#: includes/general-hooks.php:935
+msgid "Navigation with Light Background"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:306
+#: includes/general-hooks.php:939
+msgid "Navigation with Dark Background"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:310
+#: includes/general-hooks.php:943
+msgid "Sticky Thumbnail with Arrow"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:319
+#: includes/general-hooks.php:952
+msgid "Display Single Star Ratings"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:320
+#: includes/general-hooks.php:953
+msgid "Enable it to display star ratings section in single product."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:332
+#: includes/general-hooks.php:2702
+msgid "Display Single Product Wishlist"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:333
+#: includes/general-hooks.php:2703
+msgid "Enable it to display wishlist section in single product."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:345
+#: includes/general-hooks.php:963
+msgid "Display Single Product Share"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:346
+#: includes/general-hooks.php:964
+msgid "Enable it to display Share section in single product."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:358
+#: includes/general-hooks.php:1116
+msgid "Display Single Product SKU"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:359
+#: includes/general-hooks.php:1117
+msgid "Enable it to display SKU section in single product."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:371
+#: includes/general-hooks.php:1127
+msgid "Display Single Product Categories"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:372
+#: includes/general-hooks.php:1128
+msgid "Enable it to display category section in single product."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:384
+#: includes/general-hooks.php:1138
+msgid "Display Single Product Tags"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:385
+#: includes/general-hooks.php:1139
+msgid "Enable it to display Tag section in single product."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:397
+msgid "Custom Featured Color?"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:398
+msgid "By default custom feature color of all products are the same as the color defined in theme options. You have to enable this option if you want to define custom feature color for this product."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:405
+msgid "Featured Color"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-info.php:406
+msgid "Custom featured color for this post."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:27
+#: includes/general-hooks.php:2340
+#: includes/general-hooks.php:2370
+#: public/templates/woocommerce/single-product/related.php:37
+msgid "Related Products"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:31
+#: includes/general-hooks.php:2345
+msgid "Display Related Products"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:32
+#: includes/general-hooks.php:2346
+msgid "Enable it to display related products section on single product page."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:44
+#: includes/general-hooks.php:2357
+msgid "Label of Related Section"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:45
+msgid "Specifies the label of related items section. Leave empty to use theme default."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:58
+#: includes/general-hooks.php:2386
+msgid "Related Items Type"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:59
+#: includes/general-hooks.php:2387
+msgid "Specifies the appearance type for related product element."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:97
+#: includes/general-hooks.php:2451
+msgid "Number of carousel pages"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:121
+#: includes/general-hooks.php:2476
+msgid "Auto Play Carousel"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:146
+#: includes/general-hooks.php:2525
+msgid "Align Center"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:147
+#: includes/general-hooks.php:2526
+msgid "Enable it to make related products section text center."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:166
+#: includes/general-hooks.php:2543
+msgid "Full Width Related Section"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:167
+#: includes/general-hooks.php:2544
+msgid "Enable it to make related products section full width."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:186
+#: includes/general-hooks.php:2561
+msgid "Snap Related Items"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:187
+#: includes/general-hooks.php:2562
+msgid "Enable it to remove space between related product items."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:206
+#: includes/general-hooks.php:310
+#: includes/general-hooks.php:2579
+msgid "Display Product Categories"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:207
+#: includes/general-hooks.php:2580
+msgid "Enable it to display the categories of each product item in related products section."
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:226
+#: includes/general-hooks.php:2597
+msgid "Display Product Star Review"
+msgstr ""
+
+#: admin/includes/metaboxes/metabox-fields-product-related.php:227
+#: includes/general-hooks.php:2598
+msgid "Enable it to display the star reviews of each product item in related products section."
+msgstr ""
+
+#: auxin-shop.php:55
+msgid "Phlox Core Elements"
+msgstr ""
+
+#: auxin-shop.php:63
+msgid "WooCommerce"
+msgstr ""
+
+#: auxin-shop.php:74
+msgid "Phlox Pro"
+msgstr ""
+
+#: includes/classes/class-auxin-plugin-requirements.php:74
+msgid "%s plugin has been disabled automatically due to following reason:"
+msgstr ""
+
+#: includes/classes/class-auxin-plugin-requirements.php:97
+msgid "Note for admin"
+msgstr ""
+
+#: includes/classes/class-auxin-plugin-requirements.php:229
+msgid "%s plugin is required in order to use this plugin. Please install and activate the plugin."
+msgstr ""
+
+#: includes/classes/class-auxin-plugin-requirements.php:230
+#: includes/classes/class-auxin-plugin-requirements.php:331
+#: includes/classes/class-auxin-plugin-requirements.php:356
+msgid "How to upgrade"
+msgstr ""
+
+#: includes/classes/class-auxin-plugin-requirements.php:250
+msgid "The plugin requires %s plugin version %s or higher (current version is %s). Please update it to the latest version."
+msgstr ""
+
+#: includes/classes/class-auxin-plugin-requirements.php:330
+msgid "%s theme requires %s plugin version %s or higher in order to function property. Your current plugin version is %s, please update it to latest version."
+msgstr ""
+
+#: includes/classes/class-auxin-plugin-requirements.php:355
+msgid "The plugin requires %s theme version %s or higher in order to function property. Your current theme version is %s, please %s update to latest version %s."
+msgstr ""
+
+#: includes/classes/class-auxin-plugin-requirements.php:367
+msgid "%s path while checking the availability of theme not found."
+msgstr ""
+
+#: includes/classes/class-auxin-plugin-requirements.php:372
+msgid "%s function callback while checking the availability of theme not found."
+msgstr ""
+
+#: includes/classes/class-auxin-plugin-requirements.php:409
+msgid "PHP version %s or above is required for this plugin while your the current PHP version is %s."
+msgstr ""
+
+#: includes/classes/wishlist/class-auxshp-wishlist.php:48
+#: includes/general-hooks.php:2687
+msgid "Wishlist"
+msgstr ""
+
+#: includes/classes/wishlist/class-auxshp-wishlist.php:76
+#: includes/classes/wishlist/class-auxshp-wishlist.php:90
+#: public/templates/woocommerce/single-product/wishlist.php:39
+msgid "Remove from wishlist"
+msgstr ""
+
+#: includes/classes/wishlist/class-auxshp-wishlist.php:79
+#: includes/classes/wishlist/class-auxshp-wishlist.php:93
+#: includes/classes/wishlist/class-auxshp-wishlist.php:118
+#: includes/classes/wishlist/class-auxshp-wishlist.php:134
+msgid "Sorry! An error accrued"
+msgstr ""
+
+#: includes/classes/wishlist/class-auxshp-wishlist.php:115
+#: includes/classes/wishlist/class-auxshp-wishlist.php:131
+#: public/templates/woocommerce/single-product/wishlist.php:35
+msgid "Add to wishlist"
+msgstr ""
+
+#: includes/classes/wishlist/class-auxshp-wishlist.php:115
+#: includes/classes/wishlist/class-auxshp-wishlist.php:131
+#: includes/classes/wishlist/class-auxshp-wishlist.php:200
+msgid "Your wishlist is empty."
+msgstr ""
+
+#: includes/classes/wishlist/class-auxshp-wishlist.php:212
+#: public/templates/woocommerce/cart/cart.php:40
+#: public/templates/woocommerce/cart/cart.php:96
+#: public/templates/woocommerce/checkout/review-order.php:31
+msgid "Product"
+msgstr ""
+
+#: includes/classes/wishlist/class-auxshp-wishlist.php:214
+#: includes/elements/elementor/widgets/advanced-recent-products.php:906
+#: includes/elements/elementor/widgets/products-parallax.php:812
+#: includes/elements/elementor/widgets/recent-products-carousel.php:761
+#: includes/general-hooks.php:2899
+#: public/templates/woocommerce/cart/cart.php:42
+#: public/templates/woocommerce/cart/cart.php:120
+msgid "Price"
+msgstr ""
+
+#: includes/classes/wishlist/class-auxshp-wishlist.php:215
+msgid "Stock Status"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:15
+#: includes/elements/elementor/widgets/advanced-recent-products.php:50
+msgid "Advance Products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:18
+msgid "a Advance Widget for Display Your Store's Products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:40
+#: includes/elements/elementor/widgets/advanced-recent-products.php:447
+msgid "Products Type"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:47
+#: includes/elements/elementor/widgets/advanced-recent-products.php:451
+msgid "Recent Products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:48
+#: includes/elements/elementor/widgets/advanced-recent-products.php:452
+msgid "Featured Products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:49
+#: includes/elements/elementor/widgets/advanced-recent-products.php:453
+msgid "Top Rated Products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:50
+#: includes/elements/elementor/widgets/advanced-recent-products.php:454
+msgid "Best Selling Products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:51
+#: includes/elements/elementor/widgets/advanced-recent-products.php:455
+msgid "On Sale Products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:52
+#: includes/elements/elementor/widgets/advanced-recent-products.php:456
+msgid "Deal Products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:61
+#: includes/elements/advanced-recent-products.php:165
+#: includes/elements/elementor/widgets/advanced-recent-products.php:495
+#: includes/elements/elementor/widgets/advanced-recent-products.php:819
+#: includes/elements/elementor/widgets/products-parallax.php:394
+#: includes/elements/elementor/widgets/products-parallax.php:706
+#: includes/elements/elementor/widgets/recent-products-carousel.php:585
+#: includes/elements/elementor/widgets/recent-products-carousel.php:655
+#: includes/elements/products-parallax.php:41
+#: includes/elements/products-parallax.php:147
+#: includes/elements/recent-products-carousel.php:41
+#: includes/elements/recent-products-carousel.php:161
+#: includes/general-hooks.php:2888
+#: includes/general-hooks.php:3084
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:73
+msgid "Title"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:62
+msgid "Advance products title, leave it empty if you don`t need title."
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:75
+#: includes/elements/products-parallax.php:55
+#: includes/elements/recent-products-carousel.php:55
+msgid "Subtitle"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:76
+#: includes/elements/products-parallax.php:56
+#: includes/elements/recent-products-carousel.php:56
+msgid "Recent products subtitle, leave it empty if you don`t need title."
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:89
+#: includes/elements/elementor/widgets/advanced-recent-products.php:465
+#: includes/elements/elementor/widgets/products-parallax.php:352
+#: includes/elements/elementor/widgets/recent-products-carousel.php:542
+#: includes/elements/products-parallax.php:69
+#: includes/elements/recent-products-carousel.php:69
+msgid "Categories"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:90
+#: includes/elements/elementor/widgets/products-parallax.php:353
+#: includes/elements/elementor/widgets/recent-products-carousel.php:543
+#: includes/elements/products-parallax.php:70
+#: includes/elements/recent-products-carousel.php:70
+msgid "Specifies a category that you want to show posts from it."
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:105
+#: includes/elements/elementor/widgets/advanced-recent-products.php:251
+#: includes/elements/elementor/widgets/products-parallax.php:364
+#: includes/elements/recent-products-carousel.php:85
+msgid "Number of posts to show"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:115
+#: includes/elements/elementor/widgets/advanced-recent-products.php:440
+#: includes/elements/elementor/widgets/products-parallax.php:345
+#: includes/elements/elementor/widgets/recent-products-carousel.php:535
+msgid "Query"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:119
+#: includes/elements/elementor/widgets/advanced-recent-products.php:335
+#: includes/elements/elementor/widgets/products-parallax.php:278
+#: includes/elements/elementor/widgets/recent-products-carousel.php:332
+#: includes/elements/products-parallax.php:100
+#: includes/elements/recent-products-carousel.php:114
+#: includes/general-hooks.php:2427
+msgid "Image aspect ratio"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:130
+#: includes/elements/elementor/widgets/advanced-recent-products.php:342
+msgid "Vertical 1.15:1"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:132
+#: includes/elements/elementor/widgets/advanced-recent-products.php:344
+#: includes/elements/elementor/widgets/products-parallax.php:286
+#: includes/elements/elementor/widgets/recent-products-carousel.php:340
+#: includes/elements/products-parallax.php:112
+#: includes/elements/recent-products-carousel.php:126
+msgid "Vertical 2:3"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:142
+#: includes/elements/products-parallax.php:124
+#: includes/elements/recent-products-carousel.php:138
+msgid "Exclude posts without media"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:155
+#: includes/elements/elementor/widgets/advanced-recent-products.php:489
+#: includes/elements/elementor/widgets/products-parallax.php:388
+#: includes/elements/elementor/widgets/recent-products-carousel.php:579
+#: includes/elements/products-parallax.php:137
+#: includes/elements/recent-products-carousel.php:151
+msgid "Order by"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:163
+#: includes/elements/elementor/widgets/advanced-recent-products.php:493
+#: includes/elements/elementor/widgets/products-parallax.php:392
+#: includes/elements/elementor/widgets/recent-products-carousel.php:583
+#: includes/elements/products-parallax.php:145
+#: includes/elements/recent-products-carousel.php:159
+msgid "Date"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:164
+#: includes/elements/elementor/widgets/advanced-recent-products.php:494
+#: includes/elements/elementor/widgets/products-parallax.php:393
+#: includes/elements/elementor/widgets/recent-products-carousel.php:584
+#: includes/elements/products-parallax.php:146
+#: includes/elements/recent-products-carousel.php:160
+msgid "Menu Order"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:166
+#: includes/elements/elementor/widgets/advanced-recent-products.php:496
+#: includes/elements/elementor/widgets/products-parallax.php:395
+#: includes/elements/elementor/widgets/recent-products-carousel.php:586
+#: includes/elements/products-parallax.php:148
+#: includes/elements/recent-products-carousel.php:162
+msgid "ID"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:167
+#: includes/elements/elementor/widgets/advanced-recent-products.php:497
+#: includes/elements/elementor/widgets/products-parallax.php:396
+#: includes/elements/elementor/widgets/recent-products-carousel.php:587
+#: includes/elements/products-parallax.php:149
+#: includes/elements/recent-products-carousel.php:163
+msgid "Random"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:168
+#: includes/elements/elementor/widgets/advanced-recent-products.php:498
+#: includes/elements/elementor/widgets/products-parallax.php:397
+#: includes/elements/elementor/widgets/recent-products-carousel.php:588
+#: includes/elements/products-parallax.php:150
+#: includes/elements/recent-products-carousel.php:164
+msgid "Comments"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:169
+#: includes/elements/elementor/widgets/advanced-recent-products.php:499
+#: includes/elements/elementor/widgets/products-parallax.php:398
+#: includes/elements/elementor/widgets/recent-products-carousel.php:589
+#: includes/elements/products-parallax.php:151
+#: includes/elements/recent-products-carousel.php:165
+msgid "Date Modified"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:170
+#: includes/elements/elementor/widgets/advanced-recent-products.php:500
+#: includes/elements/elementor/widgets/products-parallax.php:399
+#: includes/elements/elementor/widgets/recent-products-carousel.php:590
+#: includes/elements/products-parallax.php:152
+#: includes/elements/recent-products-carousel.php:166
+msgid "Author"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:171
+#: includes/elements/elementor/widgets/advanced-recent-products.php:501
+#: includes/elements/elementor/widgets/products-parallax.php:400
+#: includes/elements/elementor/widgets/recent-products-carousel.php:591
+#: includes/elements/products-parallax.php:153
+#: includes/elements/recent-products-carousel.php:167
+msgid "Inserted Post IDs"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:180
+#: includes/elements/elementor/widgets/advanced-recent-products.php:509
+#: includes/elements/elementor/widgets/products-parallax.php:408
+#: includes/elements/elementor/widgets/recent-products-carousel.php:599
+#: includes/elements/products-parallax.php:162
+#: includes/elements/recent-products-carousel.php:176
+msgid "Order"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:188
+#: includes/elements/elementor/widgets/advanced-recent-products.php:513
+#: includes/elements/elementor/widgets/products-parallax.php:412
+#: includes/elements/elementor/widgets/recent-products-carousel.php:603
+#: includes/elements/products-parallax.php:170
+#: includes/elements/recent-products-carousel.php:184
+msgid "Descending"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:189
+#: includes/elements/elementor/widgets/advanced-recent-products.php:514
+#: includes/elements/elementor/widgets/products-parallax.php:413
+#: includes/elements/elementor/widgets/recent-products-carousel.php:604
+#: includes/elements/products-parallax.php:171
+#: includes/elements/recent-products-carousel.php:185
+msgid "Ascending"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:198
+#: includes/elements/elementor/widgets/advanced-recent-products.php:522
+#: includes/elements/elementor/widgets/products-parallax.php:421
+#: includes/elements/elementor/widgets/recent-products-carousel.php:612
+#: includes/elements/products-parallax.php:180
+#: includes/elements/recent-products-carousel.php:194
+msgid "Only products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:199
+#: includes/elements/elementor/widgets/advanced-recent-products.php:523
+#: includes/elements/elementor/widgets/products-parallax.php:422
+#: includes/elements/elementor/widgets/recent-products-carousel.php:613
+#: includes/elements/products-parallax.php:181
+#: includes/elements/recent-products-carousel.php:195
+msgid "If you intend to display ONLY specific products, you should specify the products here. You have to insert the Products IDs that are separated by comma (eg. 53,34,87,25)."
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:212
+#: includes/elements/elementor/widgets/advanced-recent-products.php:531
+#: includes/elements/elementor/widgets/products-parallax.php:430
+#: includes/elements/elementor/widgets/recent-products-carousel.php:621
+#: includes/elements/products-parallax.php:194
+#: includes/elements/recent-products-carousel.php:208
+msgid "Include products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:213
+#: includes/elements/elementor/widgets/advanced-recent-products.php:532
+#: includes/elements/elementor/widgets/products-parallax.php:431
+#: includes/elements/elementor/widgets/recent-products-carousel.php:622
+#: includes/elements/products-parallax.php:195
+#: includes/elements/recent-products-carousel.php:209
+msgid "If you intend to include additional products, you should specify the products here. You have to insert the Products IDs that are separated by comma (eg. 53,34,87,25)"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:226
+#: includes/elements/elementor/widgets/advanced-recent-products.php:540
+#: includes/elements/elementor/widgets/products-parallax.php:439
+#: includes/elements/elementor/widgets/recent-products-carousel.php:630
+#: includes/elements/products-parallax.php:208
+#: includes/elements/recent-products-carousel.php:222
+msgid "Exclude products"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:227
+#: includes/elements/elementor/widgets/advanced-recent-products.php:541
+#: includes/elements/elementor/widgets/products-parallax.php:440
+#: includes/elements/elementor/widgets/recent-products-carousel.php:631
+#: includes/elements/products-parallax.php:209
+#: includes/elements/recent-products-carousel.php:223
+msgid "If you intend to exclude specific products from result, you should specify the products here. You have to insert the Products IDs that are separated by comma (eg. 53,34,87,25)"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:240
+#: includes/elements/elementor/widgets/advanced-recent-products.php:549
+#: includes/elements/elementor/widgets/products-parallax.php:448
+#: includes/elements/elementor/widgets/recent-products-carousel.php:639
+#: includes/elements/products-parallax.php:222
+#: includes/elements/recent-products-carousel.php:236
+msgid "Start offset"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:241
+#: includes/elements/elementor/widgets/advanced-recent-products.php:550
+#: includes/elements/elementor/widgets/products-parallax.php:449
+#: includes/elements/elementor/widgets/recent-products-carousel.php:640
+#: includes/elements/products-parallax.php:223
+#: includes/elements/recent-products-carousel.php:237
+msgid "Number of products to displace or pass over."
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:254
+#: includes/elements/products-parallax.php:236
+msgid "Show filters"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:267
+msgid "Show Sortlist"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:279
+#: includes/elements/products-parallax.php:248
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:72
+msgid "Filter by"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:280
+#: includes/elements/elementor/widgets/advanced-recent-products.php:572
+#: includes/elements/elementor/widgets/advanced-recent-products.php:741
+#: includes/elements/elementor/widgets/products-parallax.php:489
+#: includes/elements/elementor/widgets/products-parallax.php:507
+#: includes/elements/products-parallax.php:249
+msgid "Filter by categories or tags"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:286
+#: includes/elements/elementor/widgets/advanced-recent-products.php:576
+#: includes/elements/elementor/widgets/products-parallax.php:494
+#: includes/elements/products-parallax.php:255
+#: public/templates/woocommerce/single-product/meta.php:54
+msgid "Category"
+msgid_plural "Categories"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/elements/advanced-recent-products.php:287
+#: includes/elements/elementor/widgets/advanced-recent-products.php:577
+#: includes/elements/elementor/widgets/products-parallax.php:495
+#: includes/elements/products-parallax.php:256
+#: public/templates/woocommerce/single-product/meta.php:65
+msgid "Tag"
+msgid_plural "Tags"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/elements/advanced-recent-products.php:298
+#: includes/elements/elementor/widgets/advanced-recent-products.php:740
+#: includes/elements/elementor/widgets/products-parallax.php:506
+#: includes/elements/products-parallax.php:267
+msgid "Filter Control Alignment"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:305
+#: includes/elements/elementor/widgets/advanced-recent-products.php:747
+#: includes/elements/elementor/widgets/products-parallax.php:513
+#: includes/elements/products-parallax.php:274
+#: includes/general-hooks.php:1891
+msgid "Left"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:309
+#: includes/elements/elementor/widgets/advanced-recent-products.php:751
+#: includes/elements/elementor/widgets/products-parallax.php:517
+#: includes/elements/elementor/widgets/recent-products-carousel.php:513
+#: includes/elements/products-parallax.php:278
+#: includes/elements/recent-products-carousel.php:506
+#: includes/general-hooks.php:1895
+msgid "Center"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:313
+#: includes/elements/elementor/widgets/advanced-recent-products.php:755
+#: includes/elements/elementor/widgets/products-parallax.php:521
+#: includes/elements/products-parallax.php:282
+#: includes/general-hooks.php:1899
+msgid "Right"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:326
+#: includes/elements/products-parallax.php:295
+msgid "Filter button style"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:327
+#: includes/elements/elementor/widgets/advanced-recent-products.php:770
+#: includes/elements/elementor/widgets/products-parallax.php:536
+#: includes/elements/products-parallax.php:296
+msgid "Style of filter buttons."
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:341
+#: includes/elements/elementor/widgets/advanced-recent-products.php:776
+#: includes/elements/elementor/widgets/products-parallax.php:542
+#: includes/elements/products-parallax.php:310
+msgid "Slide up"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:345
+#: includes/elements/elementor/widgets/advanced-recent-products.php:780
+#: includes/elements/elementor/widgets/products-parallax.php:546
+#: includes/elements/products-parallax.php:314
+msgid "Fill"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:349
+#: includes/elements/elementor/widgets/advanced-recent-products.php:784
+#: includes/elements/elementor/widgets/products-parallax.php:550
+#: includes/elements/products-parallax.php:318
+msgid "Cube"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:353
+#: includes/elements/elementor/widgets/advanced-recent-products.php:788
+#: includes/elements/elementor/widgets/products-parallax.php:554
+#: includes/elements/products-parallax.php:322
+msgid "Underline"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:357
+#: includes/elements/elementor/widgets/advanced-recent-products.php:792
+#: includes/elements/elementor/widgets/products-parallax.php:558
+#: includes/elements/products-parallax.php:326
+msgid "Float frame"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:361
+#: includes/elements/elementor/widgets/advanced-recent-products.php:796
+#: includes/elements/elementor/widgets/products-parallax.php:562
+#: includes/elements/products-parallax.php:330
+msgid "Borderd"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:365
+#: includes/elements/elementor/widgets/advanced-recent-products.php:800
+#: includes/elements/elementor/widgets/products-parallax.php:566
+#: includes/elements/products-parallax.php:334
+msgid "Float underline"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:369
+#: includes/elements/products-parallax.php:338
+msgid "DropDown"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:375
+#: includes/elements/elementor/widgets/advanced-recent-products.php:188
+#: includes/elements/elementor/widgets/products-parallax.php:170
+#: includes/elements/elementor/widgets/recent-products-carousel.php:181
+#: includes/elements/products-parallax.php:357
+#: includes/elements/recent-products-carousel.php:263
+msgid "Display products price"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:389
+msgid "Display products rating"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:403
+msgid "Display add to cart "
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:417
+msgid "Display wishlist "
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:431
+msgid "Display sale badge"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:445
+#: includes/elements/products-parallax.php:344
+#: includes/elements/recent-products-carousel.php:250
+msgid "Display product title"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:458
+#: includes/elements/elementor/widgets/advanced-recent-products.php:212
+#: includes/elements/elementor/widgets/products-parallax.php:194
+#: includes/elements/elementor/widgets/recent-products-carousel.php:203
+#: includes/elements/products-parallax.php:388
+#: includes/elements/recent-products-carousel.php:294
+msgid "Display Categories"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:471
+#: includes/elements/elementor/widgets/advanced-recent-products.php:322
+#: includes/elements/elementor/widgets/recent-products-carousel.php:269
+msgid "Display Quicklook"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:484
+#: includes/elements/products-parallax.php:472
+#: includes/elements/recent-products-carousel.php:352
+msgid "Number of columns"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:502
+#: includes/elements/products-parallax.php:504
+#: includes/elements/recent-products-carousel.php:370
+msgid "Number of columns in tablet size"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:521
+#: includes/elements/products-parallax.php:522
+#: includes/elements/recent-products-carousel.php:389
+msgid "Number of columns in phone size"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:556
+#: includes/elements/products-parallax.php:539
+#: includes/elements/recent-products-carousel.php:587
+msgid "Extra class name"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:557
+#: includes/elements/products-parallax.php:540
+#: includes/elements/recent-products-carousel.php:588
+msgid "If you wish to style particular content element differently, then use this field to add a class name and then refer to it in your css file."
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:671
+msgid "popularity"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:672
+msgid "average rating"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:673
+msgid "newness"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:674
+msgid "price:low to high"
+msgstr ""
+
+#: includes/elements/advanced-recent-products.php:678
+msgid "price:high to low"
+msgstr ""
+
+#: includes/elements/elementor/dynamic-tags/products-url.php:19
+msgid "Products URL"
+msgstr ""
+
+#: includes/elements/elementor/dynamic-tags/products-url.php:40
+msgid "Product ID"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:132
+#: includes/elements/elementor/widgets/products-parallax.php:131
+#: includes/elements/elementor/widgets/recent-products-carousel.php:131
+msgid "Layout"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:140
+#: includes/elements/elementor/widgets/products-parallax.php:139
+#: includes/elements/elementor/widgets/recent-products-carousel.php:139
+msgid "Columns"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:160
+msgid "Rows"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:176
+#: includes/elements/elementor/widgets/products-parallax.php:158
+#: includes/elements/elementor/widgets/recent-products-carousel.php:170
+msgid "Display title"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:178
+#: includes/elements/elementor/widgets/advanced-recent-products.php:190
+#: includes/elements/elementor/widgets/advanced-recent-products.php:202
+#: includes/elements/elementor/widgets/advanced-recent-products.php:214
+#: includes/elements/elementor/widgets/advanced-recent-products.php:226
+#: includes/elements/elementor/widgets/advanced-recent-products.php:265
+#: includes/elements/elementor/widgets/advanced-recent-products.php:277
+#: includes/elements/elementor/widgets/advanced-recent-products.php:289
+#: includes/elements/elementor/widgets/advanced-recent-products.php:301
+#: includes/elements/elementor/widgets/advanced-recent-products.php:313
+#: includes/elements/elementor/widgets/advanced-recent-products.php:324
+#: includes/elements/elementor/widgets/advanced-recent-products.php:370
+#: includes/elements/elementor/widgets/advanced-recent-products.php:410
+#: includes/elements/elementor/widgets/advanced-recent-products.php:479
+#: includes/elements/elementor/widgets/advanced-recent-products.php:561
+#: includes/elements/elementor/widgets/advanced-recent-products.php:591
+#: includes/elements/elementor/widgets/advanced-recent-products.php:701
+#: includes/elements/elementor/widgets/products-parallax.php:160
+#: includes/elements/elementor/widgets/products-parallax.php:172
+#: includes/elements/elementor/widgets/products-parallax.php:184
+#: includes/elements/elementor/widgets/products-parallax.php:196
+#: includes/elements/elementor/widgets/products-parallax.php:208
+#: includes/elements/elementor/widgets/products-parallax.php:220
+#: includes/elements/elementor/widgets/products-parallax.php:232
+#: includes/elements/elementor/widgets/products-parallax.php:244
+#: includes/elements/elementor/widgets/products-parallax.php:256
+#: includes/elements/elementor/widgets/products-parallax.php:268
+#: includes/elements/elementor/widgets/products-parallax.php:299
+#: includes/elements/elementor/widgets/products-parallax.php:378
+#: includes/elements/elementor/widgets/products-parallax.php:478
+#: includes/elements/elementor/widgets/recent-products-carousel.php:172
+#: includes/elements/elementor/widgets/recent-products-carousel.php:183
+#: includes/elements/elementor/widgets/recent-products-carousel.php:194
+#: includes/elements/elementor/widgets/recent-products-carousel.php:205
+#: includes/elements/elementor/widgets/recent-products-carousel.php:216
+#: includes/elements/elementor/widgets/recent-products-carousel.php:227
+#: includes/elements/elementor/widgets/recent-products-carousel.php:238
+#: includes/elements/elementor/widgets/recent-products-carousel.php:249
+#: includes/elements/elementor/widgets/recent-products-carousel.php:260
+#: includes/elements/elementor/widgets/recent-products-carousel.php:271
+#: includes/elements/elementor/widgets/recent-products-carousel.php:284
+#: includes/elements/elementor/widgets/recent-products-carousel.php:295
+#: includes/elements/elementor/widgets/recent-products-carousel.php:322
+#: includes/elements/elementor/widgets/recent-products-carousel.php:369
+#: includes/elements/elementor/widgets/recent-products-carousel.php:465
+#: includes/elements/elementor/widgets/recent-products-carousel.php:477
+#: includes/elements/elementor/widgets/recent-products-carousel.php:489
+#: includes/elements/elementor/widgets/recent-products-carousel.php:569
+msgid "On"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:179
+#: includes/elements/elementor/widgets/advanced-recent-products.php:191
+#: includes/elements/elementor/widgets/advanced-recent-products.php:203
+#: includes/elements/elementor/widgets/advanced-recent-products.php:215
+#: includes/elements/elementor/widgets/advanced-recent-products.php:227
+#: includes/elements/elementor/widgets/advanced-recent-products.php:266
+#: includes/elements/elementor/widgets/advanced-recent-products.php:278
+#: includes/elements/elementor/widgets/advanced-recent-products.php:290
+#: includes/elements/elementor/widgets/advanced-recent-products.php:302
+#: includes/elements/elementor/widgets/advanced-recent-products.php:314
+#: includes/elements/elementor/widgets/advanced-recent-products.php:325
+#: includes/elements/elementor/widgets/advanced-recent-products.php:371
+#: includes/elements/elementor/widgets/advanced-recent-products.php:411
+#: includes/elements/elementor/widgets/advanced-recent-products.php:480
+#: includes/elements/elementor/widgets/advanced-recent-products.php:562
+#: includes/elements/elementor/widgets/advanced-recent-products.php:592
+#: includes/elements/elementor/widgets/advanced-recent-products.php:702
+#: includes/elements/elementor/widgets/products-parallax.php:161
+#: includes/elements/elementor/widgets/products-parallax.php:173
+#: includes/elements/elementor/widgets/products-parallax.php:185
+#: includes/elements/elementor/widgets/products-parallax.php:197
+#: includes/elements/elementor/widgets/products-parallax.php:209
+#: includes/elements/elementor/widgets/products-parallax.php:221
+#: includes/elements/elementor/widgets/products-parallax.php:233
+#: includes/elements/elementor/widgets/products-parallax.php:245
+#: includes/elements/elementor/widgets/products-parallax.php:257
+#: includes/elements/elementor/widgets/products-parallax.php:269
+#: includes/elements/elementor/widgets/products-parallax.php:300
+#: includes/elements/elementor/widgets/products-parallax.php:379
+#: includes/elements/elementor/widgets/products-parallax.php:479
+#: includes/elements/elementor/widgets/recent-products-carousel.php:173
+#: includes/elements/elementor/widgets/recent-products-carousel.php:184
+#: includes/elements/elementor/widgets/recent-products-carousel.php:195
+#: includes/elements/elementor/widgets/recent-products-carousel.php:206
+#: includes/elements/elementor/widgets/recent-products-carousel.php:217
+#: includes/elements/elementor/widgets/recent-products-carousel.php:228
+#: includes/elements/elementor/widgets/recent-products-carousel.php:239
+#: includes/elements/elementor/widgets/recent-products-carousel.php:250
+#: includes/elements/elementor/widgets/recent-products-carousel.php:261
+#: includes/elements/elementor/widgets/recent-products-carousel.php:272
+#: includes/elements/elementor/widgets/recent-products-carousel.php:285
+#: includes/elements/elementor/widgets/recent-products-carousel.php:296
+#: includes/elements/elementor/widgets/recent-products-carousel.php:323
+#: includes/elements/elementor/widgets/recent-products-carousel.php:370
+#: includes/elements/elementor/widgets/recent-products-carousel.php:466
+#: includes/elements/elementor/widgets/recent-products-carousel.php:478
+#: includes/elements/elementor/widgets/recent-products-carousel.php:490
+#: includes/elements/elementor/widgets/recent-products-carousel.php:570
+msgid "Off"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:200
+#: includes/elements/elementor/widgets/products-parallax.php:182
+#: includes/elements/elementor/widgets/recent-products-carousel.php:192
+#: includes/elements/products-parallax.php:371
+#: includes/elements/recent-products-carousel.php:277
+msgid "Display add to cart"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:224
+#: includes/elements/elementor/widgets/recent-products-carousel.php:293
+msgid "Display Short Description"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:236
+#: includes/elements/elementor/widgets/recent-products-carousel.php:305
+msgid "Number of description characters"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:263
+#: includes/elements/elementor/widgets/products-parallax.php:218
+#: includes/elements/elementor/widgets/recent-products-carousel.php:225
+#: includes/elements/products-parallax.php:419
+#: includes/elements/recent-products-carousel.php:325
+msgid "Display add to wishlist"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:275
+#: includes/elements/elementor/widgets/products-parallax.php:230
+#: includes/elements/elementor/widgets/recent-products-carousel.php:236
+#: includes/elements/products-parallax.php:433
+#: includes/elements/recent-products-carousel.php:339
+msgid "Display Sale Badge"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:287
+msgid "Display Featured Badge"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:299
+#: includes/elements/elementor/widgets/recent-products-carousel.php:247
+msgid "Display Rating"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:311
+#: includes/elements/elementor/widgets/recent-products-carousel.php:258
+msgid "Display Meta Fields"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:345
+#: includes/elements/elementor/widgets/recent-products-carousel.php:341
+#: includes/general-hooks.php:85
+msgid "Custom"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:353
+#: includes/elements/elementor/widgets/recent-products-carousel.php:352
+msgid "Custom Ratio for images"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:368
+#: includes/elements/elementor/widgets/products-parallax.php:297
+#: includes/elements/elementor/widgets/recent-products-carousel.php:367
+msgid "Preload image"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:380
+#: includes/elements/elementor/widgets/products-parallax.php:309
+#: includes/elements/elementor/widgets/recent-products-carousel.php:379
+msgid "While loading image display"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:395
+#: includes/elements/elementor/widgets/products-parallax.php:324
+#: includes/elements/elementor/widgets/recent-products-carousel.php:394
+msgid "Placeholder color while loading image"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:407
+msgid "Deeplink"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:408
+msgid "Enables the deeplink feature, it updates URL based on page and filter status."
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:419
+msgid "Deeplink slug"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:420
+msgid "Specifies the deeplink slug value in address bar."
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:466
+msgid "Specifies a category that you want to show posts from it. In order to choose the all categories leave the field empty"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:477
+#: includes/elements/elementor/widgets/products-parallax.php:376
+#: includes/elements/elementor/widgets/recent-products-carousel.php:567
+msgid "Exclude products without media"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:559
+#: includes/elements/elementor/widgets/products-parallax.php:476
+msgid "Display filters"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:571
+#: includes/elements/elementor/widgets/products-parallax.php:488
+msgid "Filter By"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:588
+msgid "Show Pagination"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:589
+msgid "Paginates the products"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:610
+msgid "Wrappers"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:618
+msgid "Product Bottom space"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:634
+msgid "Info Wrapper Padding"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:646
+msgid "Meta Wrapper Padding"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:658
+msgid "Description Wrapper Padding"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:670
+msgid "Buttons Wrapper Padding"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:688
+#: includes/elements/elementor/widgets/products-parallax.php:468
+msgid "Filters"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:699
+msgid "Display sortlist"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:725
+msgid "Filter Margin"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:769
+#: includes/elements/elementor/widgets/products-parallax.php:535
+msgid "Filter Button Style"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:832
+#: includes/elements/elementor/widgets/advanced-recent-products.php:919
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1006
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1093
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1180
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1342
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1452
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1561
+#: includes/elements/elementor/widgets/products-parallax.php:719
+#: includes/elements/elementor/widgets/products-parallax.php:825
+#: includes/elements/elementor/widgets/products-parallax.php:931
+#: includes/elements/elementor/widgets/products-parallax.php:1037
+#: includes/elements/elementor/widgets/recent-products-carousel.php:668
+#: includes/elements/elementor/widgets/recent-products-carousel.php:774
+#: includes/elements/elementor/widgets/recent-products-carousel.php:880
+#: includes/elements/elementor/widgets/recent-products-carousel.php:986
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1088
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1175
+msgid "Normal"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:842
+#: includes/elements/elementor/widgets/advanced-recent-products.php:868
+#: includes/elements/elementor/widgets/advanced-recent-products.php:929
+#: includes/elements/elementor/widgets/advanced-recent-products.php:955
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1016
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1042
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1103
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1129
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1190
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1216
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1352
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1378
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1462
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1488
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1586
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1644
+#: includes/elements/elementor/widgets/products-parallax.php:729
+#: includes/elements/elementor/widgets/products-parallax.php:755
+#: includes/elements/elementor/widgets/products-parallax.php:835
+#: includes/elements/elementor/widgets/products-parallax.php:861
+#: includes/elements/elementor/widgets/products-parallax.php:941
+#: includes/elements/elementor/widgets/products-parallax.php:967
+#: includes/elements/elementor/widgets/products-parallax.php:1047
+#: includes/elements/elementor/widgets/products-parallax.php:1073
+#: includes/elements/elementor/widgets/recent-products-carousel.php:678
+#: includes/elements/elementor/widgets/recent-products-carousel.php:704
+#: includes/elements/elementor/widgets/recent-products-carousel.php:784
+#: includes/elements/elementor/widgets/recent-products-carousel.php:810
+#: includes/elements/elementor/widgets/recent-products-carousel.php:890
+#: includes/elements/elementor/widgets/recent-products-carousel.php:916
+#: includes/elements/elementor/widgets/recent-products-carousel.php:996
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1022
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1098
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1124
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1185
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1211
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:106
+msgid "Color"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:858
+#: includes/elements/elementor/widgets/advanced-recent-products.php:945
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1032
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1119
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1206
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1368
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1478
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1619
+#: includes/elements/elementor/widgets/products-parallax.php:745
+#: includes/elements/elementor/widgets/products-parallax.php:851
+#: includes/elements/elementor/widgets/products-parallax.php:957
+#: includes/elements/elementor/widgets/products-parallax.php:1063
+#: includes/elements/elementor/widgets/recent-products-carousel.php:694
+#: includes/elements/elementor/widgets/recent-products-carousel.php:800
+#: includes/elements/elementor/widgets/recent-products-carousel.php:906
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1012
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1114
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1201
+msgid "Hover"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1080
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1075
+#: includes/general-hooks.php:2943
+msgid "Description"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1167
+#: includes/elements/elementor/widgets/recent-products-carousel.php:973
+#: includes/general-hooks.php:2932
+msgid "Meta Fields"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1248
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1410
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1520
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1054
+msgid "Padding"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1269
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1268
+#: includes/woo-functions.php:69
+msgid "Rating"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1281
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1280
+msgid "Empty Color"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1292
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1291
+msgid "Fill Color"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1303
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1302
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:107
+msgid "Size"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1328
+#: includes/general-hooks.php:3117
+msgid "Sales Badge"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1423
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1533
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1569
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1627
+msgid "Background"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1438
+msgid "Featured Badge"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1548
+msgid "Button"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1598
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1656
+msgid "Text Shadow"
+msgstr ""
+
+#: includes/elements/elementor/widgets/advanced-recent-products.php:1679
+msgid "Button Padding"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:48
+#: includes/elements/products-parallax.php:16
+msgid "Products Parallax"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:100
+#: includes/elements/elementor/widgets/recent-products-carousel.php:100
+msgid "All Categories"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:206
+#: includes/elements/elementor/widgets/recent-products-carousel.php:214
+#: includes/elements/products-parallax.php:405
+#: includes/elements/recent-products-carousel.php:311
+msgid "Display share"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:242
+#: includes/elements/products-parallax.php:446
+msgid "Display Colorized Shadow"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:254
+#: includes/elements/products-parallax.php:459
+msgid "Tilt Effect"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:266
+#: includes/elements/elementor/widgets/recent-products-carousel.php:320
+#: includes/elements/products-parallax.php:85
+#: includes/elements/recent-products-carousel.php:99
+msgid "Use Custom Aspect Ratio"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:493
+#: includes/widgets/class-auxshp-wc-widget-price-filter.php:72
+msgid "Filter"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:584
+msgid "Parallax"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:592
+msgid "Wrapper Start Offset"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:612
+msgid "Speed"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:632
+msgid "Easing"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:685
+msgid "Duration"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:787
+#: includes/elements/elementor/widgets/products-parallax.php:893
+#: includes/elements/elementor/widgets/products-parallax.php:999
+#: includes/elements/elementor/widgets/recent-products-carousel.php:736
+#: includes/elements/elementor/widgets/recent-products-carousel.php:842
+#: includes/elements/elementor/widgets/recent-products-carousel.php:948
+msgid "Bottom space"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:1024
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1162
+msgid "Add to cart"
+msgstr ""
+
+#: includes/elements/elementor/widgets/products-parallax.php:1105
+#: includes/elements/elementor/widgets/recent-products-carousel.php:1243
+msgid "Top space"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:48
+msgid "Products Carousel"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:160
+#: includes/elements/recent-products-carousel.php:442
+msgid "Column space"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:161
+#: includes/elements/recent-products-carousel.php:443
+#: includes/general-hooks.php:749
+msgid "Specifies horizontal space between items (pixel)."
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:282
+msgid "Display Featured Color"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:411
+#: includes/elements/recent-products-carousel.php:414
+msgid "Carousel"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:419
+#: includes/elements/recent-products-carousel.php:477
+msgid "Navigation control"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:423
+#: includes/elements/recent-products-carousel.php:485
+msgid "Arrows"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:424
+#: includes/elements/recent-products-carousel.php:486
+msgid "Bullets"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:425
+#: includes/elements/recent-products-carousel.php:487
+#: includes/general-hooks.php:1589
+#: includes/general-hooks.php:1964
+msgid "None"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:433
+#: includes/elements/recent-products-carousel.php:519
+msgid "Control Arrow Skin"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:437
+#: includes/general-hooks.php:1465
+msgid "Boxed"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:438
+#: includes/elements/recent-products-carousel.php:527
+msgid "Long Arrow"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:449
+#: includes/elements/recent-products-carousel.php:455
+msgid "Navigation type"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:453
+#: includes/elements/recent-products-carousel.php:463
+msgid "Move per column"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:454
+#: includes/elements/recent-products-carousel.php:464
+msgid "Move per page"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:455
+#: includes/elements/recent-products-carousel.php:465
+msgid "Smooth scroll"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:463
+#: includes/elements/recent-products-carousel.php:539
+msgid "Loop navigation"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:475
+#: includes/elements/recent-products-carousel.php:554
+msgid "Autoplay carousel"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:487
+msgid "Same Height"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:499
+#: includes/elements/recent-products-carousel.php:570
+msgid "Autoplay delay"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:500
+#: includes/elements/recent-products-carousel.php:571
+msgid "Specifies the delay between auto-forwarding in seconds."
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:509
+#: includes/elements/recent-products-carousel.php:499
+msgid "Control Position"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:514
+#: includes/elements/recent-products-carousel.php:507
+msgid "Side"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:554
+msgid "Number of products to show per page"
+msgstr ""
+
+#: includes/elements/elementor/widgets/recent-products-carousel.php:555
+#: includes/elements/products-parallax.php:491
+msgid "Leave it empty to show all items"
+msgstr ""
+
+#: includes/elements/products-parallax.php:19
+msgid "It adds recent products in grid or carousel mode."
+msgstr ""
+
+#: includes/elements/products-parallax.php:42
+#: includes/elements/recent-products-carousel.php:42
+msgid "Recent products title, leave it empty if you don`t need title."
+msgstr ""
+
+#: includes/elements/products-parallax.php:353
+#: includes/elements/products-parallax.php:367
+#: includes/elements/products-parallax.php:384
+#: includes/elements/products-parallax.php:401
+#: includes/elements/products-parallax.php:415
+#: includes/elements/products-parallax.php:429
+#: includes/elements/products-parallax.php:442
+msgid "Info"
+msgstr ""
+
+#: includes/elements/products-parallax.php:490
+msgid "Number of items to show"
+msgstr ""
+
+#: includes/elements/recent-products-carousel.php:16
+msgid "Recent Products Carousel"
+msgstr ""
+
+#: includes/elements/recent-products-carousel.php:19
+msgid "It adds recent products in carousel mode."
+msgstr ""
+
+#: includes/elements/recent-products-carousel.php:406
+msgid "Display items as"
+msgstr ""
+
+#: includes/elements/recent-products-carousel.php:423
+msgid "Content layout"
+msgstr ""
+
+#: includes/elements/recent-products-carousel.php:424
+msgid "Specifies the style of content for each post column."
+msgstr ""
+
+#: includes/elements/recent-products-carousel.php:431
+msgid "Full Content"
+msgstr ""
+
+#: includes/elements/recent-products-carousel.php:432
+msgid "Boxed Content"
+msgstr ""
+
+#: includes/elements/recent-products-carousel.php:526
+msgid "boxed"
+msgstr ""
+
+#: includes/general-hooks.php:38
+msgid "Pagination Skin"
+msgstr ""
+
+#: includes/general-hooks.php:39
+msgid "Specifies the default skin for site pagination."
+msgstr ""
+
+#: includes/general-hooks.php:45
+msgid "Round, No Page Border"
+msgstr ""
+
+#: includes/general-hooks.php:49
+msgid "Round, No Border"
+msgstr ""
+
+#: includes/general-hooks.php:53
+msgid "Round, With Border"
+msgstr ""
+
+#: includes/general-hooks.php:57
+msgid "Square, No Page Border"
+msgstr ""
+
+#: includes/general-hooks.php:61
+msgid "Square, No Border"
+msgstr ""
+
+#: includes/general-hooks.php:65
+msgid "Square, With Border"
+msgstr ""
+
+#: includes/general-hooks.php:75
+msgid "Thumbnail aspect ratio"
+msgstr ""
+
+#: includes/general-hooks.php:92
+msgid "Custom aspect ratio"
+msgstr ""
+
+#: includes/general-hooks.php:106
+msgid "Enable Shop Custom Widget Area"
+msgstr ""
+
+#: includes/general-hooks.php:107
+msgid "Enable it to display custom widget area in shop page"
+msgstr ""
+
+#: includes/general-hooks.php:117
+msgid "Modern Sort DropDown Skin"
+msgstr ""
+
+#: includes/general-hooks.php:118
+msgid "Enable it to use modern skin of dropdown in shop page"
+msgstr ""
+
+#: includes/general-hooks.php:128
+msgid "Display Top Content Margin"
+msgstr ""
+
+#: includes/general-hooks.php:129
+msgid "Enable it to display a space between title and content. If you need to start your content from very top of the page, disable it."
+msgstr ""
+
+#: includes/general-hooks.php:139
+msgid "Display Custom Sales Badge"
+msgstr ""
+
+#: includes/general-hooks.php:140
+msgid "Enable it to display the amount of sale with percentage"
+msgstr ""
+
+#: includes/general-hooks.php:150
+msgid "Sales Badge Text"
+msgstr ""
+
+#: includes/general-hooks.php:160
+msgid "Add to Cart Text"
+msgstr ""
+
+#: includes/general-hooks.php:170
+msgid "Display Custom Result Text"
+msgstr ""
+
+#: includes/general-hooks.php:171
+msgid "Enable it to display the custom result text"
+msgstr ""
+
+#: includes/general-hooks.php:181
+msgid "Result Text"
+msgstr ""
+
+#: includes/general-hooks.php:182
+msgid ""
+"Replace total items with <code>{{TOTAL}}</code></br>\n"
+"                              Replace first items with <code>{{FIRST}}</code></br>\n"
+"                              Replace last items with <code>{{LAST}}</code></br>"
+msgstr ""
+
+#: includes/general-hooks.php:200
+msgid "Display Image Flipper"
+msgstr ""
+
+#: includes/general-hooks.php:201
+msgid "Enable a secondary product thumbnail on product archives."
+msgstr ""
+
+#: includes/general-hooks.php:211
+msgid "Display Product Star Ratings"
+msgstr ""
+
+#: includes/general-hooks.php:212
+msgid "Enable it to display star ratings section in archive page."
+msgstr ""
+
+#: includes/general-hooks.php:222
+msgid "Display Product Excerpt"
+msgstr ""
+
+#: includes/general-hooks.php:223
+#: includes/general-hooks.php:2499
+msgid "Enable it to display excerpt section in archive page."
+msgstr ""
+
+#: includes/general-hooks.php:233
+msgid "Display Product Meta Fields"
+msgstr ""
+
+#: includes/general-hooks.php:234
+msgid "Enable it to display Meta Fields section in archive page."
+msgstr ""
+
+#: includes/general-hooks.php:244
+#: includes/general-hooks.php:2509
+msgid "Character Count"
+msgstr ""
+
+#: includes/general-hooks.php:260
+msgid "Display Product Share"
+msgstr ""
+
+#: includes/general-hooks.php:261
+msgid "Enable it to display Share button in archive page."
+msgstr ""
+
+#: includes/general-hooks.php:271
+msgid "Display Add To Cart"
+msgstr ""
+
+#: includes/general-hooks.php:272
+msgid "Enable it to display Add To Cart button in archive page."
+msgstr ""
+
+#: includes/general-hooks.php:282
+msgid "Display QuickView"
+msgstr ""
+
+#: includes/general-hooks.php:283
+msgid "Enable it to display quickview button in archive page."
+msgstr ""
+
+#: includes/general-hooks.php:293
+msgid "Enable AJAX Add To Cart"
+msgstr ""
+
+#: includes/general-hooks.php:294
+msgid "Enable this option to activate AJAX add to cart buttons in archive page."
+msgstr ""
+
+#: includes/general-hooks.php:311
+msgid "Enable it to display category section in archive page."
+msgstr ""
+
+#: includes/general-hooks.php:321
+msgid "Display Title Bar?"
+msgstr ""
+
+#: includes/general-hooks.php:322
+msgid "Specifies whether to display the title bar at top of product archive page or not."
+msgstr ""
+
+#: includes/general-hooks.php:340
+#: includes/general-hooks.php:424
+msgid "Display Breadcrumb?"
+msgstr ""
+
+#: includes/general-hooks.php:341
+msgid "Specifies whether to display the breadcrumb in title bar of product archive page or not."
+msgstr ""
+
+#: includes/general-hooks.php:363
+msgid "Display Title?"
+msgstr ""
+
+#: includes/general-hooks.php:364
+msgid "Specifies whether to display the title in title bar of product archive page or not."
+msgstr ""
+
+#: includes/general-hooks.php:386
+msgid "Custom Title"
+msgstr ""
+
+#: includes/general-hooks.php:413
+msgid "Disable Woocommerce Page Title"
+msgstr ""
+
+#: includes/general-hooks.php:414
+msgid "Disable the Woocommerce's default header title."
+msgstr ""
+
+#: includes/general-hooks.php:425
+msgid "Display breadcrumb instead of woocommerce default header title."
+msgstr ""
+
+#: includes/general-hooks.php:442
+msgid "Single Product Template"
+msgstr ""
+
+#: includes/general-hooks.php:504
+msgid "Master Slider Required"
+msgstr ""
+
+#: includes/general-hooks.php:505
+msgid "Please install and activate \"Master Slider\" plugin to have a touch-enabled product slider."
+msgstr ""
+
+#: includes/general-hooks.php:522
+#: includes/general-hooks.php:1766
+msgid "Display Breadcrumb"
+msgstr ""
+
+#: includes/general-hooks.php:523
+msgid "Enable this to use breadcrumb in single product"
+msgstr ""
+
+#: includes/general-hooks.php:532
+msgid "Enable Slider Arrow"
+msgstr ""
+
+#: includes/general-hooks.php:533
+msgid "Enable this to use arrow in product slider."
+msgstr ""
+
+#: includes/general-hooks.php:554
+msgid "Auto Hide Arrow"
+msgstr ""
+
+#: includes/general-hooks.php:555
+msgid "Enable this to auto hide arrow in product slider."
+msgstr ""
+
+#: includes/general-hooks.php:581
+msgid "Space Between Images"
+msgstr ""
+
+#: includes/general-hooks.php:582
+msgid "Enable margin bottom space between stack images."
+msgstr ""
+
+#: includes/general-hooks.php:598
+msgid "Thumbnail Direction"
+msgstr ""
+
+#: includes/general-hooks.php:599
+msgid "Display Thumbnail in vertical or horizontal"
+msgstr ""
+
+#: includes/general-hooks.php:617
+msgid "Horizontal"
+msgstr ""
+
+#: includes/general-hooks.php:618
+msgid "Vertical"
+msgstr ""
+
+#: includes/general-hooks.php:624
+msgid "Thumbnail Margin"
+msgstr ""
+
+#: includes/general-hooks.php:625
+msgid "Margin of thumbnails in product slider"
+msgstr ""
+
+#: includes/general-hooks.php:641
+msgid "Thumbnail Width"
+msgstr ""
+
+#: includes/general-hooks.php:642
+msgid "Width of thumbnails in product slider"
+msgstr ""
+
+#: includes/general-hooks.php:658
+msgid "Thumbnail Height"
+msgstr ""
+
+#: includes/general-hooks.php:659
+msgid "Height of thumbnails in product slider"
+msgstr ""
+
+#: includes/general-hooks.php:675
+msgid "Thumbnail Space"
+msgstr ""
+
+#: includes/general-hooks.php:676
+msgid "Space between of thumbnails in product slider"
+msgstr ""
+
+#: includes/general-hooks.php:865
+msgid "Single Product Sidebar Style"
+msgstr ""
+
+#: includes/general-hooks.php:866
+msgid "Specifies style of sidebar on single product."
+msgstr ""
+
+#: includes/general-hooks.php:880
+msgid "Simple"
+msgstr ""
+
+#: includes/general-hooks.php:884
+msgid "Bordered Sidebar"
+msgstr ""
+
+#: includes/general-hooks.php:888
+msgid "Overlap Background"
+msgstr ""
+
+#: includes/general-hooks.php:897
+msgid "Display Next & Previous products"
+msgstr ""
+
+#: includes/general-hooks.php:898
+msgid "Enable it to display links to next and previous products on single product page."
+msgstr ""
+
+#: includes/general-hooks.php:974
+msgid "Share Button Type"
+msgstr ""
+
+#: includes/general-hooks.php:975
+#: includes/general-hooks.php:2739
+msgid "Enable it to display text instead of icon."
+msgstr ""
+
+#: includes/general-hooks.php:981
+#: includes/general-hooks.php:2745
+msgid "Icon"
+msgstr ""
+
+#: includes/general-hooks.php:982
+#: includes/general-hooks.php:2746
+msgid "Text"
+msgstr ""
+
+#: includes/general-hooks.php:995
+msgid "Share Button Icon"
+msgstr ""
+
+#: includes/general-hooks.php:1016
+#: includes/general-hooks.php:2780
+msgid "Icon Color"
+msgstr ""
+
+#: includes/general-hooks.php:1017
+msgid "Share icon color"
+msgstr ""
+
+#: includes/general-hooks.php:1040
+#: includes/general-hooks.php:2804
+msgid "Icon Hover Color"
+msgstr ""
+
+#: includes/general-hooks.php:1041
+msgid "Share icon hover color"
+msgstr ""
+
+#: includes/general-hooks.php:1064
+msgid "Share Button Icon Size"
+msgstr ""
+
+#: includes/general-hooks.php:1093
+msgid "Share Button Margin"
+msgstr ""
+
+#: includes/general-hooks.php:1149
+msgid "Display Single Product Meta Fields"
+msgstr ""
+
+#: includes/general-hooks.php:1150
+msgid "Enable it to display Meta Field section in single product."
+msgstr ""
+
+#: includes/general-hooks.php:1161
+msgid "Enable Lightbox In Single Product Page"
+msgstr ""
+
+#: includes/general-hooks.php:1162
+msgid "Enable it to allow users to view image in lightbox."
+msgstr ""
+
+#: includes/general-hooks.php:1177
+msgid "Single Product Featured Color"
+msgstr ""
+
+#: includes/general-hooks.php:1178
+msgid "Specifies featured color for products."
+msgstr ""
+
+#: includes/general-hooks.php:1189
+msgid "Review Avatar Size"
+msgstr ""
+
+#: includes/general-hooks.php:1190
+msgid "The size of avatars in review section"
+msgstr ""
+
+#: includes/general-hooks.php:1199
+msgid "Image Background Color"
+msgstr ""
+
+#: includes/general-hooks.php:1200
+msgid "Background color of product image"
+msgstr ""
+
+#: includes/general-hooks.php:1211
+msgid "Thumbnails Background Color"
+msgstr ""
+
+#: includes/general-hooks.php:1212
+msgid "Product Thumbs Background Color"
+msgstr ""
+
+#: includes/general-hooks.php:1227
+#: includes/general-hooks.php:3128
+msgid "Product Title"
+msgstr ""
+
+#: includes/general-hooks.php:1228
+msgid "Preview a Single Product Page"
+msgstr ""
+
+#: includes/general-hooks.php:1233
+msgid "Display Title Bar Section"
+msgstr ""
+
+#: includes/general-hooks.php:1234
+msgid "Enable it to show the title section."
+msgstr ""
+
+#: includes/general-hooks.php:1250
+msgid "Layout presets"
+msgstr ""
+
+#: includes/general-hooks.php:1292
+msgid "Title bar with light overlay which is aligned center"
+msgstr ""
+
+#: includes/general-hooks.php:1310
+msgid "Fullscreen title bar with light overlay on background"
+msgstr ""
+
+#: includes/general-hooks.php:1328
+msgid "Fullscreen title bar with dark overlay on background"
+msgstr ""
+
+#: includes/general-hooks.php:1346
+msgid "Fullscreen title bar with border around the title"
+msgstr ""
+
+#: includes/general-hooks.php:1364
+msgid "Fullscreen title bar with dark box around the title"
+msgstr ""
+
+#: includes/general-hooks.php:1382
+msgid "Title aligned left with dark overlay on background"
+msgstr ""
+
+#: includes/general-hooks.php:1400
+msgid "Tile overlaps the title area section and is aligned center"
+msgstr ""
+
+#: includes/general-hooks.php:1421
+msgid "Enable advanced setting"
+msgstr ""
+
+#: includes/general-hooks.php:1422
+msgid "Enable it to customize preset layouts."
+msgstr ""
+
+#: includes/general-hooks.php:1445
+msgid "Content Width"
+msgstr ""
+
+#: includes/general-hooks.php:1469
+msgid "Full Width Content with Space on Sides"
+msgstr ""
+
+#: includes/general-hooks.php:1473
+msgid "Full Width Content"
+msgstr ""
+
+#: includes/general-hooks.php:1482
+msgid "Title Section Height"
+msgstr ""
+
+#: includes/general-hooks.php:1509
+msgid "Auto Height"
+msgstr ""
+
+#: includes/general-hooks.php:1510
+msgid "Full Height"
+msgstr ""
+
+#: includes/general-hooks.php:1515
+msgid "Vertical Position"
+msgstr ""
+
+#: includes/general-hooks.php:1516
+msgid "Specifies vertical alignment of title and subtitle."
+msgstr ""
+
+#: includes/general-hooks.php:1517
+msgid "Note: Parallax feature in not available for \"Bottom Overlap\" vertical mode."
+msgstr ""
+
+#: includes/general-hooks.php:1543
+msgid "Top"
+msgstr ""
+
+#: includes/general-hooks.php:1544
+msgid "Middle"
+msgstr ""
+
+#: includes/general-hooks.php:1545
+msgid "Bottom"
+msgstr ""
+
+#: includes/general-hooks.php:1546
+msgid "Bottom Overlap"
+msgstr ""
+
+#: includes/general-hooks.php:1551
+msgid "Scroll Down Arrow"
+msgstr ""
+
+#: includes/general-hooks.php:1552
+msgid "This option only applies if section height is \"Full Height\"."
+msgstr ""
+
+#: includes/general-hooks.php:1593
+msgid "Round"
+msgstr ""
+
+#: includes/general-hooks.php:1600
+msgid "Display Titles"
+msgstr ""
+
+#: includes/general-hooks.php:1601
+msgid "Enable it to display title/subtitle in title section."
+msgstr ""
+
+#: includes/general-hooks.php:1629
+msgid "Border for Heading"
+msgstr ""
+
+#: includes/general-hooks.php:1630
+msgid "Enable it to display a border around the title and subtitle area."
+msgstr ""
+
+#: includes/general-hooks.php:1663
+msgid "Boxed Title"
+msgstr ""
+
+#: includes/general-hooks.php:1664
+msgid "Enable it to wrap the title and subtitle in a box with background color."
+msgstr ""
+
+#: includes/general-hooks.php:1697
+msgid "Title Box Custom Color"
+msgstr ""
+
+#: includes/general-hooks.php:1698
+msgid "Specifies a custom background color for the box around the title and subtitle."
+msgstr ""
+
+#: includes/general-hooks.php:1737
+msgid "Display Post Meta"
+msgstr ""
+
+#: includes/general-hooks.php:1738
+msgid "Enable it to display post meta information on title section."
+msgstr ""
+
+#: includes/general-hooks.php:1767
+msgid "Enable it to display breadcrumb on title section."
+msgstr ""
+
+#: includes/general-hooks.php:1795
+msgid "Border for Breadcrumb"
+msgstr ""
+
+#: includes/general-hooks.php:1796
+msgid "Enable it to display border around breadcrumb."
+msgstr ""
+
+#: includes/general-hooks.php:1829
+msgid "Breadcrumb Separator Icon"
+msgstr ""
+
+#: includes/general-hooks.php:1863
+msgid "Text Align"
+msgstr ""
+
+#: includes/general-hooks.php:1906
+msgid "Overlay Color"
+msgstr ""
+
+#: includes/general-hooks.php:1907
+msgid "The color that overlay on the background. Please note that color should have transparency."
+msgstr ""
+
+#: includes/general-hooks.php:1936
+msgid "Overlay Pattern"
+msgstr ""
+
+#: includes/general-hooks.php:1968
+msgid "Hash"
+msgstr ""
+
+#: includes/general-hooks.php:1975
+msgid "Overlay Pattern Opacity"
+msgstr ""
+
+#: includes/general-hooks.php:2011
+msgid "Color Mode"
+msgstr ""
+
+#: includes/general-hooks.php:2038
+msgid "Dark"
+msgstr ""
+
+#: includes/general-hooks.php:2039
+msgid "Light"
+msgstr ""
+
+#: includes/general-hooks.php:2046
+msgid "Enable Title Background"
+msgstr ""
+
+#: includes/general-hooks.php:2047
+msgid "Enable it to display custom background for title section."
+msgstr ""
+
+#: includes/general-hooks.php:2075
+msgid "Enable Parallax Effect"
+msgstr ""
+
+#: includes/general-hooks.php:2076
+msgid "Enable it to have parallax background effect on this section."
+msgstr ""
+
+#: includes/general-hooks.php:2077
+msgid "Note: Parallax feature in not available for \"Bottom Overlap\" mode for \"Vertical Position\" option."
+msgstr ""
+
+#: includes/general-hooks.php:2110
+msgid "Background Color"
+msgstr ""
+
+#: includes/general-hooks.php:2111
+msgid "Specifies a background color for title bar."
+msgstr ""
+
+#: includes/general-hooks.php:2146
+msgid "Background Size"
+msgstr ""
+
+#: includes/general-hooks.php:2147
+msgid "Specifies the background size."
+msgstr ""
+
+#: includes/general-hooks.php:2179
+msgid "Auto"
+msgstr ""
+
+#: includes/general-hooks.php:2183
+msgid "Contain"
+msgstr ""
+
+#: includes/general-hooks.php:2187
+msgid "Cover"
+msgstr ""
+
+#: includes/general-hooks.php:2195
+msgid "Background Image"
+msgstr ""
+
+#: includes/general-hooks.php:2196
+msgid "Specifies a background image for title bar."
+msgstr ""
+
+#: includes/general-hooks.php:2230
+msgid "Background Video MP4"
+msgstr ""
+
+#: includes/general-hooks.php:2231
+#: includes/general-hooks.php:2266
+#: includes/general-hooks.php:2301
+msgid "You can upload custom video for title background</br>Note: if you set custom image, default image backgrounds will be ignored."
+msgstr ""
+
+#: includes/general-hooks.php:2265
+msgid "Background Video Ogg"
+msgstr ""
+
+#: includes/general-hooks.php:2300
+msgid "Background Video WebM"
+msgstr ""
+
+#: includes/general-hooks.php:2341
+msgid "Setting for Related Products Section in Single Page"
+msgstr ""
+
+#: includes/general-hooks.php:2358
+msgid "Specifies the label of related items section."
+msgstr ""
+
+#: includes/general-hooks.php:2375
+msgid "Label Typography"
+msgstr ""
+
+#: includes/general-hooks.php:2498
+msgid "Display Product Exceprt"
+msgstr ""
+
+#: includes/general-hooks.php:2615
+msgid "Related Title"
+msgstr ""
+
+#: includes/general-hooks.php:2626
+#: includes/general-hooks.php:3139
+msgid "Product Price"
+msgstr ""
+
+#: includes/general-hooks.php:2637
+#: includes/general-hooks.php:3150
+msgid "Product Regular Price"
+msgstr ""
+
+#: includes/general-hooks.php:2648
+#: includes/general-hooks.php:3161
+msgid "Product Excerpt"
+msgstr ""
+
+#: includes/general-hooks.php:2659
+#: includes/general-hooks.php:3194
+msgid "Product Button"
+msgstr ""
+
+#: includes/general-hooks.php:2670
+#: includes/general-hooks.php:3205
+msgid "Product Button Background"
+msgstr ""
+
+#: includes/general-hooks.php:2671
+#: includes/general-hooks.php:3206
+msgid "Specifies the background color for button"
+msgstr ""
+
+#: includes/general-hooks.php:2691
+msgid "Display Wishlist"
+msgstr ""
+
+#: includes/general-hooks.php:2692
+msgid "Enable it to display wishlist button in archive page."
+msgstr ""
+
+#: includes/general-hooks.php:2717
+msgid "Use TI Wishlist Plugin"
+msgstr ""
+
+#: includes/general-hooks.php:2718
+msgid "Enable it to use TI Wishlist plugin instead of built in wishlist."
+msgstr ""
+
+#: includes/general-hooks.php:2732
+msgid "TI Wishlist Plugin"
+msgstr ""
+
+#: includes/general-hooks.php:2733
+msgid "TI Wishlist plugin has been integrated in phlox theme. To use this plugin instead of built in wishlist install and activate the plugin through wordpress plugin installer."
+msgstr ""
+
+#: includes/general-hooks.php:2738
+msgid "Wishlist Type"
+msgstr ""
+
+#: includes/general-hooks.php:2759
+msgid "Wishlist Button Icon"
+msgstr ""
+
+#: includes/general-hooks.php:2781
+msgid "Like icon color"
+msgstr ""
+
+#: includes/general-hooks.php:2805
+msgid "Like icon hover color"
+msgstr ""
+
+#: includes/general-hooks.php:2828
+msgid "Wishlist Button Icon Size"
+msgstr ""
+
+#: includes/general-hooks.php:2857
+msgid "Wishlist Button Margin"
+msgstr ""
+
+#: includes/general-hooks.php:2883
+msgid "Single Product Appearance"
+msgstr ""
+
+#: includes/general-hooks.php:2884
+msgid "Setting for Appearances in Single Page"
+msgstr ""
+
+#: includes/general-hooks.php:2910
+msgid "Regular Price"
+msgstr ""
+
+#: includes/general-hooks.php:2921
+msgid "Star Rating Text"
+msgstr ""
+
+#: includes/general-hooks.php:2954
+msgid "Add to Cart Button"
+msgstr ""
+
+#: includes/general-hooks.php:2965
+msgid "Category Label"
+msgstr ""
+
+#: includes/general-hooks.php:2976
+msgid "Category Terms"
+msgstr ""
+
+#: includes/general-hooks.php:2987
+msgid "Tabs Title"
+msgstr ""
+
+#: includes/general-hooks.php:2998
+msgid "Tabs Content"
+msgstr ""
+
+#: includes/general-hooks.php:3009
+msgid "Review Title"
+msgstr ""
+
+#: includes/general-hooks.php:3020
+msgid "Review Author"
+msgstr ""
+
+#: includes/general-hooks.php:3031
+msgid "Review Date"
+msgstr ""
+
+#: includes/general-hooks.php:3042
+msgid "Review Content"
+msgstr ""
+
+#: includes/general-hooks.php:3053
+msgid "Review Reply Title"
+msgstr ""
+
+#: includes/general-hooks.php:3064
+msgid "Review Comment Notes"
+msgstr ""
+
+#: includes/general-hooks.php:3079
+msgid "Shop Page Appearance"
+msgstr ""
+
+#: includes/general-hooks.php:3080
+msgid "Setting for Appearances in Shop Page"
+msgstr ""
+
+#: includes/general-hooks.php:3095
+msgid "Breadcrumb"
+msgstr ""
+
+#: includes/general-hooks.php:3106
+msgid "Result"
+msgstr ""
+
+#: includes/general-hooks.php:3172
+msgid "Product Meta Fields"
+msgstr ""
+
+#: includes/general-hooks.php:3183
+msgid "Pagination"
+msgstr ""
+
+#: includes/general-hooks.php:3277
+#: includes/general-hooks.php:3281
+msgid "View cart"
+msgstr ""
+
+#: includes/general-hooks.php:3294
+#: includes/general-hooks.php:3298
+msgid "Proceed to Checkout"
+msgstr ""
+
+#: includes/general-hooks.php:3329
+msgid "Name"
+msgstr ""
+
+#: includes/general-hooks.php:3335
+msgid "Email"
+msgstr ""
+
+#: includes/general-hooks.php:3341
+msgid "Your review"
+msgstr ""
+
+#: includes/general-hooks.php:3352
+msgid "Your rating"
+msgstr ""
+
+#: includes/general-hooks.php:3353
+msgid "Rate&hellip;"
+msgstr ""
+
+#: includes/general-hooks.php:3354
+msgid "Perfect"
+msgstr ""
+
+#: includes/general-hooks.php:3355
+msgid "Good"
+msgstr ""
+
+#: includes/general-hooks.php:3356
+msgid "Average"
+msgstr ""
+
+#: includes/general-hooks.php:3357
+msgid "Not that bad"
+msgstr ""
+
+#: includes/general-hooks.php:3358
+msgid "Very poor"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:21
+msgid "Display a list of attributes to filter products in your store."
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:23
+msgid "Filter Products by Attribute"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:78
+msgid "Attribute"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:84
+msgid "Display type"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:86
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:104
+msgid "List"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:87
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:105
+msgid "Dropdown"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:93
+msgid "Query type"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:95
+msgid "AND"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:96
+msgid "OR"
+msgstr ""
+
+#. translators: %s: taxonomy name
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:246
+msgid "Any %s"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:284
+msgid "Apply"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-layered-nav.php:318
+msgctxt "enhanced select"
+msgid "No matches found"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-price-filter.php:70
+msgid "Min price"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-price-filter.php:71
+msgid "Max price"
+msgstr ""
+
+#: includes/widgets/class-auxshp-wc-widget-recent-reviews.php:59
+msgid "by %s"
+msgstr ""
+
+#: includes/woo-functions.php:68
+msgid "Popularity"
+msgstr ""
+
+#: includes/woo-functions.php:70
+msgid "Newness"
+msgstr ""
+
+#: includes/woo-functions.php:71
+msgid "Low Price"
+msgstr ""
+
+#: includes/woo-functions.php:72
+msgid "High Price"
+msgstr ""
+
+#: includes/woo-functions.php:338
+msgid "Previous Product"
+msgstr ""
+
+#: includes/woo-functions.php:339
+msgid "Next Product"
+msgstr ""
+
+#: includes/woo-functions.php:360
+msgid "Proceed to checkout"
+msgstr ""
+
+#: includes/woo-functions.php:437
+msgid "Filter "
+msgstr ""
+
+#: includes/woo-functions.php:504
+msgid "Number of show in page"
+msgstr ""
+
+#: includes/woo-functions.php:564
+msgid "Shop Page %s Widget Area"
+msgstr ""
+
+#: includes/woo-functions.php:566
+msgid "The %s column in shop widget area."
+msgstr ""
+
+#: includes/woo-functions.php:604
+msgid "Product Custom Fields"
+msgstr ""
+
+#: includes/woo-hooks.php:85
+msgid "Sale!"
+msgstr ""
+
+#: includes/woo-hooks.php:186
+msgid "Add to Cart"
+msgstr ""
+
+#: public/includes/classes/class-auxshp-frontend-assets.php:27
+msgid "This is a required field"
+msgstr ""
+
+#: public/includes/classes/class-auxshp-frontend-assets.php:28
+msgid "Zipcode must be digits"
+msgstr ""
+
+#: public/includes/classes/class-auxshp-frontend-assets.php:29
+msgid "Enter a valid phone number"
+msgstr ""
+
+#: public/includes/classes/class-auxshp-frontend-assets.php:30
+msgid "Enter a valid email address"
+msgstr ""
+
+#: public/includes/classes/class-auxshp-frontend-assets.php:31
+msgid "Add To Wishlist"
+msgstr ""
+
+#: public/includes/classes/class-auxshp-frontend-assets.php:32
+msgid "Remove From Wishlist"
+msgstr ""
+
+#: public/templates/elements/template-advanced-recent-product.php:202
+msgid "Hot"
+msgstr ""
+
+#: public/templates/elements/template-quicklook.php:88
+msgid "More Information"
+msgstr ""
+
+#. Translators: $s shipping destination.
+#: public/templates/woocommerce/cart/cart-shipping.php:58
+msgid "Shipping to %s."
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart-shipping.php:59
+msgid "Change address"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart-shipping.php:61
+msgid "Shipping options will be updated during checkout."
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart-shipping.php:69
+msgid "Shipping costs are calculated during checkout."
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart-shipping.php:71
+msgid "Enter your address to view shipping options."
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart-shipping.php:74
+msgid "There are no shipping options available. Please ensure that your address has been entered correctly, or contact us if you need any help."
+msgstr ""
+
+#. Translators: $s shipping destination.
+#: public/templates/woocommerce/cart/cart-shipping.php:88
+msgid "No shipping options were found for %s."
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart-shipping.php:92
+msgid "Enter a different address"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart-totals.php:32
+msgid "Cart Totals"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart-totals.php:39
+#: public/templates/woocommerce/cart/cart-totals.php:40
+#: public/templates/woocommerce/cart/cart.php:44
+#: public/templates/woocommerce/cart/cart.php:144
+#: public/templates/woocommerce/checkout/review-order.php:32
+#: public/templates/woocommerce/checkout/review-order.php:76
+msgid "Subtotal"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart-totals.php:61
+#: public/templates/woocommerce/cart/cart-totals.php:62
+msgid "Shipping"
+msgstr ""
+
+#. translators: %s location.
+#: public/templates/woocommerce/cart/cart-totals.php:81
+msgid "(estimated for %s)"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart-totals.php:107
+#: public/templates/woocommerce/cart/cart-totals.php:108
+#: public/templates/woocommerce/checkout/review-order.php:123
+msgid "Total"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart.php:33
+msgid "Shopping bag"
+msgstr ""
+
+#. translators: %s: Quantity.
+#: public/templates/woocommerce/cart/cart.php:43
+#: public/templates/woocommerce/cart/cart.php:126
+#: public/templates/woocommerce/global/quantity-input.php:21
+msgid "Quantity"
+msgstr ""
+
+#. translators: %s is the product name
+#: public/templates/woocommerce/cart/cart.php:77
+#: public/templates/woocommerce/cart/mini-cart.php:53
+msgid "Remove %s from cart"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart.php:115
+msgid "Available on backorder"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart.php:167
+msgid "Coupon code"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart.php:168
+msgid "Apply coupon"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cart.php:175
+msgid "Update cart"
+msgstr ""
+
+#: public/templates/woocommerce/cart/cross-sells.php:24
+msgid "You may be interested in&hellip;"
+msgstr ""
+
+#. translators: %s is the product name
+#: public/templates/woocommerce/cart/mini-cart.php:58
+msgid "&ldquo;%s&rdquo; has been removed from your cart"
+msgstr ""
+
+#: public/templates/woocommerce/cart/mini-cart.php:109
+msgid "No products in the cart."
+msgstr ""
+
+#: public/templates/woocommerce/cart/shipping-calculator.php:32
+msgid "Calculate shipping"
+msgstr ""
+
+#: public/templates/woocommerce/cart/shipping-calculator.php:39
+msgid "Select a country / region&hellip;"
+msgstr ""
+
+#: public/templates/woocommerce/cart/shipping-calculator.php:58
+#: public/templates/woocommerce/cart/shipping-calculator.php:65
+#: public/templates/woocommerce/cart/shipping-calculator.php:79
+msgid "State / County"
+msgstr ""
+
+#: public/templates/woocommerce/cart/shipping-calculator.php:66
+msgid "Select a state&hellip;"
+msgstr ""
+
+#: public/templates/woocommerce/cart/shipping-calculator.php:89
+msgid "City"
+msgstr ""
+
+#: public/templates/woocommerce/cart/shipping-calculator.php:97
+msgid "Postcode / ZIP"
+msgstr ""
+
+#: public/templates/woocommerce/cart/shipping-calculator.php:102
+msgid "Update totals"
+msgstr ""
+
+#: public/templates/woocommerce/checkout/form-checkout.php:32
+msgid "You must be logged in to checkout."
+msgstr ""
+
+#: public/templates/woocommerce/checkout/form-checkout.php:38
+msgid "Checkout"
+msgstr ""
+
+#: public/templates/woocommerce/checkout/form-checkout.php:68
+msgid "Your order"
+msgstr ""
+
+#. translators: %s: Quantity.
+#: public/templates/woocommerce/global/quantity-input.php:21
+msgid "%s quantity"
+msgstr ""
+
+#: public/templates/woocommerce/global/quantity-input.php:34
+msgid "Product quantity"
+msgstr ""
+
+#: public/templates/woocommerce/loop/orderby.php:38
+msgid "Sort By:"
+msgstr ""
+
+#: public/templates/woocommerce/loop/result-count.php:43
+msgid "Showing the single result"
+msgstr ""
+
+#. translators: 1: total results 2: sorted by
+#: public/templates/woocommerce/loop/result-count.php:47
+msgid "Showing all %1$d result"
+msgid_plural "Showing all %1$d results"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: first result 2: last result 3: total results 4: sorted by
+#: public/templates/woocommerce/loop/result-count.php:53
+msgctxt "with first and last result"
+msgid "Showing %1$d&ndash;%2$d of %3$d result"
+msgid_plural "Showing %1$d&ndash;%2$d of %3$d results"
+msgstr[0] ""
+msgstr[1] ""
+
+#: public/templates/woocommerce/single-product/add-to-cart/variable.php:32
+msgid "This product is currently out of stock and unavailable."
+msgstr ""
+
+#: public/templates/woocommerce/single-product/add-to-cart/variable.php:46
+msgid "Clear"
+msgstr ""
+
+#: public/templates/woocommerce/single-product/meta.php:41
+msgid "SKU"
+msgstr ""
+
+#: public/templates/woocommerce/single-product/meta.php:42
+msgid "N/A"
+msgstr ""
+
+#: public/templates/woocommerce/single-product/share.php:37
+msgid "Share"
+msgstr ""
+
+#: public/templates/woocommerce/single-product/up-sells.php:34
+msgid "You may also like&hellip;"
+msgstr ""

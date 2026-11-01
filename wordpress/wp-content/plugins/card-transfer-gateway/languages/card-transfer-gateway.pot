@@ -1,0 +1,138 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2024-12-03 17:55+0330\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: inc/cronjobs.php:24
+#, php-format
+msgid "Every %s Minutes"
+msgstr ""
+
+#: inc/gateway.php:23
+msgid "Card Transfer Gateway"
+msgstr ""
+
+#: inc/gateway.php:51
+msgid "Enable"
+msgstr ""
+
+#: inc/gateway.php:53
+msgid "Enable Card Transfer Gateway"
+msgstr ""
+
+#: inc/gateway.php:57
+msgid "Title"
+msgstr ""
+
+#: inc/gateway.php:59
+msgid "Card Transfer Payment"
+msgstr ""
+
+#: inc/gateway.php:62
+msgid "Description"
+msgstr ""
+
+#: inc/gateway.php:64
+msgid "Enter the payment method description here."
+msgstr ""
+
+#: inc/gateway.php:67
+msgid "Automatic Cancellation"
+msgstr ""
+
+#: inc/gateway.php:69
+msgid "Enable Automatic Cancellation"
+msgstr ""
+
+#: inc/gateway.php:74
+msgid "Automatic order cancellation after hours"
+msgstr ""
+
+#: inc/gateway.php:76
+msgid "For Example: 12"
+msgstr ""
+
+#: inc/gateway.php:79 inc/gateway.php:82
+msgid "Card Number"
+msgstr ""
+
+#: inc/gateway.php:85
+msgid "Name"
+msgstr ""
+
+#: inc/gateway.php:87
+msgid "Owner Name"
+msgstr ""
+
+#: inc/gateway.php:90
+msgid "Telegram Support"
+msgstr ""
+
+#: inc/gateway.php:92
+msgid "Enable Telegram Support"
+msgstr ""
+
+#: inc/gateway.php:97
+msgid "Telegram Number/ID Link"
+msgstr ""
+
+#: inc/gateway.php:102
+msgid "Whatsapp Support"
+msgstr ""
+
+#: inc/gateway.php:104
+msgid "Enable Whatsapp Support"
+msgstr ""
+
+#: inc/gateway.php:109
+msgid "Whatsapp Link"
+msgstr ""
+
+#: inc/gateway.php:123 inc/gateway.php:164
+msgid "Owner Name:"
+msgstr ""
+
+#: inc/gateway.php:124
+msgid "There is no name."
+msgstr ""
+
+#: inc/gateway.php:136 inc/gateway.php:175
+msgid "Contact via Whatsapp"
+msgstr ""
+
+#: inc/gateway.php:141 inc/gateway.php:180
+msgid "Contact via Telegram"
+msgstr ""
+
+#: inc/gateway.php:149
+msgid "Awaiting card transfer payment"
+msgstr ""
+
+#: inc/gateway.php:194 inc/gateway.php:206
+msgid "Waiting for Card Transfer"
+msgstr ""
+
+msgid "There is no card number."
+msgstr ""
+
+#: inc/gateway.php:200
+#, php-format
+msgid "Waiting for Card Transfer (%s)"
+msgid_plural "Waiting for Card Transfer (%s)"
+msgstr[0] ""
+msgstr[1] ""

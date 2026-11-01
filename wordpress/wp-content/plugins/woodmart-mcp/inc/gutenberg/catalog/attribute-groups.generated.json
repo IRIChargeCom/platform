@@ -1,0 +1,2288 @@
+{
+	"color": {
+		"id": "color",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"variable": {
+				"type": "string",
+				"default": ""
+			},
+			"code": {
+				"type": "string",
+				"default": ""
+			}
+		}
+	},
+	"animation": {
+		"id": "animation",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"animation": {
+				"type": "string",
+				"default": ""
+			},
+			"animationDelay": {
+				"type": "string",
+				"default": "100"
+			},
+			"animationDuration": {
+				"type": "string",
+				"default": ""
+			}
+		}
+	},
+	"backdropFilter": {
+		"id": "backdropFilter",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"blur": {
+				"type": "string"
+			},
+			"brightness": {
+				"type": "string",
+				"default": "1"
+			},
+			"contrast": {
+				"type": "string",
+				"default": "100"
+			},
+			"grayscale": {
+				"type": "string"
+			},
+			"hueRotate": {
+				"type": "string"
+			},
+			"invert": {
+				"type": "string"
+			},
+			"opacity": {
+				"type": "string",
+				"default": "100"
+			},
+			"saturate": {
+				"type": "string",
+				"default": "100"
+			},
+			"sepia": {
+				"type": "string"
+			}
+		}
+	},
+	"background": {
+		"id": "background",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"type": {
+				"type": "string",
+				"default": "classic"
+			},
+			"image": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				},
+				"xtsResponsive": true
+			},
+			"imageSize": {
+				"type": "string",
+				"default": "full",
+				"xtsResponsive": true
+			},
+			"useImgTag": {
+				"type": "boolean",
+				"default": false
+			},
+			"imageAlt": {
+				"type": "string"
+			},
+			"imageTitle": {
+				"type": "string"
+			},
+			"gradient": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"gradientPosition": {
+				"type": "string",
+				"default": "center center",
+				"xtsResponsive": true
+			},
+			"externalVideo": {
+				"type": "string",
+				"default": ""
+			},
+			"video": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"videoSource": {
+				"type": "string",
+				"default": "external"
+			},
+			"videoFallback": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"objectFit": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"position": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"customPositionX": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"customPositionY": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"attachment": {
+				"type": "string",
+				"default": ""
+			},
+			"repeat": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"displaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"customDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			}
+		}
+	},
+	"border": {
+		"id": "border",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"type": {
+				"type": "string",
+				"default": ""
+			},
+			"colorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"colorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"hoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"hoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"activeColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"activeColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"width": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"widthTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"widthRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"widthBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"widthLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"widthLock": {
+				"type": "boolean",
+				"xtsResponsive": true
+			},
+			"widthUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			},
+			"radius": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"radiusTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"radiusRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"radiusBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"radiusLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"radiusLock": {
+				"type": "boolean",
+				"default": true,
+				"xtsResponsive": true
+			},
+			"radiusUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			}
+		}
+	},
+	"boxShadow": {
+		"id": "boxShadow",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"position": {
+				"type": "string",
+				"default": "outline"
+			},
+			"colorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"colorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"horizontal": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"vertical": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"blur": {
+				"type": "number",
+				"default": 10,
+				"xtsResponsive": true
+			},
+			"spread": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			}
+		}
+	},
+	"margin": {
+		"id": "margin",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"top": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"right": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"left": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"lock": {
+				"type": "boolean",
+				"default": false,
+				"xtsResponsive": true
+			},
+			"units": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			}
+		}
+	},
+	"padding": {
+		"id": "padding",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"top": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"right": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"left": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"lock": {
+				"type": "boolean",
+				"default": false,
+				"xtsResponsive": true
+			},
+			"units": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			}
+		}
+	},
+	"parallax": {
+		"id": "parallax",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"parallaxScroll": {
+				"type": "boolean",
+				"default": false
+			},
+			"parallaxScrollX": {
+				"type": "number",
+				"default": 0
+			},
+			"parallaxScrollY": {
+				"type": "number",
+				"default": -80
+			},
+			"parallaxScrollZ": {
+				"type": "number",
+				"default": 0
+			},
+			"parallaxSmoothness": {
+				"type": "number",
+				"default": 30
+			}
+		}
+	},
+	"position": {
+		"id": "position",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"type": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"zIndex": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"top": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"right": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"left": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"lock": {
+				"type": "boolean",
+				"default": false,
+				"xtsResponsive": true
+			},
+			"units": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			}
+		}
+	},
+	"visibility": {
+		"id": "visibility",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"hideOnDesktop": {
+				"type": "boolean",
+				"default": false
+			},
+			"hideOnTablet": {
+				"type": "boolean",
+				"default": false
+			},
+			"hideOnMobile": {
+				"type": "boolean",
+				"default": false
+			}
+		}
+	},
+	"shapeDivider": {
+		"id": "shapeDivider",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"icon": {
+				"type": "string",
+				"default": ""
+			},
+			"colorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"colorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"width": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"height": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"flip": {
+				"type": "boolean",
+				"default": false
+			},
+			"bringToFront": {
+				"type": "boolean",
+				"default": false
+			}
+		}
+	},
+	"transform": {
+		"id": "transform",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"rotate3d": {
+				"type": "boolean",
+				"default": false
+			},
+			"perspective": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"rotateX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"rotateY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"rotateZ": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"translateX": {
+				"type": "string",
+				"xtsUnits": "px",
+				"xtsResponsive": true
+			},
+			"translateY": {
+				"type": "string",
+				"xtsUnits": "px",
+				"xtsResponsive": true
+			},
+			"proportionalScale": {
+				"type": "boolean",
+				"default": true
+			},
+			"scaleX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"scaleY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"skewX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"skewY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"originY": {
+				"type": "string"
+			},
+			"originX": {
+				"type": "string"
+			}
+		}
+	},
+	"transition": {
+		"id": "transition",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"transitionBorder": {
+				"type": "number",
+				"default": ""
+			},
+			"transitionBackground": {
+				"type": "number",
+				"default": ""
+			},
+			"transitionTransform": {
+				"type": "number",
+				"default": ""
+			},
+			"transitionOpacity": {
+				"type": "number",
+				"default": ""
+			}
+		}
+	},
+	"typography": {
+		"id": "typography",
+		"kind": "style-group",
+		"note": "Applied with a prefix per block (see the block's styleGroups). Attribute name = prefix + Capitalized(key), e.g. prefix \"tp\" + \"fontSize\" -> \"tpFontSize\".",
+		"attributes": {
+			"fontFamily": {
+				"type": "string",
+				"default": ""
+			},
+			"fontSize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"lineHeight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"letterSpacing": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"wordSpacing": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"textTransform": {
+				"type": "string",
+				"default": ""
+			},
+			"textDecoration": {
+				"type": "string",
+				"default": ""
+			},
+			"textDecorationColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"textDecorationColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"textDecorationStyle": {
+				"type": "string",
+				"default": ""
+			},
+			"textDecorationThickness": {
+				"type": "string",
+				"default": "",
+				"xtsUnits": "px"
+			},
+			"textUnderlineOffset": {
+				"type": "string",
+				"default": "",
+				"xtsUnits": "px"
+			},
+			"fontVariant": {
+				"type": "string",
+				"default": ""
+			},
+			"fontWeight": {
+				"type": "string",
+				"default": ""
+			},
+			"fontStyle": {
+				"type": "string",
+				"default": ""
+			},
+			"google": {
+				"type": "boolean",
+				"default": false
+			}
+		}
+	},
+	"advanced": {
+		"id": "advanced",
+		"kind": "composite",
+		"note": "Standard advanced styling available on any block whose composites include \"advanced\": position, background/overlay, padding, margin, border, box-shadow, transform, visibility, animation, parallax, transition. Names are final (already prefixed).",
+		"attributes": {
+			"positionType": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"positionZIndex": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"positionTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"positionRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"positionBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"positionLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"positionLock": {
+				"type": "boolean",
+				"default": false,
+				"xtsResponsive": true
+			},
+			"positionUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			},
+			"bgType": {
+				"type": "string",
+				"default": "classic"
+			},
+			"bgImage": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				},
+				"xtsResponsive": true
+			},
+			"bgImageSize": {
+				"type": "string",
+				"default": "full",
+				"xtsResponsive": true
+			},
+			"bgUseImgTag": {
+				"type": "boolean",
+				"default": false
+			},
+			"bgImageAlt": {
+				"type": "string"
+			},
+			"bgImageTitle": {
+				"type": "string"
+			},
+			"bgGradient": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bgGradientPosition": {
+				"type": "string",
+				"default": "center center",
+				"xtsResponsive": true
+			},
+			"bgExternalVideo": {
+				"type": "string",
+				"default": ""
+			},
+			"bgVideo": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"bgVideoSource": {
+				"type": "string",
+				"default": "external"
+			},
+			"bgVideoFallback": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"bgObjectFit": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"bgPosition": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"bgCustomPositionX": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"bgCustomPositionY": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"bgAttachment": {
+				"type": "string",
+				"default": ""
+			},
+			"bgRepeat": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bgDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bgCustomDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"bgColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"bgColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"bgHoverType": {
+				"type": "string",
+				"default": "classic"
+			},
+			"bgHoverImage": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				},
+				"xtsResponsive": true
+			},
+			"bgHoverImageSize": {
+				"type": "string",
+				"default": "full",
+				"xtsResponsive": true
+			},
+			"bgHoverUseImgTag": {
+				"type": "boolean",
+				"default": false
+			},
+			"bgHoverImageAlt": {
+				"type": "string"
+			},
+			"bgHoverImageTitle": {
+				"type": "string"
+			},
+			"bgHoverGradient": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bgHoverGradientPosition": {
+				"type": "string",
+				"default": "center center",
+				"xtsResponsive": true
+			},
+			"bgHoverExternalVideo": {
+				"type": "string",
+				"default": ""
+			},
+			"bgHoverVideo": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"bgHoverVideoSource": {
+				"type": "string",
+				"default": "external"
+			},
+			"bgHoverVideoFallback": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"bgHoverObjectFit": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"bgHoverPosition": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"bgHoverCustomPositionX": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"bgHoverCustomPositionY": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"bgHoverAttachment": {
+				"type": "string",
+				"default": ""
+			},
+			"bgHoverRepeat": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bgHoverDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bgHoverCustomDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"bgHoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"bgHoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"bgParentHoverType": {
+				"type": "string",
+				"default": "classic"
+			},
+			"bgParentHoverImage": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				},
+				"xtsResponsive": true
+			},
+			"bgParentHoverImageSize": {
+				"type": "string",
+				"default": "full",
+				"xtsResponsive": true
+			},
+			"bgParentHoverUseImgTag": {
+				"type": "boolean",
+				"default": false
+			},
+			"bgParentHoverImageAlt": {
+				"type": "string"
+			},
+			"bgParentHoverImageTitle": {
+				"type": "string"
+			},
+			"bgParentHoverGradient": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bgParentHoverGradientPosition": {
+				"type": "string",
+				"default": "center center",
+				"xtsResponsive": true
+			},
+			"bgParentHoverExternalVideo": {
+				"type": "string",
+				"default": ""
+			},
+			"bgParentHoverVideo": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"bgParentHoverVideoSource": {
+				"type": "string",
+				"default": "external"
+			},
+			"bgParentHoverVideoFallback": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"bgParentHoverObjectFit": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"bgParentHoverPosition": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"bgParentHoverCustomPositionX": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"bgParentHoverCustomPositionY": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"bgParentHoverAttachment": {
+				"type": "string",
+				"default": ""
+			},
+			"bgParentHoverRepeat": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bgParentHoverDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"bgParentHoverCustomDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"bgParentHoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"bgParentHoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"backdropFilterBlur": {
+				"type": "string"
+			},
+			"backdropFilterBrightness": {
+				"type": "string",
+				"default": "1"
+			},
+			"backdropFilterContrast": {
+				"type": "string",
+				"default": "100"
+			},
+			"backdropFilterGrayscale": {
+				"type": "string"
+			},
+			"backdropFilterHueRotate": {
+				"type": "string"
+			},
+			"backdropFilterInvert": {
+				"type": "string"
+			},
+			"backdropFilterOpacity": {
+				"type": "string",
+				"default": "100"
+			},
+			"backdropFilterSaturate": {
+				"type": "string",
+				"default": "100"
+			},
+			"backdropFilterSepia": {
+				"type": "string"
+			},
+			"paddingTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"paddingRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"paddingBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"paddingLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"paddingLock": {
+				"type": "boolean",
+				"default": false,
+				"xtsResponsive": true
+			},
+			"paddingUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			},
+			"marginTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"marginRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"marginBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"marginLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"marginLock": {
+				"type": "boolean",
+				"default": false,
+				"xtsResponsive": true
+			},
+			"marginUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			},
+			"boxShadowPosition": {
+				"type": "string",
+				"default": "outline"
+			},
+			"boxShadowColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"boxShadowColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"boxShadowHorizontal": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"boxShadowVertical": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"boxShadowBlur": {
+				"type": "number",
+				"default": 10,
+				"xtsResponsive": true
+			},
+			"boxShadowSpread": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"boxShadowHoverPosition": {
+				"type": "string",
+				"default": "outline"
+			},
+			"boxShadowHoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"boxShadowHoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"boxShadowHoverHorizontal": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"boxShadowHoverVertical": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"boxShadowHoverBlur": {
+				"type": "number",
+				"default": 10,
+				"xtsResponsive": true
+			},
+			"boxShadowHoverSpread": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"boxShadowParentHoverPosition": {
+				"type": "string",
+				"default": "outline"
+			},
+			"boxShadowParentHoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"boxShadowParentHoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"boxShadowParentHoverHorizontal": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"boxShadowParentHoverVertical": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"boxShadowParentHoverBlur": {
+				"type": "number",
+				"default": 10,
+				"xtsResponsive": true
+			},
+			"boxShadowParentHoverSpread": {
+				"type": "number",
+				"default": 0,
+				"xtsResponsive": true
+			},
+			"borderType": {
+				"type": "string",
+				"default": ""
+			},
+			"borderColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"borderColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"borderHoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"borderHoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"borderActiveColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"borderActiveColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"borderWidth": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderWidthTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderWidthRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderWidthBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderWidthLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderWidthLock": {
+				"type": "boolean",
+				"xtsResponsive": true
+			},
+			"borderWidthUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			},
+			"borderRadius": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderRadiusTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderRadiusRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderRadiusBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderRadiusLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderRadiusLock": {
+				"type": "boolean",
+				"default": true,
+				"xtsResponsive": true
+			},
+			"borderRadiusUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			},
+			"borderHoverType": {
+				"type": "string",
+				"default": ""
+			},
+			"borderHoverHoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"borderHoverHoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"borderHoverActiveColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"borderHoverActiveColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"borderHoverWidth": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderHoverWidthTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderHoverWidthRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderHoverWidthBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderHoverWidthLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderHoverWidthLock": {
+				"type": "boolean",
+				"xtsResponsive": true
+			},
+			"borderHoverWidthUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			},
+			"borderHoverRadius": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderHoverRadiusTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderHoverRadiusRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderHoverRadiusBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderHoverRadiusLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderHoverRadiusLock": {
+				"type": "boolean",
+				"default": true,
+				"xtsResponsive": true
+			},
+			"borderHoverRadiusUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			},
+			"borderParentHoverType": {
+				"type": "string",
+				"default": ""
+			},
+			"borderParentHoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"borderParentHoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"borderParentHoverHoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"borderParentHoverHoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"borderParentHoverActiveColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"borderParentHoverActiveColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"borderParentHoverWidth": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderParentHoverWidthTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderParentHoverWidthRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderParentHoverWidthBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderParentHoverWidthLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderParentHoverWidthLock": {
+				"type": "boolean",
+				"xtsResponsive": true
+			},
+			"borderParentHoverWidthUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			},
+			"borderParentHoverRadius": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderParentHoverRadiusTop": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderParentHoverRadiusRight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderParentHoverRadiusBottom": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderParentHoverRadiusLeft": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"borderParentHoverRadiusLock": {
+				"type": "boolean",
+				"default": true,
+				"xtsResponsive": true
+			},
+			"borderParentHoverRadiusUnits": {
+				"type": "string",
+				"default": "px",
+				"xtsResponsive": true
+			},
+			"transformRotate3d": {
+				"type": "boolean",
+				"default": false
+			},
+			"transformPerspective": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformRotateX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformRotateY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformRotateZ": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformTranslateX": {
+				"type": "string",
+				"xtsUnits": "px",
+				"xtsResponsive": true
+			},
+			"transformTranslateY": {
+				"type": "string",
+				"xtsUnits": "px",
+				"xtsResponsive": true
+			},
+			"transformProportionalScale": {
+				"type": "boolean",
+				"default": true
+			},
+			"transformScaleX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformScaleY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformSkewX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformSkewY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformOriginY": {
+				"type": "string"
+			},
+			"transformOriginX": {
+				"type": "string"
+			},
+			"transformHoverRotate3d": {
+				"type": "boolean",
+				"default": false
+			},
+			"transformHoverPerspective": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformHoverRotateX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformHoverRotateY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformHoverRotateZ": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformHoverTranslateX": {
+				"type": "string",
+				"xtsUnits": "px",
+				"xtsResponsive": true
+			},
+			"transformHoverTranslateY": {
+				"type": "string",
+				"xtsUnits": "px",
+				"xtsResponsive": true
+			},
+			"transformHoverProportionalScale": {
+				"type": "boolean",
+				"default": true
+			},
+			"transformHoverScaleX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformHoverScaleY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformHoverSkewX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformHoverSkewY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformHoverOriginY": {
+				"type": "string"
+			},
+			"transformHoverOriginX": {
+				"type": "string"
+			},
+			"transformParentHoverRotate3d": {
+				"type": "boolean",
+				"default": false
+			},
+			"transformParentHoverPerspective": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformParentHoverRotateX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformParentHoverRotateY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformParentHoverRotateZ": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformParentHoverTranslateX": {
+				"type": "string",
+				"xtsUnits": "px",
+				"xtsResponsive": true
+			},
+			"transformParentHoverTranslateY": {
+				"type": "string",
+				"xtsUnits": "px",
+				"xtsResponsive": true
+			},
+			"transformParentHoverProportionalScale": {
+				"type": "boolean",
+				"default": true
+			},
+			"transformParentHoverScaleX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformParentHoverScaleY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformParentHoverSkewX": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformParentHoverSkewY": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"transformParentHoverOriginY": {
+				"type": "string"
+			},
+			"transformParentHoverOriginX": {
+				"type": "string"
+			},
+			"overlayType": {
+				"type": "string",
+				"default": "classic"
+			},
+			"overlayImage": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				},
+				"xtsResponsive": true
+			},
+			"overlayImageSize": {
+				"type": "string",
+				"default": "full",
+				"xtsResponsive": true
+			},
+			"overlayUseImgTag": {
+				"type": "boolean",
+				"default": false
+			},
+			"overlayImageAlt": {
+				"type": "string"
+			},
+			"overlayImageTitle": {
+				"type": "string"
+			},
+			"overlayGradient": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"overlayGradientPosition": {
+				"type": "string",
+				"default": "center center",
+				"xtsResponsive": true
+			},
+			"overlayExternalVideo": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayVideo": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"overlayVideoSource": {
+				"type": "string",
+				"default": "external"
+			},
+			"overlayVideoFallback": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"overlayObjectFit": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"overlayPosition": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"overlayCustomPositionX": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"overlayCustomPositionY": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"overlayAttachment": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayRepeat": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"overlayDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"overlayCustomDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"overlayColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayHoverType": {
+				"type": "string",
+				"default": "classic"
+			},
+			"overlayHoverImage": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				},
+				"xtsResponsive": true
+			},
+			"overlayHoverImageSize": {
+				"type": "string",
+				"default": "full",
+				"xtsResponsive": true
+			},
+			"overlayHoverUseImgTag": {
+				"type": "boolean",
+				"default": false
+			},
+			"overlayHoverImageAlt": {
+				"type": "string"
+			},
+			"overlayHoverImageTitle": {
+				"type": "string"
+			},
+			"overlayHoverGradient": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"overlayHoverGradientPosition": {
+				"type": "string",
+				"default": "center center",
+				"xtsResponsive": true
+			},
+			"overlayHoverExternalVideo": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayHoverVideo": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"overlayHoverVideoSource": {
+				"type": "string",
+				"default": "external"
+			},
+			"overlayHoverVideoFallback": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"overlayHoverObjectFit": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"overlayHoverPosition": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"overlayHoverCustomPositionX": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"overlayHoverCustomPositionY": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"overlayHoverAttachment": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayHoverRepeat": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"overlayHoverDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"overlayHoverCustomDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"overlayHoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayHoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayParentHoverType": {
+				"type": "string",
+				"default": "classic"
+			},
+			"overlayParentHoverImage": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				},
+				"xtsResponsive": true
+			},
+			"overlayParentHoverImageSize": {
+				"type": "string",
+				"default": "full",
+				"xtsResponsive": true
+			},
+			"overlayParentHoverUseImgTag": {
+				"type": "boolean",
+				"default": false
+			},
+			"overlayParentHoverImageAlt": {
+				"type": "string"
+			},
+			"overlayParentHoverImageTitle": {
+				"type": "string"
+			},
+			"overlayParentHoverGradient": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"overlayParentHoverGradientPosition": {
+				"type": "string",
+				"default": "center center",
+				"xtsResponsive": true
+			},
+			"overlayParentHoverExternalVideo": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayParentHoverVideo": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"overlayParentHoverVideoSource": {
+				"type": "string",
+				"default": "external"
+			},
+			"overlayParentHoverVideoFallback": {
+				"type": "object",
+				"default": {
+					"url": "",
+					"id": ""
+				}
+			},
+			"overlayParentHoverObjectFit": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"overlayParentHoverPosition": {
+				"type": "string",
+				"xtsResponsive": true,
+				"default": ""
+			},
+			"overlayParentHoverCustomPositionX": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"overlayParentHoverCustomPositionY": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"overlayParentHoverAttachment": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayParentHoverRepeat": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"overlayParentHoverDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true
+			},
+			"overlayParentHoverCustomDisplaySize": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"overlayParentHoverColorVariable": {
+				"type": "string",
+				"default": ""
+			},
+			"overlayParentHoverColorCode": {
+				"type": "string",
+				"default": ""
+			},
+			"animation": {
+				"type": "string",
+				"default": ""
+			},
+			"animationDelay": {
+				"type": "string",
+				"default": "100"
+			},
+			"animationDuration": {
+				"type": "string",
+				"default": ""
+			},
+			"parallaxScroll": {
+				"type": "boolean",
+				"default": false
+			},
+			"parallaxScrollX": {
+				"type": "number",
+				"default": 0
+			},
+			"parallaxScrollY": {
+				"type": "number",
+				"default": -80
+			},
+			"parallaxScrollZ": {
+				"type": "number",
+				"default": 0
+			},
+			"parallaxSmoothness": {
+				"type": "number",
+				"default": 30
+			},
+			"hideOnDesktop": {
+				"type": "boolean",
+				"default": false
+			},
+			"hideOnTablet": {
+				"type": "boolean",
+				"default": false
+			},
+			"hideOnMobile": {
+				"type": "boolean",
+				"default": false
+			},
+			"transitionBorder": {
+				"type": "number",
+				"default": ""
+			},
+			"transitionBackground": {
+				"type": "number",
+				"default": ""
+			},
+			"transitionTransform": {
+				"type": "number",
+				"default": ""
+			},
+			"transitionOpacity": {
+				"type": "number",
+				"default": ""
+			},
+			"overlay": {
+				"type": "boolean"
+			},
+			"overlayOpacity": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"overlayHoverOpacity": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"overlayParentHoverOpacity": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"overlayTransition": {
+				"type": "number"
+			},
+			"visibility": {
+				"type": "string",
+				"xtsResponsive": true
+			},
+			"visibilityHover": {
+				"type": "string",
+				"xtsResponsive": true
+			},
+			"visibilityParentHover": {
+				"type": "string",
+				"xtsResponsive": true
+			},
+			"opacity": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"opacityHover": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"opacityParentHover": {
+				"type": "number",
+				"xtsResponsive": true
+			},
+			"overflowX": {
+				"type": "string"
+			},
+			"overflowY": {
+				"type": "string"
+			},
+			"pointerEvents": {
+				"type": "string"
+			},
+			"alignSelf": {
+				"type": "string",
+				"xtsResponsive": true
+			},
+			"flexSize": {
+				"type": "string",
+				"xtsResponsive": true
+			},
+			"flexGrow": {
+				"type": "string",
+				"xtsResponsive": true
+			},
+			"flexShrink": {
+				"type": "string",
+				"xtsResponsive": true
+			},
+			"flexBasis": {
+				"type": "string",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"flexOrder": {
+				"type": "string",
+				"xtsResponsive": true
+			},
+			"displayWidth": {
+				"type": "string",
+				"xtsResponsive": true
+			},
+			"customWidth": {
+				"type": "string",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"minHeight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"maxHeight": {
+				"type": "string",
+				"default": "",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"htmlTag": {
+				"type": "string"
+			},
+			"parentForHover": {
+				"type": "boolean"
+			},
+			"bgExcludeLazyLoad": {
+				"type": "boolean"
+			},
+			"overlayExcludeLazyLoad": {
+				"type": "boolean"
+			}
+		}
+	},
+	"carousel": {
+		"id": "carousel",
+		"kind": "composite",
+		"note": "Carousel/slider settings, present when a block's composites include \"carousel\".",
+		"attributes": {
+			"slides_per_view": {
+				"type": "string",
+				"default": "3",
+				"xtsResponsive": true
+			},
+			"scroll_per_page": {
+				"type": "boolean",
+				"default": true
+			},
+			"center_mode": {
+				"type": "boolean"
+			},
+			"wrap": {
+				"type": "boolean"
+			},
+			"autoheight": {
+				"type": "boolean"
+			},
+			"autoplay": {
+				"type": "boolean"
+			},
+			"speed": {
+				"type": "number",
+				"default": 5000
+			},
+			"disable_overflow_carousel": {
+				"type": "boolean"
+			},
+			"hide_prev_next_buttons": {
+				"type": "boolean",
+				"default": false,
+				"xtsResponsive": true
+			},
+			"carousel_arrows_position": {
+				"type": "string"
+			},
+			"carouselArrowsOffsetH": {
+				"type": "string",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"carouselArrowsOffsetV": {
+				"type": "string",
+				"xtsResponsive": true,
+				"xtsUnits": "px"
+			},
+			"hide_pagination_control": {
+				"type": "boolean",
+				"default": false,
+				"xtsResponsive": true
+			},
+			"dynamic_pagination_control": {
+				"type": "boolean"
+			},
+			"hide_scrollbar": {
+				"type": "boolean",
+				"default": true
+			},
+			"hide_scrollbarTablet": {
+				"type": "boolean",
+				"default": true
+			},
+			"hide_scrollbarMobile": {
+				"type": "boolean",
+				"default": true
+			},
+			"carousel_sync": {
+				"type": "string"
+			},
+			"sync_parent_id": {
+				"type": "string"
+			},
+			"sync_child_id": {
+				"type": "string"
+			},
+			"sync_group_id": {
+				"type": "string",
+				"default": "group-1"
+			}
+		}
+	}
+}

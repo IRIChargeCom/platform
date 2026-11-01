@@ -1,0 +1,196 @@
+<?php
+/**
+ * Temporary Pachin WordPress REST timing diagnostic (read-only).
+ *
+ * Installation: copy this file to the active WordPress site's
+ * wp-content/mu-plugins/pachin-rest-timing-diagnostic.php
+ *
+ * Run the existing read-only benchmark script, then inspect
+ * wp-content/pachin_rest_timing.log. Remove this MU plugin after diagnosis.
+ *
+ * This file logs timings, routes, status codes, query counts and memory only.
+ * It never logs request URLs/query strings, credentials, order data, or response bodies.
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+$__pachin_rest_diag_started = microtime(true);
+$__pachin_rest_diag_marks = [];
+$__pachin_rest_diag_state = [
+    'target' => false,
+    'route' => null,
+    'method' => strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')),
+    'before_dispatch_ms' => null,
+    'dispatch_ms' => null,
+    'pre_serve_ms' => null,
+    'status_code' => null,
+    'query_count_before' => null,
+    'query_count_after' => null,
+    'query_count_delta' => null,
+    'sql_elapsed_ms' => null,
+    'sql_timing_available' => false,
+    'route_count' => null,
+];
+
+$__pachin_rest_diag_elapsed_ms = static function () use (&$__pachin_rest_diag_started): float {
+    return round((microtime(true) - $__pachin_rest_diag_started) * 1000, 3);
+};
+
+$__pachin_rest_diag_is_target_route = static function (string $route): bool {
+    if ($route === '/') {
+        return true; // WordPress REST index (/wp-json/)
+    }
+
+    foreach ([
+        '/wc/v3/orders',
+        '/wc/v3/products',
+        '/wp/v2/types',
+    ] as $prefix) {
+        if ($route === $prefix || str_starts_with($route, $prefix . '/')) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
+$__pachin_rest_diag_marks['mu_plugin_loaded_ms'] = 0.0;
+
+add_action('plugins_loaded', static function () use (&$__pachin_rest_diag_marks, $__pachin_rest_diag_elapsed_ms): void {
+    $__pachin_rest_diag_marks['plugins_loaded_ms'] = $__pachin_rest_diag_elapsed_ms();
+}, PHP_INT_MAX);
+
+add_action('init', static function () use (&$__pachin_rest_diag_marks, $__pachin_rest_diag_elapsed_ms): void {
+    $__pachin_rest_diag_marks['init_ms'] = $__pachin_rest_diag_elapsed_ms();
+}, PHP_INT_MAX);
+
+add_action('rest_api_init', static function ($server = null) use (&$__pachin_rest_diag_marks, &$__pachin_rest_diag_state, $__pachin_rest_diag_elapsed_ms): void {
+    $__pachin_rest_diag_marks['rest_api_init_ms'] = $__pachin_rest_diag_elapsed_ms();
+    if (is_object($server) && method_exists($server, 'get_routes')) {
+        $routes = $server->get_routes();
+        $__pachin_rest_diag_state['route_count'] = is_array($routes) ? count($routes) : null;
+    }
+}, PHP_INT_MAX);
+
+add_filter('rest_pre_dispatch', static function ($result, $server, $request) use (
+    &$__pachin_rest_diag_marks,
+    &$__pachin_rest_diag_state,
+    $__pachin_rest_diag_elapsed_ms,
+    $__pachin_rest_diag_is_target_route
+) {
+    if (!is_object($request) || !method_exists($request, 'get_route') || !method_exists($request, 'get_method')) {
+        return $result;
+    }
+
+    $route = (string)$request->get_route();
+    $method = strtoupper((string)$request->get_method());
+    if ($method !== 'GET' || !$__pachin_rest_diag_is_target_route($route)) {
+        return $result;
+    }
+
+    $__pachin_rest_diag_state['target'] = true;
+    $__pachin_rest_diag_state['route'] = $route;
+    $__pachin_rest_diag_state['method'] = $method;
+    $__pachin_rest_diag_state['before_dispatch_ms'] = $__pachin_rest_diag_elapsed_ms();
+    $__pachin_rest_diag_marks['rest_pre_dispatch_ms'] = $__pachin_rest_diag_state['before_dispatch_ms'];
+
+    global $wpdb;
+    if (isset($wpdb) && is_object($wpdb)) {
+        $__pachin_rest_diag_state['query_count_before'] = isset($wpdb->num_queries) ? (int)$wpdb->num_queries : null;
+        if (defined('SAVEQUERIES') && SAVEQUERIES && isset($wpdb->queries) && is_array($wpdb->queries)) {
+            $__pachin_rest_diag_state['sql_timing_available'] = true;
+            $__pachin_rest_diag_state['_queries_length_before'] = count($wpdb->queries);
+        }
+    }
+
+    return $result;
+}, PHP_INT_MAX, 3);
+
+add_filter('rest_post_dispatch', static function ($response, $server, $request) use (
+    &$__pachin_rest_diag_state,
+    $__pachin_rest_diag_elapsed_ms
+) {
+    if (empty($__pachin_rest_diag_state['target'])) {
+        return $response;
+    }
+
+    $nowMs = $__pachin_rest_diag_elapsed_ms();
+    $preMs = $__pachin_rest_diag_state['before_dispatch_ms'];
+    $__pachin_rest_diag_state['dispatch_ms'] = is_numeric($preMs) ? round($nowMs - (float)$preMs, 3) : null;
+
+    if (is_object($response) && method_exists($response, 'get_status')) {
+        $__pachin_rest_diag_state['status_code'] = (int)$response->get_status();
+    }
+
+    global $wpdb;
+    if (isset($wpdb) && is_object($wpdb)) {
+        $after = isset($wpdb->num_queries) ? (int)$wpdb->num_queries : null;
+        $__pachin_rest_diag_state['query_count_after'] = $after;
+        $before = $__pachin_rest_diag_state['query_count_before'];
+        if (is_numeric($before) && is_numeric($after)) {
+            $__pachin_rest_diag_state['query_count_delta'] = (int)$after - (int)$before;
+        }
+
+        if (!empty($__pachin_rest_diag_state['sql_timing_available']) && isset($wpdb->queries) && is_array($wpdb->queries)) {
+            $startIndex = (int)($__pachin_rest_diag_state['_queries_length_before'] ?? 0);
+            $sumSeconds = 0.0;
+            for ($i = $startIndex, $n = count($wpdb->queries); $i < $n; $i++) {
+                if (isset($wpdb->queries[$i][1]) && is_numeric($wpdb->queries[$i][1])) {
+                    $sumSeconds += (float)$wpdb->queries[$i][1];
+                }
+            }
+            $__pachin_rest_diag_state['sql_elapsed_ms'] = round($sumSeconds * 1000, 3);
+        }
+    }
+
+    return $response;
+}, PHP_INT_MAX, 3);
+
+add_filter('rest_pre_serve_request', static function ($served, $result, $request, $server) use (
+    &$__pachin_rest_diag_state,
+    $__pachin_rest_diag_elapsed_ms
+) {
+    if (!empty($__pachin_rest_diag_state['target'])) {
+        $__pachin_rest_diag_state['pre_serve_ms'] = $__pachin_rest_diag_elapsed_ms();
+    }
+    return $served;
+}, PHP_INT_MAX, 4);
+
+register_shutdown_function(static function () use (
+    &$__pachin_rest_diag_state,
+    &$__pachin_rest_diag_marks,
+    $__pachin_rest_diag_elapsed_ms
+): void {
+    if (empty($__pachin_rest_diag_state['target'])) {
+        return;
+    }
+
+    $record = [
+        'timestamp' => date('Y-m-d H:i:s'),
+        'method' => $__pachin_rest_diag_state['method'],
+        'route' => $__pachin_rest_diag_state['route'],
+        'status_code' => $__pachin_rest_diag_state['status_code'],
+        'milestones_ms_from_mu_plugin_load' => $__pachin_rest_diag_marks,
+        'before_dispatch_ms_from_mu_plugin_load' => $__pachin_rest_diag_state['before_dispatch_ms'],
+        'dispatch_ms' => $__pachin_rest_diag_state['dispatch_ms'],
+        'pre_serve_ms_from_mu_plugin_load' => $__pachin_rest_diag_state['pre_serve_ms'],
+        'total_ms_from_mu_plugin_load' => $__pachin_rest_diag_elapsed_ms(),
+        'route_count' => $__pachin_rest_diag_state['route_count'],
+        'db_query_count_before_dispatch' => $__pachin_rest_diag_state['query_count_before'],
+        'db_query_count_after_dispatch' => $__pachin_rest_diag_state['query_count_after'],
+        'db_query_count_delta_during_dispatch' => $__pachin_rest_diag_state['query_count_delta'],
+        'db_sql_elapsed_ms_during_dispatch' => $__pachin_rest_diag_state['sql_elapsed_ms'],
+        'savequeries_enabled' => $__pachin_rest_diag_state['sql_timing_available'],
+        'memory_peak_mb' => round(memory_get_peak_usage(true) / 1048576, 2),
+    ];
+
+    $logPath = defined('WP_CONTENT_DIR')
+        ? WP_CONTENT_DIR . '/pachin_rest_timing.log'
+        : dirname(__DIR__) . '/pachin_rest_timing.log';
+    $json = json_encode($record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if (is_string($json)) {
+        @file_put_contents($logPath, $json . PHP_EOL, FILE_APPEND | LOCK_EX);
+    }
+});

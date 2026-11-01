@@ -1,0 +1,39 @@
+﻿# OS & IDE
+.DS_Store
+Thumbs.db
+*.tmp
+*.temp
+.vscode/
+.idea/
+
+# Binaries & Build outputs
+bin/
+obj/
+*.exe
+*.dll
+*.pdb
+
+# Python
+__pycache__/
+*.py[cod]
+*.class
+.venv/
+venv/
+*.log
+
+# WordPress Media & Caches
+wordpress/wp-content/uploads/*
+!wordpress/wp-content/uploads/.gitkeep
+wordpress/wp-content/cache/
+wordpress/wp-content/backups-dup-lite/
+wordpress/wp-content/upgrade/
+*.zip
+*.rar
+*.tar.gz
+
+# Local logs
+*.log
+central_api/logs/*
+!central_api/logs/.gitkeep
+central_api/temp/*
+!central_api/temp/.gitkeep

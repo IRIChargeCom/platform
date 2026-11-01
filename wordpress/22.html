@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مدیریت مصرف آب ساختمان پلاک ۲۲</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+    
+    <style>
+        body { font-family: 'Vazirmatn', sans-serif; background-color: #f3f4f6; }
+        /* حذف دکمه‌های بالا/پایین در اینپوت‌های عددی */
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type=number] { -moz-appearance: textfield; }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex flex-col items-center">
+
+    <div class="w-full max-w-5xl bg-white shadow-xl rounded-2xl p-6 border border-gray-100">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-extrabold text-blue-700 mb-2">مدیریت مصرف آب ساختمان پلاک ۲۲</h1>
+            <p class="text-gray-500">سیستم هوشمند محاسبه سهم واحدهای مسکونی</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            
+            <div class="space-y-8">
+                
+                <section class="bg-blue-50 p-5 rounded-xl border border-blue-100">
+                    <div class="flex items-center gap-2 mb-4 text-blue-800 font-bold border-b border-blue-200 pb-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                        <h2>اطلاعات قبض</h2>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600 mb-1">مبلغ کل قبض (ریال)</label>
+                            <input type="number" id="billAmount" class="w-full border-gray-300 rounded-lg p-2 focus:ring-blue-500 focus:border-blue-500 border shadow-sm" placeholder="مثال: ۱,۲۰۰,۰۰۰">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600 mb-1">مصرف کل (لیتر/مترمکعب)</label>
+                            <input type="number" id="billUsage" class="w-full border-gray-300 rounded-lg p-2 focus:ring-blue-500 focus:border-blue-500 border shadow-sm" placeholder="مثال: ۱۵۰">
+                        </div>
+                    </div>
+                </section>
+
+                <section class="bg-amber-50 p-5 rounded-xl border border-amber-100">
+                    <div class="flex items-center gap-2 mb-4 text-amber-800 font-bold border-b border-amber-200 pb-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        <h2>هزینه‌های ثابت (کسورات)</h2>
+                    </div>
+                    <div class="space-y-4">
+                        <div class="flex flex-col md:flex-row gap-4">
+                            <div class="flex-1">
+                                <label class="block text-sm font-medium text-gray-600 mb-1">آبونمان آب</label>
+                                <input type="number" id="costWater" value="375917" class="w-full border-gray-300 rounded-lg p-2 border shadow-sm">
+                            </div>
+                            <div class="flex-1">
+                                <label class="block text-sm font-medium text-gray-600 mb-1">آبونمان فاضلاب</label>
+                                <input type="number" id="costSewage" value="375917" class="w-full border-gray-300 rounded-lg p-2 border shadow-sm">
+                            </div>
+                            <div class="flex-1">
+                                <label class="block text-sm font-medium text-gray-600 mb-1">تکالیف قانونی</label>
+                                <input type="number" id="costTax" value="420000" class="w-full border-gray-300 rounded-lg p-2 border shadow-sm">
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <section class="bg-gray-50 p-5 rounded-xl border border-gray-200">
+                <div class="flex items-center gap-2 mb-4 text-gray-700 font-bold border-b border-gray-200 pb-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
+                    <h2>قرائت کنتور واحدها</h2>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-center">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-100">
+                            <tr>
+                                <th class="px-4 py-3 rounded-tr-lg">واحد</th>
+                                <th class="px-4 py-3">کنتور قبلی</th>
+                                <th class="px-4 py-3 rounded-tl-lg">کنتور فعلی</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200" id="unitsTableBody">
+                            </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <div class="mt-8 flex flex-col items-center">
+            <div id="errorBox" class="hidden mb-4 p-3 bg-red-100 border border-red-200 text-red-700 rounded-lg text-sm w-full text-center"></div>
+            <button onclick="calculate()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-12 rounded-full shadow-lg transition-transform transform hover:scale-105 active:scale-95 cursor-pointer">
+                محاسبه سهم هر واحد
+            </button>
+        </div>
+
+        <section id="resultsSection" class="hidden mt-12 overflow-hidden rounded-2xl border border-green-200 shadow-lg">
+            <div class="bg-green-600 text-white p-4">
+                <h2 class="text-xl font-bold flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                    نتایج محاسبه نهایی
+                </h2>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-center">
+                    <thead class="bg-green-50 text-green-800 font-bold border-b border-green-200">
+                        <tr>
+                            <th class="px-4 py-4">نام واحد</th>
+                            <th class="px-4 py-4">مصرف</th>
+                            <th class="px-4 py-4">هزینه مصرف شخصی</th>
+                            <th class="px-4 py-4">سهم ثابت + مشاعات</th>
+                            <th class="px-4 py-4 bg-green-100">قابل پرداخت (ریال)</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-green-100" id="resultsTableBody">
+                        </tbody>
+                </table>
+            </div>
+            <div class="p-4 bg-gray-50 text-gray-500 text-xs text-right">
+                * کلیه مبالغ به ریال می‌باشد. سهم مشاعات و هزینه‌های ثابت به طور مساوی بین ۵ واحد تقسیم شده است.
+            </div>
+        </section>
+
+        <footer class="mt-8 text-center text-gray-400 text-sm">
+            طراحی شده برای مدیریت ساختمان پلاک ۲۲
+        </footer>
+    </div>
+
+    <script>
+        // تولید ۵ واحد به صورت خودکار
+        const unitsBody = document.getElementById('unitsTableBody');
+        for(let i=1; i<=5; i++) {
+            unitsBody.innerHTML += `
+                <tr class="bg-white hover:bg-gray-50 transition">
+                    <td class="px-4 py-3 font-medium text-gray-900">واحد ${i}</td>
+                    <td class="px-4 py-3">
+                        <input type="number" class="unit-prev w-full min-w-[80px] border-gray-200 rounded p-1 border text-center" placeholder="0">
+                    </td>
+                    <td class="px-4 py-3">
+                        <input type="number" class="unit-curr w-full min-w-[80px] border-gray-200 rounded p-1 border text-center" placeholder="0">
+                    </td>
+                </tr>
+            `;
+        }
+
+        // تابع فرمت پول
+        function formatMoney(num) {
+            return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        }
+
+        function calculate() {
+            const errorBox = document.getElementById('errorBox');
+            const resultsSection = document.getElementById('resultsSection');
+            errorBox.classList.add('hidden');
+            resultsSection.classList.add('hidden');
+
+            // دریافت مقادیر
+            const billAmount = parseFloat(document.getElementById('billAmount').value) || 0;
+            const billUsage = parseFloat(document.getElementById('billUsage').value) || 0;
+            
+            const costWater = parseFloat(document.getElementById('costWater').value) || 0;
+            const costSewage = parseFloat(document.getElementById('costSewage').value) || 0;
+            const costTax = parseFloat(document.getElementById('costTax').value) || 0;
+
+            const totalFixed = costWater + costSewage + costTax;
+
+            // اعتبارسنجی
+            if (billUsage <= 0) {
+                errorBox.innerText = "لطفاً مصرف کل قید شده در قبض را وارد کنید (بزرگتر از صفر).";
+                errorBox.classList.remove('hidden');
+                return;
+            }
+            if (billAmount < totalFixed) {
+                errorBox.innerText = "مبلغ کل قبض نمی‌تواند کمتر از مجموع آبونمان‌ها باشد.";
+                errorBox.classList.remove('hidden');
+                return;
+            }
+
+            // محاسبات
+            const netWaterRate = (billAmount - totalFixed) / billUsage;
+            
+            const prevInputs = document.querySelectorAll('.unit-prev');
+            const currInputs = document.querySelectorAll('.unit-curr');
+            
+            let unitConsumptions = [];
+            let sumUnitConsumptions = 0;
+
+            for(let i=0; i<5; i++) {
+                const p = parseFloat(prevInputs[i].value) || 0;
+                const c = parseFloat(currInputs[i].value) || 0;
+                const usage = c - p;
+                
+                if(usage < 0) {
+                    errorBox.innerText = `مصرف واحد ${i+1} منفی شده است (عدد فعلی کمتر از قبلی است).`;
+                    errorBox.classList.remove('hidden');
+                    return;
+                }
+                
+                unitConsumptions.push(usage);
+                sumUnitConsumptions += usage;
+            }
+
+            // آب عمومی
+            let commonAreaUsage = billUsage - sumUnitConsumptions;
+            if(commonAreaUsage < 0) commonAreaUsage = 0; // اگر جمع واحدها بیشتر از کل بود
+
+            const commonAreaCostShare = (commonAreaUsage * netWaterRate) / 5;
+            const fixedCostShare = totalFixed / 5;
+            const sharedTotal = fixedCostShare + commonAreaCostShare;
+
+            // نمایش نتایج
+            const resultsBody = document.getElementById('resultsTableBody');
+            resultsBody.innerHTML = '';
+
+            unitConsumptions.forEach((usage, idx) => {
+                const consumptionCost = usage * netWaterRate;
+                const totalPayable = consumptionCost + sharedTotal;
+
+                resultsBody.innerHTML += `
+                    <tr class="bg-white hover:bg-green-50 transition-colors">
+                        <td class="px-4 py-4 font-bold text-gray-800">واحد ${idx + 1}</td>
+                        <td class="px-4 py-4">${usage}</td>
+                        <td class="px-4 py-4">${formatMoney(consumptionCost)}</td>
+                        <td class="px-4 py-4 text-gray-500">${formatMoney(sharedTotal)}</td>
+                        <td class="px-4 py-4 font-extrabold text-blue-800 text-lg bg-blue-50">
+                            ${formatMoney(totalPayable)}
+                        </td>
+                    </tr>
+                `;
+            });
+
+            resultsSection.classList.remove('hidden');
+            resultsSection.scrollIntoView({ behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>

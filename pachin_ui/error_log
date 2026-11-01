@@ -1,0 +1,5 @@
+[27-Mar-2026 18:46:22 Asia/Tehran] PHP Warning:  Undefined array key "username" in /home/dafeir/public_html/pachin_ui/login.php on line 13
+[27-Mar-2026 18:46:22 Asia/Tehran] PHP Warning:  Undefined array key "password" in /home/dafeir/public_html/pachin_ui/login.php on line 14
+[31-Mar-2026 19:07:53 Asia/Tehran] PHP Notice:  curl_setopt(): CURLOPT_SSL_VERIFYHOST no longer accepts the value 1, value 2 will be used instead in /home/dafeir/public_html/pachin_ui/login.php on line 34
+[31-Mar-2026 19:09:21 Asia/Tehran] PHP Notice:  curl_setopt(): CURLOPT_SSL_VERIFYHOST no longer accepts the value 1, value 2 will be used instead in /home/dafeir/public_html/pachin_ui/login.php on line 34
+[31-Mar-2026 19:09:37 Asia/Tehran] PHP Notice:  curl_setopt(): CURLOPT_SSL_VERIFYHOST no longer accepts the value 1, value 2 will be used instead in /home/dafeir/public_html/pachin_ui/login.php on line 34

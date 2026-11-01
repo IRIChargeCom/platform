@@ -1,0 +1,11 @@
+{
+  "name": "snappbox-wordpress-e2e",
+  "private": true,
+  "scripts": {
+    "cy:open": "env -u ELECTRON_RUN_AS_NODE cypress open",
+    "cy:run": "env -u ELECTRON_RUN_AS_NODE cypress run"
+  },
+  "devDependencies": {
+    "cypress": "^16.1.0"
+  }
+}

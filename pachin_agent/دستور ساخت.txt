@@ -1,0 +1,3 @@
+dotnet build "pachin agent.csproj" -c Release
+
+dotnet publish "pachin agent.csproj" -c Release -r win-x64 --self-contained false -o "E:\سرور برلیان\pachin agent\bin\Release\net6.0-windows\win-x64\publish"

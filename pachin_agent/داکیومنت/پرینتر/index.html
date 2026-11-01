@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مستندات نهایی سیستم چاپ خودکار فاکتور ۵۷ میلی‌متری (پاچین)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Mermaid.js for Interactive Diagrams -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600;700;900&display=swap');
+        body {
+            font-family: 'Vazirmatn', Tahoma, sans-serif;
+            background-color: #0f172a;
+            color: #e2e8f0;
+        }
+        .receipt-container {
+            font-family: 'Courier New', Courier, monospace;
+            background: #fffdf0;
+            color: #111;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        .cut-line {
+            border-top: 2px dashed #666;
+            position: relative;
+        }
+        .cut-line::after {
+            content: '✂ برش کاغذ ✂';
+            position: absolute;
+            top: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #fffdf0;
+            padding: 0 8px;
+            font-size: 11px;
+            color: #888;
+        }
+        .badge-success {
+            background-color: rgba(16, 185, 129, 0.2);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.4);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto space-y-8">
+        
+        <!-- Header -->
+        <header class="bg-slate-800/80 border border-slate-700 rounded-2xl p-6 shadow-xl backdrop-blur">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="inline-block px-3 py-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full text-xs font-bold">
+                            ✅ پیاده‌سازی و نهایی‌شده
+                        </span>
+                        <span class="inline-block px-3 py-1 bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 rounded-full text-xs font-mono font-bold">
+                            نسخه ۳.۶ (Pachin Agent 3.6)
+                        </span>
+                    </div>
+                    <h1 class="text-2xl md:text-3xl font-black text-white">
+                        مستندات جامع سیستم چاپ خودکار فاکتور ۵۷ میلی‌متری (BIXON)
+                    </h1>
+                    <p class="text-slate-400 text-sm mt-1">
+                        مدیریت متمرکز صف چاپ در سرور پاچین + موتور چاپ هوشمند در مامور محلی حسابداری C#
+                    </p>
+                </div>
+                <div class="text-left bg-slate-900/70 p-4 rounded-xl border border-slate-700/60 text-xs text-slate-300 space-y-1">
+                    <div>📅 تاریخ انتشار: <span class="font-mono text-emerald-400">1404/12/08</span></div>
+                    <div>⚡ وضعیت عملیاتی: <span class="text-emerald-400 font-bold">مستقر و آماده به کار</span></div>
+                    <div>🖨️ مدل پرینتر: <span class="font-mono text-cyan-400">BIXON 57mm Thermal Roll</span></div>
+                    <div>📦 خروجی Publish: <span class="font-mono text-amber-300">win-x64 Release</span></div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Quick Summary Cards -->
+        <section class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div class="bg-slate-800/60 border border-slate-700/70 rounded-xl p-4">
+                <div class="flex items-center gap-2 text-emerald-400 font-bold text-sm mb-1">
+                    <span>🗄️</span>
+                    <h4>جدول صف پرینت</h4>
+                </div>
+                <p class="text-slate-400 text-xs">
+                    ایجاد جدول <code class="text-emerald-300">order_print_queue</code> با ساختار کامل اقلام JSON، وضعیت، نوع تحویل و زمان دقیق چاپ.
+                </p>
+            </div>
+
+            <div class="bg-slate-800/60 border border-slate-700/70 rounded-xl p-4">
+                <div class="flex items-center gap-2 text-cyan-400 font-bold text-sm mb-1">
+                    <span>🌐</span>
+                    <h4>اندپوینت و پنل وب</h4>
+                </div>
+                <p class="text-slate-400 text-xs">
+                    افزودن <code class="text-cyan-300">api/print_queue.php</code> و صفحه مانیتورینگ <code class="text-cyan-300">pachin_ui/print_queue.php</code> با امکان چاپ مجدد.
+                </p>
+            </div>
+
+            <div class="bg-slate-800/60 border border-slate-700/70 rounded-xl p-4">
+                <div class="flex items-center gap-2 text-amber-400 font-bold text-sm mb-1">
+                    <span>🖨️</span>
+                    <h4>موتور رندر گرافیکی</h4>
+                </div>
+                <p class="text-slate-400 text-xs">
+                    سرویس <code class="text-amber-300">ReceiptPrintService.cs</code> با GDI+ RTL و طراحی متمایز برای پیک اسنپ و کادرهای دستی تحویل.
+                </p>
+            </div>
+
+            <div class="bg-slate-800/60 border border-slate-700/70 rounded-xl p-4">
+                <div class="flex items-center gap-2 text-purple-400 font-bold text-sm mb-1">
+                    <span>🔄</span>
+                    <h4>بازیابی خودکار آفلاین</h4>
+                </div>
+                <p class="text-slate-400 text-xs">
+                    سرویس <code class="text-purple-300">PrintSyncService.cs</code> با پایش سلامت پرینتر و چاپ خودکار به محض روشن شدن دستگاه.
+                </p>
+            </div>
+        </section>
+
+        <!-- Final System Architecture Sequence Diagram -->
+        <section class="bg-slate-800/80 border border-slate-700 rounded-2xl p-6 shadow-xl">
+            <h2 class="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                <span class="w-3 h-3 bg-emerald-400 rounded-full animate-pulse"></span>
+                دیاگرام نهایی جریان داده و معماری سیستم (Sequence Flow)
+            </h2>
+            <div class="bg-slate-900/90 rounded-xl p-4 border border-slate-700/50 overflow-x-auto">
+                <pre class="mermaid text-center">
+sequenceDiagram
+    autonumber
+    participant WC as 🛒 ووکامرس / اسنپ‌شاپ
+    participant Central as 🌐 سرور مرکزی پاچین (OrderService.php)
+    participant CentralDB as 🗄️ دیتابیس (order_print_queue)
+    participant UI as 💻 پنل وب (pachin_ui/print_queue.php)
+    participant Agent as ⚡ مامور محلی C# (PrintSyncService)
+    participant Printer as 🖨️ پرینتر حرارتی BIXON (57mm)
+
+    WC->>Central: ارسال وب‌هوک سفارش جدید
+    Central->>CentralDB: درج سفارش در order_print_queue با وضعیت PENDING
+    Central->>Central: شلیک پیام‌رسان‌ها (بله/روبیکا/تلگرام) بدون وقفه
+    
+    loop چرخه هر ۶۰ ثانیه در OrchestrateTasks
+        Agent->>Central: استعلام سفارشات منتظر (GET /api/print_queue.php)
+        Central-->>Agent: ارسال لیست سفارشات آماده با مشخصات اقلام و کانال
+        Agent->>Agent: بررسی در دسترس و آنلاین بودن پرینتر (IsPrinterReady)
+        alt پرینتر خاموش است یا کاغذ ندارد
+            Agent->>Agent: نگه‌داشتن سفارش در صف و ثبت هشدار ملایم
+            Note over Agent,Printer: به محض روشن شدن پرینتر در چرخه بعد چاپ می‌شود
+        else پرینتر روشن و آماده است
+            Agent->>Printer: رندر گرافیکی فارسی راست‌به‌چپ (GDI+ RTL) و خروج برگه 57mm
+            Printer-->>Agent: تأیید اتمام چاپ و برش کاغذ
+            Agent->>Central: ارسال بازخورد اتمام چاپ (POST status=PRINTED)
+            Central->>CentralDB: تغییر وضعیت به PRINTED و ثبت تاریخ/ساعت دقیق
+        end
+    end
+
+    opt چاپ مجدد دستی (زمان‌های فورس)
+        alt از پنل وب (pachin_ui)
+            UI->>Central: کلیک دکمه «چاپ مجدد» (POST action=reprint)
+            Central->>CentralDB: بازنشانی وضعیت سفارش به PENDING
+            Agent->>Central: دریافت سفارش در چرخه بعد و چاپ مجدد
+        else از فرم برنامه مامور محلی (MainForm)
+            Agent->>Printer: کلیک دکمه «چاپ مجدد آخرین فاکتور» و چاپ فوری از حافظه
+        end
+    end
+                </pre>
+            </div>
+        </section>
+
+        <!-- Visual Previews of Printed Slips -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            <!-- Left Slip: Express Courier -->
+            <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-6 shadow-xl flex flex-col items-center">
+                <div class="w-full flex justify-between items-center mb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-white">فاکتور چاپ‌شده در حالت «پیک اسنپ / اکسپرس»</h2>
+                        <p class="text-slate-400 text-xs">کادر مشکی برجسته جهت تحویل فوری به راننده</p>
+                    </div>
+                    <span class="px-3 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded text-xs font-bold">
+                        🛵 اکسپرس
+                    </span>
+                </div>
+                
+                <!-- Receipt Mockup -->
+                <div class="receipt-container w-72 rounded-lg p-4 text-xs space-y-3 border border-amber-300">
+                    <div class="text-center font-bold text-sm border-b-2 border-black pb-2">
+                        📦 برگه آماده‌سازی و تحویل
+                    </div>
+
+                    <div class="flex justify-between text-[11px] text-gray-800">
+                        <span>سفارش: <b class="text-black">#10254</b></span>
+                        <span>اسنپ: <b>984712</b></span>
+                    </div>
+                    <div class="text-[10px] text-gray-600">
+                        تاریخ: 1404/12/08 - 19:15
+                    </div>
+
+                    <!-- Express Courier Banner -->
+                    <div class="border-2 border-black bg-black text-white p-2 text-center rounded">
+                        <div class="text-base font-black tracking-wide">🛵 پیک اسنپ / اکسپرس 🛵</div>
+                        <div class="text-[10px] font-normal text-gray-200 mt-0.5">(تحویل فوری به راننده)</div>
+                    </div>
+
+                    <div class="text-xs font-bold text-gray-900 border-b border-dashed border-gray-400 pb-1">
+                        👤 نام خریدار: <span class="text-sm font-black">علی محمدی</span>
+                    </div>
+
+                    <!-- Items Section -->
+                    <div class="space-y-1.5 py-1">
+                        <div class="font-bold text-[11px] text-gray-800">📋 اقلام سفارش (جهت جمع‌آوری):</div>
+                        <div class="bg-white/70 p-1.5 rounded border border-gray-300 space-y-1">
+                            <div class="font-bold">۱. هودی اسپرت طرح دار (مشکی - XL)</div>
+                            <div class="flex justify-between text-[10px] text-gray-700">
+                                <span>🏷 کد: HD-BLK-XL</span>
+                                <span class="font-bold text-black">تعداد: ۱ عدد</span>
+                            </div>
+                        </div>
+                        <div class="bg-white/70 p-1.5 rounded border border-gray-300 space-y-1">
+                            <div class="font-bold">۲. شلوار اسلش پاییزه (طوسی - L)</div>
+                            <div class="flex justify-between text-[10px] text-gray-700">
+                                <span>🏷 کد: SH-GRY-L</span>
+                                <span class="font-bold text-black">تعداد: ۲ عدد</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Fill-in Fields for Delivery -->
+                    <div class="space-y-3 pt-2 border-t-2 border-dashed border-gray-400">
+                        <div>
+                            <div class="text-[10px] font-bold text-gray-800">تلفن مقصد: (توسط پیک پر شود)</div>
+                            <div class="mt-2 border-b border-black h-6"></div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-bold text-gray-800">تحویل‌دهنده:</div>
+                            <div class="mt-2 border-b border-black h-6"></div>
+                        </div>
+                    </div>
+
+                    <div class="cut-line pt-3 mt-4 text-center"></div>
+                </div>
+            </div>
+
+            <!-- Right Slip: Warehouse / Regular Transit -->
+            <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-6 shadow-xl flex flex-col items-center">
+                <div class="w-full flex justify-between items-center mb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-white">فاکتور چاپ‌شده در حالت «ارسال به انبار / پست»</h2>
+                        <p class="text-slate-400 text-xs">کادر مشخص جهت تفکیک مرسولات انتقالی انبار</p>
+                    </div>
+                    <span class="px-3 py-1 bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 rounded text-xs font-bold">
+                        🏢 انبار FBS
+                    </span>
+                </div>
+                
+                <!-- Receipt Mockup -->
+                <div class="receipt-container w-72 rounded-lg p-4 text-xs space-y-3 border border-cyan-300">
+                    <div class="text-center font-bold text-sm border-b-2 border-black pb-2">
+                        برگه آماده‌سازی و تحویل
+                    </div>
+
+                    <div class="flex justify-between text-[11px] text-gray-800">
+                        <span>سفارش: <b class="text-black">#10255</b></span>
+                        <span>کانال: <b>ووکامرس</b></span>
+                    </div>
+                    <div class="text-[10px] text-gray-600">
+                        تاریخ: 1404/12/08 - 19:20
+                    </div>
+
+                    <!-- Warehouse Transit Banner -->
+                    <div class="border border-gray-600 bg-gray-100 text-gray-900 p-1.5 text-center rounded">
+                        <div class="text-sm font-bold">[ ارسال به انبار اسنپ (FBS) ]</div>
+                    </div>
+
+                    <div class="text-xs font-bold text-gray-900 border-b border-dashed border-gray-400 pb-1">
+                        نام خریدار: <span class="text-sm font-black">رضا کریمی</span>
+                    </div>
+
+                    <!-- Items Section -->
+                    <div class="space-y-2 py-1">
+                        <div class="font-bold text-[11px] text-gray-800 mb-2">اقلام سفارش:</div>
+                        <div class="bg-white/70 p-2 rounded border border-gray-300 space-y-1">
+                            <div class="font-bold">۱. صندل طبی زنانه (مشکی - ۳۸)</div>
+                            <div class="font-bold text-black text-[11px]">تعداد: ۱ جفت</div>
+                        </div>
+                    </div>
+
+                    <!-- Fill-in Fields for Delivery (Only Deliverer for Warehouse) -->
+                    <div class="space-y-2 pt-2 border-t-2 border-dashed border-gray-400">
+                        <div>
+                            <div class="text-[10px] font-bold text-gray-800">تحویل‌دهنده:</div>
+                            <div class="mt-2 border-b border-black h-6"></div>
+                        </div>
+                    </div>
+
+                    <div class="cut-line pt-3 mt-4 text-center"></div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Technical Files Inventory & Changelog -->
+        <section class="bg-slate-800/80 border border-slate-700 rounded-2xl p-6 shadow-xl space-y-6">
+            <h2 class="text-xl font-bold text-white mb-2">فهرست فایل‌های سیستم و جزئیات تغییرات فنی</h2>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                
+                <!-- Central API Files -->
+                <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-700/60 space-y-3">
+                    <h3 class="font-bold text-cyan-400 flex items-center gap-2">
+                        <span>🌐</span> بخش سرور مرکزی (PHP / MySQL)
+                    </h3>
+                    <ul class="space-y-2 text-xs text-slate-300">
+                        <li class="flex items-start gap-2">
+                            <span class="text-emerald-400 font-bold">[NEW]</span>
+                            <div>
+                                <code class="text-emerald-300 font-mono">mig_008_order_print_queue.php</code>:
+                                مایگریشن ساخت جدول صف چاپ در دیتابیس مرکزی.
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-emerald-400 font-bold">[NEW]</span>
+                            <div>
+                                <code class="text-emerald-300 font-mono">repositories/OrderPrintQueueRepository.php</code>:
+                                مخزن داده جهت درج سفارش، استعلام کارهای در انتظار و ثبت بازخورد.
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-emerald-400 font-bold">[NEW]</span>
+                            <div>
+                                <code class="text-emerald-300 font-mono">api/print_queue.php</code>:
+                                اندپوینت وب‌سرویس REST جهت تعامل با Agent با احراز هویت X-API-KEY.
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-400 font-bold">[MOD]</span>
+                            <div>
+                                <code class="text-amber-300 font-mono">services/OrderService.php</code>:
+                                اتصال هوک خودکار صف چاپ به متد دریافت وب‌هوک ووکامرس.
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-emerald-400 font-bold">[NEW]</span>
+                            <div>
+                                <code class="text-emerald-300 font-mono">pachin_ui/print_queue.php</code>:
+                                صفحه وب مانیتورینگ صف چاپ فاکتورها، فیلتر وضعیت و دکمه چاپ مجدد.
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- C# Local Agent Files -->
+                <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-700/60 space-y-3">
+                    <h3 class="font-bold text-amber-400 flex items-center gap-2">
+                        <span>⚡</span> بخش مامور محلی (C# .NET 6)
+                    </h3>
+                    <ul class="space-y-2 text-xs text-slate-300">
+                        <li class="flex items-start gap-2">
+                            <span class="text-emerald-400 font-bold">[NEW]</span>
+                            <div>
+                                <code class="text-emerald-300 font-mono">Services/ReceiptPrintService.cs</code>:
+                                موتور گرافیکی رندر ۵۷ میلی‌متری راست‌به‌چپ (GDI+ RTL) و متد تست پرینتر.
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-emerald-400 font-bold">[NEW]</span>
+                            <div>
+                                <code class="text-emerald-300 font-mono">Services/PrintSyncService.cs</code>:
+                                پایش سلامت پرینتر، استعلام چرخه‌ای، چاپ و ارسال بازخورد به سرور مرکزی.
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-400 font-bold">[MOD]</span>
+                            <div>
+                                <code class="text-amber-300 font-mono">Services/DataModels.cs</code>:
+                                اضافه شدن مدل‌های داده‌ای <code class="text-slate-200">OrderPrintTask</code> و <code class="text-slate-200">OrderPrintItem</code>.
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-400 font-bold">[MOD]</span>
+                            <div>
+                                <code class="text-amber-300 font-mono">MainForm.cs</code>:
+                                اضافه شدن دکمه‌های «چاپ مجدد فاکتور» و «تست پرینتر ۵۷mm» و اتصال به OrchestrateTasks.
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-400 font-bold">[MOD]</span>
+                            <div>
+                                <code class="text-amber-300 font-mono">appsettings.json & .csproj</code>:
+                                افزودن تنظیمات <code class="text-slate-200">PrinterSettings</code> و قانون همگام‌سازی Publish.
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Operational and Troubleshooting Guide -->
+        <section class="bg-slate-800/80 border border-slate-700 rounded-2xl p-6 shadow-xl space-y-4">
+            <h2 class="text-xl font-bold text-white mb-2">راهنمای عملیاتی و استفاده میدانی</h2>
+
+            <div class="space-y-3 text-sm text-slate-300">
+                <div class="bg-slate-900/60 p-3.5 rounded-xl border border-slate-700/50">
+                    <h4 class="font-bold text-white mb-1">🟢 ۱. حالت کارکرد عادی (پرینتر روشن)</h4>
+                    <p class="text-xs text-slate-400">
+                        به محض دریافت سفارش در ووکامرس، مامور محلی سفارش را از سرور مرکزی دریافت کرده، فاکتور ۵۷ میلی‌متری را چاپ می‌کند و وضعیت در پنل مدیریت به صورت خودکار به <span class="text-emerald-400 font-bold">چاپ شده (PRINTED)</span> تغییر می‌یابد.
+                    </p>
+                </div>
+
+                <div class="bg-slate-900/60 p-3.5 rounded-xl border border-slate-700/50">
+                    <h4 class="font-bold text-amber-300 mb-1">🟡 ۲. حالت پرینتر خاموش یا اتمام کاغذ (Offline Recovery)</h4>
+                    <p class="text-xs text-slate-400">
+                        اگر پرینتر خاموش باشد، برنامه خطایی به اسپولر ویندوز ارسال نمی‌کند و سفارشات در وضعیت در انتظار باقی می‌مانند. به محض روشن کردن پرینتر، در چرخه بعدی مامور محلی آنلاین شدن پرینتر را تشخیص داده و تمام سفارشات معوق را به ترتیب چاپ می‌کند.
+                    </p>
+                </div>
+
+                <div class="bg-slate-900/60 p-3.5 rounded-xl border border-slate-700/50">
+                    <h4 class="font-bold text-cyan-300 mb-1">🔴 ۳. چاپ مجدد در زمان‌های فورس (Manual Force Reprint)</h4>
+                    <p class="text-xs text-slate-400">
+                        در صورت نیاز به چاپ مجدد فاکتور، می‌توانید از دکمه <b class="text-white">«چاپ مجدد»</b> در پنل وب <code class="text-cyan-300">pachin_ui/print_queue.php</code> یا دکمه <b class="text-white">«چاپ مجدد آخرین فاکتور»</b> در فرم ویندوزی استفاده نمایید.
+                    </p>
+                </div>
+
+                <div class="bg-slate-900/60 p-3.5 rounded-xl border border-slate-700/50">
+                    <h4 class="font-bold text-purple-300 mb-1">⚙️ ۴. دستور ساخت و انتشار نسخه نهایی (Publish Command)</h4>
+                    <pre class="bg-black/50 p-2.5 rounded-lg text-emerald-400 font-mono text-xs mt-1 select-all" dir="ltr">dotnet publish "pachin agent.csproj" -c Release -r win-x64 --self-contained false</pre>
+                </div>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="text-center text-slate-500 text-xs py-4 border-t border-slate-800">
+            سامانه یکپارچه پاچین — مستندات رسمی توسعه و پیاده‌سازی سیستم پرینتر ۵۷ میلی‌متری
+        </footer>
+
+    </div>
+
+    <script>
+        mermaid.initialize({ startOnLoad: true, theme: 'dark', fontFamily: 'Vazirmatn' });
+    </script>
+</body>
+</html>

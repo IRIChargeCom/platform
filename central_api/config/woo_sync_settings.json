@@ -1,0 +1,8 @@
+{
+    "sync_mode": "direct_db",
+    "seo_method": "gemini",
+    "skip_existing": "1",
+    "store_url": "",
+    "consumer_key": "",
+    "consumer_secret": ""
+}

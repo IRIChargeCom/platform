@@ -1,0 +1,3549 @@
+# Translation of Plugins - Starter Templates – AI-Powered Templates for Elementor &amp; Gutenberg - Stable (latest release) in Persian
+# This file is distributed under the same license as the Plugins - Starter Templates – AI-Powered Templates for Elementor &amp; Gutenberg - Stable (latest release) package.
+msgid ""
+msgstr ""
+"PO-Revision-Date: 2026-08-13 08:54:53+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n > 1;\n"
+"X-Generator: GlotPress/4.0.3\n"
+"Language: fa\n"
+"Project-Id-Version: Plugins - Starter Templates – AI-Powered Templates for Elementor &amp; Gutenberg - Stable (latest release)\n"
+
+#. translators: %s are link.
+#: inc/classes/class-astra-sites.php:2553
+msgid "This is a premium template available with Essential and Business Toolkits. <a href=\"%s\" target=\"_blank\">View pricing</a> to get access."
+msgstr "این یک قالب ویژه (پریمیوم) است که در بسته‌های Essential و Business موجود است. برای دسترسی، <a href=\"%s\" target=\"_blank\">مشاهده قیمت‌ها</a> را ببینید."
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1881
+#: inc/lib/gutenberg-templates/dist/640.js:1
+#: inc/lib/gutenberg-templates/dist/main.js:2
+msgid "Spectra Blocks"
+msgstr "بلوک‌های Spectra"
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1880
+msgid "Spectra Legacy"
+msgstr "Spectra Legacy"
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1071
+msgid "This plugin is not allowed to be activated."
+msgstr "فعال‌سازی این افزونه مجاز نیست."
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1051
+msgid "Plugin slug is missing."
+msgstr "اسلاگ افزونه وجود ندارد."
+
+#: inc/lib/gutenberg-templates/inc/content/ai-content.php:80
+#: inc/lib/gutenberg-templates/inc/content/ai-content.php:106
+#: inc/lib/gutenberg-templates/inc/content/ai-content.php:322
+msgid "Sorry, you are not allowed to perform this action."
+msgstr "با عرض پوزش، شما مجاز به انجام این عمل نیستید."
+
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:2134
+msgid "Site not found."
+msgstr "سایت پیدا نشد."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:621
+msgid "Image replacement cleanup complete."
+msgstr "پاک‌سازی جایگزینی تصویر کامل شد."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:612
+msgid "Customizer images replaced."
+msgstr "تصویرهای سفارشی‌ساز جایگزین شدند."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:577
+msgid "Template type is not AI."
+msgstr "نوع قالب هوش مصنوعی نیست."
+
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:827
+msgid "Your ZipWP team was not found. Please reconnect your account to continue."
+msgstr "تیم ZipWP شما پیدا نشد. لطفاً برای ادامه، حساب خود را دوباره متصل کنید."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:581
+msgid "Connect SureContact account"
+msgstr "اتصال حساب SureContact"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:571
+msgid "Keep all your customer relationships in one place so you can follow up faster, automate smarter, and never lose track of a lead"
+msgstr "همه ارتباطات با مشتریان خود را در یک جا نگه دارید تا بتوانید سریع‌تر پیگیری کنید، هوشمندانه‌تر خودکارسازی انجام دهید و هیچ سرنخی را از دست ندهید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:570
+msgid "Manage Your Contacts"
+msgstr "مخاطبان خود را مدیریت کنید"
+
+#: inc/classes/class-astra-sites.php:2407
+msgid "Your MySQL version is below 5.7. Some templates require MySQL 5.7 or higher for full utf8mb4 collation support. Please upgrade your database server."
+msgstr "نسخه MySQL شما پایین‌تر از 5.7 است. برخی قالب‌ها برای پشتیبانی کامل از مرتب‌سازی utf8mb4 به MySQL 5.7 یا بالاتر نیاز دارند. لطفاً سرور پایگاه‌داده خود را ارتقا دهید."
+
+#: inc/classes/class-astra-sites.php:2406
+msgid "MySQL Version Too Old"
+msgstr "نسخه MySQL خیلی قدیمی است"
+
+#: inc/classes/class-astra-sites.php:2403
+msgid "Your server's max_execution_time is below the recommended 300 seconds. This may cause import timeouts. Please contact your hosting provider to increase it."
+msgstr "مقدار `max_execution_time` سرور شما کمتر از 300 ثانیه پیشنهادی است. این موضوع ممکن است باعث پایان زمان درون‌ریزی شود. لطفاً با ارائه‌دهنده هاست خود تماس بگیرید تا آن را افزایش دهد."
+
+#: inc/classes/class-astra-sites.php:2402
+msgid "Low Max Execution Time"
+msgstr "پایین بودن زمان بیشینه اجرا"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:274
+msgid "An error occurred while processing your request."
+msgstr "هنگام پردازش درخواست شما خطایی رخ داد."
+
+#: inc/lib/zip-ai/classes/admin-configurations.php:276
+#: inc/lib/zip-ai/classes/admin-configurations.php:307
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:342
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:839
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:866
+msgid "Insufficient permissions"
+msgstr "مجوزهای ناکافی"
+
+#: inc/lib/nps-survey/classes/nps-survey-script.php:466
+msgid "Request failed."
+msgstr "درخواست ناموفق بود."
+
+#: inc/lib/nps-survey/classes/nps-survey-script.php:431
+#: inc/lib/zipwp-images/classes/zipwp-images-api.php:222
+msgid "Remote request failed."
+msgstr "درخواست راه‌دور ناموفق بود."
+
+#: inc/lib/astra-notices/class-bsf-admin-notices.php:159
+msgid "Permission denied."
+msgstr "دسترسی رد شد."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:251
+msgid "Get helpful updates, new features, and tips to make your website better, while helping us improve Astra by sharing how you use it."
+msgstr "به‌روزرسانی‌های کاربردی، ویژگی‌های جدید و نکته‌هایی برای بهتر کردن وب‌سایتتان دریافت کنید و هم‌زمان با اشتراک‌گذاری نحوه استفاده‌تان از Astra، به ما برای بهبود آن کمک کنید."
+
+#. translators: %s Product title
+#: admin/bsf-analytics/class-bsf-analytics.php:547
+msgid "Help improve %s by sharing non-sensitive usage data — like PHP version and features used."
+msgstr "با اشتراک‌گذاری داده‌های غیرحساسِ مربوط به استفاده، مانند نسخه PHP و ویژگی‌های استفاده‌شده، به بهبود %s کمک کنید."
+
+#: admin/bsf-analytics/class-bsf-analytics.php:313
+msgid "Happy to help!"
+msgstr "خوشحالیم که کمک می‌کنیم!"
+
+#. translators: %s usage doc link
+#: admin/bsf-analytics/class-bsf-analytics.php:303
+#: inc/lib/one-onboarding/build/main.js:25
+msgid "Learn more."
+msgstr "بیشتر بدانید."
+
+#: admin/bsf-analytics/class-bsf-analytics.php:273
+msgid "<strong>Help shape the future of %1$s.</strong><br><br>Share how you use the plugin so we can build features that matter, fix issues faster, and make smarter decisions."
+msgstr "<strong>به شکل‌دادن آینده %1$s کمک کنید.</strong><br><br>نحوه استفاده‌تان از افزونه را با ما به اشتراک بگذارید تا بتوانیم ویژگی‌های مهم‌تری بسازیم، مشکلات را سریع‌تر برطرف کنیم و تصمیم‌های هوشمندانه‌تری بگیریم."
+
+#: inc/lib/ai-builder/inc/ajax/auth.php:87
+msgid "Missing required authentication data."
+msgstr "داده‌های احراز هویت ضروری وجود ندارند."
+
+#: inc/classes/class-astra-sites.php:1440
+msgid "Pixabay API key is not configured. Set it via the astra_sites_pixabay_api_key filter or option."
+msgstr "کلید API Pixabay پیکربندی نشده است. آن را از طریق فیلتر یا گزینه astra_sites_pixabay_api_key تنظیم کنید."
+
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:455
+msgid "Invalid sort.order value."
+msgstr "مقدار sort.order نامعتبر است."
+
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:452
+msgid "Invalid sort.by value."
+msgstr "مقدار sort.by نامعتبر است."
+
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:447
+msgid "Invalid sort parameter."
+msgstr "پارامتر مرتب‌سازی نامعتبر است."
+
+#: inc/classes/class-astra-sites-importer.php:987
+msgid "All plugins verified."
+msgstr "همه افزونه‌ها بررسی شدند."
+
+#: inc/classes/class-astra-sites-importer.php:975
+msgid "Some required plugins are not ready."
+msgstr "بعضی از افزونه‌های ضروری آماده نیستند."
+
+#: inc/classes/class-astra-sites-importer.php:925
+msgid "No plugins to verify."
+msgstr "افزونه‌ای برای بررسی وجود ندارد."
+
+#: inc/classes/class-astra-sites-importer.php:906
+msgid "Permission denied: You do not have permission to verify plugins."
+msgstr "دسترسی رد شد: شما مجوز بررسی افزونه‌ها را ندارید."
+
+#. translators: %s is the error message.
+#: inc/classes/class-astra-sites-importer.php:760
+msgid "Cart Abandonment Recovery import failed: %s"
+msgstr "درون‌ریزی Cart Abandonment Recovery ناموفق بود: %s"
+
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:678
+msgid "Backup Files"
+msgstr "فایل‌های پشتیبان"
+
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:664
+msgid "Log Files"
+msgstr "فایل‌های گزارش"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:575
+msgid "Error: Missing or invalid plugin initialization parameter."
+msgstr "خطا: پارامتر راه‌اندازی افزونه وجود ندارد یا نامعتبر است."
+
+#: inc/classes/class-astra-sites-utils.php:129
+msgid "Starter Templates: Elementor Templates"
+msgstr "Starter Templates: قالب‌های Elementor"
+
+#: inc/classes/class-astra-sites-utils.php:120
+msgid "Starter Templates: Beaver Builder Templates"
+msgstr "Starter Templates: قالب‌های Beaver Builder"
+
+#: inc/classes/class-astra-sites-utils.php:109
+msgid "AI Template"
+msgstr "قالب هوش مصنوعی"
+
+#: inc/classes/class-astra-sites-utils.php:108
+msgid "Starter Templates: AI Builder"
+msgstr "Starter Templates: سازنده هوش مصنوعی"
+
+#: inc/classes/class-astra-sites-utils.php:100
+msgid "Block, Block Editor, Spectra, Gutenberg"
+msgstr "بلوک، ویرایشگر بلوک، Spectra، گوتنبرگ"
+
+#: inc/classes/class-astra-sites-utils.php:99
+msgid "Starter Templates: Gutenberg Templates"
+msgstr "Starter Templates: قالب‌های گوتنبرگ"
+
+#: inc/classes/class-astra-sites-utils.php:93
+msgid "Starter Templates: Choose Page Builder"
+msgstr "Starter Templates: صفحه‌ساز را انتخاب کنید"
+
+#: inc/classes/class-astra-sites-utils.php:83
+msgid "Starter, Starter Templates, Templates, Themes, Astra, Onboarding, Import, Export, AI builder"
+msgstr "استارتر، Starter Templates، قالب‌ها، پوسته‌ها، Astra، راه‌اندازی، درون‌ریزی، برون‌بری، سازنده هوش مصنوعی"
+
+#. translators: %s: Plugin name
+#: inc/classes/class-astra-sites-importer.php:1199
+msgid "%s import failed: Plugin class/functions not available after loading. Please try again or contact support."
+msgstr "درون‌ریزی %s ناموفق بود: کلاس/تابع‌های افزونه پس از بارگذاری در دسترس نیستند. لطفاً دوباره تلاش کنید یا با پشتیبانی تماس بگیرید."
+
+#. translators: %1$s: Plugin name
+#: inc/classes/class-astra-sites-importer.php:1171
+msgid "%1$s import failed: Plugin is installed but not activated. Please activate %1$s and try again."
+msgstr "درون‌ریزی %1$s ناموفق بود: افزونه نصب شده اما فعال نیست. لطفاً %1$s را فعال کنید و دوباره تلاش کنید."
+
+#. translators: %1$s: Plugin name
+#: inc/classes/class-astra-sites-importer.php:1159
+msgid "%1$s import failed: Plugin files not found. Please ensure %1$s is properly installed."
+msgstr "درون‌ریزی %1$s ناموفق بود: فایل‌های افزونه پیدا نشد. لطفاً مطمئن شوید %1$s به‌درستی نصب شده است."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1238
+msgid "The image file is too large to process with the current server memory settings."
+msgstr "فایل تصویر برای پردازش با تنظیمات فعلی حافظه سرور بیش از حد بزرگ است."
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1721
+msgid "Highlight"
+msgstr "برجسته"
+
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:842
+msgid "We couldn't verify an active plan for your account. Please check your ZipWP subscription."
+msgstr "نتوانستیم یک طرح فعال برای حساب شما تأیید کنیم. لطفاً اشتراک ZipWP خود را بررسی کنید."
+
+#. translators: %s is the error.
+#: inc/classes/class-astra-sites-wp-cli.php:375
+msgid "Warning: Fatal error encountered while initializing Astra Builder Widget Controller. Error: %s"
+msgstr "هشدار: هنگام راه‌اندازی کنترل‌کننده ابزارک Astra Builder با یک خطای مهلک مواجه شدیم. خطا: %s"
+
+#. translators: %s is the error.
+#: inc/classes/class-astra-sites-wp-cli.php:372
+msgid "Warning: Failed to initialize Astra Builder Widget Controller. Error: %s"
+msgstr "هشدار: راه‌اندازی کنترل‌کننده ابزارک Astra Builder ناموفق بود. خطا: %s"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:854
+msgid "Deleted Site Options!"
+msgstr "گزینه‌های سایت حذف شدند!"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:830
+msgid "Deleted Customizer Settings!"
+msgstr "تنظیمات سفارشی‌ساز حذف شدند!"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:806
+msgid "Import completed successfully!"
+msgstr "درون‌ریزی با موفقیت کامل شد!"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:752
+msgid "Widget Imported!"
+msgstr "ابزارک درون‌ریزی شد!"
+
+#. translators: %s: Log file path.
+#: inc/lib/ai-builder/inc/traits/helper.php:678
+msgid "File generated at %s"
+msgstr "فایل در %s ایجاد شد"
+
+#. translators: 1: Error message.
+#: inc/lib/ai-builder/inc/traits/helper.php:631
+msgid "Plugin Activation Error: %s"
+msgstr "خطای فعال‌سازی افزونه: %s"
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:309
+msgid "Required function not found!"
+msgstr "تابع موردنیاز پیدا نشد!"
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:260
+#: inc/lib/ai-builder/inc/ajax/importer.php:272
+msgid "Image not downloaded!"
+msgstr "تصویر دانلود نشد!"
+
+#. translators: %s is a list of plugin names.
+#: inc/classes/class-astra-sites-wp-cli.php:1124
+msgid "The following plugins could not be activated due to dependency issues: %s"
+msgstr "افزونه‌های زیر به‌دلیل مشکلات وابستگی فعال نشدند: %s"
+
+#: inc/classes/class-astra-sites-wp-cli.php:1112
+msgid "Could not resolve all plugin dependencies. Some plugins may not be activated."
+msgstr "امکان برطرف کردن همه وابستگی‌های افزونه‌ها وجود نداشت. ممکن است بعضی از افزونه‌ها فعال نشوند."
+
+#: inc/classes/class-astra-sites-wp-cli.php:1107
+msgid "Processing deferred plugins..."
+msgstr "در حال پردازش افزونه‌های به‌تعویق‌افتاده..."
+
+#. translators: %s is the plugin name.
+#: inc/classes/class-astra-sites-wp-cli.php:1094
+msgid "Deferring plugin %s due to dependency issues."
+msgstr "افزونه %s به‌دلیل مشکلات وابستگی به تعویق افتاد."
+
+#. translators: %1$s is the plugin name, %2$s is the error message.
+#: inc/classes/class-astra-sites-wp-cli.php:1047
+#: inc/classes/class-astra-sites-wp-cli.php:1098
+msgid "Failed to activate plugin %1$s: %2$s"
+msgstr "فعال‌سازی افزونه %1$s ناموفق بود: %2$s"
+
+#. translators: %s is the plugin name.
+#: inc/classes/class-astra-sites-wp-cli.php:1035
+#: inc/classes/class-astra-sites-wp-cli.php:1044
+#: inc/classes/class-astra-sites-wp-cli.php:1086
+msgid "Plugin %s activated successfully."
+msgstr "افزونه %s با موفقیت فعال شد."
+
+#. translators: %1$s is the plugin name, %2$s is the error message.
+#: inc/classes/class-astra-sites-wp-cli.php:1026
+msgid "Failed to activate plugin %1$s. Error: %2$s"
+msgstr "فعال‌سازی افزونه %1$s ناموفق بود. خطا: %2$s"
+
+#. translators: %s is the plugin name.
+#: inc/classes/class-astra-sites-wp-cli.php:1016
+msgid "Plugin %s installed successfully."
+msgstr "افزونه %s با موفقیت نصب شد."
+
+#. translators: %1$s is the plugin name, %2$s is the error message.
+#: inc/classes/class-astra-sites-wp-cli.php:1011
+msgid "Failed to install plugin %1$s. Error: %2$s"
+msgstr "نصب افزونه %1$s ناموفق بود. خطا: %2$s"
+
+#: inc/classes/class-astra-sites-wp-cli.php:928
+msgid "Astra Theme activated successfully."
+msgstr "پوسته Astra با موفقیت فعال شد."
+
+#: inc/classes/class-astra-sites-wp-cli.php:923
+msgid "Activating Astra Theme.."
+msgstr "در حال فعال‌سازی پوسته Astra.."
+
+#: inc/classes/class-astra-sites-wp-cli.php:919
+msgid "Astra Theme installed successfully."
+msgstr "پوسته Astra با موفقیت نصب شد."
+
+#: inc/classes/class-astra-sites-wp-cli.php:916
+msgid "Failed to install Astra theme."
+msgstr "نصب پوسته Astra ناموفق بود."
+
+#: inc/classes/class-astra-sites-wp-cli.php:910
+msgid "Installing Astra Theme.."
+msgstr "در حال نصب پوسته Astra.."
+
+#: inc/classes/class-astra-sites-wp-cli.php:324
+msgid "SureCart Settings imported."
+msgstr "تنظیمات SureCart درون‌ریزی شد."
+
+#. translators: %s: Error message.
+#: inc/classes/class-astra-sites-wp-cli.php:320
+msgid "Unknown error"
+msgstr "خطای ناشناخته"
+
+#: inc/classes/class-astra-sites-wp-cli.php:286
+#: inc/classes/class-astra-sites-wp-cli.php:309
+msgid "Skipping LatePoint import - plugin not in required list."
+msgstr "درون‌ریزی LatePoint رد شد - افزونه در فهرست موردنیاز نیست."
+
+#: inc/classes/class-astra-sites-wp-cli.php:274
+msgid "Skipping WPForms import - plugin not in required list."
+msgstr "درون‌ریزی WPForms رد شد - افزونه در فهرست موردنیاز نیست."
+
+#: inc/classes/class-astra-sites-wp-cli.php:262
+msgid "Skipping Cart Abandonment Recovery import - plugin not in required list."
+msgstr "درون‌ریزی Cart Abandonment Recovery رد شد - افزونه در فهرست موردنیاز نیست."
+
+#: inc/classes/class-astra-sites-wp-cli.php:250
+msgid "Skipping CartFlows import - plugin not in required list."
+msgstr "درون‌ریزی CartFlows رد شد - افزونه در فهرست موردنیاز نیست."
+
+#. translators: %s is the URL.
+#: inc/classes/class-astra-sites-importer.php:799
+msgid "Imported Cart Abandonment Recovery data from %s"
+msgstr "داده‌های Cart Abandonment Recovery از %s درون‌ریزی شدند"
+
+#: inc/classes/class-astra-sites-importer.php:771
+msgid "No Cart Abandonment Recovery data to import."
+msgstr "هیچ داده‌ای از Cart Abandonment Recovery برای درون‌ریزی وجود ندارد."
+
+#. translators: %s is the URL.
+#: inc/classes/class-astra-sites-importer.php:725
+#: inc/classes/class-astra-sites-importer.php:887
+msgid "Imported from %s"
+msgstr "از %s درون‌ریزی شد"
+
+#: inc/classes/class-astra-sites-importer.php:679
+msgid "No CartFlows data to import."
+msgstr "هیچ داده‌ای از CartFlows برای درون‌ریزی وجود ندارد."
+
+#: inc/classes/class-astra-sites-importer.php:600
+msgid "WP Forms Imported."
+msgstr "WP Forms درون‌ریزی شد."
+
+#: inc/classes/class-astra-sites-importer.php:507
+msgid "No WP Forms to import."
+msgstr "هیچ WP Forms برای درون‌ریزی وجود ندارد."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:626
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:91
+msgid "Invalid step."
+msgstr "مرحله نامعتبر است."
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:501
+msgid "Empty SureForms URL"
+msgstr "نشانی SureForms خالی است"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:463
+msgid "Set and Enable Modern Cart"
+msgstr "سبد خرید مدرن را تنظیم و فعال کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:453
+msgid "Add a sleek, slide-out cart to match your brand style that enhances your WooCommerce store’s shopping experience and boosts conversions"
+msgstr "یک سبد خرید کشویی و شیک اضافه کنید که با سبک برند شما هماهنگ باشد، تجربه خرید فروشگاه ووکامرس‌تان را بهبود دهد و نرخ تبدیل را افزایش دهد"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:452
+msgid "Customize Your Cart Style"
+msgstr "سبک سبد خرید خود را سفارشی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:338
+msgid "Connect Search Console"
+msgstr "اتصال Search Console"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:329
+msgid "Review Site Optimization"
+msgstr "بررسی بهینه‌سازی سایت"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:319
+msgid "Make your pages accessible and optimized for users, AI bots and search engines"
+msgstr "برگه‌های خود را برای کاربران، ربات‌های هوش مصنوعی و موتورهای جست‌وجو در دسترس و بهینه کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:318
+msgid "Optimize Your Site"
+msgstr "سایت خود را بهینه کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:266
+msgid "Setup Emails"
+msgstr "راه‌اندازی ایمیل‌ها"
+
+#. translators: Import encountered error text.
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:966
+msgid "Import process encountered an error: %s. Please try again, or contact support if the issue persists."
+msgstr "فرایند درون‌ریزی با خطا مواجه شد: %s. لطفاً دوباره تلاش کنید، یا اگر مشکل ادامه داشت با پشتیبانی تماس بگیرید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:960
+msgid "Import failed due to corrupted template content. The template file appears to be damaged or incomplete. Please try importing again, or select a different template."
+msgstr "درون‌ریزی به‌دلیل خراب بودن محتوای قالب ناموفق بود. به‌نظر می‌رسد فایل قالب آسیب‌دیده یا ناقص است. لطفاً دوباره درون‌ریزی را امتحان کنید یا قالب دیگری را انتخاب کنید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:954
+msgid "Import completed but some images or media files could not be downloaded. This could be due to network issues or the original files being unavailable. The template structure has been imported successfully."
+msgstr "درون‌ریزی کامل شد، اما دانلود برخی تصاویر یا فایل‌های رسانه‌ای ممکن نبود. این موضوع می‌تواند به‌دلیل مشکلات شبکه یا در دسترس نبودن فایل‌های اصلی باشد. ساختار قالب با موفقیت درون‌ریزی شد."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:947
+msgid "Import failed due to file permission issues. The server cannot create or write files needed for the import. Please contact your hosting provider to fix file permissions."
+msgstr "درون‌ریزی به‌دلیل مشکلات مجوز فایل ناموفق بود. سرور نمی‌تواند فایل‌های موردنیاز برای درون‌ریزی را ایجاد یا در آن‌ها بنویسد. لطفاً برای رفع مجوزهای فایل با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:940
+msgid "Import failed due to database issues. This could be due to database connection problems or insufficient database permissions. Please contact your hosting provider."
+msgstr "درون‌ریزی به‌دلیل مشکلات پایگاه‌داده ناموفق بود. این موضوع می‌تواند به‌دلیل مشکلات اتصال به پایگاه‌داده یا ناکافی بودن مجوزهای پایگاه‌داده باشد. لطفاً با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:933
+msgid "Import timed out due to server limitations. The template import process took too long to complete. Try again, or contact your hosting provider to increase execution time limits."
+msgstr "به‌دلیل محدودیت‌های سرور، زمان درون‌ریزی به پایان رسید. فرایند درون‌ریزی قالب بیش از حد طول کشید. دوباره تلاش کنید یا برای افزایش محدودیت زمان اجرا با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:927
+msgid "Import failed due to server memory limitations. This template may be too large for your current server configuration. Try importing a smaller template, or contact your hosting provider to increase memory limits."
+msgstr "درون‌ریزی به‌دلیل محدودیت حافظه سرور ناموفق بود. این قالب ممکن است برای پیکربندی فعلی سرور شما بیش از حد بزرگ باشد. یک قالب کوچک‌تر را امتحان کنید یا برای افزایش محدودیت حافظه با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:859
+msgid "A fatal error occurred during import, likely due to server resource limitations. Try a different template, or contact your hosting provider to increase server resources."
+msgstr "در طول درون‌ریزی یک خطای مهلک رخ داد که احتمالاً به‌دلیل محدودیت منابع سرور است. قالب دیگری را امتحان کنید یا برای افزایش منابع سرور با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:725
+msgid "Template content file cannot be read due to file permission issues. Please contact your hosting provider to fix file permissions."
+msgstr "فایل محتوای قالب به‌دلیل مشکلات مجوز فایل قابل خواندن نیست. لطفاً برای رفع مجوزهای فایل با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:701
+msgid "Template content file does not exist on the server. The file may have been deleted or moved. Please try re-importing the template."
+msgstr "فایل محتوای قالب روی سرور وجود ندارد. ممکن است فایل حذف شده یا جابه‌جا شده باشد. لطفاً دوباره درون‌ریزی قالب را امتحان کنید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:678
+msgid "Template content file not found or inaccessible. The import process cannot continue without the content file. Please try importing again."
+msgstr "فایل محتوای قالب پیدا نشد یا در دسترس نیست. فرایند درون‌ریزی بدون فایل محتوا نمی‌تواند ادامه پیدا کند. لطفاً دوباره درون‌ریزی را امتحان کنید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:618
+msgid "Permission denied: You don't have sufficient permissions to perform this action. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما مجوز کافی برای انجام این اقدام را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:384
+msgid "Plugin activated successfully."
+msgstr "افزونه با موفقیت فعال شد."
+
+#. translators: %s is the error message.
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:368
+msgid "Plugin activation failed: %s"
+msgstr "فعال‌سازی افزونه ناموفق بود: %s"
+
+#. translators: %s is the exception message.
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:326
+msgid "Plugin installation exception: %s"
+msgstr "استثنای نصب افزونه: %s"
+
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:293
+msgid "Plugin installation failed for unknown reason."
+msgstr "نصب افزونه به‌دلیل نامشخصی ناموفق بود."
+
+#. translators: %s is the error message.
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:252
+msgid "Plugin information not found: %s"
+msgstr "اطلاعات افزونه پیدا نشد: %s"
+
+#. translators: %s is the exception message.
+#. translators: %s is the error message.
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:165
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:276
+msgid "Plugin installation failed: %s"
+msgstr "نصب افزونه ناموفق بود: %s"
+
+#. translators: %s is the plugin slug.
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:135
+msgid "%s plugin installed and activated successfully."
+msgstr "افزونه %s با موفقیت نصب و فعال شد."
+
+#. translators: %s is the plugin slug.
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:96
+msgid "%s plugin activated successfully."
+msgstr "افزونه %s با موفقیت فعال شد."
+
+#. translators: %s is the plugin slug.
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:75
+msgid "%s plugin is already active."
+msgstr "افزونه %s از قبل فعال است."
+
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:55
+msgid "Permission denied: You don't have sufficient permissions to install or activate plugins. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما مجوز کافی برای نصب یا فعال‌سازی افزونه‌ها را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#. translators: %s is the download error message.
+#: inc/lib/starter-templates-importer/importer/st-importer.php:653
+msgid "File download failed: %s"
+msgstr "دانلود فایل ناموفق بود: %s"
+
+#. translators: %s is the error message.
+#: inc/lib/starter-templates-importer/importer/st-importer.php:606
+msgid "Error occurred while inserting XML file: %s"
+msgstr "هنگام درج فایل XML خطایی رخ داد: %s"
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:136
+msgid "Spectra plugin installed but class not loaded. Please refresh and try again."
+msgstr "افزونه Spectra نصب شد، اما کلاس آن بارگذاری نشد. لطفاً صفحه را تازه‌سازی کنید و دوباره تلاش کنید."
+
+#. translators: Spectra plugin installation failed message.
+#: inc/lib/starter-templates-importer/importer/st-importer.php:117
+msgid "Spectra plugin installation failed: %s"
+msgstr "نصب افزونه Spectra ناموفق بود: %s"
+
+#. translators: %s: Error message
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:186
+msgid "Import failed: %s"
+msgstr "درون‌ریزی ناموفق بود: %s"
+
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:170
+msgid "Import failed: The required import library is not loaded. This may be due to a plugin conflict. Please deactivate other plugins temporarily and try again, or reinstall the Starter Templates plugin."
+msgstr "درون‌ریزی ناموفق بود: کتابخانه موردنیاز درون‌ریزی بارگذاری نشده است. این موضوع ممکن است به‌دلیل تداخل افزونه‌ها باشد. لطفاً سایر افزونه‌ها را موقتاً غیرفعال کنید و دوباره تلاش کنید، یا افزونه Starter Templates را دوباره نصب کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:162
+msgid "Import failed: This template does not include site content (posts, pages, media). You can proceed with design-only import or choose a different template."
+msgstr "درون‌ریزی ناموفق بود: این قالب شامل محتوای سایت (نوشته‌ها، برگه‌ها، رسانه) نیست. می‌توانید درون‌ریزی فقط طراحی را ادامه دهید یا قالب دیگری انتخاب کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:154
+msgid "Import failed: The XMLReader PHP extension is missing on your server. Please contact your hosting provider to enable it."
+msgstr "درون‌ریزی ناموفق بود: افزونه PHP به نام XMLReader روی سرور شما وجود ندارد. لطفاً برای فعال‌سازی آن با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:147
+msgid "Permission denied: You don't have permission to initiate the import process. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما مجوز شروع فرایند درون‌ریزی را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#. translators: 1: Plugin name, 2: Required WordPress version, 3: Current
+#. WordPress version.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:735
+msgid "Installation failed: Plugin %1$s requires WordPress version %2$s or higher. You are currently running version %3$s. Please update WordPress first."
+msgstr "نصب ناموفق بود: افزونه %1$s به وردپرس نسخه %2$s یا بالاتر نیاز دارد. شما در حال حاضر از نسخه %3$s استفاده می‌کنید. لطفاً ابتدا وردپرس را به‌روزرسانی کنید."
+
+#. translators: %s is the plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:689
+msgid "Installation failed: Plugin %s installation failed: An unknown error occurred. Please try again or install manually."
+msgstr "نصب ناموفق بود: نصب افزونه %s ناموفق بود: خطای ناشناخته‌ای رخ داد. لطفاً دوباره تلاش کنید یا آن را به‌صورت دستی نصب کنید."
+
+#. translators: 1: Plugin name, 2: Exception message.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:647
+msgid "Installation failed: Plugin %1$s failed to installed. Error: %2$s"
+msgstr "نصب ناموفق بود: نصب افزونه %1$s ناموفق بود. خطا: %2$s"
+
+#. translators: 1: Plugin name, 2: Exception message.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:626
+msgid "Installation failed: Failed to initialize plugin installer for %1$s: %2$s"
+msgstr "نصب ناموفق بود: راه‌اندازی نصب‌کننده افزونه برای %1$s ناموفق بود: %2$s"
+
+#. translators: %s is the plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:564
+msgid "Installation failed: Download link not available for %s. The plugin may be premium or removed from WordPress.org."
+msgstr "نصب ناموفق بود: پیوند دانلود برای %s در دسترس نیست. ممکن است این افزونه پریمیوم باشد یا از WordPress.org حذف شده باشد."
+
+#. translators: %s is the plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:550
+msgid "Installation failed: Received an invalid response from WordPress.org for %s. Please try again."
+msgstr "نصب ناموفق بود: یک پاسخ نامعتبر از WordPress.org برای %s دریافت شد. لطفاً دوباره تلاش کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:524
+msgid "Installation failed: Could not retrieve plugin information for %1$s from WordPress.org. Error: %2$s"
+msgstr "نصب ناموفق بود: دریافت اطلاعات افزونه %1$s از WordPress.org ممکن نشد. خطا: %2$s"
+
+#. translators: %s is the plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:500
+msgid "Installation failed: Could not retrieve plugin details for %s from WordPress.org. Please try again."
+msgstr "نصب ناموفق بود: دریافت جزئیات افزونه %s از WordPress.org ممکن نشد. لطفاً دوباره تلاش کنید."
+
+#. translators: 1: Plugin name, 2: Max attempts, 3: Exception message.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:483
+msgid "Installation failed: Plugin API request for %1$s failed after %2$d attempts. Error: %3$s"
+msgstr "نصب ناموفق بود: درخواست API افزونه برای %1$s پس از %2$d تلاش ناموفق بود. خطا: %3$s"
+
+#. translators: %s is the exception message.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:429
+msgid "Installation failed: Required WordPress files could not be loaded. Error: %s"
+msgstr "نصب ناموفق بود: فایل‌های موردنیاز وردپرس بارگذاری نشدند. خطا: %s"
+
+#. translators: 1: Plugin name, 2: Exception message.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:384
+msgid "Plugin installation error for \"%1$s\": %2$s"
+msgstr "خطای نصب افزونه برای \"%1$s\": %2$s"
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:358
+msgid "Plugin installation failed: Missing required slug or name."
+msgstr "نصب افزونه ناموفق بود: نامک یا نام موردنیاز وجود ندارد."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:270
+msgid "Plugin installation failed: Invalid plugin slug format. Only alphanumeric, dashes, and underscores are allowed."
+msgstr "نصب افزونه ناموفق بود: قالب نامک افزونه نامعتبر است. فقط حروف و اعداد، خط تیره و زیرخط مجاز هستند."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:262
+msgid "Plugin installation failed: Missing plugin slug."
+msgstr "نصب افزونه ناموفق بود: نامک افزونه وجود ندارد."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:244
+msgid "Login required: You must be logged in to install plugins."
+msgstr "ورود لازم است: برای نصب افزونه‌ها باید وارد شده باشید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:236
+msgid "Permission denied: You do not have the required capability to install plugins. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما دسترسی لازم برای نصب افزونه‌ها را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:157
+msgid "Plugin %s was installed but the main plugin file could not be found. The installation may be incomplete or the plugin structure is invalid."
+msgstr "افزونه %s نصب شد، اما فایل اصلی افزونه پیدا نشد. ممکن است نصب ناقص باشد یا ساختار افزونه نامعتبر باشد."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:75
+msgid "Nonce verification failed. Your session may have expired — please refresh the page and try again."
+msgstr "اعتبارسنجی nonce ناموفق بود. ممکن است نشست شما منقضی شده باشد — لطفاً صفحه را تازه‌سازی کنید و دوباره تلاش کنید."
+
+#. translators: %s: Error message.
+#: inc/lib/ai-builder/inc/traits/helper.php:787
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:181
+msgid "Import failed: Fatal error - %s"
+msgstr "درون‌ریزی ناموفق بود: خطای مهلک - %s"
+
+#. translators: %s: Error message.
+#. translators: %s is the exception message.
+#: inc/lib/ai-builder/inc/traits/helper.php:783
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:178
+msgid "Import failed: Unexpected error - %s"
+msgstr "درون‌ریزی ناموفق بود: خطای غیرمنتظره - %s"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:770
+msgid "Import failed: ST_Importer_File_System class not found. Please ensure the importer is properly loaded."
+msgstr "درون‌ریزی ناموفق بود: کلاس ST_Importer_File_System پیدا نشد. لطفاً مطمئن شوید درون‌ریز به‌درستی بارگذاری شده است."
+
+#: inc/lib/ai-builder/inc/traits/helper.php:765
+msgid "Permission denied: You don't have sufficient permissions to import. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما مجوز کافی برای درون‌ریزی را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#. translators: %s: Error message.
+#: inc/classes/class-astra-sites-wp-cli.php:320
+#: inc/lib/ai-builder/inc/ajax/importer.php:464
+msgid "SureCart import failed: %s"
+msgstr "درون‌ریزی SureCart ناموفق بود: %s"
+
+#: inc/classes/class-astra-sites-wp-cli.php:313
+#: inc/lib/ai-builder/inc/ajax/importer.php:454
+msgid "SureCart import failed: ST_Importer class not found. Please ensure the importer is properly loaded."
+msgstr "درون‌ریزی SureCart ناموفق بود: کلاس ST_Importer پیدا نشد. لطفاً مطمئن شوید درون‌ریز به‌درستی بارگذاری شده است."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:448
+msgid "Permission denied: You don't have sufficient permissions to import SureCart settings. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما مجوز کافی برای درون‌ریزی تنظیمات SureCart را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#. translators: %s is exception error message.
+#: inc/lib/ai-builder/inc/ajax/importer.php:426
+msgid "Spectra settings import failed: Fatal error - %s"
+msgstr "درون‌ریزی تنظیمات Spectra ناموفق بود: خطای مهلک - %s"
+
+#. translators: %s is exception error message.
+#: inc/lib/ai-builder/inc/ajax/importer.php:411
+msgid "Spectra settings import failed: Unexpected error - %s"
+msgstr "درون‌ریزی تنظیمات Spectra ناموفق بود: خطای غیرمنتظره - %s"
+
+#. translators: %s is the error message.
+#. translators: %s is the exception message.
+#: inc/lib/ai-builder/inc/ajax/importer.php:383
+#: inc/lib/starter-templates-importer/importer/st-importer.php:163
+msgid "Spectra settings import failed: %s"
+msgstr "درون‌ریزی تنظیمات Spectra ناموفق بود: %s"
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:379
+msgid "Unknown error occurred during Spectra settings import."
+msgstr "در طول درون‌ریزی تنظیمات Spectra خطای ناشناخته‌ای رخ داد."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:364
+msgid "No Spectra settings found for this template."
+msgstr "هیچ تنظیمات Spectra برای این قالب پیدا نشد."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:350
+msgid "Spectra settings import failed: ST_Importer class not found. Please ensure the importer is properly loaded."
+msgstr "درون‌ریزی تنظیمات Spectra ناموفق بود: کلاس ST_Importer پیدا نشد. لطفاً مطمئن شوید درون‌ریز به‌درستی بارگذاری شده است."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:342
+msgid "Permission denied: You don't have sufficient permissions to import Spectra settings. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما مجوز کافی برای درون‌ریزی تنظیمات Spectra را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#. translators: %s URL to document.
+#: inc/classes/class-astra-sites.php:2062
+msgid "%1$sImport process interrupted due to an AJAX error:%2$s"
+msgstr "%1$sفرایند درون‌ریزی به‌دلیل خطای AJAX متوقف شد:%2$s"
+
+#. translators: %s HTML tags
+#: inc/classes/class-astra-sites.php:2051
+msgid "%1$sAJAX request failed. WordPress returned:%2$s"
+msgstr "%1$sدرخواست AJAX ناموفق بود. وردپرس این پاسخ را برگرداند:%2$s"
+
+#: inc/classes/class-astra-sites.php:2045
+msgid "Couldn't start import process. WordPress returned:"
+msgstr "شروع فرایند درون‌ریزی ممکن نبود. وردپرس این پاسخ را برگرداند:"
+
+#. translators: %s are white label strings.
+#: inc/classes/class-astra-sites.php:2004
+msgid "Warning! %1$s Closing this window will cancel the process. Do you still want to leave?"
+msgstr "هشدار! %1$s بستن این پنجره فرایند را لغو می‌کند. آیا هنوز می‌خواهید خارج شوید؟"
+
+#. translators: %s is a documentation link.
+#: inc/classes/class-astra-sites.php:2000
+msgid "<p>Failed to install one or more required plugins.</p><p>Read&nbsp;<a href=\"%s\" target=\"_blank\">article</a>&nbsp;to resolve the issue and continue importing template.</p>"
+msgstr "<p>نصب یک یا چند افزونه موردنیاز ناموفق بود.</p><p>برای رفع مشکل و ادامه درون‌ریزی قالب، <a href=\"%s\" target=\"_blank\">مقاله</a> را بخوانید.</p>"
+
+#. translators: %s is a documentation link.
+#: inc/classes/class-astra-sites.php:1998
+msgid "<p>Template import was interrupted due to a temporary error.</p><p>Read <a href=\"%s\" target=\"_blank\">article</a> to resolve the issue and continue importing template.</p>"
+msgstr "<p>درون‌ریزی قالب به‌دلیل یک خطای موقت متوقف شد.</p><p>برای رفع مشکل و ادامه درون‌ریزی قالب، <a href=\"%s\" target=\"_blank\">مقاله</a> را بخوانید.</p>"
+
+#: inc/classes/class-astra-sites.php:1996
+msgid "<p>The import process was interrupted as Debug mode is currently enabled on your site.</p><p>Kindly disable debug mode and try importing Starter Template again.</p><p>You can add the following code into the wp-config.php file to disable debug mode.</p><p><code>define('WP_DEBUG', false);</code></p>"
+msgstr "<p>فرایند درون‌ریزی متوقف شد، زیرا حالت اشکال‌زدایی در حال حاضر در سایت شما فعال است.</p><p>لطفاً حالت اشکال‌زدایی را غیرفعال کنید و دوباره درون‌ریزی Starter Template را امتحان کنید.</p><p>برای غیرفعال کردن حالت اشکال‌زدایی می‌توانید کد زیر را به فایل wp-config.php اضافه کنید.</p><p><code>define('WP_DEBUG', false);</code></p>"
+
+#: inc/classes/class-astra-sites.php:1502
+msgid "Failed to download the image. Please verify the URL and your network connection, then try again."
+msgstr "دانلود تصویر ناموفق بود. لطفاً نشانی URL و اتصال شبکه خود را بررسی کنید، سپس دوباره تلاش کنید."
+
+#: inc/classes/class-astra-sites.php:436
+msgid "Import failed due to insufficient memory. Please increase the PHP memory_limit on your server and retry. If you're unsure how to do this, contact your hosting provider for assistance."
+msgstr "درون‌ریزی به‌دلیل ناکافی بودن حافظه ناموفق بود. لطفاً مقدار PHP memory_limit را روی سرور خود افزایش دهید و دوباره تلاش کنید. اگر مطمئن نیستید چگونه این کار را انجام دهید، برای دریافت کمک با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#. translators: %s: Fatal error message.
+#: inc/classes/class-astra-sites-importer.php:881
+msgid "LatePoint import failed: Fatal Error - %s"
+msgstr "درون‌ریزی LatePoint ناموفق بود: خطای مهلک - %s"
+
+#. translators: %s is exception error message.
+#: inc/classes/class-astra-sites-importer.php:876
+msgid "LatePoint import failed: Unexpected error - %s"
+msgstr "درون‌ریزی LatePoint ناموفق بود: خطای غیرمنتظره - %s"
+
+#. translators: %s is the error message.
+#. translators: %s is exception error message.
+#: inc/classes/class-astra-sites-importer.php:842
+#: inc/classes/class-astra-sites-importer.php:869
+msgid "LatePoint import failed: %s"
+msgstr "درون‌ریزی LatePoint ناموفق بود: %s"
+
+#: inc/classes/class-astra-sites-importer.php:828
+msgid "Permission denied: You don't have permission to import LatePoint data. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما مجوز درون‌ریزی داده‌های LatePoint را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#. translators: %s: Fatal error message.
+#: inc/classes/class-astra-sites-importer.php:806
+msgid "Cart Abandonment Recovery import failed: Fatal Error - %s"
+msgstr "درون‌ریزی Cart Abandonment Recovery ناموفق بود: خطای مهلک - %s"
+
+#. translators: %s: Exception error message.
+#: inc/classes/class-astra-sites-importer.php:803
+msgid "Cart Abandonment Recovery import failed: Unexpected error - %s"
+msgstr "درون‌ریزی Cart Abandonment Recovery ناموفق بود: خطای غیرمنتظره - %s"
+
+#: inc/classes/class-astra-sites-importer.php:748
+msgid "Permission denied: You don't have permission to import Cart Abandonment Recovery data. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما مجوز درون‌ریزی داده‌های Cart Abandonment Recovery را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#. translators: %s: Fatal error message.
+#: inc/classes/class-astra-sites-importer.php:720
+msgid "CartFlows import failed: Fatal Error - %s"
+msgstr "درون‌ریزی CartFlows ناموفق بود: خطای مهلک - %s"
+
+#. translators: %s: Exception error message.
+#: inc/classes/class-astra-sites-importer.php:716
+msgid "CartFlows import failed: Unexpected error - %s"
+msgstr "درون‌ریزی CartFlows ناموفق بود: خطای غیرمنتظره - %s"
+
+#. translators: %s is the error message.
+#. translators: Sending cartflows import failed.
+#: inc/classes/class-astra-sites-importer.php:669
+#: inc/classes/class-astra-sites-importer.php:708
+msgid "CartFlows import failed: %s"
+msgstr "درون‌ریزی CartFlows ناموفق بود: %s"
+
+#: inc/classes/class-astra-sites-importer.php:646
+msgid "Permission Denied: You don't have permission to import CartFlows flows. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما مجوز درون‌ریزی فلوهای CartFlows را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#. translators: %s: Fatal error message.
+#: inc/classes/class-astra-sites-importer.php:621
+msgid "WPForms import failed: Fatal Error: %s"
+msgstr "درون‌ریزی WPForms ناموفق بود: خطای مهلک: %s"
+
+#. translators: %s is exception error message.
+#: inc/classes/class-astra-sites-importer.php:612
+msgid "WPForms import failed: Unexpected error - %s"
+msgstr "درون‌ریزی WPForms ناموفق بود: خطای غیرمنتظره - %s"
+
+#. translators: %s is the error message.
+#: inc/classes/class-astra-sites-importer.php:497
+msgid "WPForms import failed: %s"
+msgstr "درون‌ریزی WPForms ناموفق بود: %s"
+
+#. translators: %s is Elementor plugin name.
+#: inc/classes/class-astra-sites-importer.php:478
+msgid "WPForms import failed: Template ID is missing. Unable to proceed with %s import."
+msgstr "درون‌ریزی WPForms ناموفق بود: شناسه قالب وجود ندارد. ادامه درون‌ریزی %s ممکن نیست."
+
+#: inc/classes/class-astra-sites-importer.php:462
+msgid "Permission denied: You don't have the required capability to import forms. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما دسترسی لازم برای درون‌ریزی فرم‌ها را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#. translators: %s: JSON error
+#: inc/classes/class-astra-sites-importer.php:435
+msgid "Invalid JSON format - %s"
+msgstr "قالب JSON نامعتبر است - %s"
+
+#: inc/classes/class-astra-sites-importer.php:422
+msgid "The file is empty."
+msgstr "فایل خالی است."
+
+#: inc/classes/class-astra-sites-importer.php:415
+msgid "Could not read the file from the server."
+msgstr "خواندن فایل از سرور ممکن نبود."
+
+#: inc/classes/class-astra-sites-importer.php:400
+msgid "The file must be in JSON format."
+msgstr "فایل باید در قالب JSON باشد."
+
+#: inc/classes/class-astra-sites-importer.php:391
+msgid "Downloaded file is not readable. Please check server file permissions."
+msgstr "فایل دانلودشده قابل خواندن نیست. لطفاً مجوزهای فایل سرور را بررسی کنید."
+
+#: inc/classes/class-astra-sites-importer.php:383
+msgid "Downloaded file is missing. Please retry the import."
+msgstr "فایل دانلودشده وجود ندارد. لطفاً درون‌ریزی را دوباره تلاش کنید."
+
+#: inc/classes/class-astra-sites-importer.php:373
+msgid "Downloaded file path is missing in the response."
+msgstr "مسیر فایل دانلودشده در پاسخ وجود ندارد."
+
+#. translators: %s: Error message
+#: inc/classes/class-astra-sites-importer.php:364
+msgid "File download failed - %s"
+msgstr "دانلود فایل ناموفق بود - %s"
+
+#: inc/classes/class-astra-sites-importer.php:358
+#: inc/lib/starter-templates-importer/importer/st-importer.php:646
+msgid "Could not download data file. Please check your internet connection and try again."
+msgstr "دانلود فایل داده ممکن نبود. لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید."
+
+#. translators: %s: URL
+#: inc/classes/class-astra-sites-importer.php:345
+msgid "Invalid data file URL - %s"
+msgstr "URL فایل داده نامعتبر است - %s"
+
+#. translators: %s: URL
+#: inc/classes/class-astra-sites-importer.php:333
+msgid "Invalid URL format - %s"
+msgstr "قالب URL نامعتبر است - %s"
+
+#: inc/classes/class-astra-sites-importer.php:170
+msgid "Permission denied: You don't have the required capability to delete imported terms. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما دسترسی لازم برای حذف اصطلاحات درون‌ریزی‌شده را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#: inc/classes/class-astra-sites-importer.php:135
+msgid "Permission denied: You don't have the required capability to delete imported forms. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما دسترسی لازم برای حذف فرم‌های درون‌ریزی‌شده را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#: inc/classes/class-astra-sites-importer.php:95
+msgid "Permission denied: You don't have the required capability to delete imported posts. Please contact your site administrator."
+msgstr "دسترسی رد شد: شما دسترسی لازم برای حذف نوشته‌های درون‌ریزی‌شده را ندارید. لطفاً با مدیر سایت خود تماس بگیرید."
+
+#: inc/lib/one-onboarding/includes/api/api.php:352
+#: inc/lib/one-onboarding/includes/api/api.php:417
+msgid "Onboarding state is required"
+msgstr "وضعیت راه‌اندازی الزامی است"
+
+#: inc/lib/one-onboarding/includes/api/api.php:333
+msgid "Plugin activated successfully"
+msgstr "افزونه با موفقیت فعال شد"
+
+#: inc/lib/one-onboarding/includes/api/api.php:305
+msgid "Plugin is already active"
+msgstr "افزونه از قبل فعال است"
+
+#: inc/lib/one-onboarding/includes/api/api.php:296
+msgid "Plugin is not installed"
+msgstr "افزونه نصب نشده است"
+
+#: inc/lib/one-onboarding/includes/api/api.php:266
+msgid "Plugin installed successfully"
+msgstr "افزونه با موفقیت نصب شد"
+
+#. translators: %s: plugin slug.
+#: inc/lib/one-onboarding/includes/api/api.php:243
+msgid "Plugin %s not found in repository"
+msgstr "افزونه %s در مخزن پیدا نشد"
+
+#: inc/lib/one-onboarding/includes/api/api.php:213
+msgid "Plugin is already installed"
+msgstr "افزونه از قبل نصب شده است"
+
+#: inc/lib/one-onboarding/includes/api/api.php:170
+#: inc/lib/one-onboarding/includes/api/api.php:202
+#: inc/lib/one-onboarding/includes/api/api.php:286
+msgid "Plugin slug is required"
+msgstr "نامک افزونه الزامی است"
+
+#: inc/lib/ai-builder/inc/compatibility/woocommerce-payments/ai-builder-compatibility-woocommerce-payments.php:180
+msgid "Notice ID is required"
+msgstr "شناسه اعلان الزامی است"
+
+#. translators: %s is the error message
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:799
+msgid "Failed %s"
+msgstr "%s ناموفق بود"
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:300
+#: inc/lib/ai-builder/inc/ajax/plugin.php:186
+msgid "Image downloaded successfully!"
+msgstr "تصویر با موفقیت دانلود شد!"
+
+#: inc/lib/ai-builder/inc/ajax/plugin.php:170
+msgid "No image to download!"
+msgstr "تصویری برای دانلود وجود ندارد!"
+
+#: inc/lib/ai-builder/inc/ajax/plugin.php:159
+msgid "No images selected to download!"
+msgstr "هیچ تصویری برای دانلود انتخاب نشده است!"
+
+#: inc/lib/ai-builder/inc/ajax/auth.php:74
+#: inc/lib/ai-builder/inc/ajax/importer.php:251
+#: inc/lib/ai-builder/inc/ajax/plugin.php:146
+#: inc/lib/ai-builder/inc/ajax/plugin.php:205
+msgid "You do not have permission to do this action."
+msgstr "شما مجوز انجام این اقدام را ندارید."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:283
+msgid "Docs & Help Center"
+msgstr "مستندات و مرکز راهنما"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:275
+msgid "Customize Your Site"
+msgstr "سفارشی‌سازی سایت شما"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:271
+msgid "View Documentation"
+msgstr "مشاهده مستندات"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:269
+msgid "Customize Your Website"
+msgstr "سفارشی‌سازی وب‌سایت شما"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:257
+msgid "Unlock more design control, faster setup, and powerful customization, so you can build a better website, effortlessly."
+msgstr "کنترل بیشتر بر طراحی، راه‌اندازی سریع‌تر و سفارشی‌سازی قدرتمند را باز کنید تا بتوانید بدون زحمت، وب‌سایت بهتری بسازید."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:248
+#: inc/lib/nps-survey/dist/main.js:1 inc/lib/one-onboarding/build/main.js:22
+msgid "Privacy Policy"
+msgstr "حریم خصوصی"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:244
+msgid "Other (please specify)"
+msgstr "سایر (لطفاً مشخص کنید)"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:243
+msgid "I trust Brainstorm Force for regular updates and support"
+msgstr "برای به‌روزرسانی‌ها و پشتیبانی منظم به Brainstorm Force اعتماد دارم"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:242
+msgid "I need advanced design flexibility without a bloated builder for free"
+msgstr "به انعطاف‌پذیری پیشرفته در طراحی، بدون یک صفحه‌ساز سنگین و به‌صورت رایگان نیاز دارم"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:241
+msgid "I need a fast-loading theme"
+msgstr "به یک پوسته با بارگذاری سریع نیاز دارم"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:240
+msgid "AI and Templates will help me design quickly"
+msgstr "هوش مصنوعی و قالب‌ها به من کمک می‌کنند سریع طراحی کنم"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:236
+#: inc/lib/one-onboarding/build/main.js:1
+msgid "A friend or colleague"
+msgstr "دوست یا همکار"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:233
+#: inc/lib/one-onboarding/build/main.js:1
+msgid "Google Search"
+msgstr "جست‌وجوی گوگل"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:232
+msgid "WordPress Themes Directory"
+msgstr "مخزن پوسته‌های وردپرس"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:230
+msgid "Get helpful updates, new features, and tips to make your website better, while helping us improve Astra."
+msgstr "به‌روزرسانی‌های کاربردی، ویژگی‌های جدید و نکته‌هایی برای بهتر کردن وب‌سایتتان دریافت کنید و هم‌زمان به ما در بهبود Astra کمک کنید."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:225
+msgid "WooCommerce-ready for quick online store setup"
+msgstr "آماده برای WooCommerce جهت راه‌اندازی سریع فروشگاه آنلاین"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:224
+msgid "Easy customization, no coding or design skills"
+msgstr "سفارشی‌سازی آسان، بدون نیاز به مهارت کدنویسی یا طراحی"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:223
+msgid "Blazing fast and lightweight for better performance"
+msgstr "بسیار سریع و سبک برای عملکرد بهتر"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:222
+msgid "Trusted by 1.8M+ websites worldwide"
+msgstr "مورد اعتماد بیش از ۱.۸ میلیون وب‌سایت در سراسر جهان"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:218
+msgid "Getting Started with"
+msgstr "شروع کار با"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:214
+msgid "Build a fast, beautiful WordPress site, effortlessly."
+msgstr "یک سایت وردپرسی سریع و زیبا را بدون زحمت بسازید."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:208
+msgid "Astra"
+msgstr "Astra"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:205
+msgid "Astra Onboarding"
+msgstr "راه‌اندازی Astra"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:191
+msgid "Send emails that get delivered. SureMails is a simple, lightweight email delivery service."
+msgstr "ایمیل‌هایی ارسال کنید که به مقصد برسند. SureMails یک سرویس ساده و سبک برای ارسال ایمیل است."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:185
+msgid "Create forms that feel like a chat. One question at a time keeps users engaged."
+msgstr "فرم‌هایی بسازید که حس گفت‌وگو داشته باشند. یک پرسش در هر مرحله، کاربران را درگیر نگه می‌دارد."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:179
+msgid "Just a simple, lightweight SEO assistant that helps your site rise in the rankings."
+msgstr "یک دستیار ساده و سبک سئو که به سایت شما کمک می‌کند در رتبه‌بندی‌ها بالاتر برود."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:173
+msgid "Powerful visual website builder made for WordPress. Just click, drag, and create anything, no code, no limits."
+msgstr "یک سایت‌ساز بصری قدرتمند که برای وردپرس ساخته شده است. فقط کلیک کنید، بکشید و هر چیزی را بسازید؛ بدون کدنویسی، بدون محدودیت."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:122
+msgid "Easily create beautiful WooCommerce stores that boost sales and grow your business."
+msgstr "به‌سادگی فروشگاه‌های زیبای WooCommerce بسازید که فروش را افزایش می‌دهند و کسب‌وکار شما را رشد می‌دهند."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:121
+msgid "Modern WooCommerce Stores"
+msgstr "فروشگاه‌های مدرن WooCommerce"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:116
+msgid "Build headers and footers that give your website a polished, professional look."
+msgstr "سربرگ‌ها و پابرگ‌هایی بسازید که به وب‌سایت شما ظاهری حرفه‌ای و پرداخت‌شده بدهند."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:115
+msgid "Header & Footer Builder"
+msgstr "سازنده سربرگ و پابرگ"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:110
+msgid "Build fully custom websites with more control over design and layout."
+msgstr "وب‌سایت‌هایی کاملاً سفارشی با کنترل بیشتر بر طراحی و چیدمان بسازید."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:109
+msgid "Site Builder"
+msgstr "سازنده سایت"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:105
+msgid "Create a transparent header for a modern look that keeps the focus on your content."
+msgstr "برای ظاهری مدرن، یک سربرگ شفاف ایجاد کنید تا تمرکز روی محتوای شما باقی بماند."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:104
+msgid "Transparent Header"
+msgstr "سربرگ شفاف"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:101
+msgid "Customize headers, footers, sidebars, blogs, and archive layouts effortlessly."
+msgstr "سربرگ‌ها، پابرگ‌ها، نوارهای کناری، وبلاگ‌ها و چیدمان‌های بایگانی را بدون زحمت سفارشی کنید."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:100
+msgid "Flexible Layout Options"
+msgstr "گزینه‌های چیدمان انعطاف‌پذیر"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:97
+msgid "Set global fonts and colors to save time and keep your website looking polished."
+msgstr "فونت‌ها و رنگ‌های سراسری را تنظیم کنید تا در زمان صرفه‌جویی شود و وب‌سایت شما ظاهری پرداخت‌شده داشته باشد."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:96
+msgid "Global Color & Typography Controls"
+msgstr "کنترل‌های سراسری رنگ و تایپوگرافی"
+
+#: inc/classes/class-astra-sites-nps-notice.php:129
+msgid "Love it"
+msgstr "خیلی دوستش دارم"
+
+#: inc/classes/class-astra-sites-nps-notice.php:128
+msgid "Hate it"
+msgstr "اصلاً دوستش ندارم"
+
+#. translators: %s is the plugin name
+#: inc/classes/class-astra-sites-nps-notice.php:125
+msgid "How would you rate %s? Love it, hate it, or somewhere in between? Your honest answer helps us understand how we're doing."
+msgstr "به %s چه امتیازی می‌دهید؟ خیلی دوستش دارید، اصلاً دوستش ندارید، یا چیزی بین این دو؟ پاسخ صادقانه شما به ما کمک می‌کند بفهمیم عملکردمان چگونه بوده است."
+
+#: inc/classes/class-astra-sites-nps-notice.php:122
+msgid "Quick Question!"
+msgstr "یک سؤال سریع!"
+
+#: inc/lib/getting-started/classes/class-gs-admin.php:400
+msgid "Continue to finish setup"
+msgstr "برای تکمیل راه‌اندازی ادامه دهید"
+
+#: inc/lib/getting-started/classes/class-gs-admin.php:394
+msgid "This quick, checklist-style course walks you through the final steps of site settings, essential setups, and more so your website is polished, professional, and ready for the world!"
+msgstr "این راهنمای سریع با سبک چک‌لیستی، شما را در مراحل نهایی تنظیمات سایت، راه‌اندازی‌های ضروری و موارد دیگر همراهی می‌کند تا وب‌سایتتان پرداخت‌شده، حرفه‌ای و آماده ارائه به جهان باشد!"
+
+#: inc/lib/getting-started/classes/class-gs-admin.php:327
+msgid "Insufficient permissions."
+msgstr "مجوزهای ناکافی."
+
+#: inc/lib/getting-started/classes/class-gs-admin.php:318
+msgid "Security verification failed."
+msgstr "تأیید امنیتی ناموفق بود."
+
+#. translators: %s is the plugin name.
+#: inc/classes/class-astra-sites-wp-cli.php:1004
+msgid "Installing plugin: %s"
+msgstr "در حال نصب افزونه: %s"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:340
+#: inc/lib/getting-started/classes/class-gs-helper.php:465
+#: inc/lib/getting-started/classes/class-gs-helper.php:583
+#: inc/lib/getting-started/build/main.js:1
+msgid "Set Up"
+msgstr "راه‌اندازی"
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:960
+msgid "Check the WordPress error logs for more detailed information about the failure."
+msgstr "برای اطلاعات دقیق‌تر درباره این خطا، گزارش‌های خطای وردپرس را بررسی کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:955
+msgid "Clear your browser cache and try again."
+msgstr "حافظه نهان مرورگر خود را پاک کنید و دوباره تلاش کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:954
+msgid "The plugin download may have been corrupted. Try the installation again."
+msgstr "ممکن است دانلود افزونه خراب شده باشد. نصب را دوباره امتحان کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:948
+msgid "Try installing the plugin at a different time when server load might be lower."
+msgstr "نصب افزونه را در زمان دیگری امتحان کنید که بار سرور کمتر باشد."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:947
+msgid "Contact your hosting provider if your server is blocking outbound connections to WordPress.org."
+msgstr "اگر سرور شما اتصال‌های خروجی به WordPress.org را مسدود می‌کند، با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:946
+msgid "Check your internet connection and try again."
+msgstr "اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:940
+msgid "Check if there is sufficient disk space available on your server."
+msgstr "بررسی کنید که فضای دیسک کافی روی سرور شما موجود باشد."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:939
+msgid "Ensure your web server has write permissions to the WordPress installation directory."
+msgstr "مطمئن شوید که وب‌سرور شما مجوز نوشتن در پوشه نصب وردپرس را دارد."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:938
+msgid "Contact your hosting provider to check file permissions for the /wp-content/plugins/ directory."
+msgstr "برای بررسی مجوزهای فایل پوشه `/wp-content/plugins/` با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:928
+msgid "If the plugin appears but is not working, try deactivating and reactivating it."
+msgstr "اگر افزونه نمایش داده می‌شود اما کار نمی‌کند، آن را غیرفعال و دوباره فعال کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:927
+msgid "Check if the plugin is already installed by going to Plugins > Installed Plugins."
+msgstr "با رفتن به افزونه‌ها > افزونه‌های نصب‌شده بررسی کنید که آیا افزونه از قبل نصب شده است یا نه."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:921
+msgid "If the problem persists, try installing the plugin manually from WordPress admin > Plugins > Add New."
+msgstr "اگر مشکل ادامه داشت، نصب افزونه را به‌صورت دستی از مسیر مدیریت وردپرس > افزونه‌ها > افزودن جدید امتحان کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:905
+msgid "Plugin %1$s installation failed: %2$s. Please try again or install the plugin manually from the WordPress admin area."
+msgstr "نصب افزونه %1$s ناموفق بود: %2$s. لطفاً دوباره تلاش کنید یا افزونه را از ناحیه مدیریت وردپرس به‌صورت دستی نصب کنید."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:898
+msgid "Plugin %s installation failed: Could not copy plugin files. This may be due to insufficient disk space or file permission issues."
+msgstr "نصب افزونه %s ناموفق بود: کپی فایل‌های افزونه ممکن نبود. این موضوع ممکن است به‌دلیل کمبود فضای دیسک یا مشکلات مجوز فایل باشد."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:891
+msgid "Plugin %s installation failed: Could not create plugin directory. Please check that your web server has write permissions to the plugins directory."
+msgstr "نصب افزونه %s ناموفق بود: ایجاد پوشه افزونه ممکن نبود. لطفاً بررسی کنید که وب‌سرور شما مجوز نوشتن در پوشه افزونه‌ها را داشته باشد."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:884
+msgid "Plugin %s installation failed: The downloaded plugin file appears to be corrupted or invalid. Please try the installation again."
+msgstr "نصب افزونه %s ناموفق بود: به نظر می‌رسد فایل افزونه دانلودشده خراب یا نامعتبر است. لطفاً نصب را دوباره امتحان کنید."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:876
+msgid "Plugin %s installation failed: Could not download plugin file from WordPress.org. Please check your internet connection and try again. If the problem persists, your server may be blocking outbound connections."
+msgstr "نصب افزونه %s ناموفق بود: دانلود فایل افزونه از WordPress.org ممکن نبود. لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید. اگر مشکل ادامه داشت، ممکن است سرور شما اتصال‌های خروجی را مسدود کرده باشد."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:868
+msgid "Plugin %s installation failed: Filesystem is not accessible. This is usually a server configuration issue. Please contact your hosting provider to resolve filesystem access problems."
+msgstr "نصب افزونه %s ناموفق بود: فایل‌سیستم در دسترس نیست. این مشکل معمولاً به پیکربندی سرور مربوط است. لطفاً برای رفع مشکل دسترسی به فایل‌سیستم با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:860
+msgid "Plugin %s installation failed: WordPress does not have permission to write files. Please check that your web server has write permissions to the plugins directory (/wp-content/plugins/), or contact your hosting provider for assistance."
+msgstr "نصب افزونه %s ناموفق بود: وردپرس مجوز نوشتن فایل‌ها را ندارد. لطفاً بررسی کنید که وب‌سرور شما مجوز نوشتن در پوشه افزونه‌ها (`/wp-content/plugins/`) را داشته باشد، یا برای دریافت کمک با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:852
+msgid "Plugin %s installation failed: Plugin folder already exists. This usually means the plugin is already installed. Try refreshing the plugins page to see if it appears."
+msgstr "نصب افزونه %s ناموفق بود: پوشه افزونه از قبل وجود دارد. این معمولاً به این معناست که افزونه قبلاً نصب شده است. صفحه افزونه‌ها را تازه‌سازی کنید تا ببینید نمایش داده می‌شود یا نه."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:830
+msgid "Plugin %s installation verification failed: Plugin file exists but is not readable. Please check file permissions."
+msgstr "بررسی نصب افزونه %s ناموفق بود: فایل افزونه وجود دارد اما قابل خواندن نیست. لطفاً مجوزهای فایل را بررسی کنید."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:818
+msgid "Plugin %s installation verification failed: Could not locate main plugin file after installation."
+msgstr "بررسی نصب افزونه %s ناموفق بود: پس از نصب، فایل اصلی افزونه پیدا نشد."
+
+#. translators: %s: Plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:806
+msgid "Plugin %s installation verification failed: Plugin directory not found after installation. The installation may have been incomplete."
+msgstr "بررسی نصب افزونه %s ناموفق بود: پس از نصب، پوشه افزونه پیدا نشد. ممکن است نصب کامل نشده باشد."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:779
+msgid "Installation failed: Insufficient disk space to install %1$s. At least %2$dMB of free space is required. Please free up some disk space and try again."
+msgstr "نصب ناموفق بود: فضای دیسک برای نصب %1$s کافی نیست. دست‌کم %2$d مگابایت فضای خالی لازم است. لطفاً مقداری فضا آزاد کنید و دوباره تلاش کنید."
+
+#. translators: 1: Plugin name, 2: Required PHP version, 3: Current PHP
+#. version.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:750
+msgid "Installation failed: Plugin %1$s requires PHP version %2$s or higher. You are currently running version %3$s. Please contact your hosting provider to upgrade PHP."
+msgstr "نصب ناموفق بود: افزونه %1$s به PHP نسخه %2$s یا بالاتر نیاز دارد. شما در حال حاضر از نسخه %3$s استفاده می‌کنید. لطفاً برای ارتقای PHP با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:697
+msgid "Verify that your WordPress installation has write permissions to the plugins directory."
+msgstr "بررسی کنید که نصب وردپرس شما مجوز نوشتن در پوشه افزونه‌ها را داشته باشد."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:696
+msgid "Check if you have sufficient permissions to install plugins."
+msgstr "بررسی کنید که مجوز کافی برای نصب افزونه‌ها را داشته باشید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:695
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:920
+msgid "Try refreshing the page and attempting the installation again."
+msgstr "صفحه را تازه‌سازی کنید و دوباره برای نصب تلاش کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:517
+msgid "Installation failed: Plugin %s was not found in the WordPress.org repository. Please verify the plugin name and try again."
+msgstr "نصب ناموفق بود: افزونه %s در مخزن WordPress.org پیدا نشد. لطفاً نام افزونه را بررسی کنید و دوباره تلاش کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:401
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:961
+msgid "Contact your hosting provider if you continue to experience issues."
+msgstr "اگر همچنان با مشکل مواجه هستید، با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:400
+msgid "If the problem persists, try installing the plugin manually from the WordPress admin."
+msgstr "اگر مشکل ادامه داشت، نصب افزونه را از مدیریت وردپرس به‌صورت دستی امتحان کنید."
+
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:399
+msgid "Please try the installation again."
+msgstr "لطفاً نصب را دوباره امتحان کنید."
+
+#. translators: %s: Error message.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:189
+msgid "An unexpected error occurred during plugin installation: %s"
+msgstr "در هنگام نصب افزونه یک خطای غیرمنتظره رخ داد: %s"
+
+#. translators: %s is the plugin slug.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:169
+#: inc/lib/starter-templates-importer/importer/st-plugin-installer.php:309
+msgid "%s plugin installed successfully."
+msgstr "افزونه %s با موفقیت نصب شد."
+
+#. translators: %s is the plugin name.
+#: inc/lib/onboarding/classes/class-astra-sites-install-plugin.php:122
+msgid "%s plugin is already installed."
+msgstr "افزونه %s از قبل نصب شده است."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:667
+msgid "Level Up Your Site"
+msgstr "سایت خود را ارتقا دهید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:664
+msgid "Start Selling Online"
+msgstr "فروش آنلاین را شروع کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:661
+msgid "Set Up The Basics"
+msgstr "مبانی را راه‌اندازی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:624
+msgid "Set up “when this happens, do that” actions"
+msgstr "اقدام‌های «وقتی این اتفاق افتاد، آن کار را انجام بده» را راه‌اندازی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:616
+msgid "Add connections"
+msgstr "اتصال‌ها را اضافه کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:608
+msgid "Create OttoKit account"
+msgstr "حساب OttoKit ایجاد کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:598
+msgid "Save hours each week by automating routine website tasks, so you can focus on growing your business."
+msgstr "با خودکارسازی کارهای روزمره وب‌سایت، هر هفته ساعت‌ها در زمان صرفه‌جویی کنید تا بتوانید روی رشد کسب‌وکارتان تمرکز کنید."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:597
+msgid "Automate Recurring Website Tasks"
+msgstr "کارهای تکرارشونده وب‌سایت را خودکار کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:546
+msgid "Add Presto Player block to pages"
+msgstr "بلوک Presto Player را به برگه‌ها اضافه کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:533
+msgid "The media hub is a flexible way to add audio or video to your site. It allows you to save media which you can later use in any post or page on your site."
+msgstr "مرکز رسانه روشی انعطاف‌پذیر برای افزودن صوت یا ویدیو به سایت شماست. این بخش به شما اجازه می‌دهد رسانه‌ها را ذخیره کنید تا بعداً بتوانید در هر نوشته یا برگه‌ای از سایت خود از آن‌ها استفاده کنید."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:526
+msgid "Upload video to Media Hub"
+msgstr "ویدیو را در مرکز رسانه بارگذاری کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:516
+msgid "Showcase your brand personality with videos that inform, inspire, and engage."
+msgstr "شخصیت برند خود را با ویدیوهایی به نمایش بگذارید که آگاهی می‌دهند، الهام‌بخش هستند و مخاطب را درگیر می‌کنند."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:515
+msgid "Add Engaging Videos"
+msgstr "ویدیوهای جذاب اضافه کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:495
+msgid "Enable notifications"
+msgstr "اعلان‌ها را فعال کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:487
+msgid "Add Service"
+msgstr "خدمت را اضافه کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:477
+msgid "Streamline your booking process so clients can book and pay you with zero hassle."
+msgstr "فرایند رزرو خود را ساده و روان کنید تا مشتریان بتوانند بدون هیچ دردسری رزرو کنند و پرداخت انجام دهند."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:476
+msgid "Accept Appointments"
+msgstr "نوبت‌ها را بپذیرید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:440
+msgid "Offer a related product to sell"
+msgstr "یک محصول مرتبط برای فروش پیشنهاد دهید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:432
+msgid "Design beautiful Thank-You page"
+msgstr "یک برگه تشکر زیبا طراحی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:424
+msgid "Setup Store Checkout"
+msgstr "تسویه‌حساب فروشگاه را راه‌اندازی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:416
+msgid "Create product you're selling"
+msgstr "محصولی را که می‌فروشید ایجاد کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:406
+msgid "Guide your visitors step-by-step to buy more, boosting sales without extra ad spend."
+msgstr "بازدیدکنندگان خود را قدم‌به‌قدم برای خرید بیشتر هدایت کنید و بدون هزینه تبلیغاتی اضافی، فروش را افزایش دهید."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:405
+msgid "Create Funnel"
+msgstr "قیف فروش ایجاد کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:392
+#: inc/lib/getting-started/classes/class-gs-helper.php:503
+msgid "Connect payment gateway"
+msgstr "درگاه پرداخت را متصل کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:383
+msgid "Design Shop Page"
+msgstr "برگه فروشگاه را طراحی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:374
+msgid "Create new product"
+msgstr "محصول جدید ایجاد کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:366
+msgid "Set up SureCart account"
+msgstr "حساب SureCart را راه‌اندازی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:356
+msgid "Start selling and generating revenue by setting up an online store seamlessly in minutes."
+msgstr "با راه‌اندازی روان یک فروشگاه آنلاین در چند دقیقه، فروش را شروع کنید و درآمد ایجاد کنید."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:355
+msgid "Launch Your Store"
+msgstr "فروشگاه خود را راه‌اندازی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:305
+msgid "Review contact form"
+msgstr "فرم تماس را بازبینی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:295
+msgid "Make it effortless for visitors to reach out to you, turning curious browsers into real leads."
+msgstr "ارتباط گرفتن بازدیدکنندگان با شما را آسان کنید تا بازدیدکنندگان کنجکاو به سرنخ‌های واقعی تبدیل شوند."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:277
+msgid "Connect SMTP provider"
+msgstr "ارائه‌دهنده SMTP را متصل کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:267
+msgid "Ensure your site’s emails land in inboxes so you never miss an opportunity to connect or sell."
+msgstr "مطمئن شوید ایمیل‌های سایت شما به صندوق ورودی می‌رسند تا هیچ فرصتی برای ارتباط یا فروش را از دست ندهید."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:253
+msgid "Review Pages"
+msgstr "برگه‌ها را بازبینی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:243
+msgid "Review and polish every page so your message is crystal clear and your audience knows exactly what to do."
+msgstr "هر برگه را بازبینی و پرداخت کنید تا پیام شما کاملاً روشن باشد و مخاطبانتان دقیقاً بدانند چه کاری باید انجام دهند."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:242
+msgid "Website Pages"
+msgstr "برگه‌های وب‌سایت"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:222
+msgid "Customize Footer"
+msgstr "پابرگ را سفارشی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:206
+msgid "Customize Header"
+msgstr "سربرگ را سفارشی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:190
+msgid "Add Logo and Site Icon"
+msgstr "لوگو و آیکن سایت را اضافه کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:174
+msgid "Customize Style Guide"
+msgstr "راهنمای سبک را سفارشی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:164
+msgid "Create a memorable brand experience that looks professional and instantly recognizable."
+msgstr "یک تجربه برند ماندگار ایجاد کنید که حرفه‌ای به نظر برسد و فوراً قابل تشخیص باشد."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:163
+msgid "Design, Style & Theme"
+msgstr "طراحی، سبک و پوسته"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:141
+msgid "If this setting is left unchecked, search engines can’t find your site even if it’s ready. Make sure your site is visible to Google and others so you can start showing up in search results."
+msgstr "اگر این تنظیم غیرفعال بماند، موتورهای جست‌وجو حتی در صورت آماده بودن سایت شما نمی‌توانند آن را پیدا کنند. مطمئن شوید سایت شما برای گوگل و دیگران قابل مشاهده است تا بتوانید در نتایج جست‌وجو نمایش داده شوید."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:133
+msgid "Search Engine Visibility"
+msgstr "نمایانی برای موتورهای جست‌وجو"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:118
+msgid "Good example: yourwebsite.com/about-us"
+msgstr "نمونه خوب: yourwebsite.com/about-us"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:117
+msgid "Bad example: yourwebsite.com/page_id=123"
+msgstr "نمونه نامناسب: yourwebsite.com/page_id=123"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:111
+msgid "Set up clean, readable URLs for your website that look better, help with SEO, and are easier to share. Setting your permalinks takes just a few click and makes your site feel pro from day one."
+msgstr "برای وب‌سایت خود URLهای تمیز و خوانا تنظیم کنید که ظاهر بهتری دارند، به سئو کمک می‌کنند و اشتراک‌گذاری آن‌ها آسان‌تر است. تنظیم پیوندهای یکتا فقط چند کلیک زمان می‌برد و از همان روز اول، سایت شما را حرفه‌ای‌تر نشان می‌دهد."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:104
+msgid "Choose how your page links look"
+msgstr "انتخاب کنید پیوندهای برگه‌های شما چگونه نمایش داده شوند"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:91
+msgid "Your admin email is where you’ll receive important site alerts like user messages, order updates, and security notifications. Make sure it’s correct so you don’t miss anything critical."
+msgstr "ایمیل مدیریت شما جایی است که هشدارهای مهم سایت مانند پیام‌های کاربران، به‌روزرسانی‌های سفارش و اعلان‌های امنیتی را دریافت می‌کنید. مطمئن شوید که درست است تا هیچ مورد مهمی را از دست ندهید."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:85
+#: inc/lib/getting-started/classes/class-gs-helper.php:135
+#: inc/lib/getting-started/classes/class-gs-helper.php:255
+#: inc/lib/getting-started/classes/class-gs-helper.php:307
+#: inc/lib/getting-started/classes/class-gs-helper.php:331
+msgid "Review"
+msgstr "بازبینی"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:83
+msgid "Review Admin Email"
+msgstr "ایمیل مدیریت را بازبینی کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:70
+msgid "Your site title and tagline show up in browser tabs and search results. Make a strong first impression by customizing them to match your brand. A 10-second tweak that boosts professionalism and SEO."
+msgstr "عنوان و شعار سایت شما در زبانه‌های مرورگر و نتایج جست‌وجو نمایش داده می‌شوند. با سفارشی‌سازی آن‌ها متناسب با برندتان، یک اولین تأثیر قدرتمند ایجاد کنید. یک تغییر ۱۰ ثانیه‌ای که حرفه‌ای بودن و سئو را بهبود می‌دهد."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:63
+msgid "Set Site Title & Tagline"
+msgstr "عنوان و شعار سایت را تنظیم کنید"
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:57
+msgid "Get your site’s foundation rock-solid so it looks professional and runs smoothly from day one."
+msgstr "پایه‌های سایت خود را کاملاً مستحکم کنید تا از همان روز اول حرفه‌ای به نظر برسد و روان اجرا شود."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:56
+msgid "WordPress Basics"
+msgstr "مبانی وردپرس"
+
+#: inc/lib/getting-started/classes/class-gs-api.php:358
+msgid "Action items failed to update!"
+msgstr "به‌روزرسانی موارد اقدام ناموفق بود!"
+
+#: inc/lib/getting-started/classes/class-gs-api.php:349
+msgid "Step status updated."
+msgstr "وضعیت مرحله به‌روزرسانی شد."
+
+#: inc/lib/getting-started/classes/class-gs-api.php:281
+msgid "Steps data are not in correct format!"
+msgstr "داده‌های مراحل در قالب درست نیستند!"
+
+#: inc/lib/getting-started/classes/class-gs-api.php:272
+msgid "Steps data are required!"
+msgstr "داده‌های مراحل الزامی هستند!"
+
+#: inc/lib/getting-started/classes/class-gs-api.php:263
+msgid "Action item ID is required!"
+msgstr "شناسه مورد اقدام الزامی است!"
+
+#: inc/lib/getting-started/classes/class-gs-api.php:249
+msgid "Nonce verification failed!"
+msgstr "تأیید nonce ناموفق بود!"
+
+#: inc/classes/class-astra-sites-nps-notice.php:133
+msgid "Thanks for being part of the Starter Templates community! Got feedback or suggestions? We'd love to hear it."
+msgstr "سپاس که بخشی از جامعه Starter Templates هستید! بازخورد یا پیشنهادی دارید؟ خوشحال می‌شویم آن را بشنویم."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:553
+msgid "Embed videos with modern features like chapters, overlays, and custom branding and keep people watching and make your content unforgettable."
+msgstr "ویدیوها را با قابلیت‌های مدرن مانند فصل‌ها، پوشش‌ها و برندینگ سفارشی جاسازی کنید، مخاطبان را در حال تماشا نگه دارید و محتوای خود را فراموش‌نشدنی کنید."
+
+#: inc/lib/getting-started/classes/class-gs-api.php:405
+msgid "Successfully dismissed and removed the Setup wizard."
+msgstr "جادوگر راه‌اندازی با موفقیت بسته و حذف شد."
+
+#: inc/lib/getting-started/classes/class-gs-api.php:214
+msgid "Action items are empty"
+msgstr "موارد اقدام خالی هستند"
+
+#: inc/lib/getting-started/classes/class-gs-admin.php:110
+#: inc/lib/ai-builder/inc/assets/build/main.js:245
+#: inc/lib/ai-builder/inc/assets/src/pages/done.js:89
+#: inc/lib/getting-started/build/main.js:1
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:141
+#: inc/lib/onboarding/assets/src/components/import-steps/import-loader.js:208
+msgid "Finish Setup"
+msgstr "تکمیل راه‌اندازی"
+
+#: inc/lib/getting-started/classes/class-gs-admin.php:390
+msgid "Your Website is Almost Ready!"
+msgstr "وب‌سایت شما تقریباً آماده است!"
+
+#: inc/lib/getting-started/classes/class-gs-admin.php:270
+msgid "Hi there 👋"
+msgstr "سلام 👋"
+
+#: inc/lib/getting-started/classes/class-gs-admin.php:234
+msgid "Awesome, You did it! 😍"
+msgstr "عالیه، شما موفق شدید! 😍"
+
+#: inc/lib/getting-started/classes/class-gs-admin.php:230
+msgid "Complete these steps to take full control of your website."
+msgstr "برای در دست گرفتن کنترل کامل وب‌سایت خود، این مراحل را کامل کنید."
+
+#: inc/lib/getting-started/classes/class-gs-admin.php:280
+msgid "🎉 Congratulations on completing the tasks and instructional videos to take full control of your website.\\n 🚀 Now, you're well-equipped to make your website thrive. Best of luck with your website journey, and may it bring you great achievements and opportunities in the digital world!"
+msgstr "🎉 تبریک می‌گوییم که با تکمیل وظایف و ویدیوهای آموزشی، کنترل کامل وب‌سایت خود را در دست گرفتید.\\n 🚀 اکنون شما به‌خوبی آماده‌اید تا وب‌سایتتان را به شکوفایی برسانید. برای مسیر وب‌سایتتان بهترین‌ها را آرزو می‌کنیم؛ امیدواریم برای شما دستاوردها و فرصت‌های بزرگی در دنیای دیجیتال به همراه داشته باشد!"
+
+#: inc/lib/getting-started/classes/class-gs-api.php:388
+msgid " Failed to dismiss and remove the Setup wizard."
+msgstr " بستن و حذف جادوگر راه‌اندازی ناموفق بود."
+
+#: inc/lib/ai-builder/inc/traits/helper.php:589
+msgid "This plugin requires WooCommerce to be installed and activated first."
+msgstr "این افزونه نیاز دارد که WooCommerce ابتدا نصب و فعال شده باشد."
+
+#: inc/lib/ai-builder/inc/compatibility/woocommerce-payments/ai-builder-compatibility-woocommerce-payments.php:336
+msgid "Start Accepting Payments"
+msgstr "دریافت پرداخت را شروع کنید"
+
+#: inc/lib/ai-builder/inc/compatibility/woocommerce-payments/ai-builder-compatibility-woocommerce-payments.php:333
+msgid "WooPayments"
+msgstr "WooPayments"
+
+#. translators: %s: WooPayments for WooCommerce text with strong tag
+#: inc/lib/ai-builder/inc/compatibility/woocommerce-payments/ai-builder-compatibility-woocommerce-payments.php:329
+msgid "Your store is ready to sell! Connect %s now to securely accept credit cards, Apple Pay, and more — with zero setup fees and instant integration."
+msgstr "فروشگاه شما آماده فروش است! همین حالا %s را متصل کنید تا کارت‌های اعتباری، Apple Pay و موارد دیگر را با امنیت کامل بپذیرید — بدون هزینه راه‌اندازی و با یکپارچه‌سازی فوری."
+
+#: inc/lib/ai-builder/inc/compatibility/woocommerce-payments/ai-builder-compatibility-woocommerce-payments.php:326
+msgid "You’re One Step Away from Accepting Payments with WooPayments — Fast, Easy & Free!"
+msgstr "فقط یک قدم تا پذیرش پرداخت با WooPayments فاصله دارید — سریع، آسان و رایگان!"
+
+#: inc/lib/ai-builder/inc/compatibility/woocommerce-payments/ai-builder-compatibility-woocommerce-payments.php:156
+msgid "To complete your store setup and start selling, you must connect WooPayments now. Without it, your customers won't be able to pay."
+msgstr "برای تکمیل راه‌اندازی فروشگاه و شروع فروش، باید همین حالا WooPayments را متصل کنید. بدون آن، مشتریان شما نمی‌توانند پرداخت انجام دهند."
+
+#: inc/classes/class-astra-sites-analytics.php:214
+msgid "Invalid source"
+msgstr "منبع نامعتبر"
+
+#: inc/classes/class-astra-sites-analytics.php:208
+#: inc/lib/ai-builder/inc/compatibility/woocommerce-payments/ai-builder-compatibility-woocommerce-payments.php:173
+msgid "Invalid nonce"
+msgstr "توکن امنیتی نامعتبر"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:321
+msgid "Buy more credits"
+msgstr "اعتبار بیشتری بخرید"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:319
+msgid "To continue using the assistant and access its full features, please purchase more credits."
+msgstr "برای ادامه استفاده از دستیار و دسترسی به همه قابلیت‌های آن، لطفاً اعتبار بیشتری خریداری کنید."
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:317
+msgid "You've run out of credits."
+msgstr "اعتبار شما تمام شده است."
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:315
+msgid "Authentication failed. Invalid or missing bearer token."
+msgstr "احراز هویت ناموفق بود. توکن bearer نامعتبر است یا وجود ندارد."
+
+#: inc/lib/zip-ai/classes/helper.php:211
+msgid "Encountered an error while processing your request. Please try again."
+msgstr "هنگام پردازش درخواست شما خطایی رخ داد. لطفاً دوباره تلاش کنید."
+
+#: inc/lib/zip-ai/classes/helper.php:180
+msgid "empty_response"
+msgstr "پاسخ_خالی"
+
+#: inc/lib/zip-ai/classes/helper.php:179
+msgid "Empty response from API."
+msgstr "پاسخ خالی از API."
+
+#: inc/lib/starter-templates-importer/importer/batch/st-batch-processing-elementor.php:100
+msgid "Batch process completed."
+msgstr "فرایند دسته‌ای تکمیل شد."
+
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:214
+msgid "Usage tracking updated successfully."
+msgstr "رهگیری استفاده با موفقیت به‌روزرسانی شد."
+
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:73
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:207
+msgid "Missing required parameter."
+msgstr "پارامتر موردنیاز وجود ندارد."
+
+#: inc/lib/astra-notices/class-bsf-admin-notices.php:176
+#: inc/lib/astra-notices/class-bsf-admin-notices.php:183
+msgid "Invalid notice ID."
+msgstr "شناسه اعلان نامعتبر است."
+
+#: inc/classes/class-astra-sites.php:1783
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:149
+#: inc/lib/onboarding/assets/src/steps/site-list/index.js:563
+msgid "Get Premium Templates"
+msgstr "قالب‌های پریمیوم را دریافت کنید"
+
+#: astra-sites.php:147
+msgid "If you have a moment, please share why you are deactivating Starter Templates:"
+msgstr "اگر فرصت دارید، لطفاً بگویید چرا Starter Templates را غیرفعال می‌کنید:"
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:307
+#: inc/classes/class-astra-sites-astra-onboarding.php:237
+#: inc/lib/one-onboarding/build/main.js:1
+msgid "Other"
+msgstr "سایر"
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:302
+msgid "Please tell us more about the feature."
+msgstr "لطفاً درباره این قابلیت بیشتر به ما بگویید."
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:301
+msgid "It's missing a specific feature."
+msgstr "یک قابلیت مشخص را ندارد."
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:296
+msgid "Could you please specify which plugin?"
+msgstr "لطفاً مشخص کنید کدام افزونه؟"
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:295
+msgid "I found a better alternative plugin."
+msgstr "یک افزونه جایگزین بهتر پیدا کردم."
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:290
+msgid "Please tell us more about what went wrong?"
+msgstr "لطفاً بیشتر بگویید چه چیزی درست پیش نرفت؟"
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:289
+msgid "The plugin isn't working properly."
+msgstr "افزونه به‌درستی کار نمی‌کند."
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:284
+msgid "How can we assist you?"
+msgstr "چطور می‌توانیم به شما کمک کنیم؟"
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:283
+msgid "This is a temporary deactivation for testing."
+msgstr "این یک غیرفعال‌سازی موقت برای آزمایش است."
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:153
+msgid "Skip & Deactivate"
+msgstr "پرش و غیرفعال‌سازی"
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:152
+msgid "Submit & Deactivate"
+msgstr "ارسال و غیرفعال‌سازی"
+
+#. translators: %1$s: link html start, %2$s: link html end
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:141
+msgid "Need help from our experts? %1$sClick here to contact us.%2$s"
+msgstr "به کمک کارشناسان ما نیاز دارید؟ %1$sبرای تماس با ما اینجا کلیک کنید.%2$s"
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:132
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:308
+msgid "Please tell us more details."
+msgstr "لطفاً جزئیات بیشتری به ما بگویید."
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:105
+msgid "Icon"
+msgstr "آیکن"
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:83
+msgid "If you have a moment, please share why you are deactivating the plugin."
+msgstr "اگر فرصت دارید، لطفاً بگویید چرا این افزونه را غیرفعال می‌کنید."
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:80
+#: astra-sites.php:145
+msgid "Quick Feedback"
+msgstr "بازخورد سریع"
+
+#: admin/bsf-analytics/classes/class-bsf-analytics-helper.php:28
+msgid "Oops! Something went wrong. Please refresh the page and try again."
+msgstr "اوه! مشکلی پیش آمد. لطفاً صفحه را تازه‌سازی کنید و دوباره تلاش کنید."
+
+#. translators: %s doc link.
+#: inc/classes/class-astra-sites.php:2399
+msgid "The memory limit of your site is below the recommended 256MB. While you can proceed, increasing the memory limit is advised for a seamless import experience."
+msgstr "محدودیت حافظه سایت شما کمتر از ۲۵۶ مگابایت پیشنهادی است. با اینکه می‌توانید ادامه دهید، برای یک تجربه درون‌ریزی روان، افزایش محدودیت حافظه توصیه می‌شود."
+
+#: inc/classes/class-astra-sites.php:2397
+msgid "Insufficient Memory Limit"
+msgstr "محدودیت حافظه ناکافی"
+
+#. translators: %s doc link.
+#: inc/classes/class-astra-sites.php:2394
+msgid "You do not have permission to activate the required plugin. You must have activate permissions to proceed with the required plugin."
+msgstr "شما مجوز فعال‌سازی افزونه موردنیاز را ندارید. برای ادامه با افزونه موردنیاز باید مجوز فعال‌سازی داشته باشید."
+
+#: inc/classes/class-astra-sites.php:2392
+msgid "Missing plugin activation permission"
+msgstr "مجوز فعال‌سازی افزونه وجود ندارد"
+
+#. translators: %s doc link.
+#: inc/classes/class-astra-sites.php:2389
+msgid "You do not have permission to install the required plugin. You must have install permissions to proceed with the required plugin."
+msgstr "شما مجوز نصب افزونه موردنیاز را ندارید. برای ادامه با افزونه موردنیاز باید مجوز نصب داشته باشید."
+
+#: inc/classes/class-astra-sites.php:2387
+msgid "Missing plugin installation permission"
+msgstr "مجوز نصب افزونه وجود ندارد"
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:228
+msgid "Account is already created."
+msgstr "حساب از قبل ایجاد شده است."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:294
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:171
+#: inc/lib/onboarding/assets/src/store/reducer.js:53
+msgid "Contact Form"
+msgstr "فرم تماس"
+
+#: inc/lib/zipwp-images/classes/zipwp-images-script.php:119
+msgid "Search Images"
+msgstr "جست‌وجوی تصاویر"
+
+#: inc/lib/gutenberg-templates/inc/api/favorite.php:179
+msgid "Action failed"
+msgstr "اقدام ناموفق بود"
+
+#: inc/lib/gutenberg-templates/inc/api/favorite.php:179
+msgid "Action Completed"
+msgstr "اقدام تکمیل شد"
+
+#: inc/classes/class-astra-sites-nps-notice.php:137
+msgid "We value your input. How can we improve your experience?"
+msgstr "نظر شما برای ما ارزشمند است. چگونه می‌توانیم تجربه شما را بهتر کنیم؟"
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:235
+#: inc/lib/ai-builder/inc/assets/build/main.js:192
+#: inc/lib/ai-builder/inc/assets/src/components/social-media.js:144
+#: inc/lib/one-onboarding/build/main.js:1
+msgid "YouTube"
+msgstr "YouTube"
+
+#. translators: %1$s: team name, %2$s: plan name
+#: inc/lib/ai-builder/ai-builder-plugin-loader.php:478
+msgid "Your current active organization is %1$s, which is on the %2$s plan. You have reached the maximum number of sites allowed to be created on %2$s plan."
+msgstr "سازمان فعال فعلی شما %1$s است که روی طرح %2$s قرار دارد. شما به حداکثر تعداد سایت‌های مجاز برای ایجاد در طرح %2$s رسیده‌اید."
+
+#: inc/classes/class-astra-sites-nps-notice.php:132
+msgid "Thanks a lot for your feedback! 😍"
+msgstr "از بازخورد شما بسیار سپاسگزاریم! 😍"
+
+#: inc/classes/class-astra-sites-nps-notice.php:136
+msgid "Thank you for your feedback"
+msgstr "از بازخورد شما سپاسگزاریم"
+
+#: inc/lib/gutenberg-templates/inc/classes/ast-block-templates-notices.php:62
+msgid "Resolve file permission issue"
+msgstr "رفع مشکل دسترسی فایل"
+
+#: inc/lib/gutenberg-templates/inc/classes/ast-block-templates-notices.php:62
+msgid "Doc: "
+msgstr "مستندات: "
+
+#: inc/lib/gutenberg-templates/inc/classes/ast-block-templates-notices.php:58
+msgid "File Permissions Needed - Importing patterns, pages, and templates from Design Library requires proper file permissions. For guidance on resolving this issue and ensuring smooth importing processes, please refer to the accompanying documentation."
+msgstr "دسترسی فایل مورد نیاز است - درون‌ریزی الگوها، برگه‌ها و قالب‌ها از «کتابخانه طراحی» نیازمند دسترسی صحیح فایل است. برای راهنمایی در مورد حل این مشکل و اطمینان از فرآیند درون‌ریزی روان، لطفاً به مستندات همراه مراجعه کنید."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:572
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1037
+#: inc/lib/ai-builder/inc/traits/helper.php:669
+#: inc/lib/ai-builder/inc/traits/helper.php:703
+#: inc/lib/ai-builder/inc/traits/helper.php:741
+#: inc/lib/ai-builder/inc/traits/helper.php:824
+#: inc/lib/ai-builder/inc/traits/helper.php:848
+#: inc/lib/ai-builder/inc/traits/helper.php:873
+#: inc/lib/ai-builder/inc/traits/helper.php:910
+msgid "Required class not found."
+msgstr "کلاس مورد نیاز یافت نشد."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:518
+#: inc/lib/ai-builder/inc/ajax/importer.php:559
+#: inc/lib/ai-builder/inc/ajax/plugin.php:129
+msgid "Required function not found"
+msgstr "تابع مورد نیاز یافت نشد"
+
+#: inc/lib/zipwp-images/classes/zipwp-images-api.php:278
+msgid "Need to send photo ID"
+msgstr "باید شناسه تصویر ارسال شود"
+
+#. Translators: %s Plugin Name.
+#: inc/classes/class-astra-sites.php:270
+msgid "%s: XMLReader extension is missing! To import templates, please get in touch with your hosting provider to enable this extension."
+msgstr "%s: افزونه XMLReader موجود نیست! برای درون‌ریزی قالب‌ها، لطفاً با ارائه‌دهنده هاست خود تماس بگیرید تا این افزونه را فعال کند."
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:883
+msgid "Widgets imported successfully."
+msgstr "ابزارک‌ها با موفقیت درون‌ریزی شدند."
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:816
+msgid "Options imported successfully."
+msgstr "گزینه‌ها با موفقیت درون‌ریزی شدند."
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:544
+msgid "Customizer data imported successfully."
+msgstr "داده‌های سفارشی‌ساز با موفقیت درون‌ریزی شدند."
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:488
+msgid "Customizer data is empty."
+msgstr "داده‌های سفارشی‌ساز خالی است."
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:184
+msgid "SureCart\\Models\\ProvisionalAccount::create function is not callable."
+msgstr "تابع SureCart\\Models\\ProvisionalAccount::create قابل فراخوانی نیست."
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:214
+msgid "Id is empty."
+msgstr "شناسه خالی است."
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:399
+#: inc/lib/starter-templates-importer/importer/st-importer.php:156
+msgid "Spectra settings imported successfully."
+msgstr "تنظیمات Spectra با موفقیت درون‌ریزی شدند."
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:145
+msgid "Spectra settings are empty."
+msgstr "تنظیمات Spectra خالی هستند."
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:88
+msgid "Import process start flof set successfully."
+msgstr "پرچم شروع فرایند درون‌ریزی با موفقیت تنظیم شد."
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:72
+msgid "uuid is empty."
+msgstr "uuid خالی است."
+
+#: inc/lib/starter-templates-importer/importer/batch/st-replace-images.php:605
+msgid "Pages are replaced"
+msgstr "برگه‌ها جایگزین شدند"
+
+#: inc/lib/starter-templates-importer/importer/batch/st-replace-images.php:555
+msgid "Pages are empty"
+msgstr "برگه‌ها خالی هستند"
+
+#: inc/lib/starter-templates-importer/importer/batch/st-replace-images.php:178
+msgid "Posts are replaced"
+msgstr "نوشته‌ها جایگزین شدند"
+
+#: inc/lib/starter-templates-importer/importer/batch/st-replace-images.php:160
+msgid "Posts are empty. Nothing to process."
+msgstr "نوشته‌ها خالی هستند. چیزی برای پردازش وجود ندارد."
+
+#: inc/lib/starter-templates-importer/importer/batch/st-replace-images.php:138
+msgid "Image Replacement completed."
+msgstr "جایگزینی تصویر کامل شد."
+
+#: inc/lib/starter-templates-importer/importer/batch/st-replace-images.php:103
+msgid "Astra functions not available"
+msgstr "توابع Astra در دسترس نیستند"
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:582
+#: inc/lib/starter-templates-importer/importer/batch/st-batch-processing-misc.php:90
+msgid "Required flags are not set."
+msgstr "پرچم‌های مورد نیاز تنظیم نشده‌اند."
+
+#: inc/lib/starter-templates-importer/importer/batch/st-batch-processing-misc.php:72
+msgid "Template Type is not a AI."
+msgstr "نوع قالب از نوع AI نیست."
+
+#: inc/lib/starter-templates-importer/importer/batch/st-batch-processing-gutenberg.php:133
+msgid "Gutenberg batch completed."
+msgstr "دسته‌پردازش Gutenberg کامل شد."
+
+#: inc/lib/starter-templates-importer/importer/batch/st-batch-processing-elementor.php:88
+#: inc/lib/starter-templates-importer/importer/batch/st-batch-processing-gutenberg.php:121
+msgid "Post ids are empty"
+msgstr "شناسه‌های نوشته خالی هستند"
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:678
+#: inc/lib/ai-builder/inc/classes/importer/class-ai-builder-fse-importer.php:53
+msgid "Received empty parameters."
+msgstr "پارامترهای خالی دریافت شد."
+
+#: inc/lib/ai-builder/inc/traits/helper.php:714
+msgid "Site options Imported!"
+msgstr "گزینه‌های سایت درون‌ریزی شدند!"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:275
+msgid "Permission Denied!"
+msgstr "دسترسی رد شد!"
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:236
+#: inc/lib/ai-builder/inc/ajax/ajax-errors.php:41
+msgid "Nonce validation failed"
+msgstr "اعتبارسنجی nonce شکست خورد"
+
+#: admin/bsf-analytics/modules/deactivation-survey/classes/class-deactivation-survey-feedback.php:223
+#: inc/lib/ai-builder/inc/ajax/ajax-errors.php:40
+msgid "Sorry, you are not allowed to do this operation."
+msgstr "متأسفیم، شما مجاز به انجام این عملیات نیستید."
+
+#: inc/lib/ai-builder/ai-builder-plugin-loader.php:222
+#: inc/lib/ai-builder/ai-builder-plugin-loader.php:223
+msgid "AI Builder"
+msgstr "سازنده هوش مصنوعی"
+
+#: inc/lib/ai-builder/ai-builder-plugin-loader.php:488
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:148
+#: inc/lib/onboarding/assets/src/components/limit-exceeded-modal/limit-exceeded-modal.js:149
+msgid "Unlock Full Power"
+msgstr "باز کردن قدرت کامل"
+
+#. translators: %s: team name
+#: inc/lib/ai-builder/ai-builder-plugin-loader.php:484
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:148
+#: inc/lib/onboarding/assets/src/components/limit-exceeded-modal/limit-exceeded-modal.js:88
+msgid "Please upgrade the plan for %s in order to create more sites."
+msgstr "لطفاً برای ایجاد سایت‌های بیشتر، پلن %s را ارتقا دهید."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:234
+#: inc/lib/ai-builder/inc/assets/build/main.js:192
+#: inc/lib/ai-builder/inc/assets/src/components/social-media.js:336
+#: inc/lib/gutenberg-templates/dist/main.js:2
+#: inc/lib/one-onboarding/build/main.js:1
+msgid "Social Media"
+msgstr "رسانه‌های اجتماعی"
+
+#: inc/classes/class-astra-sites.php:3078
+msgid "I want to build this website from scratch"
+msgstr "می‌خواهم این وب‌سایت را از ابتدا بسازم"
+
+#: inc/classes/class-astra-sites.php:3077
+#: inc/lib/one-onboarding/build/main.js:16
+msgid "Let’s Get Started"
+msgstr "بیایید شروع کنیم"
+
+#: inc/classes/class-astra-sites.php:3075
+msgid "Say goodbye to the days of spending weeks designing and building your website.<br/> You can now create professional-grade websites in minutes."
+msgstr "با روزهایی که هفته‌ها صرف طراحی و ساخت وب‌سایت می‌کردید خداحافظی کنید.<br/> اکنون می‌توانید در عرض چند دقیقه وب‌سایت‌هایی در سطح حرفه‌ای ایجاد کنید."
+
+#: inc/classes/class-astra-sites.php:3074
+msgid "Build Your Dream Site in Minutes With AI"
+msgstr "سایت رؤیایی خود را در چند دقیقه با هوش مصنوعی بسازید"
+
+#: inc/classes/class-astra-sites-page.php:248
+msgid "Notice Dismissed!"
+msgstr "اعلان بسته شد!"
+
+#: inc/lib/ai-builder/inc/ajax/plugin.php:384
+msgid "Failed to set the site language."
+msgstr "تنظیم زبان سایت انجام نشد."
+
+#: inc/classes/class-astra-sites-astra-onboarding.php:270
+#: inc/classes/class-astra-sites-astra-onboarding.php:279
+#: inc/lib/ai-builder/inc/assets/build/main.js:245
+#: inc/lib/ai-builder/inc/assets/src/pages/done.js:107
+msgid "Visit Dashboard"
+msgstr "مشاهده پیشخوان"
+
+#: inc/lib/zip-ai/classes/helper.php:279
+msgid "The ZipWP API server encountered an error."
+msgstr "سرور API زیپ‌WP با خطا مواجه شد."
+
+#: inc/lib/zip-ai/classes/helper.php:269
+msgid "The ZipWP API server is not responding."
+msgstr "سرور API زیپ‌WP پاسخ نمی‌دهد."
+
+#: inc/lib/zip-ai/classes/helper.php:245
+msgid "The ZipWP Token is not set."
+msgstr "توکن زیپ‌WP تنظیم نشده است."
+
+#: inc/lib/zip-ai/classes/helper.php:235
+msgid "The ZipWP Endpoint was not declared"
+msgstr "نقطه پایانی زیپ‌WP اعلام نشده است"
+
+#: inc/lib/onboarding/class-onboarding-loader.php:412
+msgid "Disable Beaver Builder Page Builder Templates in Starter Templates"
+msgstr "غیرفعال کردن قالب‌های Beaver Builder Page Builder در Starter Templates"
+
+#: inc/lib/ai-builder/ai-builder-plugin-loader.php:491
+#: inc/lib/ai-builder/inc/assets/build/main.js:195
+#: inc/lib/ai-builder/inc/assets/src/components/error-model.js:114
+msgid "Contact Support"
+msgstr "تماس با پشتیبانی"
+
+#. translators: %s doc link.
+#: inc/classes/class-astra-sites.php:2384
+msgid "The Flexbox Container widget is disabled on your website. With this disabled, the import process will be affected. Kindly enable it to continue importing the Starter Template."
+msgstr "ابزارک Flexbox Container در وب‌سایت شما غیرفعال است. در صورت غیرفعال بودن، فرآیند درون‌ریزی تحت تأثیر قرار می‌گیرد. لطفاً برای ادامه درون‌ریزی Starter Template آن را فعال کنید."
+
+#: inc/classes/class-astra-sites.php:2382
+msgid "Enable Flexbox Container from Elementor"
+msgstr "فعال کردن Flexbox Container از Elementor"
+
+#: inc/includes/templates.php:60
+msgid "Activate it!"
+msgstr "آن را فعال کنید!"
+
+#: inc/includes/templates.php:57
+msgid "We've observed that the 'Flexbox Container' setting in your Elementor configuration is currently inactive. To ensure a seamless import, please active this option."
+msgstr "مشاهده کرده‌ایم که تنظیم «Flexbox Container» در پیکربندی Elementor شما در حال حاضر غیرفعال است. برای اطمینان از یک درون‌ریزی بی‌نقص، لطفاً این گزینه را فعال کنید."
+
+#: inc/lib/gutenberg-templates/inc/api/settings.php:180
+msgid "Sorry, settings are not saved."
+msgstr "متأسفیم، تنظیمات ذخیره نشدند."
+
+#. Translators: %s is URL.
+#: inc/lib/ai-builder/inc/ajax/plugin.php:218
+msgid "Invalid URL - %s"
+msgstr "نشانی نامعتبر - %s"
+
+#. Translators: %s is API URL.
+#: inc/classes/class-astra-sites.php:990
+msgid "Invalid API Request URL - %s"
+msgstr "نشانی درخواست API نامعتبر است - %s"
+
+#. Translators: %s is WXR URL.
+#: inc/lib/starter-templates-importer/importer/st-importer.php:573
+msgid "Invalid WXR Request URL - %s"
+msgstr "نشانی درخواست WXR نامعتبر است - %s"
+
+#: classes/class-astra-sites-admin.php:116
+msgid "Get Essential Toolkit"
+msgstr "دریافت Essential Toolkit"
+
+#: inc/lib/gutenberg-templates/inc/block/dist/block.json
+msgctxt "block title"
+msgid "Spectra AI"
+msgstr "Spectra AI"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:804
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:1
+msgid "Emotional"
+msgstr "احساسی"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:803
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:1
+msgid "Polite"
+msgstr "مودب"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:802
+#: inc/lib/ai-builder/inc/assets/build/main.js:191
+#: inc/lib/ai-builder/inc/assets/src/components/advanced-details.js:96
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:1
+msgid "Humorous"
+msgstr "شوخ‌طبع"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:801
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:1
+msgid "Serious"
+msgstr "جدی"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:800
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:1
+msgid "Playful"
+msgstr "سرزنده"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:798
+#: inc/lib/ai-builder/inc/assets/build/main.js:191
+#: inc/lib/ai-builder/inc/assets/src/components/advanced-details.js:51
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:1
+msgid "Informative"
+msgstr "اطلاع‌رسان"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:796
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:1
+msgid "Casual"
+msgstr "خودمانی"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:795
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:1
+msgid "Formal"
+msgstr "رسمی"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:797
+#: inc/lib/ai-builder/inc/assets/build/main.js:191
+#: inc/lib/ai-builder/inc/assets/src/components/advanced-details.js:42
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:1
+msgid "Friendly"
+msgstr "دوستانه"
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1356
+#: inc/lib/gutenberg-templates/dist/main.js:2
+msgid "Design Library"
+msgstr "کتابخانه طراحی"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:214
+msgid "The message array was not supplied"
+msgstr "آرایه پیام ارائه نشده است"
+
+#. translators: %1$s: HTML link start tag, %2$s: HTML link end tag.
+#: inc/lib/zip-ai/classes/admin-configurations.php:513
+msgid "Thank you for using %1$sZip AI.%2$s"
+msgstr "از اینکه از %1$sهوش مصنوعی Zip%2$s استفاده می‌کنید، سپاسگزاریم."
+
+#: inc/lib/gutenberg-templates/inc/traits/helper.php:279
+msgid "The Zip AI Middleware encountered an error."
+msgstr "میان‌افزار هوش مصنوعی Zip با خطا مواجه شد."
+
+#: inc/lib/gutenberg-templates/inc/traits/helper.php:269
+msgid "The Zip AI Middleware is not responding."
+msgstr "میان‌افزار هوش مصنوعی Zip پاسخ نمی‌دهد."
+
+#: inc/lib/gutenberg-templates/inc/traits/helper.php:247
+#: inc/lib/zip-ai/classes/helper.php:145
+msgid "The Zip AI Auth Token is not set."
+msgstr "توکن احراز هویت هوش مصنوعی Zip تنظیم نشده است."
+
+#: inc/lib/gutenberg-templates/inc/traits/helper.php:237
+#: inc/lib/zip-ai/classes/helper.php:135
+msgid "The Zip AI Endpoint was not declared"
+msgstr "نقطه پایانی (Endpoint) هوش مصنوعی Zip اعلام نشده است"
+
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:703
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:745
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:872
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:965
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1073
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1177
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1271
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1352
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1423
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1499
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1579
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1678
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1774
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1850
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1915
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1980
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:2051
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:2122
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:2189
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:2216
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:2308
+#: inc/lib/getting-started/classes/class-gs-api.php:158
+#: inc/lib/getting-started/classes/class-gs-api.php:377
+#: inc/lib/gutenberg-templates/inc/api/blocks.php:93
+#: inc/lib/gutenberg-templates/inc/api/category.php:93
+#: inc/lib/gutenberg-templates/inc/api/description.php:112
+#: inc/lib/gutenberg-templates/inc/api/favorite.php:135
+#: inc/lib/gutenberg-templates/inc/api/images.php:113
+#: inc/lib/gutenberg-templates/inc/api/keywords.php:107
+#: inc/lib/gutenberg-templates/inc/api/page-description.php:117
+#: inc/lib/gutenberg-templates/inc/api/revoke-access.php:95
+#: inc/lib/gutenberg-templates/inc/api/settings.php:131
+#: inc/lib/gutenberg-templates/inc/api/sites.php:93
+#: inc/lib/gutenberg-templates/inc/classes/ast-block-templates-zipwp-api.php:142
+#: inc/lib/gutenberg-templates/inc/classes/ast-block-templates-zipwp-api.php:193
+#: inc/lib/nps-survey/classes/nps-survey-script.php:366
+#: inc/lib/nps-survey/classes/nps-survey-script.php:486
+#: inc/lib/onboarding/classes/class-astra-sites-zipwp-api.php:163
+#: inc/lib/onboarding/classes/class-astra-sites-zipwp-api.php:236
+#: inc/lib/zipwp-images/classes/zipwp-images-api.php:174
+msgid "Nonce verification failed."
+msgstr "تایید نشانه امنیتی (Nonce) با شکست مواجه شد."
+
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:98
+#: inc/lib/getting-started/classes/class-gs-api.php:75
+#: inc/lib/gutenberg-templates/inc/api/blocks.php:70
+#: inc/lib/gutenberg-templates/inc/api/category.php:70
+#: inc/lib/gutenberg-templates/inc/api/description.php:92
+#: inc/lib/gutenberg-templates/inc/api/do-it-later.php:69
+#: inc/lib/gutenberg-templates/inc/api/favorite.php:96
+#: inc/lib/gutenberg-templates/inc/api/images.php:93
+#: inc/lib/gutenberg-templates/inc/api/initialize-setup.php:71
+#: inc/lib/gutenberg-templates/inc/api/keywords.php:87
+#: inc/lib/gutenberg-templates/inc/api/page-description.php:97
+#: inc/lib/gutenberg-templates/inc/api/pages.php:74
+#: inc/lib/gutenberg-templates/inc/api/revoke-access.php:74
+#: inc/lib/gutenberg-templates/inc/api/settings.php:92
+#: inc/lib/gutenberg-templates/inc/api/sites.php:70
+#: inc/lib/gutenberg-templates/inc/classes/ast-block-templates-zipwp-api.php:81
+#: inc/lib/nps-survey/classes/nps-survey-script.php:313
+#: inc/lib/onboarding/classes/class-astra-sites-zipwp-api.php:80
+#: inc/lib/onboarding/classes/class-astra-sites-zipwp-integration.php:49
+#: inc/lib/zipwp-images/classes/zipwp-images-api.php:95
+msgid "Sorry, you are not allowed to do that."
+msgstr "متأسفیم، شما اجازه انجام این کار را ندارید."
+
+#: inc/lib/onboarding/class-onboarding-loader.php:405
+msgid "Disable Elementor Page Builder Templates in Starter Templates"
+msgstr "غیرفعال کردن قالب‌های صفحه‌ساز المنتور در Starter Templates"
+
+#: inc/classes/class-astra-sites.php:3113
+msgid "Required WP_Filesystem Permissions to import the templates from Starter Templates are missing."
+msgstr "مجوزهای سیستم فایل وردپرس (WP_Filesystem) مورد نیاز برای درون‌ریزی قالب‌ها از Starter Templates یافت نشد."
+
+#. translators: %1$s External Link
+#: inc/includes/templates.php:261 inc/includes/templates.php:437
+msgid "Don't see a template you would like to import? %s"
+msgstr "قالبی را که می‌خواهید درون‌ریزی کنید پیدا نمی‌کنید؟ %s"
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:279
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:290
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:466
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:296
+#: inc/lib/ai-builder/inc/assets/build/main.js:184
+#: inc/lib/ai-builder/inc/assets/src/components/api-error-model.js:39
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:6
+msgid "Something went wrong"
+msgstr "مشکلی پیش آمد"
+
+#: inc/classes/class-astra-sites.php:1119
+msgid "Provided API details are empty! Please try again!"
+msgstr "جزئیات API ارائه شده خالی است! لطفاً دوباره تلاش کنید!"
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1123
+msgid "Something wrong"
+msgstr "مشکلی پیش آمده است"
+
+#: inc/classes/class-astra-sites.php:1775
+msgid "Get Started"
+msgstr "شروع کنید"
+
+#: inc/lib/ai-builder/inc/ajax/ajax-errors.php:42
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:141
+#: inc/lib/onboarding/assets/src/components/error/index.js:98
+msgid "Sorry, something went wrong."
+msgstr "متأسفیم، مشکلی پیش آمد."
+
+#. translators: %s is the Template ID.
+#: inc/classes/class-astra-sites.php:791
+msgid "Invalid Template ID - %s"
+msgstr "شناسه قالب نامعتبر - %s"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:250
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:152
+#: inc/lib/onboarding/assets/src/steps/survey/index.js:698
+msgid "Please contact the hosting service provider to help you update the permissions so that you can successfully import a complete template."
+msgstr "لطفاً با ارائه‌دهنده میزبانی خود تماس بگیرید تا به شما در به‌روزرسانی مجوزها کمک کند تا بتوانید یک قالب کامل را با موفقیت درون‌ریزی کنید."
+
+#: inc/classes/class-astra-sites-analytics.php:202
+#: inc/lib/ai-builder/inc/traits/helper.php:231
+#: inc/lib/zip-ai/classes/helper.php:200
+msgid "You do not have permission to perform this action."
+msgstr "شما اجازه انجام این کار را ندارید."
+
+#: inc/importers/batch-processing/class-astra-sites-batch-processing.php:1060
+#: inc/importers/batch-processing/class-astra-sites-batch-processing.php:1078
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1043
+msgid "You are not allowed to perform this action."
+msgstr "شما مجاز به انجام این کار نیستید."
+
+#: inc/classes/class-astra-sites-error-handler.php:109
+#: inc/classes/class-astra-sites-error-handler.php:153
+#: inc/lib/ai-builder/inc/classes/importer/class-ai-builder-error-handler.php:110
+#: inc/lib/ai-builder/inc/classes/importer/class-ai-builder-error-handler.php:164
+#: inc/lib/starter-templates-importer/resetter/st-resetter.php:506
+#: inc/lib/starter-templates-importer/resetter/st-resetter.php:537
+msgid "There was an error on your website."
+msgstr "خطایی در وب‌سایت شما رخ داد."
+
+#: inc/lib/getting-started/classes/class-gs-helper.php:283
+#: inc/lib/getting-started/build/main.js:1
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:126
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:143
+#: inc/lib/onboarding/assets/src/steps/site-list/header/tracking-option/index.js:125
+#: inc/lib/onboarding/assets/src/steps/survey/advanced-settings.js:119
+msgid "Learn More"
+msgstr "بیشتر بدانید"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:879
+msgid "Deleted Widgets!"
+msgstr "ابزارک‌ها حذف شدند!"
+
+#. Translators: %s is Request URL.
+#. Translators: %s is API URL.
+#: inc/classes/class-astra-sites.php:1138
+#: inc/lib/gutenberg-templates/inc/importer/template-kit-importer.php:60
+msgid "Invalid Request URL - %s"
+msgstr "نشانی درخواست نامعتبر - %s"
+
+#: inc/lib/zip-ai/classes/sidebar-configurations.php:799
+#: inc/lib/ai-builder/inc/assets/build/main.js:191
+#: inc/lib/ai-builder/inc/assets/src/components/advanced-details.js:33
+#: inc/lib/onboarding/assets/src/steps/site-list/site-category-filter/index.js:66
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:1
+msgid "Professional"
+msgstr "حرفه‌ای"
+
+#: inc/lib/ai-builder/inc/ajax/importer.php:671
+#: inc/lib/ai-builder/inc/classes/importer/class-ai-builder-fse-importer.php:43
+msgid "You are not authorized to perform this action."
+msgstr "شما مجاز به انجام این عمل نیستید."
+
+#. translators: %s Anchor link to support URL.
+#: inc/classes/class-astra-sites.php:2069
+msgid "Please report this error%1$s here %2$s, so we can fix it."
+msgstr "لطفاً این خطا را %1$sاینجا%2$s گزارش دهید تا بتوانیم آن را برطرف کنیم."
+
+#: inc/includes/image-templates.php:92
+msgid "Powered by"
+msgstr "نیرو گرفته از"
+
+#. translators: %s URL to document.
+#: inc/classes/class-astra-sites.php:2064
+msgid "%1$sPlease report this <a href=\"%2$s\" target=\"_blank\">here</a>.%3$s"
+msgstr "%1$sلطفاً این مورد را <a href=\"%2$s\" target=\"_blank\">اینجا</a> گزارش دهید.%3$s"
+
+#: inc/lib/zipwp-images/classes/zipwp-images-script.php:120
+msgid "Search - Ex: flowers"
+msgstr "جستجو - مثال: flowers"
+
+#: inc/lib/bsf-quick-links/class-bsf-quick-links.php:105
+msgid "Quick Links"
+msgstr "پیوندهای سریع"
+
+#: classes/class-astra-sites-admin.php:115
+msgid "Get unlimited access to all premium Starter Templates and more, at a single low cost!"
+msgstr "با یک هزینه اندک، به همه Starter Templateهای پریمیوم و موارد بیشتر، دسترسی نامحدود داشته باشید!"
+
+#: inc/lib/zipwp-images/classes/zipwp-images-api.php:292
+msgid "Could not download the image."
+msgstr "امکان بارگیری تصویر وجود نداشت."
+
+#: inc/classes/class-astra-sites.php:1477
+#: inc/lib/zipwp-images/classes/zipwp-images-api.php:282
+msgid "Need to send URL of the image to be downloaded"
+msgstr "باید نشانی URL تصویر برای بارگیری ارسال شود"
+
+#. translators: %s URL to document.
+#: inc/classes/class-astra-sites.php:2053
+msgid "%1$sRead&nbsp;<a href=\"%2$s\" target=\"_blank\">article</a>&nbsp;to resolve the issue and continue importing template.%3$s"
+msgstr "%1$sبرای رفع مشکل و ادامه درون‌ریزی قالب، این <a href=\"%2$s\" target=\"_blank\">مقاله</a> را بخوانید.%3$s"
+
+#: inc/classes/class-astra-sites.php:2049
+msgid "Looks like your host probably could not store XML file in /wp-content/ folder."
+msgstr "به نظر می‌رسد هاست شما احتمالاً نتوانسته فایل XML را در پوشه `/wp-content/` ذخیره کند."
+
+#: inc/classes/class-astra-sites.php:2048
+msgid "To import content, WordPress needs to store XML file in /wp-content/ folder. Please get in touch with your hosting provider."
+msgstr "برای درون‌ریزی محتوا، وردپرس باید فایل XML را در پوشه `/wp-content/` ذخیره کند. لطفاً با ارائه‌دهنده هاست خود تماس بگیرید."
+
+#: inc/classes/class-astra-sites.php:2047
+msgid "There was an error while importing the content."
+msgstr "هنگام درون‌ریزی محتوا خطایی رخ داد."
+
+#: inc/classes/class-astra-sites.php:2046
+msgid "There was an error connecting to the Starter Templates API."
+msgstr "هنگام اتصال به API مربوط به Starter Templates خطایی رخ داد."
+
+#. translators: %1$s are white label strings.
+#: inc/classes/class-astra-sites-page.php:385 inc/includes/templates.php:30
+#: inc/includes/templates.php:200 inc/includes/templates.php:327
+#: inc/includes/templates.php:419
+#: inc/lib/ai-builder/inc/assets/build/main.js:195
+#: inc/lib/ai-builder/inc/assets/src/components/sort-by-dropdown.js:9
+#: inc/lib/ai-builder/inc/assets/src/utils/functions.js:260
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:73
+#: inc/lib/onboarding/assets/src/utils/functions.js:192
+msgid "Premium"
+msgstr "پریمیوم"
+
+#. translators: %s IP address.
+#: inc/classes/class-astra-sites.php:1086
+#: inc/classes/class-astra-sites.php:1201
+msgid "Client IP: %1$s </br> Error code: %2$s"
+msgstr "IP کاربر: %1$s </br> کد خطا: %2$s"
+
+#: inc/classes/class-astra-sites.php:2044
+msgid "Looks like the template you are importing is temporarily not available."
+msgstr "به نظر می‌رسد قالبی که در حال درون‌ریزی آن هستید، موقتاً در دسترس نیست."
+
+#: inc/classes/class-astra-sites.php:1080
+#: inc/classes/class-astra-sites.php:1195
+msgid "Internal Server Error."
+msgstr "خطای داخلی سرور."
+
+#. translators: %s Error Message
+#: inc/classes/class-astra-sites.php:1018
+#: inc/classes/class-astra-sites.php:1166
+msgid "API Request has failed - %s"
+msgstr "درخواست API با شکست مواجه شد - %s"
+
+#. translators: %s Error Message
+#: inc/classes/class-astra-sites.php:1013
+#: inc/classes/class-astra-sites.php:1161
+msgid "API Request could not be performed - %s"
+msgstr "انجام درخواست API امکان‌پذیر نبود - %s"
+
+#: inc/classes/class-astra-sites-page.php:469
+msgid "The default WordPress editor"
+msgstr "ویرایشگر پیش‌فرض وردپرس"
+
+#: inc/classes/class-astra-sites.php:2042
+msgid "We have sent you a surprise gift on your email address! Please check your inbox!"
+msgstr "ما یک هدیه شگفت‌انگیز به ایمیل شما ارسال کرده‌ایم! لطفاً صندوق ورودی خود را بررسی کنید!"
+
+#: admin/bsf-analytics/class-bsf-analytics.php:324
+#: inc/lib/gutenberg-templates/dist/main.js:2
+#: inc/lib/onboarding/assets/src/components/customizer-step/index.js:30
+#: inc/lib/one-onboarding/build/main.js:25
+#: inc/lib/one-onboarding/build/main.js:37
+msgid "Skip"
+msgstr "رد کردن"
+
+#: inc/classes/class-astra-sites.php:2038
+msgid "One Last Step.."
+msgstr "یک قدم آخر.."
+
+#: inc/includes/image-templates.php:88
+msgid "SafeSearch"
+msgstr "جستجوی‌امن"
+
+#. translators: %s doc link.
+#: inc/classes/class-astra-sites.php:2356
+#: inc/classes/class-astra-sites.php:2361
+#: inc/classes/class-astra-sites.php:2366
+#: inc/classes/class-astra-sites.php:2384
+msgid "Read an article <a href=\"%s\" target=\"_blank\">here</a> to resolve the issue."
+msgstr "برای رفع مشکل، <a href=\"%s\" target=\"_blank\">اینجا</a> یک مقاله را بخوانید."
+
+#: inc/classes/class-astra-sites.php:2036
+msgid "Dismiss this notice."
+msgstr "بستنِ این اطلاعیه"
+
+#: admin/bsf-analytics/class-bsf-analytics.php:555
+msgid "Learn More."
+msgstr "یادگیریِ بیشتر."
+
+#: admin/bsf-analytics/class-bsf-analytics.php:550
+msgid " This will be applicable for all sites from the network."
+msgstr " این مورد برای همه سایت‌های شبکه اعمال خواهد شد."
+
+#: admin/bsf-analytics/class-bsf-analytics.php:502
+msgid "Usage Tracking"
+msgstr "ردیابی استفاده"
+
+#: admin/bsf-analytics/class-bsf-analytics.php:279
+msgid "This will be applicable for all sites from the network."
+msgstr "این مورد برای همه سایت‌های شبکه اعمال خواهد شد."
+
+#: inc/lib/ai-builder/inc/traits/helper.php:498
+msgid "Insufficient Permission. Please contact your Super Admin to allow the install required plugin permissions."
+msgstr "مجوز کافی وجود ندارد. لطفاً برای اجازه نصب افزونه‌های مورد نیاز با مدیر کل خود تماس بگیرید."
+
+#. translators: %s update page link.
+#: inc/classes/class-astra-sites.php:2371
+msgid "Kindly <a href=\"%s\" target=\"_blank\">update</a> them for a successful import. Skipping this step might break the template design/feature."
+msgstr "لطفاً برای یک درون‌ریزی موفق، آن‌ها را <a href=\"%s\" target=\"_blank\">به‌روزرسانی</a> کنید. رد کردن این مرحله ممکن است طراحی/ویژگی قالب را خراب کند."
+
+#. translators: %s is a template name
+#: inc/classes/class-astra-sites.php:2008
+msgid "Import \"%s\" Template"
+msgstr "درون‌ریزی قالب «%s»"
+
+#: inc/classes/class-astra-sites.php:2612
+msgid "Block"
+msgstr "بلوک"
+
+#: inc/classes/class-astra-sites.php:2611
+msgid "Template"
+msgstr "قالب"
+
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:156
+msgid "This is usually due to inconsistent file permissions."
+msgstr "این موضوع معمولاً به دلیل ناسازگاری مجوزهای فایل است."
+
+#: inc/includes/templates.php:244 inc/includes/templates.php:316
+msgid "INSERT"
+msgstr "جا دادن"
+
+#: inc/classes/class-astra-sites.php:1995
+msgid "Some of the files required during the import process are missing.<br/><br/>Please try again after some time."
+msgstr "برخی از فایل‌های مورد نیاز در فرآیند درون‌ریزی موجود نیستند.<br/><br/>لطفاً پس از مدتی دوباره تلاش کنید."
+
+#: inc/classes/class-astra-sites.php:1994
+msgid "Syncing template library in the background. The process can take anywhere between 2 to 3 minutes. We will notify you once done."
+msgstr "در حال همگام‌سازی کتابخانه قالب در پس‌زمینه. این فرایند ممکن است بین ۲ تا ۳ دقیقه طول بکشد. پس از پایان، به شما اطلاع می‌دهیم."
+
+#: inc/classes/class-astra-sites.php:1988
+#: inc/classes/class-astra-sites.php:2607 inc/includes/templates.php:321
+msgid "Get Access!"
+msgstr "دسترسی بگیرید!"
+
+#: inc/includes/templates.php:45
+msgid "SEARCH"
+msgstr "جستجو"
+
+#. translators: 1: The HTTP response code.
+#: inc/classes/class-astra-sites-page.php:641
+msgid "Unexpected HTTP response code: %s"
+msgstr "کد پاسخ HTTP غیرمنتظره: %s"
+
+#: inc/classes/class-astra-sites-page.php:605
+msgid "ERROR! Cron schedules are disabled by setting constant ALTERNATE_WP_CRON to true.<br/>To start the import process please enable the cron by setting the constant to false. E.g. define( 'ALTERNATE_WP_CRON', false );"
+msgstr "خطا! زمان‌بندی‌های Cron با تنظیم ثابت ALTERNATE_WP_CRON روی true غیرفعال شده‌اند.<br/>برای شروع فرآیند درون‌ریزی، لطفاً cron را با تنظیم این ثابت روی false فعال کنید. برای مثال: define( 'ALTERNATE_WP_CRON', false );"
+
+#: inc/classes/class-astra-sites-page.php:601
+msgid "ERROR! Cron schedules are disabled by setting constant DISABLE_WP_CRON to true.<br/>To start the import process please enable the cron by setting the constant to false. E.g. define( 'DISABLE_WP_CRON', false );"
+msgstr "خطا! زمان‌بندی‌های Cron با تنظیم ثابت DISABLE_WP_CRON روی true غیرفعال شده‌اند.<br/>برای شروع فرآیند درون‌ریزی، لطفاً cron را با تنظیم این ثابت روی false فعال کنید. برای مثال: define( 'DISABLE_WP_CRON', false );"
+
+#: inc/classes/class-astra-sites-page.php:547
+msgid "now"
+msgstr "اکنون"
+
+#. translators: 1: The number of seconds in an interval of time.
+#: inc/classes/class-astra-sites-page.php:543
+msgid "%s second"
+msgid_plural "%s seconds"
+msgstr[0] "%s ثانیه"
+msgstr[1] ""
+
+#. translators: 1: The number of minutes in an interval of time.
+#: inc/classes/class-astra-sites-page.php:541
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s دقیقه"
+msgstr[1] ""
+
+#. translators: 1: The number of hours in an interval of time.
+#: inc/classes/class-astra-sites-page.php:539
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s ساعت"
+msgstr[1] ""
+
+#. translators: 1: The number of days in an interval of time.
+#: inc/classes/class-astra-sites-page.php:537
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s روز"
+msgstr[1] ""
+
+#. translators: 1: The number of weeks in an interval of time.
+#: inc/classes/class-astra-sites-page.php:535
+msgid "%s week"
+msgid_plural "%s weeks"
+msgstr[0] "%s هفته"
+msgstr[1] ""
+
+#. translators: 1: The number of months in an interval of time.
+#: inc/classes/class-astra-sites-page.php:533
+msgid "%s month"
+msgid_plural "%s months"
+msgstr[0] "%s ماه"
+msgstr[1] ""
+
+#. translators: 1: The number of years in an interval of time.
+#: inc/classes/class-astra-sites-page.php:531
+msgid "%s year"
+msgid_plural "%s years"
+msgstr[0] "%s سال"
+msgstr[1] ""
+
+#: inc/classes/class-astra-sites-page.php:380 inc/includes/templates.php:29
+#: inc/lib/one-onboarding/build/main.js:25
+msgid "Free"
+msgstr "رایگان"
+
+#: inc/classes/class-astra-sites-wp-cli.php:677
+msgid "This site type does not exist. Please try a different site type."
+msgstr "این نوع سایت وجود ندارد. لطفاً نوع دیگری را امتحان کنید."
+
+#: inc/classes/class-astra-sites-wp-cli.php:668
+msgid "This page builder plugin is not installed. Please try a different page builder."
+msgstr "این افزونه صفحه‌ساز نصب نشده است. لطفاً صفحه‌ساز دیگری را امتحان کنید."
+
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:605
+msgid "You currently have no scheduled cron events."
+msgstr "در حال حاضر هیچ رویداد cron زمان‌بندی‌شده‌ای ندارید."
+
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:159
+msgid "You can easily update permissions by adding the following code into the wp-config.php file."
+msgstr "می‌توانید به‌راحتی با افزودن کد زیر به فایل wp-config.php مجوزها را به‌روزرسانی کنید."
+
+#. translators: %1$s refers to the plugin name
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:149
+msgid "Required File Permissions to import the templates from %s are missing."
+msgstr "مجوزهای فایل مورد نیاز برای درون‌ریزی قالب‌ها از %s وجود ندارند."
+
+#: inc/classes/class-astra-sites.php:2994
+msgid "Template library refreshed!"
+msgstr "کتابخانه قالب تازه‌سازی شد!"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:568
+msgid "Error: You don't have the required permissions to activate plugins."
+msgstr "خطا: شما مجوزهای لازم برای فعال‌سازی افزونه‌ها را ندارید."
+
+#: inc/classes/class-astra-sites.php:2620
+msgid "Read More →"
+msgstr "بیشتر بخوانید →"
+
+#: inc/classes/class-astra-sites.php:2618
+msgid "You can locate <strong>Starter Templates Settings</strong> under the <strong>Page Settings</strong> of the Style Tab."
+msgstr "می‌توانید <strong>تنظیمات Starter Templates</strong> را در بخش <strong>Page Settings</strong> از تب Style پیدا کنید."
+
+#: inc/classes/class-astra-sites.php:2378
+msgid "Dynamic Page"
+msgstr "برگه پویا"
+
+#. translators: %s doc link.
+#: inc/classes/class-astra-sites.php:2366
+msgid "Kindly disable it to continue importing the Starter Template. To do so, you can add the following code into the wp-config.php file."
+msgstr "لطفاً برای ادامه درون‌ریزی Starter Template آن را غیرفعال کنید. برای این کار می‌توانید کد زیر را به فایل wp-config.php اضافه کنید."
+
+#. translators: %s doc link.
+#: inc/classes/class-astra-sites.php:2366
+msgid "WordPress debug mode is currently enabled on your website. With this, any errors from third-party plugins might affect the import process."
+msgstr "حالت اشکال‌زدایی وردپرس در حال حاضر روی سایت شما فعال است. در این حالت، هر خطایی از افزونه‌های شخص ثالث ممکن است بر فرآیند درون‌ریزی اثر بگذارد."
+
+#: inc/classes/class-astra-sites.php:2364
+msgid "Disable Debug Mode"
+msgstr "غیرفعال کردن حالت اشکال‌زدایی"
+
+#. translators: %s doc link.
+#: inc/classes/class-astra-sites.php:2361
+msgid "To run a smooth import, kindly enable cURL support on your website."
+msgstr "برای یک درون‌ریزی روان، لطفاً پشتیبانی cURL را در سایت خود فعال کنید."
+
+#: inc/classes/class-astra-sites.php:2359
+msgid "cURL Support Missing"
+msgstr "پشتیبانی cURL موجود نیست"
+
+#. translators: %s doc link.
+#: inc/classes/class-astra-sites.php:2356
+msgid "You're close to importing the template. To complete the process, enable XMLReader support on your website.."
+msgstr "به درون‌ریزی قالب نزدیک هستید. برای تکمیل فرآیند، پشتیبانی XMLReader را در سایت خود فعال کنید.."
+
+#. translators: %s are link.
+#: inc/classes/class-astra-sites.php:2557
+msgid "This is a premium template available with Essential and Business Toolkits. <a href=\"%s\" target=\"_blank\">Validate your license key</a> to import this template."
+msgstr "این یک قالب پریمیوم است که با ابزارهای ضروری و تجاری موجود است. <a href=\"%s\" target=\"_blank\">برای وارد کردن این قالب، کلید مجوز خود را اعتبارسنجی کنید</a>."
+
+#: inc/classes/class-astra-sites.php:2354
+msgid "XMLReader Support Missing"
+msgstr "پشتیبانی XMLReader موجود نیست"
+
+#. translators: %s are white label strings.
+#: inc/classes/class-astra-sites.php:2013
+msgid "Installing %1$s Theme.."
+msgstr "در حال نصب پوسته %1$s.."
+
+#: inc/classes/class-astra-sites.php:2011
+msgid "Installing Required Plugins.."
+msgstr "در حال نصب افزونه‌های مورد نیاز.."
+
+#: inc/lib/ai-builder/ai-builder-plugin-loader.php:455
+msgid "Activated!"
+msgstr "فعال شد!"
+
+#: inc/lib/zipwp-images/classes/zipwp-images-script.php:122
+msgid "Validating..."
+msgstr "در حال اعتبارسنجی..."
+
+#: inc/lib/zipwp-images/classes/zipwp-images-script.php:121
+msgid "Downloading..."
+msgstr "در حال دانلود..."
+
+#: inc/classes/class-astra-sites.php:963
+msgid "Provided API URL is empty! Please try again!"
+msgstr "نشانی API ارائه‌شده خالی است! لطفاً دوباره تلاش کنید!"
+
+#: inc/classes/class-astra-sites.php:919
+msgid "Invalid Post ID or Elementor Meta"
+msgstr "شناسه نوشته یا متای Elementor نامعتبر است"
+
+#: inc/classes/class-astra-sites.php:912
+msgid "Invalid Post Meta"
+msgstr "متای نوشته نامعتبر است"
+
+#: inc/classes/class-astra-sites.php:900 inc/classes/class-astra-sites.php:1360
+msgid "Invalid API URL."
+msgstr "نشانی API نامعتبر است."
+
+#: inc/includes/image-templates.php:138
+msgid "Save & Insert"
+msgstr "ذخیره و درج"
+
+#: inc/includes/image-templates.php:136
+msgid "Already Saved"
+msgstr "از قبل ذخیره شده است"
+
+#: inc/includes/image-templates.php:126
+msgid "Back to Images"
+msgstr "بازگشت به تصاویر"
+
+#: inc/includes/templates.php:557
+msgid "Save "
+msgstr "ذخیره "
+
+#: inc/includes/templates.php:556
+msgid "Import "
+msgstr "درون‌ریزی "
+
+#: inc/includes/templates.php:454 inc/lib/gutenberg-templates/dist/640.js:1
+#: inc/lib/gutenberg-templates/dist/757.js:1
+#: inc/lib/gutenberg-templates/dist/910.js:1
+#: inc/lib/gutenberg-templates/dist/main.js:2
+#: inc/lib/gutenberg-templates/dist/src_components_reusable_single-block_lazy-single-block_js.js:28
+msgid "Insert"
+msgstr "درج"
+
+#: inc/includes/templates.php:149
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:126
+#: inc/lib/onboarding/assets/src/steps/site-list/header/sync-library/index.js:135
+msgid "Sync Library"
+msgstr "همگام‌سازی کتابخانه"
+
+#: inc/includes/templates.php:139
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:123
+#: inc/lib/onboarding/assets/src/steps/site-list/spectra-blocks-version-selector/index.js:7
+msgid "Blocks"
+msgstr "بلوک‌ها"
+
+#: inc/includes/templates.php:138 inc/lib/gutenberg-templates/dist/main.js:2
+msgid "Pages"
+msgstr "برگه‌ها"
+
+#: inc/classes/class-astra-sites-page.php:393 inc/includes/templates.php:44
+msgid "Search..."
+msgstr "جستجو..."
+
+#: inc/includes/templates.php:134
+msgid "Back to Layout"
+msgstr "بازگشت به چیدمان"
+
+#: inc/includes/templates.php:112
+msgid "Back to Pages"
+msgstr "بازگشت به برگه‌ها"
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1619
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1715
+#: inc/lib/ai-builder/inc/assets/build/main.js:2
+#: inc/lib/ai-builder/inc/assets/src/components/custom-color-palette.js:17
+msgid "Dark"
+msgstr "تیره"
+
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1613
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1709
+#: inc/lib/ai-builder/inc/assets/build/main.js:2
+#: inc/lib/ai-builder/inc/assets/src/components/custom-color-palette.js:13
+msgid "Light"
+msgstr "روشن"
+
+#: inc/includes/templates.php:104 inc/lib/gutenberg-templates/dist/main.js:2
+msgid "Filter by Color"
+msgstr "فیلتر بر اساس رنگ"
+
+#: inc/classes/class-astra-sites.php:2613 inc/includes/templates.php:78
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:14
+msgid "Dismiss"
+msgstr "بستن"
+
+#: inc/classes/class-astra-sites.php:2040
+msgid "Your Selected Template is Being Imported."
+msgstr "قالب انتخاب‌شده شما در حال درون‌ریزی است."
+
+#: inc/classes/class-astra-sites.php:2039
+msgid "Your Selected Website is Being Imported."
+msgstr "وب‌سایت انتخاب‌شده شما در حال درون‌ریزی است."
+
+#: inc/classes/class-astra-sites.php:2379
+msgid "This dynamic content will be available when you import the entire site."
+msgstr "این محتوای پویا هنگام درون‌ریزی کل سایت در دسترس خواهد بود."
+
+#: inc/classes/class-astra-sites.php:2379
+#: inc/lib/gutenberg-templates/dist/main.js:2
+msgid "You will need to add it manually on the page."
+msgstr "باید آن را به‌صورت دستی به برگه اضافه کنید."
+
+#: inc/classes/class-astra-sites.php:2379
+#: inc/lib/gutenberg-templates/dist/main.js:2
+msgid "The page template you are about to import contains a dynamic widget/module. Please note this dynamic data will not be available with the imported page."
+msgstr "قالب برگه‌ای که در آستانه درون‌ریزی آن هستید، شامل یک ویجت/ماژول پویا است. لطفاً توجه داشته باشید که این داده پویا همراه برگه درون‌ریزی‌شده در دسترس نخواهد بود."
+
+#: inc/classes/class-astra-sites.php:2375
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:152
+#: inc/lib/onboarding/assets/src/steps/survey/index.js:367
+msgid "This starter template requires premium plugins. As these are third party premium plugins, you'll need to purchase, install and activate them first."
+msgstr "این قالب شروع به کار به افزونه‌های پریمیوم نیاز دارد. چون این‌ها افزونه‌های پریمیوم شخص ثالث هستند، ابتدا باید آن‌ها را خریداری، نصب و فعال کنید."
+
+#. translators: %s update page link.
+#: inc/classes/class-astra-sites.php:2371
+msgid "Updates are available for one or more plugins used by this starter template."
+msgstr "برای یک یا چند افزونه‌ای که این قالب شروع به کار از آن‌ها استفاده می‌کند، به‌روزرسانی در دسترس است."
+
+#: inc/classes/class-astra-sites.php:2369
+msgid "Update Plugin"
+msgstr "به‌روزرسانی افزونه"
+
+#. translators: %1$s are white label strings.
+#: inc/includes/templates.php:200 inc/includes/templates.php:327
+#: inc/includes/templates.php:415
+msgid "This premium template is accessible with %1$s \"Premium\" Package."
+msgstr "این قالب پریمیوم با بسته «Premium» %1$s در دسترس است."
+
+#: inc/includes/templates.php:264 inc/includes/templates.php:347
+#: inc/includes/templates.php:440 inc/includes/templates.php:501
+#: inc/lib/gutenberg-templates/dist/main.js:2
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:142
+#: inc/lib/onboarding/assets/src/components/plugin-install-list/index.js:370
+msgid "Back to Templates"
+msgstr "بازگشت به قالب‌ها"
+
+#: inc/includes/image-templates.php:58 inc/includes/image-templates.php:98
+#: inc/includes/templates.php:255 inc/includes/templates.php:338
+#: inc/includes/templates.php:431 inc/includes/templates.php:489
+msgid "Sorry No Results Found."
+msgstr "متأسفیم، هیچ نتیجه‌ای یافت نشد."
+
+#: inc/includes/templates.php:481
+#: inc/lib/ai-builder/inc/assets/build/main.js:183
+#: inc/lib/ai-builder/inc/assets/build/main.js:195
+#: inc/lib/ai-builder/inc/assets/src/components/confirmation-popup.js:15
+#: inc/lib/ai-builder/inc/assets/src/components/CreditConfirmModal.js:96
+#: inc/lib/ai-builder/inc/assets/src/components/exit-confirmation-popover.js:67
+#: inc/lib/ai-builder/inc/assets/src/components/header-credit-status.js:158
+#: inc/lib/gutenberg-templates/dist/main.js:2
+#: inc/lib/zip-ai/admin/dashboard-app/build/dashboard-app.js:3
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:3
+msgid "Cancel"
+msgstr "لغو"
+
+#: inc/includes/templates.php:480 inc/lib/gutenberg-templates/dist/main.js:2
+msgid "Skip & Import"
+msgstr "رد کردن و درون‌ریزی"
+
+#: inc/lib/starter-templates-importer/importer/helpers/wp-background-process-astra-site-importer.php:93
+msgid "All processes are complete"
+msgstr "همه فرآیندها کامل شدند"
+
+#. Description of the plugin
+#: astra-sites.php
+msgid "Starter Templates is all in one solution for complete starter sites, single page templates, blocks & images. This plugin offers the premium library of ready templates & provides quick access to beautiful Pixabay images that can be imported in your website easily."
+msgstr "Starter Templates یک راهکار همه‌کاره برای سایت‌های کامل آغازین، قالب‌های تک‌برگه، بلوک‌ها و تصاویر است. این افزونه کتابخانه پریمیوم قالب‌های آماده را ارائه می‌دهد و دسترسی سریع به تصاویر زیبای Pixabay را فراهم می‌کند که به‌راحتی می‌توان آن‌ها را در وب‌سایت شما درون‌ریزی کرد."
+
+#. Plugin URI of the plugin
+#: astra-sites.php
+msgid "https://wpastra.com/"
+msgstr "https://wpastra.com/"
+
+#. Plugin Name of the plugin
+#: astra-sites.php astra-sites.php:133
+#: inc/classes/class-astra-sites-nps-notice.php:121
+#: inc/classes/class-astra-sites-utils.php:87
+#: inc/classes/class-astra-sites.php:3072
+#: inc/lib/onboarding/class-onboarding-loader.php:111
+#: inc/lib/ai-builder/inc/assets/build/main.js:191
+#: inc/lib/ai-builder/inc/assets/src/components/logo.js:20
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:123
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:126
+#: inc/lib/onboarding/assets/src/components/logo/index.js:17
+#: inc/lib/onboarding/assets/src/steps/site-list/header/tracking-option/index.js:110
+msgid "Starter Templates"
+msgstr "Starter Templates"
+
+#: inc/classes/class-astra-sites-wp-cli.php:426
+msgid "Invalid XML URL."
+msgstr "آدرس اینترنتی XML نامعتبر است."
+
+#: inc/classes/class-astra-sites-wp-cli.php:686
+msgid "This site category does not exist. Please try a different site category."
+msgstr "این دسته‌بندی سایت وجود ندارد. لطفاً یک دسته‌بندی سایت دیگر را امتحان کنید."
+
+#: inc/classes/class-astra-sites-wp-cli.php:582
+msgid "Please add valid parameter."
+msgstr "لطفا یک پارامتر معتبر اضافه کنید."
+
+#: inc/classes/class-astra-sites-wp-cli.php:532
+msgid "Importing customizer settings.."
+msgstr "درحال درون‌ریزی تنظیمات سفارشی‌ساز.."
+
+#: inc/classes/class-astra-sites-wp-cli.php:488
+msgid "Resting WP Forms..."
+msgstr "درحال بازنشانی فرم‌های وردپرس..."
+
+#: inc/classes/class-astra-sites-wp-cli.php:481
+msgid "Reseting Terms.."
+msgstr "درحال بازنشانی قوانین.."
+
+#: inc/classes/class-astra-sites-wp-cli.php:474
+msgid "Reseting Posts.."
+msgstr "درحال بازنشانی نوشته‌ها.."
+
+#: inc/classes/class-astra-sites-wp-cli.php:466
+msgid "Are you sure you want to delete imported site data?"
+msgstr "آیا مطمئن هستید که می‌خواهید داده‌های سایت درون‌ریزی شده را حذف کنید؟"
+
+#. translators: %s is error message.
+#: inc/classes/class-astra-sites-wp-cli.php:439
+msgid "WXR file Download Failed. Error %s"
+msgstr "دانلود فایل WXR انجام نشد. خطا: %s"
+
+#: inc/classes/class-astra-sites-wp-cli.php:435
+msgid "Importing WXR.."
+msgstr "درحال درون‌ریزی WXR..."
+
+#. translators: %s is the XML file URL.
+#: inc/classes/class-astra-sites-wp-cli.php:431
+msgid "Downloading %s"
+msgstr "درحال دانلود %s"
+
+#: inc/classes/class-astra-sites-wp-cli.php:1058
+msgid "Activating Plugins.."
+msgstr "درحال فعال‌سازی افزونه‌ها.."
+
+#: inc/classes/class-astra-sites-wp-cli.php:978
+msgid "Installing Plugins.."
+msgstr "درحال نصب افزونه‌ها.."
+
+#. translators: %s is the activate plugin license link.
+#: inc/classes/class-astra-sites-wp-cli.php:204
+msgid "Use CLI command `wp brainstormforce license activate astra-pro-sites {YOUR_LICENSE_KEY}`"
+msgstr "Use CLI command `wp brainstormforce license activate astra-pro-sites {YOUR_LICENSE_KEY}`"
+
+#: inc/classes/class-astra-sites-wp-cli.php:200
+msgid "Use `wp plugin deactivate astra-sites` and then `wp plugin activate astra-pro-sites`"
+msgstr "از `wp plugin deactivate astra-sites` و سپس از `wp plugin activate astra-pro-sites` استفاده کنید."
+
+#. Translators: %s is the error message.
+#: inc/classes/class-astra-sites-wp-cli.php:187
+msgid "Site Import failed due to error: %s"
+msgstr "درون‌ریزی انجام نشد!! گزارش خطاها را ببینید: %s"
+
+#: inc/classes/class-astra-sites-wp-cli.php:171
+#: inc/classes/class-astra-sites-wp-cli.php:527
+msgid "Invalid Site ID,"
+msgstr "شناسه سایت نامعتبر است،"
+
+#: inc/classes/class-astra-sites-wp-cli.php:165
+msgid "Are you sure you want to import the site?"
+msgstr "آیا مطمئن هستید که می‌خواهید این سایت را درون‌ریزی کنید؟"
+
+#: inc/classes/class-astra-sites-wp-cli.php:129
+msgid "No sites found! Try another query."
+msgstr "هیچ سایتی یافت نشد، یک جستجوی دیگر انجام دهید."
+
+#: inc/classes/class-astra-sites-wp-cli.php:199
+msgid "This is Premium site. Please activate the \"Starter Templates\" license!"
+msgstr "این یک سایت پریمیوم است. لطفاً لایسنس «Starter Templates» را فعال کنید!"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:666
+msgid "User does not have permission!"
+msgstr "کاربر دسترسی ندارد!"
+
+#. translators: %s is the current page builder name.
+#: inc/classes/class-astra-sites-wp-cli.php:599
+msgid "Default page builder is \"%s\"."
+msgstr "صفحه‌ساز پیش‌فرض \"%s\" است."
+
+#. translators: %s is the page builder name.
+#: inc/classes/class-astra-sites-wp-cli.php:607
+msgid "\"%s\" is set as default page builder."
+msgstr "\"%s\" به‌عنوان صفحه‌ساز پیش‌فرض تعین شده است."
+
+#: inc/classes/class-astra-sites-wp-cli.php:610
+msgid ""
+"Invalid page builder slug. \n"
+"Check all page builder slugs with command `wp astra-sites page_builder list`"
+msgstr ""
+"نامک صفحه‌ساز نامعتبر است.\n"
+"تمامی نامک‌های صفحه‌ساز را با دستور `wp astra-sites page_builder list` بررسی کنید"
+
+#: inc/classes/class-astra-sites-wp-cli.php:613
+msgid ""
+"Invalid parameter! \n"
+"Please use `list` or `set` parameter."
+msgstr ""
+"پارامتر نامعتبر است!\n"
+"لطفاً از پارامتر `list` یا `set` استفاده کنید."
+
+#: inc/classes/class-astra-sites-page.php:78
+#: inc/classes/class-astra-sites-page.php:232
+#: inc/classes/class-astra-sites.php:289 inc/classes/class-astra-sites.php:835
+#: inc/classes/class-astra-sites.php:885 inc/classes/class-astra-sites.php:1339
+#: inc/classes/class-astra-sites.php:1434
+#: inc/classes/class-astra-sites.php:1469
+#: inc/classes/class-astra-sites.php:1685
+#: inc/importers/batch-processing/class-astra-sites-batch-processing.php:1033
+#: inc/importers/batch-processing/class-astra-sites-batch-processing.php:1053
+#: inc/importers/batch-processing/class-astra-sites-batch-processing.php:1071
+#: inc/lib/ai-builder/inc/ajax/plugin.php:119
+#: inc/lib/ai-builder/inc/ajax/plugin.php:335
+#: inc/lib/ai-builder/inc/ajax/plugin.php:372
+#: inc/lib/ai-builder/inc/ajax/plugin.php:377
+#: inc/lib/ai-builder/inc/traits/helper.php:965
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:247
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:314
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:358
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:382
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:482
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:576
+#: inc/lib/gutenberg-templates/inc/importer/plugin.php:1111
+#: inc/lib/gutenberg-templates/inc/importer/sync-library.php:361
+#: inc/lib/gutenberg-templates/inc/importer/sync-library.php:488
+#: inc/lib/gutenberg-templates/inc/importer/sync-library.php:513
+#: inc/lib/gutenberg-templates/inc/importer/sync-library.php:556
+#: inc/lib/gutenberg-templates/inc/importer/sync-library.php:852
+#: inc/lib/gutenberg-templates/inc/importer/sync-library.php:887
+#: inc/lib/gutenberg-templates/inc/importer/template-kit-importer.php:47
+#: inc/lib/gutenberg-templates/inc/importer/template-kit-importer.php:113
+#: inc/lib/gutenberg-templates/inc/traits/upgrade.php:39
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:69
+#: inc/lib/onboarding/classes/class-astra-sites-onboarding-setup.php:203
+#: inc/lib/zipwp-images/classes/zipwp-images-api.php:264
+msgid "You are not allowed to perform this action"
+msgstr "شما دسترسی لازم برای انجام این کار را ندارید"
+
+#: inc/classes/class-astra-sites.php:2374 inc/includes/templates.php:468
+msgid "Required Plugins Missing"
+msgstr "افزونه‌های ضروری موجود نیستند"
+
+#: inc/includes/templates.php:472
+msgid "This starter site requires premium plugins. As these are third party premium plugins, you'll need to purchase, install and activate them first."
+msgstr "این سایت آماده به افزونه‌های پریمیوم نیاز دارد. از آن جایی که این‌ها افزونه‌های جانبی تجاری هستند، لازم است که ابتدا آن‌ها را خریداری کرده و سپس نصب و فعال نمائید."
+
+#: inc/lib/ai-builder/inc/traits/helper.php:650
+msgid "Plugin Activated"
+msgstr "افزونه فعال شد"
+
+#. translators: %1$s is the admin page URL, %2$s is product name.
+#: inc/classes/class-astra-sites-page.php:127
+msgid "Thank you for choosing %1$s! Check the library of <a class=\"astra-sites-getting-started-btn\" href=\"%2$s\">ready starter templates here »</a>"
+msgstr "از اینکه %1$s را انتخاب کرده‌اید، سپاسگزاریم! کتابخانه <a class=\"astra-sites-getting-started-btn\" href=\"%2$s\">قالب‌های آماده آغازین را اینجا ببینید »</a>"
+
+#: inc/classes/class-astra-sites-page.php:467
+msgid "Gutenberg"
+msgstr "گوتنبرگ"
+
+#: inc/lib/ai-builder/inc/ajax/plugin.php:355
+msgid "Theme Activated"
+msgstr "قالب فعال شد"
+
+#: inc/classes/class-astra-sites.php:2614
+msgid "Install Required Plugins"
+msgstr "نصب افزونه‌های ضروری"
+
+#: inc/lib/ai-builder/ai-builder-plugin-loader.php:456
+msgid "Installing..."
+msgstr "در حال نصب..."
+
+#: inc/lib/ai-builder/ai-builder-plugin-loader.php:454
+msgid "Activating..."
+msgstr "در حال فعال‌سازی..."
+
+#: inc/lib/ai-builder/ai-builder-plugin-loader.php:453
+msgid "Installed! Activating.."
+msgstr "نصب شد! در حال فعال‌سازی..."
+
+#: inc/classes/class-astra-sites-page.php:473
+#: inc/classes/class-astra-sites-utils.php:130
+#: inc/lib/ai-builder/inc/assets/build/main.js:191
+#: inc/lib/ai-builder/inc/assets/build/main.js:208
+#: inc/lib/ai-builder/inc/assets/src/components/page-builder-dropdown.js:36
+#: inc/lib/ai-builder/inc/assets/src/components/page-builder-dropdown.js:77
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:123
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:148
+#: inc/lib/onboarding/assets/src/steps/page-builder/index.js:113
+#: inc/lib/onboarding/assets/src/steps/page-builder/index.js:117
+#: inc/lib/onboarding/assets/src/steps/site-list/page-builder-filter/index.js:99
+msgid "Elementor"
+msgstr "المنتور"
+
+#: inc/classes/class-astra-sites-page.php:478
+#: inc/classes/class-astra-sites-utils.php:121
+#: inc/lib/ai-builder/inc/assets/build/main.js:191
+#: inc/lib/ai-builder/inc/assets/src/components/page-builder-dropdown.js:85
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:123
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:148
+#: inc/lib/onboarding/assets/src/steps/ai/index.js:97
+#: inc/lib/onboarding/assets/src/steps/page-builder/index.js:135
+#: inc/lib/onboarding/assets/src/steps/page-builder/index.js:142
+#: inc/lib/onboarding/assets/src/steps/site-list/page-builder-filter/index.js:105
+msgid "Beaver Builder"
+msgstr "بیوربیلدر"
+
+#: inc/classes/class-astra-sites-page.php:483
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:148
+#: inc/lib/onboarding/assets/src/steps/page-builder/index.js:160
+#: inc/lib/onboarding/assets/src/steps/page-builder/index.js:164
+msgid "Brizy"
+msgstr "بریزی"
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer/st-wxr-importer.php:1753
+msgid "Import complete!"
+msgstr "درون‌ریزی کامل شد!"
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:865
+msgid "Widget data is empty!"
+msgstr "داده‌های ابزارک خالی است!"
+
+#: inc/lib/ai-builder/inc/traits/helper.php:905
+msgid "Customizer data is empty!"
+msgstr "داده‌های سفارشی‌ساز خالی است!"
+
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:533
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:590
+msgid "No"
+msgstr "خیر"
+
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:530
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:587
+msgid "Yes"
+msgstr "بله"
+
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:446
+msgid "Disabled"
+msgstr "غیرفعال"
+
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:443
+msgid "Enabled"
+msgstr "فعال"
+
+#. translators: %s is the plugin name.
+#: inc/classes/class-astra-sites-wp-cli.php:1019
+#: inc/classes/class-astra-sites-wp-cli.php:1138
+msgid "Activating plugin: %s"
+msgstr "در حال فعال‌سازی افزونه: %s"
+
+#. translators: %1$s Memory Limit, %2$s Recommended memory limit.
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:463
+msgctxt "Recommended Memory Limit"
+msgid "Current memory limit %1$s. We recommend setting memory to at least %2$s."
+msgstr "محدودیت فعلی حافظه %1$s است. توصیه می‌کنیم حافظه (memory limit) را به حداقل %2$s تغییر دهید."
+
+#: inc/lib/starter-templates-importer/importer/st-importer-log.php:544
+msgctxt "PHP Version"
+msgid "We recommend to use php 5.4 or higher"
+msgstr "توصیه می‌کنیم از php 5.4 یا بالاتر استفاده کنید"
+
+#: inc/lib/ai-builder/inc/classes/zipwp/class-ai-builder-zipwp-api.php:1025
+#: inc/lib/starter-templates-importer/importer/st-importer.php:614
+msgid "There was an error downloading the XML file."
+msgstr "خطایی در دانلود فایل XML رخ داده است."
+
+#: inc/lib/starter-templates-importer/importer/st-importer.php:716
+msgid "Site options are empty!"
+msgstr "گزینه‌های سایت خالی است!"
+
+#: inc/classes/class-astra-sites-wp-cli.php:331
+msgid "Importing Site Options.."
+msgstr "درحال درون‌ریزی گزینه‌های سایت..."
+
+#: inc/classes/class-astra-sites-wp-cli.php:339
+msgid "Importing Widgets.."
+msgstr "در حال درون‌ریزی ابزارک‌ها..."
+
+#. translators: %s is the site URL.
+#: inc/classes/class-astra-sites-wp-cli.php:391
+msgid ""
+"Site Imported Successfully!\n"
+"Visit: %s"
+msgstr ""
+"سایت با موفقیت درون‌ریزی شد!\n"
+"مشاهدۀ سایت: %s"
+
+#. translators: %1$s External Link
+#: inc/includes/image-templates.php:102 inc/includes/templates.php:344
+#: inc/includes/templates.php:498
+msgid "Don't see a template you would like to import?<br><a target=\"_blank\" href=\"%1$s\">Make a Template Suggestion!</a>"
+msgstr "قالبی را که می‌خواهید درون‌ریزی کنید پیدا نمی‌کنید؟<br><a target=\"_blank\" href=\"%1$s\">یک پیشنهاد برای قالب ثبت کنید!</a>"
+
+#: inc/classes/class-astra-sites-utils.php:94
+#: inc/lib/onboarding/assets/dist/onboarding/main.js:171
+#: inc/lib/onboarding/assets/src/store/reducer.js:42
+msgid "Page Builder"
+msgstr "صفحه‌ساز"
+
+#: inc/includes/white-label.php:34
+msgid "Plugin Description:"
+msgstr "توضیحات افزونه:"
+
+#: inc/includes/white-label.php:29
+msgid "Plugin Name:"
+msgstr "نام افزونه:"
+
+#. translators: %1$s product name
+#: inc/classes/class-astra-sites-white-label.php:240
+msgid "%1$s Branding"
+msgstr "نام تجاری %1$s"
+
+#. translators: %d are the minutes.
+#: inc/lib/starter-templates-importer/importer/helpers/wp-background-process.php:444
+msgid "Every %d Minutes"
+msgstr "هر %d دقیقه"
+
+#: inc/classes/class-astra-sites.php:1990
+#: inc/lib/one-onboarding/build/main.js:25
+msgid "Upgrade"
+msgstr "ارتقاء"
+
+#. Author of the plugin
+#: astra-sites.php inc/lib/gutenberg-templates/dist/640.js:1
+#: inc/lib/gutenberg-templates/dist/main.js:2
+msgid "Brainstorm Force"
+msgstr "Brainstorm Force"
+
+#. translators: %s user login name
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1765
+msgid "Imported user \"%s\""
+msgstr "کاربر \"%s\" درون‌ریزی شد"
+
+#. translators: %1$s is the post title, %2$s is post type.
+#. translators: %1$s is the taxonomy name, %2$s is taxonomy.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1058
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1969
+msgid "Imported \"%1$s\" (%2$s)"
+msgstr "\"%1$s\" (%2$s) درون‌ریزی شد"
+
+#: inc/importers/class-astra-widget-importer.php:286
+msgid "No Title"
+msgstr "بدون عنوان"
+
+#: inc/importers/class-astra-widget-importer.php:275
+msgid "Imported"
+msgstr "درون‌ریزی شد"
+
+#: inc/importers/class-astra-widget-importer.php:169
+msgid "Site does not support widget"
+msgstr "سایت از ابزارک پشتیبانی نمی‌کند"
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:685
+msgid "Invalid author mapping"
+msgstr "نگاشت نویسنده نامعتبر است"
+
+#: inc/includes/templates.php:144 inc/includes/templates.php:145
+#: inc/lib/ai-builder/inc/assets/build/main.js:191
+#: inc/lib/ai-builder/inc/assets/build/main.js:244
+#: inc/lib/ai-builder/inc/assets/src/components/improve-using-ai-modal.js:105
+#: inc/lib/ai-builder/inc/assets/src/components/sale-infobar.js:71
+#: inc/lib/ai-builder/inc/assets/src/pages/import-ai-site.js:2627
+#: inc/lib/gutenberg-templates/dist/main.js:2
+#: inc/lib/zip-ai/sidebar/build/sidebar-app.js:14
+msgid "Close"
+msgstr "بستن"
+
+#: inc/classes/class-astra-sites-page.php:361
+#: inc/classes/class-astra-sites-page.php:363
+#: inc/classes/class-astra-sites-page.php:375 inc/includes/templates.php:28
+#: inc/includes/templates.php:35
+#: inc/lib/onboarding/assets/src/steps/site-list/site-category-filter/index.js:31
+msgid "All"
+msgstr "همه"
+
+#. Author URI of the plugin
+#: astra-sites.php
+msgid "https://www.brainstormforce.com"
+msgstr "http://www.brainstormforce.com"
+
+#: inc/classes/class-astra-sites.php:2005
+msgid "Done! View Site"
+msgstr "انجام شد! مشاهدۀ سایت"
+
+#: inc/importers/class-astra-widget-importer.php:97
+#: inc/lib/starter-templates-importer/importer/st-widget-importer.php:109
+msgid "Import data could not be read. Please try a different file."
+msgstr "امکان خواندن داده‌ها درون‌ریزی شده وجود ندارد. لطفاً فایل دیگری را امتحان کنید."
+
+#: inc/importers/class-astra-widget-importer.php:141
+msgid "Widget area does not exist in theme (using Inactive)"
+msgstr "ناحیۀ ابزارک در قالب موجود نیست (استفاده غیرفعال)"
+
+#: inc/importers/class-astra-widget-importer.php:206
+msgid "Widget already exists"
+msgstr "ابزارک از قبل موجود است"
+
+#: inc/importers/class-astra-widget-importer.php:279
+msgid "Imported to Inactive"
+msgstr "به‌صورت غیرفعال درون‌ریزی شد"
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:239
+msgid "Could not open the file for parsing"
+msgstr "امکان بازکردن و خواندن فایل وجود ندارد"
+
+#. translators: %1$s is WXR version, %2$s is max supported WXR version.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:277
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:396
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:472
+msgid "This WXR file (version %1$s) is newer than the importer (version %2$s) and may not be supported. Please consider updating."
+msgstr "این فایل WXR (نسخۀ %1$s) جدیدتر از درون‌ریز (نسخۀ %2$s) است و ممکن است پشتیبانی نشود. لطفاً به‌روزرسانی کنید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:625
+msgid "The file does not exist, please try again."
+msgstr "این فایل وجود ندارد، لطفاً مجددا تلاش کنید."
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:786
+msgid "Cannot import auto-draft posts"
+msgstr "امکان درون‌ریزی پست‌های پیش‌نویس خودکار وجود ندارد"
+
+#. translators: %1$s is the import message, %2$s is post type.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:886
+msgid "Failed to import \"%1$s\": Invalid post type %2$s"
+msgstr "درون‌ریزی \"%1$s\" با شکست مواجه شد: پست تایپ %2$s نامعتبر است"
+
+#. translators: %1$s single post type, %2$s is post title.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:898
+msgid "%1$s \"%2$s\" already exists."
+msgstr "%1$s \"%2$s\" از قبل موجود است."
+
+#. translators: %s is post title
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:996
+msgid "Skipping attachment \"%s\", fetching attachments disabled"
+msgstr "در حال صرف‌نظر از پیوست نوشتۀ \"%s\"، فراخوانی پیوست‌ها غیرفعال شده است"
+
+#. translators: %1$s is the post title, %2$s is post type.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1023
+msgid "Failed to import \"%1$s\" (%2$s)"
+msgstr "درون‌ریزی \"%1$s\" (%2$s) با شکست مواجه شد"
+
+#. translators: %1$s is the original post id, %2$s is old post id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1066
+msgid "Post %1$d remapped to %2$d"
+msgstr "نوشتۀ %1$d دوباره به %2$d نگاشت شد"
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1230
+msgid "Invalid file type"
+msgstr "نوع فایل نامعتبر است"
+
+#. translators: %s user login name
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1741
+msgid "Failed to import user \"%s\""
+msgstr "درون‌ریزی کاربر \"%s\" با شکست مواجه شد"
+
+#. translators: %1$s original user Id, %2$s old user Id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1772
+msgid "User %1$d remapped to %2$d"
+msgstr "کاربر %1$d دوباره به %2$d نگاشت شد"
+
+#. translators: %1$s is the taxonomy, %2$s is taxonomy name.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1942
+msgid "Failed to import %1$s %2$s"
+msgstr "درون‌ریزی %1$s %2$s با شکست مواجه شد"
+
+#. translators: %1$s is term original id, %2$s is term id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:1977
+msgid "Term %1$d remapped to %2$d"
+msgstr "عبارت %1$d به %2$d مجدد نگاشت شد"
+
+#. translators: %1$s is error code, %2$s is error code header, %3$s is url.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2081
+msgid "Remote server returned %1$d %2$s for %3$s"
+msgstr "سرور از راه دور پاسخ %1$d %2$s را برای %3$s برگرداند"
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2094
+msgid "Remote file is incorrect size"
+msgstr "اندازۀ فایل مورد نظر نادرست است"
+
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2099
+msgid "Zero size file downloaded"
+msgstr "فایلی با اندازه صفر دانلود شده است"
+
+#. translators: %s max file size.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2106
+msgid "Remote file is too large, limit is %s"
+msgstr "فایل مورد نظر بسیار بزرگ است، محدودیت اندازه برابر با %s است"
+
+#. translators: %d is post id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2139
+msgid "Running post-processing for post %d"
+msgstr "در حال اجرای پردازش نوشته برای نوشتۀ %d"
+
+#. translators: %1$s is post title, %2$s is post id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2155
+msgid "Could not find the post parent for \"%1$s\" (post #%2$d)"
+msgstr "نوشتۀ مادر \"%1$s\" (نوشتۀ #%2$d) یافت نشد"
+
+#. translators: %1$d is post id, %2$d is parent post id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2163
+msgid "Post %1$d was imported with parent %2$d, but could not be found"
+msgstr "نوشتۀ %1$d با نوشتۀ مادر %2$d درون‌ریزی شد، اما یافت نشد"
+
+#. translators: %1$s is the post title, %2$s is post id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2180
+msgid "Could not find the author for \"%1$s\" (post #%2$d)"
+msgstr "نویسندۀ \"%1$s\" (نوشتۀ #%2$d) یافت نشد"
+
+#. translators: %1$d is post id, %2$s is author slug.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2188
+msgid "Post %1$d was imported with author \"%2$s\", but could not be found"
+msgstr "نوشتۀ %1$d با نویسندۀ \"%2$s\" درون‌ریزی شد، اما یافت نشد"
+
+#. translators: %d is post id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2217
+msgid "Post %d was marked for post-processing, but none was required."
+msgstr "نوشتۀ %d برای پردازش نشانه‌گذاری شد، اما ضروری نبود."
+
+#. translators: %1$s is the post title, %2$s is post id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2234
+msgid "Could not update \"%1$s\" (post #%2$d) with mapped data"
+msgstr "امکان به‌روزرسانی \"%1$s\" (نوشتۀ #%2$d) با داده‌های نگاشت شده وجود ندارد"
+
+#. translators: %1$s is the post title, %2$s is post id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2288
+msgid "Could not find the menu object for \"%1$s\" (post #%2$d)"
+msgstr "شیء فهرست برای \"%1$s\" (نوشتۀ #%2$d) یافت نشد"
+
+#. translators: %1$s is post id, %2$s is post object id, %3$s is menu type.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2296
+msgid "Post %1$d was imported with object \"%2$d\" of type \"%3$s\", but could not be found"
+msgstr "نوشتۀ %1$d با شیء \"%2$d\" از نوع \"%3$s\" درون‌ریزی شد، اما یافت نشد"
+
+#. translators: %d is comment id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2327
+msgid "Could not find the comment parent for comment #%d"
+msgstr "کامنت مادر مربوط به کامنت #%d یافت نشد"
+
+#. translators: %1$s is comment id, %2$s is parent comment id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2334
+msgid "Comment %1$d was imported with parent %2$d, but could not be found"
+msgstr "کامنت %1$d با کامنت مادر %2$d درون‌ریزی شد، اما یافت نشد"
+
+#. translators: %d is comment id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2351
+msgid "Could not find the author for comment #%d"
+msgstr "نویسندۀ کامنت #%d یافت نشد"
+
+#. translators: %1$d is comment id, %2$d is author id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2358
+msgid "Comment %1$d was imported with author %2$d, but could not be found"
+msgstr "کامنت %1$d با نویسندۀ %2$d درون‌ریزی شد، اما یافت نشد"
+
+#. translators: %d is comment id.
+#: inc/lib/starter-templates-importer/importer/wxr-importer.php:2378
+msgid "Could not update comment #%d with mapped data"
+msgstr "امکان به‌روزرسانی کامنت #%d با داده‌های نگاشت شده وجود نداشت"

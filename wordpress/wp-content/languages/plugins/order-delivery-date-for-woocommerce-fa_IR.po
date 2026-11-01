@@ -1,0 +1,309 @@
+# Translation of Plugins - Order Delivery Date for WooCommerce - Stable (latest release) in Persian
+# This file is distributed under the same license as the Plugins - Order Delivery Date for WooCommerce - Stable (latest release) package.
+msgid ""
+msgstr ""
+"PO-Revision-Date: 2018-11-11 05:10:54+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: GlotPress/4.0.1\n"
+"Language: fa\n"
+"Project-Id-Version: Plugins - Order Delivery Date for WooCommerce - Stable (latest release)\n"
+
+#. Author URI of the plugin/theme
+msgid "http://www.tychesoftwares.com/about"
+msgstr "http://www.tychesoftwares.com/about"
+
+#. Author of the plugin/theme
+msgid "Tyche Softwares"
+msgstr "Tyche Softwares"
+
+#. Description of the plugin/theme
+msgid "This plugin allows customers to choose their preferred Order Delivery Date during checkout."
+msgstr "این افزونه به مشتریان این امکان را میدهد که بتوانند در هنگام تسویه حساب، تاریخ ارسال را انتخاب کنند."
+
+#. Plugin URI of the plugin/theme
+msgid "http://www.tychesoftwares.com/store/free-plugin/order-delivery-date-on-checkout/"
+msgstr "http://www.tychesoftwares.com/store/free-plugin/order-delivery-date-on-checkout/"
+
+#. Plugin Name of the plugin/theme
+msgid "Order Delivery Date for WooCommerce (Lite version)"
+msgstr "تاریخ تحویل سفارش برای ووکامرس (نسخه لایت)"
+
+#: order_delivery_date.php:518
+msgid "Clear"
+msgstr "از نو کردن"
+
+#: order_delivery_date.php:476
+msgid "The database has been updated. You can now take advantage of all features of the Order Delivery Date plugin. Thank you."
+msgstr "پایگاه داده بروز رسانی شد. هم اکنون میتوانید از امکانات افزونه‌ی تاریخ تحویل سفارش بهره ببرید. از شما متشکریم."
+
+#: order_delivery_date.php:463
+msgid "Order Delivery Date for WooCommerce Plugin needs to update your database. Please <a href=\"?page=order_delivery_date_lite&action=date&mode=update_db\">click here</a> to update."
+msgstr "افزونه‌ی تاریخ تحویل سفارش برای ووکامرس نیاز دارد تا پایگاه داده را به روز رسانی کند. لطفا برای بروز رسانی روی <a href=\"?page=order_delivery_date_lite&action=date&mode=update_db\"> اینجا کلیک کنید</a>."
+
+#: order_delivery_date.php:349
+msgid "Minimum Delivery time (in days) will now be calculated in hours which is from current WordPress time. To keep the functionality of our plugin intact at your site, we have added +24 hours to the 'Minimum Delivery time (in hours)' setting."
+msgstr "از هم اکنون حداقل زمان تحویل (که به واحد روز بود) به شکل ساعتی محاسبه خواهد شد که بر اساس زمان وردپرس میباشد. ما برای سالم نگه داشتن عملکرد این افزونه در سایت شما، +24 ساعت به 'حداقل تاریخ تحویل( به ساعت)' در تنظیمات اضافه کردیم."
+
+#: order_delivery_date.php:197
+msgid "Order Delivery Date for WooCommerce (Lite version) plugin requires WooCommerce installed and activate."
+msgstr "افزونه‌ی تاریخ تحویل سفارش برای ووکامرس( نسخه لایت) نیاز دارد تا افزونه ووکامرس نصب و فعال باشد."
+
+#: orddd-lite-settings.php:755
+msgid "Featured Products"
+msgstr "محصولات ویژه"
+
+#: orddd-lite-settings.php:747
+msgid "Virtual Products"
+msgstr "محصولات مجازی"
+
+#: orddd-lite-settings.php:733
+msgid "Preview theme:"
+msgstr "پیش نمایش قالب:"
+
+#: orddd-lite-settings.php:680
+msgid "After Order Notes"
+msgstr "یاداشت‌های بعد از سفارش"
+
+#: orddd-lite-settings.php:679
+msgid "Before Order Notes"
+msgstr "یادداشت های قبل از سفارش"
+
+#: orddd-lite-settings.php:678
+msgid "In Shipping Section"
+msgstr "در قسمت حمل و ترابری"
+
+#: orddd-lite-settings.php:677
+msgid "In Billing Section"
+msgstr "در قسمت مالی"
+
+#: orddd-lite-settings.php:429
+msgid "Weekdays:"
+msgstr "روزهای هفته:"
+
+#: orddd-lite-settings.php:378 orddd-lite-settings.php:386
+#: orddd-lite-settings.php:394
+msgid "Save Settings"
+msgstr "ذخیره تنظیمات"
+
+#: orddd-lite-settings.php:370 orddd-lite-settings.php:398
+msgid "Holidays"
+msgstr "تعطیلات"
+
+#: orddd-lite-settings.php:369
+msgid "Appearance"
+msgstr "ظاهر"
+
+#: orddd-lite-settings.php:368
+msgid "Date Settings"
+msgstr "تنظیمات تاریخ"
+
+#: orddd-lite-settings.php:242
+msgid "<br>Disable the Delivery Date on the Checkout page for Virtual products and Featured products."
+msgstr "<br>در برگه پرداخت، تاریخ تحویل را برای محصولات مجازی و محصولات ویژه غیر فعال کن."
+
+#: orddd-lite-settings.php:238
+msgid "Disable the Delivery Date Field for:"
+msgstr "غیر فعال کردن فیلد تاریخ تحویل برای:"
+
+#: orddd-lite-settings.php:233
+msgid "Select the theme for the calendar which blends with the design of your website."
+msgstr "انتخاب قالب برای تقویم که با طراحی سایت شما در هم می‌آمیزد."
+
+#: orddd-lite-settings.php:229
+msgid "Theme:"
+msgstr "قالب:"
+
+#: orddd-lite-settings.php:224
+msgid "</br>The Delivery Date field will be displayed in the selected section.</br><i>Note: WooCommerce automatically hides the Shipping section fields for Virtual products.</i>"
+msgstr "</br>فیلد تاریخ تحویل در بخش های انتخاب شده نمایش داده میشود.</br> <i>نکته: ووکامرس به صورت خوکار بخش فیلدهای حمل و ارسال را برای محصولات مجازی مخفی میکند.</i>"
+
+#: orddd-lite-settings.php:220
+msgid "Field placement on the Checkout page:"
+msgstr "قرارگذاری فیلد در برگه پرداخت:"
+
+#: orddd-lite-settings.php:215
+msgid "The number of months to be shown on the calendar."
+msgstr "تعداد ماه ها برای نمایش داده شدن در تقویم."
+
+#: orddd-lite-settings.php:211
+msgid "Number of Months:"
+msgstr "تعداد ماه ها:"
+
+#: orddd-lite-settings.php:206
+msgid "Choose the note to be displayed below the delivery date field on checkout page."
+msgstr "یادداشتی را برای نمایش داده شدن در زیر فیلد تاریخ تحویل در برگه پرداخت انتخاب کنید."
+
+#: orddd-lite-settings.php:202
+msgid "Field Note Text:"
+msgstr "متن مربوط به فیلد یادداشت:"
+
+#: orddd-lite-settings.php:197
+msgid "Choose the placeholder text that is to be displayed for the field on checkout page."
+msgstr "یک متن از پیش تعیین شده را برای فیلد در برگه پرداخت انتخاب کنید."
+
+#: orddd-lite-settings.php:193
+msgid "Field Placeholder Text:"
+msgstr "متن از پیش تعیین شده‌ی فیلد:"
+
+#: orddd-lite-settings.php:188
+msgid "Choose the label that is to be displayed for the field on checkout page."
+msgstr "برچسبی را برای نمایش فیلد در برگه پرداخت انتخاب کنید."
+
+#: orddd-lite-settings.php:184
+msgid "Field Label:"
+msgstr "برچسب فیلد:"
+
+#: orddd-lite-settings.php:179
+msgid "Choose the first day of week displayed on the Delivery Date calendar."
+msgstr "اولین روز هفته را برای نمایش در تقویم مربوط به تاریخ تحویل اننخاب کنید."
+
+#: orddd-lite-settings.php:175
+msgid "First Day of Week:"
+msgstr "اولین روز هفته:"
+
+#: orddd-lite-settings.php:170
+msgid "The format in which the Delivery Date appears to the customers on the checkout page once the date is selected."
+msgstr "پس از انتخاب تاریخ  تحویل توسط مشتری، این تاریخ با این قالب نمایش داده میشود."
+
+#: orddd-lite-settings.php:166
+msgid "Date Format:"
+msgstr "قالب تاریخ :"
+
+#: orddd-lite-settings.php:161
+msgid "Choose a Language."
+msgstr "زبان را انتخاب کنید."
+
+#: orddd-lite-settings.php:157
+msgid "Calendar Language:"
+msgstr "زبان تقویم:"
+
+#: orddd-lite-settings.php:150
+msgid "Calendar Appearance"
+msgstr "نحوه نمایش تقویم"
+
+#: orddd-lite-settings.php:96
+msgid "If selected, then the Minimum Delivery Time (in hours) will be applied on the non working weekdays which are unchecked in Delivery Weekdays. If unchecked, then it will not be applied. For example, if Minimum Delivery Time (in hours) is set to 48 hours and Saturday is disabled for delivery. Now if a customer visits the website on Firday, then the first available date will be Monday and not Sunday."
+msgstr "در صورت انتخاب، حداقل زمان برای تحویل سفارش به روزهای غیر کاری ای که در قسمت روزهای تحویل کالا مشخص شده است اعمال میشود. اگر انتخاب نشود، اعمال نیز نمیشود. به طور مثال اگر حداقل زمان برای تحویل بر روی 48 ساعت تنظیم شده باشد و روز شنبه برای تحویل غیر فعال باشد، حال اگر مشتری در روز جمعه به سایت مراجعه کند، اولین روز قابل انتخاب برای تحویل دوشنبه میباشد و نه یک شنبه."
+
+#: orddd-lite-settings.php:92
+msgid "Apply Minimum Delivery Time for non working weekdays:"
+msgstr "اعمال کردن حداقل زمان تحویل برای روزهای غیر کاری:"
+
+#: orddd-lite-settings.php:87
+msgid "Auto-populate first available Delivery date when the checkout page loads."
+msgstr "در برگه پرداخت به صورت خودکار اولین زمان موجود برای تحویل کالا را انتخاب کن."
+
+#: orddd-lite-settings.php:83
+msgid "Auto-populate first available Delivery date:"
+msgstr "انتخاب اولین زمان موجود برای تحویل به صورت خودکار:"
+
+#: orddd-lite-settings.php:78
+msgid "Enable default sorting of orders (in descending order) by Delivery Date on WooCommerce -> Orders page"
+msgstr "فعال کردن مرتب سازی سفارشات (به شکل نزولی) توسط تاریخ تحویل در صفحه ووکامرس -> سفارشات"
+
+#: orddd-lite-settings.php:74
+msgid "Sort on WooCommerce Orders Page:"
+msgstr "ترتیب در صفحه سفارشات ووکامرس:"
+
+#: orddd-lite-settings.php:69
+msgid "Maximum deliveries/orders per day."
+msgstr "حداکثر تعداد تحویل/سفارش در روز."
+
+#: orddd-lite-settings.php:65
+msgid "Lockout date after X orders:"
+msgstr "قفل کردن تاریخ بعد از X سفارش:"
+
+#: orddd-lite-settings.php:60
+msgid "Selection of delivery date on the checkout page will become mandatory."
+msgstr "انتخاب تاریخ تحویل در برگه پرداخت اجباری میشود."
+
+#: orddd-lite-settings.php:56
+msgid "Mandatory field?:"
+msgstr "فیلد اجباری؟:"
+
+#: orddd-lite-settings.php:51
+msgid "Number of dates available for delivery."
+msgstr "تعداد روزهای موجود برای تحویل."
+
+#: orddd-lite-settings.php:47
+msgid "Number of dates to choose:"
+msgstr "تعداد تاریخ ها برای انتخاب:"
+
+#: orddd-lite-settings.php:42
+msgid "Minimum number of hours required to prepare for delivery."
+msgstr "حداکثر ساعتی که برای آماده سازی تحویل نیاز است."
+
+#: orddd-lite-settings.php:38
+msgid "Minimum Delivery time (in hours):"
+msgstr "حداقل زمان تحویل(به ساعت):"
+
+#: orddd-lite-settings.php:33
+msgid "Select weekdays for delivery."
+msgstr "روزهای تحویل را انتخاب کنید."
+
+#: orddd-lite-settings.php:29
+msgid "Delivery Days:"
+msgstr "روزهای تحویل:"
+
+#: orddd-lite-settings.php:24
+msgid "Enable Delivery Date capture on the checkout page."
+msgstr "فعال کردن دریافت تاریخ تحویل در صفحه پرداخت."
+
+#: orddd-lite-settings.php:20
+msgid "Enable Delivery Date:"
+msgstr "فعلا کردن تاریخ تحویل:"
+
+#: orddd-lite-settings.php:13
+msgid "Order Delivery Date Settings"
+msgstr "تنظیمات تاریخ تحویل سفارش"
+
+#: orddd-lite-config.php:125
+msgid "Saturday"
+msgstr "شنبه"
+
+#: orddd-lite-config.php:124
+msgid "Friday"
+msgstr "جمعه"
+
+#: orddd-lite-config.php:123
+msgid "Thursday"
+msgstr "پنج‌شنبه"
+
+#: orddd-lite-config.php:122
+msgid "Wednesday"
+msgstr "چهارشنبه"
+
+#: orddd-lite-config.php:121
+msgid "Tuesday"
+msgstr "سه‌شنبه"
+
+#: orddd-lite-config.php:120
+msgid "Monday"
+msgstr "دوشنبه"
+
+#: orddd-lite-config.php:119
+msgid "Sunday"
+msgstr "یک شنبه"
+
+#: class-view-holidays.php:83
+msgid "Date"
+msgstr "تاریخ"
+
+#: class-view-holidays.php:82
+msgid "Name"
+msgstr "نام"
+
+#: class-view-holidays.php:42
+msgid "Delete"
+msgstr "پاک کردن"
+
+#: class-view-holidays.php:33
+msgid "holidays"
+msgstr "تعطیلات"
+
+#: class-view-holidays.php:32
+msgid "holiday"
+msgstr "روز تعطیل"

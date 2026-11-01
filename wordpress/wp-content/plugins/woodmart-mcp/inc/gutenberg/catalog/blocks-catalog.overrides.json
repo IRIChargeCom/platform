@@ -1,0 +1,3 @@
+{
+	"_comment": "Optional global emergency overrides merged after generated block data. Normal block authoring metadata belongs in src/blocks/<block>/attributes.ai.json so it stays beside the implementation and is validated by the catalog generator."
+}

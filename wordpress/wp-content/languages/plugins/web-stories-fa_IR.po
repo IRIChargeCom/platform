@@ -1,0 +1,1534 @@
+# Translation of Plugins - Web Stories - Stable (latest release) in Persian
+# This file is distributed under the same license as the Plugins - Web Stories - Stable (latest release) package.
+msgid ""
+msgstr ""
+"PO-Revision-Date: 2025-04-05 08:03:27+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: GlotPress/4.0.1\n"
+"Language: fa\n"
+"Project-Id-Version: Plugins - Web Stories - Stable (latest release)\n"
+
+#: includes/REST_API/Stories_Lock_Controller.php:395
+msgid "User"
+msgstr "کاربر"
+
+#: includes/REST_API/Stories_Lock_Controller.php:405
+msgid "Display name for the user."
+msgstr "نام نمایشی برای کاربر."
+
+#. translators: %d: Avatar image size in pixels.
+#: includes/REST_API/Stories_Lock_Controller.php:423
+msgid "Avatar URL with image size of %d pixels."
+msgstr "URL آواتار با اندازه تصویر %d پیکسل."
+
+#: includes/REST_API/Stories_Lock_Controller.php:431
+msgid "Avatar URLs for the user."
+msgstr "URLs آواتار برای کاربر."
+
+#: includes/Story_Revisions.php:173
+msgid "Removed"
+msgstr "پاک شد"
+
+#: includes/Story_Revisions.php:174
+msgid "Added"
+msgstr "افزوده شد"
+
+#: includes/Story_Revisions.php:197
+msgid "Content"
+msgstr "محتوا"
+
+#: includes/Settings.php:314
+msgid "Data Removal"
+msgstr "حذف داده‌ها"
+
+#: includes/REST_API/Stories_Controller.php:309
+msgid "Poster ID"
+msgstr "شناسه پوستر"
+
+#: includes/REST_API/Stories_Controller.php:320
+#: includes/Story_Post_Type.php:169
+msgid "Poster URL."
+msgstr "URL پوستر."
+
+#: includes/REST_API/Stories_Controller.php:317
+#: includes/Story_Post_Type.php:166
+msgid "Poster height"
+msgstr "ارتفاع پوستر"
+
+#: includes/REST_API/Stories_Controller.php:325
+#: includes/Story_Post_Type.php:174
+msgid "Poster width."
+msgstr "عرض پوستر"
+
+#: includes/Integrations/WooCommerce.php:89
+msgid "https://wordpress.org/plugins/woocommerce/"
+msgstr "https://wordpress.org/plugins/woocommerce/"
+
+#: includes/Integrations/WooCommerce.php:82
+#: includes/Shopping/Shopping_Vendors.php:99
+msgid "WooCommerce"
+msgstr "ووکامرس"
+
+#: includes/Shopping/WooCommerce_Query.php:73
+msgid "WooCommerce is not installed."
+msgstr "ووکامرس نصب نشده است"
+
+#: includes/Shopping/Product_Meta.php:96 assets/js/web-stories-editor.js:12
+msgid "Products"
+msgstr "محصولات"
+
+#. translators: %s: Instagram username.
+#: includes/REST_API/Link_Controller.php:183
+msgid "Instagram - @%s"
+msgstr "اینستاگرام - @%s"
+
+#: includes/REST_API/Page_Template_Controller.php:168
+#: includes/REST_API/Page_Template_Controller.php:199
+msgid "Sorry, you are not allowed to edit page templates."
+msgstr "با عرض پوزش، شما مجاز به ویرایش الگوهای برگه نیستید."
+
+#: includes/REST_API/Font_Controller.php:472
+msgid "Font URL."
+msgstr "آدرس فونت."
+
+#: includes/REST_API/Font_Controller.php:438
+msgid "Font variants"
+msgstr "انواع فونت"
+
+#: includes/REST_API/Font_Controller.php:428
+msgid "Font styles"
+msgstr "سبک فونت"
+
+#: includes/REST_API/Font_Controller.php:416
+msgid "Font weights"
+msgstr "وزن فونت"
+
+#: includes/REST_API/Font_Controller.php:407
+msgid "Fallback fonts"
+msgstr "فونت های بازگشتی"
+
+#: includes/REST_API/Font_Controller.php:401
+msgid "The font family"
+msgstr "خانواده فونت"
+
+#: includes/REST_API/Font_Controller.php:357
+msgid "Filter fonts by service."
+msgstr "فونت ها را بر اساس سرویس فیلتر کنید."
+
+#: includes/REST_API/Font_Controller.php:348
+msgid "Limit result set to specific fonts."
+msgstr "مجموعه نتایج را به فونت های خاص محدود کنید."
+
+#: includes/REST_API/Font_Controller.php:341
+msgid "Limit results to those matching a string."
+msgstr "نتایج را به نتایج مطابق با یک رشته محدود کنید."
+
+#: includes/REST_API/Font_Controller.php:654
+msgid "A font with this name already exists"
+msgstr "فونتی با این نام از قبل وجود دارد"
+
+#: includes/REST_API/Font_Controller.php:224
+msgid "Sorry, you are not allowed to list fonts."
+msgstr "با عرض پوزش، شما مجاز به فهرست کردن فونت ها نیستید."
+
+#: includes/REST_API/Font_Controller.php:109
+#: includes/REST_API/Font_Controller.php:466
+msgid "Unique identifier for the font."
+msgstr "شناسه منحصر به فرد برای فونت"
+
+#: includes/Media/Blurhash.php:67
+msgid "Attachment BlurHash"
+msgstr "پیوست BlurHash"
+
+#: includes/Media/Base_Color.php:67
+msgid "Attachment base color"
+msgstr "رنگ پایه پیوست"
+
+#: includes/Taxonomy/Category_Taxonomy.php:95
+msgctxt "navigation link block description"
+msgid "A link to a category."
+msgstr "اضافه کردن لینک به دسته بندی"
+
+#: includes/Taxonomy/Category_Taxonomy.php:94
+msgctxt "navigation link block title"
+msgid "Category Link"
+msgstr "لینک دسته بندی ها"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:94
+msgid "&larr; Go to Tags"
+msgstr "&larr; رفتن به برچسب‌ها"
+
+#. translators: Tab heading when selecting from the most used terms.
+#: includes/Taxonomy/Tag_Taxonomy.php:93
+msgctxt "Tags"
+msgid "Most Used"
+msgstr "پُراستفاده"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:91
+msgid "Tags list"
+msgstr "فهرست برچسب‌ها"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:90
+msgid "Tags list navigation"
+msgstr "راهبری فهرست برچسب‌ها"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:89
+msgid "No tags"
+msgstr "بدون برچسب"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:88
+msgid "No tags found."
+msgstr "هیچ برچسبی یافت نشد."
+
+#: includes/Taxonomy/Tag_Taxonomy.php:87
+msgid "Choose from the most used tags"
+msgstr "انتخاب از برچسب‌های بیشتر استفاده شده"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:86
+msgid "Add or remove tags"
+msgstr "افزودن یا پاک کردن برچسب‌ها"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:85
+msgid "Separate tags with commas"
+msgstr "برچسب‌ها را با ویرگول لاتین (,) جدا کنید"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:84
+msgid "New Tag Name"
+msgstr "نام برچسب تازه"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:83
+msgid "Add New Tag"
+msgstr "افزودن برچسب تازه"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:82
+msgid "Update Tag"
+msgstr "به روزرسانی برچسب"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:81
+msgid "View Tag"
+msgstr "نمایش برچسب"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:80
+msgid "Edit Tag"
+msgstr "ویرایش برچسب"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:79
+msgid "All Tags"
+msgstr "همهٔ برچسب‌ها"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:78
+msgid "Popular Tags"
+msgstr "برچسب های محبوب"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:77
+msgid "Search Tags"
+msgstr "جستجوی برچسب‌ها"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:76
+msgctxt "taxonomy singular name"
+msgid "Tag"
+msgstr "برچسب"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:75
+msgctxt "taxonomy general name"
+msgid "Tags"
+msgstr "برچسب‌ها"
+
+#: includes/Taxonomy/Category_Taxonomy.php:93
+msgid "&larr; Go to Categories"
+msgstr "&larr; رفتن به دسته‌ها"
+
+#. translators: Tab heading when selecting from the most used terms.
+#: includes/Taxonomy/Category_Taxonomy.php:92
+msgctxt "Categories"
+msgid "Most Used"
+msgstr "پُراستفاده"
+
+#: includes/Taxonomy/Category_Taxonomy.php:90
+msgid "Categories list"
+msgstr "فهرست دسته‌ها"
+
+#: includes/Taxonomy/Category_Taxonomy.php:89
+msgid "Categories list navigation"
+msgstr "راهبری فهرست دسته‌ها"
+
+#: includes/Taxonomy/Category_Taxonomy.php:88
+msgid "Filter by category"
+msgstr "صافی با دسته‌بندی"
+
+#: includes/Taxonomy/Category_Taxonomy.php:87
+msgid "No categories"
+msgstr "بدون دسته"
+
+#: includes/Taxonomy/Category_Taxonomy.php:86
+msgid "No categories found."
+msgstr "هیچ دسته‌ای پیدا نشد."
+
+#: includes/Taxonomy/Category_Taxonomy.php:85
+msgid "New Category Name"
+msgstr "نام دستهٔ تازه"
+
+#: includes/Taxonomy/Category_Taxonomy.php:84
+msgid "Add New Category"
+msgstr "افزودن دسته تازه"
+
+#: includes/Taxonomy/Category_Taxonomy.php:83
+msgid "Update Category"
+msgstr "به‌روزرسانی دسته"
+
+#: includes/Taxonomy/Category_Taxonomy.php:82
+msgid "View Category"
+msgstr "دیدن دسته"
+
+#: includes/Taxonomy/Category_Taxonomy.php:81
+msgid "Edit Category"
+msgstr "ویرایش دسته"
+
+#: includes/Taxonomy/Category_Taxonomy.php:80
+msgid "Parent Category:"
+msgstr "دسته‌ی مادر:"
+
+#: includes/Taxonomy/Category_Taxonomy.php:79
+msgid "Parent Category"
+msgstr "دسته‌ی مادر"
+
+#: includes/Taxonomy/Category_Taxonomy.php:78
+msgid "All Categories"
+msgstr "همهٔ دسته‌ها"
+
+#: includes/Taxonomy/Category_Taxonomy.php:77
+msgid "Search Categories"
+msgstr "جستجوی دسته‌ها"
+
+#: includes/Taxonomy/Category_Taxonomy.php:76
+msgctxt "taxonomy singular name"
+msgid "Category"
+msgstr "دسته"
+
+#: includes/Taxonomy/Category_Taxonomy.php:75
+msgctxt "taxonomy general name"
+msgid "Categories"
+msgstr "دسته‌ها"
+
+#: includes/Story_Archive.php:212
+msgid "Web Stories Archive Page"
+msgstr "برگه بایگانی داستان های وب"
+
+#: includes/Settings.php:341
+msgid "Web Stories Archive Page ID"
+msgstr "شناسه برگه بایگانی داستان‌های وب"
+
+#: includes/Settings.php:325
+msgid "Web Stories Archive"
+msgstr "بایگانی داستان های وب"
+
+#: includes/Settings.php:204
+msgid "Using legacy analytics configuration"
+msgstr "استفاده از پیکربندی تجزیه و تحلیل قدیمی"
+
+#: includes/REST_API/Publisher_Logos_Controller.php:473
+msgid "Whether the publisher logo is the default one."
+msgstr "اینکه آیا آرم ناشر پیش‌فرض است."
+
+#: includes/REST_API/Publisher_Logos_Controller.php:460
+msgid "Publisher logo title."
+msgstr "عنوان آرم ناشر."
+
+#: includes/REST_API/Publisher_Logos_Controller.php:271
+msgid "Publisher logo already exists"
+msgstr "آرم ناشر پیش از این وجود دارد"
+
+#: includes/REST_API/Publisher_Logos_Controller.php:252
+#: includes/REST_API/Publisher_Logos_Controller.php:263
+#: includes/REST_API/Publisher_Logos_Controller.php:504
+msgid "Invalid ID"
+msgstr "شناسه نامعتبر"
+
+#: includes/REST_API/Publisher_Logos_Controller.php:153
+#: includes/REST_API/Publisher_Logos_Controller.php:173
+msgid "Sorry, you are not allowed to manage publisher logos."
+msgstr "متأسفیم، شما مجاز به مدیریت آرم ناشر نیستید."
+
+#: includes/REST_API/Publisher_Logos_Controller.php:123
+#: includes/REST_API/Publisher_Logos_Controller.php:454
+#: includes/Story_Post_Type.php:142
+msgid "Publisher logo ID."
+msgstr "شناسه آرم  ناشر."
+
+#: includes/Media/Video/Trimming.php:85
+msgid "End time."
+msgstr "زمان پایان."
+
+#: includes/Media/Video/Trimming.php:81
+msgid "Start time."
+msgstr "زمان آغاز."
+
+#: includes/Media/Video/Trimming.php:77
+msgid "Original attachment id"
+msgstr "شناسه پیوست اصلی"
+
+#: includes/Media/Video/Trimming.php:72
+msgid "Video trim data."
+msgstr "داده های برش ویدیو."
+
+#: includes/REST_API/Stories_Media_Controller.php:280
+msgid "Unique identifier for original attachment id."
+msgstr "شناسه منحصر به فرد برای شناسه پیوست اصلی."
+
+#: includes/REST_API/Stories_Base_Controller.php:189
+msgid "Unique identifier for original story id."
+msgstr "شناسه منحصر به فرد برای شناسه داستان اصلی."
+
+#: includes/REST_API/Stories_Controller.php:201
+msgid "Sorry, you are not allowed to duplicate this story."
+msgstr "با عرض پوزش، شما مجاز به تکرار این داستان نیستید."
+
+#: includes/REST_API/Hotlinking_Controller.php:534
+msgid "Sorry, you are not allowed to insert external media."
+msgstr "با عرض پوزش، شما مجاز به درج رسانه خارجی نیستید."
+
+#: includes/REST_API/Hotlinking_Controller.php:504
+#: assets/js/web-stories-editor.js:33
+msgid "Type"
+msgstr "نوع"
+
+#: includes/REST_API/Hotlinking_Controller.php:498
+msgid "Mime type"
+msgstr "نوع Mime"
+
+#: includes/REST_API/Hotlinking_Controller.php:493
+msgid "File size"
+msgstr "سایز فایل"
+
+#: includes/REST_API/Hotlinking_Controller.php:488
+msgid "File name"
+msgstr "نام فایل"
+
+#: includes/REST_API/Hotlinking_Controller.php:482
+msgid "File extension"
+msgstr "پسوند فایل"
+
+#: includes/REST_API/Stories_Users_Controller.php:215
+#: includes/REST_API/Stories_Users_Controller.php:223
+msgid "Sorry, you are not allowed to list users."
+msgstr "متاسفانه شما اجازه‌ی مرور کاربران را ندارید."
+
+#: includes/REST_API/Status_Check_Controller.php:187
+msgid "Whether check was successful"
+msgstr "اینکه آیا بررسی موفقیت آمیز بود یا خیر"
+
+#: includes/REST_API/Link_Controller.php:422
+msgid "Link's description"
+msgstr "توضیحات پیوند"
+
+#: includes/REST_API/Link_Controller.php:416
+msgid "Link's image"
+msgstr "تصویر پیوند"
+
+#: includes/REST_API/Link_Controller.php:411
+msgid "Link's title"
+msgstr "عنوان پیوند"
+
+#: includes/REST_API/Embed_Controller.php:311
+msgid "Embed's image"
+msgstr "تصویر جاسازی"
+
+#: includes/REST_API/Embed_Controller.php:306
+msgid "Embed's title"
+msgstr "عنوان جاسازی"
+
+#. translators: %s: Custom field key.
+#: includes/Media/Video/Muting.php:198
+msgid "Sorry, you are not allowed to edit the %s custom field."
+msgstr "با عرض پوزش، شما مجاز به ویرایش فیلد سفارشی %s نیستید."
+
+#: includes/Media/Video/Muting.php:94
+msgid "ID of muted video."
+msgstr "شناسه ویدئوی بی‌صدا."
+
+#: includes/Media/Video/Muting.php:81 includes/Media/Video/Muting.php:116
+msgid "Whether the video is muted"
+msgstr "اینکه آیا ویدیو بی‌صدا شده است"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:145
+msgctxt "demo content"
+msgid "Read about best practices for creating successful Web Stories"
+msgstr "درباره بهترین روش ها برای ایجاد داستان های وب موفق بخوانید"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:137
+msgctxt "demo content"
+msgid "Embed Visual Stories"
+msgstr "جاسازی داستان های دیداری"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:129
+msgctxt "demo content"
+msgid "Shapes and Masks"
+msgstr "شکل ها و ماسک ها"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:121
+msgctxt "demo content"
+msgid "Story System Layer"
+msgstr "لایه سیستم داستانی"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:113
+msgctxt "demo content"
+msgid "Safe Zone"
+msgstr "منطقه‌ی امن"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:105
+msgctxt "demo content"
+msgid "Background Overlay"
+msgstr "پوشش پس زمینه"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:97
+msgctxt "demo content"
+msgid "Media Edit Mode"
+msgstr "حالت ویرایش رسانه"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:89
+msgctxt "demo content"
+msgid "Set a page background"
+msgstr "یک پس زمینه صفحه تنظیم کنید"
+
+#: blocks/embed/block.json
+msgctxt "block keyword"
+msgid "stories"
+msgstr "داستان‌ها"
+
+#: blocks/embed/block.json
+msgctxt "block keyword"
+msgid "story"
+msgstr "داستان"
+
+#: blocks/embed/block.json
+msgctxt "block keyword"
+msgid "web stories"
+msgstr "داستان‌های وب"
+
+#: blocks/embed/block.json
+msgctxt "block keyword"
+msgid "embed"
+msgstr "جاسازی"
+
+#: blocks/embed/block.json
+msgctxt "block description"
+msgid "Embed Web Stories."
+msgstr "جاسازی داستان های وب"
+
+#: blocks/embed/block.json
+msgctxt "block title"
+msgid "Web Stories"
+msgstr "داستان‌های وب"
+
+#: includes/REST_API/Stories_Controller.php:296
+msgid "Embed Post Edit Link."
+msgstr "پیوند ویرایش پست جاسازی شده"
+
+#: includes/REST_API/Stories_Controller.php:288
+msgctxt "compound noun"
+msgid "Edit Link"
+msgstr "ویرایش پیوند"
+
+#: includes/Media/Video/Optimization.php:67
+msgid "ID of optimized video."
+msgstr "شناسه ویدیوی بهینه شده"
+
+#: includes/Settings.php:303 assets/js/web-stories-dashboard.js:19
+msgid "Video Cache"
+msgstr "حافظه پنهان ویدئویی"
+
+#: includes/Admin/Site_Health.php:243
+msgid "Additionally, Web Stories requires HTTPS for most components to work properly, including iframes and videos."
+msgstr "به‌علاوه، داستان های وب برای عملکرد صحیح بیشتر مؤلفه‌ها، از جمله iframe و ویدیو، به HTTPS نیاز دارد."
+
+#: includes/Admin/Site_Health.php:257 assets/js/web-stories-dashboard.js:19
+msgid "Disabled"
+msgstr "غیر فعال شده"
+
+#: includes/Admin/Site_Health.php:257
+msgid "Enabled"
+msgstr "فعال شده"
+
+#: includes/Admin/Site_Health.php:122
+msgid "Debugging information for the Web Stories plugin."
+msgstr "اشکال زدایی اطلاعات افزونه داستان های وب."
+
+#: includes/Admin/Site_Health.php:114
+msgid "No experiments enabled"
+msgstr "هیچ آزمایشی فعال نیست"
+
+#: includes/Admin/Customizer.php:214
+msgctxt "noun"
+msgid "View Type"
+msgstr "نوع نمایش"
+
+#: includes/Page_Template_Post_Type.php:193
+msgctxt "navigation link block description"
+msgid "A link to a page template."
+msgstr "یک پیوند به صفحه قالب "
+
+#: includes/Page_Template_Post_Type.php:192
+msgctxt "navigation link block title"
+msgid "Page Template Link"
+msgstr "پیوند قالب صفحه "
+
+#: includes/Page_Template_Post_Type.php:180
+msgctxt "page template"
+msgid "Use as featured image"
+msgstr "استفاده به‌عنوان تصویر شاخص"
+
+#: includes/Page_Template_Post_Type.php:179
+msgctxt "page template"
+msgid "Remove featured image"
+msgstr "حذف تصویر شاخص"
+
+#: includes/Page_Template_Post_Type.php:178
+msgctxt "page template"
+msgid "Set featured image"
+msgstr "تنظیم تصویر شاخص"
+
+#: includes/Page_Template_Post_Type.php:177
+msgctxt "page template"
+msgid "Featured Image"
+msgstr "تصویر شاخص"
+
+#: includes/Story_Post_Type.php:368
+msgctxt "navigation link block description"
+msgid "A link to a story."
+msgstr "یک پیوند به یک داستان."
+
+#: includes/Story_Post_Type.php:367
+msgctxt "navigation link block title"
+msgid "Story Link"
+msgstr "پیوند داستان "
+
+#: includes/Story_Post_Type.php:355
+msgctxt "story"
+msgid "Use as featured image"
+msgstr "استفاده به‌عنوان تصویر شاخص"
+
+#: includes/Story_Post_Type.php:354
+msgctxt "story"
+msgid "Remove featured image"
+msgstr "حذف تصویر شاخص"
+
+#: includes/Story_Post_Type.php:353
+msgctxt "story"
+msgid "Set featured image"
+msgstr "تنظیم تصویر شاخص"
+
+#: includes/Story_Post_Type.php:352
+msgctxt "story"
+msgid "Featured Image"
+msgstr "تصویر شاخص"
+
+#: includes/Taxonomy/Tag_Taxonomy.php:96
+msgctxt "navigation link block description"
+msgid "A link to a tag."
+msgstr "یک پیوند به یک برچسب."
+
+#: includes/Taxonomy/Tag_Taxonomy.php:95
+msgctxt "navigation link block title"
+msgid "Tag Link"
+msgstr "پیوند برچسب"
+
+#: includes/Page_Template_Post_Type.php:181 includes/Story_Post_Type.php:357
+msgid "Filter by date"
+msgstr "فیلترکردن براساس تاریخ"
+
+#: includes/Admin/Customizer.php:526
+msgid "The number of columns must be between 1 and 4."
+msgstr "تعداد ستون‌ها باید بین 1 تا 4 باشد."
+
+#: includes/Admin/Customizer.php:509
+msgid "The number of stories must be between 1 and 20."
+msgstr "تعداد داستان‌ها باید بین 1 تا 20 باشد."
+
+#: includes/Admin/Customizer.php:452
+msgid "Sharp Corners"
+msgstr "گوشه های تیز"
+
+#: includes/Admin/Customizer.php:198
+msgid "Display stories"
+msgstr "نمایش داستان‌ها"
+
+#: includes/Admin/Customizer.php:490 includes/Widgets/Stories.php:396
+#: assets/js/web-stories-block.js:3 assets/js/web-stories-tinymce-button.js:1
+msgid "Archive Link Label"
+msgstr "برچسب پیوند بایگانی"
+
+#: includes/Admin/Customizer.php:301 includes/Widgets/Stories.php:263
+#: assets/js/web-stories-block.js:3 assets/js/web-stories-tinymce-button.js:1
+msgid "Order"
+msgstr "ترتیب"
+
+#: includes/Admin/Customizer.php:305 includes/Widgets/Stories.php:258
+#: assets/js/web-stories-block.js:3 assets/js/web-stories-tinymce-button.js:1
+msgid "Descending"
+msgstr "نزولی"
+
+#: includes/Admin/Customizer.php:304 includes/Widgets/Stories.php:257
+#: assets/js/web-stories-block.js:3 assets/js/web-stories-tinymce-button.js:1
+msgid "Ascending"
+msgstr "صعودی"
+
+#: includes/Admin/Customizer.php:279 includes/Widgets/Stories.php:249
+#: assets/js/web-stories-block.js:3 assets/js/web-stories-tinymce-button.js:1
+msgid "Order By"
+msgstr "مرتب‌سازی بر اساس"
+
+#: includes/Admin/Customizer.php:283 includes/Widgets/Stories.php:244
+#: assets/js/web-stories-block.js:3 assets/js/web-stories-tinymce-button.js:1
+msgid "Date"
+msgstr "تاریخ"
+
+#: includes/Admin/Customizer.php:235 includes/Widgets/Stories.php:227
+#: assets/js/web-stories-block.js:3 assets/js/web-stories-tinymce-button.js:1
+msgid "Number of Stories"
+msgstr "تعداد داستان‌ها"
+
+#: includes/Widgets/Stories.php:218 assets/js/web-stories-tinymce-button.js:1
+msgid "Select Layout"
+msgstr "انتخاب چیدمان"
+
+#: includes/Widgets/Stories.php:205
+msgid "Widget Title"
+msgstr "عنوان ابزارک"
+
+#: includes/Widgets/Stories.php:103
+msgid "Display Web Stories in sidebar section."
+msgstr "نمایش داستان‌های وب در بخش نوار کناری"
+
+#: includes/Stories_Script_Data.php:141 assets/js/web-stories-block.js:3
+msgid "Grid"
+msgstr "شبکه‌ای"
+
+#: includes/Stories_Script_Data.php:140 assets/js/web-stories-block.js:3
+msgid "Circle Carousel"
+msgstr "گردونه دایره‌ای"
+
+#: includes/Stories_Script_Data.php:139 assets/js/web-stories-block.js:3
+msgid "Box Carousel"
+msgstr "گردونه جعبه‌ای"
+
+#: includes/Admin/PluginRowMeta.php:83
+msgid "Leave review"
+msgstr "دیدگاه‌تان را بفرستید"
+
+#: includes/Admin/PluginRowMeta.php:82
+msgid "Contact support"
+msgstr "تماس با پشتیبانی"
+
+#: includes/Page_Template_Post_Type.php:191
+msgctxt "add new on admin bar"
+msgid "Page Template"
+msgstr "قـالب برگه"
+
+#: includes/Page_Template_Post_Type.php:190
+msgctxt "admin menu"
+msgid "Page Templates"
+msgstr "قالب‌های برگه"
+
+#: includes/Page_Template_Post_Type.php:189
+msgid "Page Template updated."
+msgstr "قالب برگه به‌روزرسانی شد."
+
+#: includes/Page_Template_Post_Type.php:188
+msgid "Page Template scheduled"
+msgstr "قالب برگه برنامه‌ریزی شد"
+
+#: includes/Page_Template_Post_Type.php:187
+msgid "Page Template reverted to draft."
+msgstr "قالب برگه به پیش‌نویس بازگشت."
+
+#: includes/Page_Template_Post_Type.php:186
+msgid "Page Template published privately."
+msgstr "قالب برگه به صورت خصوصی منتشر شد."
+
+#: includes/Page_Template_Post_Type.php:185
+msgid "Page Template published."
+msgstr "قالب برگه منتشر شد."
+
+#: includes/Page_Template_Post_Type.php:184
+msgid "Page Templates list"
+msgstr "فهرست قالب‌های برگه "
+
+#: includes/Page_Template_Post_Type.php:183
+msgid "Page Templates list navigation"
+msgstr "‌پیمایش فهرست قالب‌های برگه"
+
+#: includes/Page_Template_Post_Type.php:174
+msgid "Page Template Attributes"
+msgstr "ویژگی‌های قالب برگه"
+
+#: includes/Page_Template_Post_Type.php:173
+msgid "Page Template Archives"
+msgstr "بایگانی قالب برگه "
+
+#: includes/Page_Template_Post_Type.php:172
+msgid "All Page Templates"
+msgstr "همه قالب های برگه "
+
+#: includes/Page_Template_Post_Type.php:171
+msgid "No page templates found in Trash."
+msgstr "هیچ قالب برگه‌ای در زباله‌دان یافت نشد."
+
+#: includes/Page_Template_Post_Type.php:170 assets/js/web-stories-editor.js:9
+msgid "No page templates found."
+msgstr "هیچ قالب برگه‌ای یافت نشد."
+
+#: includes/Page_Template_Post_Type.php:169
+msgid "Search Page Templates"
+msgstr "جست‌وجوی قالب‌های برگه "
+
+#: includes/Page_Template_Post_Type.php:168
+msgid "View Page Templates"
+msgstr "مشاهده قالب‌های برگه "
+
+#: includes/Page_Template_Post_Type.php:167
+msgid "View Page Template"
+msgstr "مشاهده قالب‌های برگه "
+
+#: includes/Page_Template_Post_Type.php:166
+msgid "New Page Template"
+msgstr "قالب برگه جدید"
+
+#: includes/Page_Template_Post_Type.php:165
+msgid "Edit Page Template"
+msgstr "ویرایش قالب برگه "
+
+#: includes/Page_Template_Post_Type.php:163
+#: includes/Page_Template_Post_Type.php:164
+msgid "Add New Page Template"
+msgstr "افزودن قالب برگه جدید"
+
+#: includes/Page_Template_Post_Type.php:162
+msgctxt "post type singular name"
+msgid "Page Template"
+msgstr "قـالب برگه"
+
+#: includes/Page_Template_Post_Type.php:161
+msgctxt "post type general name"
+msgid "Page Templates"
+msgstr "قالب‌های برگه"
+
+#: includes/Admin/Customizer.php:258
+#: includes/Renderer/Stories/FieldState/BaseFieldState.php:195
+#: includes/Widgets/Stories.php:291 assets/js/web-stories-block.js:3
+#: assets/js/web-stories-tinymce-button.js:1
+msgid "Number of Columns"
+msgstr "تعداد ستون‌ها"
+
+#: includes/Admin/Customizer.php:323
+#: includes/Renderer/Stories/FieldState/BaseFieldState.php:179
+#: includes/Widgets/Stories.php:273 assets/js/web-stories-block.js:3
+#: assets/js/web-stories-tinymce-button.js:1
+msgid "Circle Size"
+msgstr "اندازه دایره"
+
+#: includes/Renderer/Stories/FieldState/BaseFieldState.php:162
+#: includes/Widgets/Stories.php:371
+msgid "Use Sharp Corners"
+msgstr "از گوشه های تیز استفاده کنید"
+
+#: includes/Admin/Customizer.php:371
+#: includes/Renderer/Stories/FieldState/BaseFieldState.php:145
+#: includes/Widgets/Stories.php:308
+msgid "Display Title"
+msgstr "نمایش عنوان"
+
+#: includes/Admin/Customizer.php:472
+#: includes/Renderer/Stories/FieldState/BaseFieldState.php:128
+#: includes/Widgets/Stories.php:384
+msgid "Display Archive Link"
+msgstr "نمایش پیوند بایگانی"
+
+#: includes/Page_Template_Post_Type.php:182
+msgid "Filter page templates list"
+msgstr "فهرست قالب های برگه را فیلتر کنید"
+
+#: includes/Page_Template_Post_Type.php:176
+msgid "Uploaded to this page template"
+msgstr "در این قالب برگه بارگذاری شد"
+
+#: includes/Page_Template_Post_Type.php:175
+msgid "Insert into page template"
+msgstr "در قالب صفحه درج کنید"
+
+#: includes/Admin/Customizer.php:432
+#: includes/Renderer/Stories/FieldState/BaseFieldState.php:111
+#: includes/Widgets/Stories.php:344
+msgid "Display Date"
+msgstr "نمایش تاریخ"
+
+#: includes/Admin/Customizer.php:412
+#: includes/Renderer/Stories/FieldState/BaseFieldState.php:94
+#: includes/Widgets/Stories.php:332
+msgid "Display Author"
+msgstr "نمایش نویسنده"
+
+#: includes/Admin/Customizer.php:392
+#: includes/Renderer/Stories/FieldState/BaseFieldState.php:77
+#: includes/Widgets/Stories.php:320
+msgid "Display Excerpt"
+msgstr "نمایش چکیده"
+
+#: includes/Admin/Customizer.php:347
+#: includes/Renderer/Stories/FieldState/BaseFieldState.php:60
+#: includes/Widgets/Stories.php:361 assets/js/web-stories-block.js:3
+#: assets/js/web-stories-tinymce-button.js:1
+msgid "Image Alignment"
+msgstr "چیدمان تصویر"
+
+#. translators: Date format, see
+#. https://www.php.net/manual/en/datetime.format.php
+#: includes/Renderer/Stories/Renderer.php:323
+msgid "M j, Y"
+msgstr "M j, Y"
+
+#: includes/Renderer/Stories/Carousel_Renderer.php:114
+#: includes/Renderer/Stories/Carousel_Renderer.php:127
+#: assets/js/web-stories-block.js:5 assets/js/web-stories-editor.js:66
+msgid "Next"
+msgstr "بعدی"
+
+#: includes/Renderer/Stories/Carousel_Renderer.php:113
+#: includes/Renderer/Stories/Carousel_Renderer.php:126
+#: assets/js/web-stories-block.js:5 assets/js/web-stories-editor.js:66
+msgid "Previous"
+msgstr "قبلی"
+
+#: includes/REST_API/Stories_Lock_Controller.php:399
+msgid "The ID for the author of the lock."
+msgstr "شناسه نویسنده قفل."
+
+#: includes/REST_API/Stories_Lock_Controller.php:390
+msgid "If the current object is locked or not."
+msgstr "اگر شی فعلی قفل است یا خیر."
+
+#: includes/REST_API/Stories_Lock_Controller.php:385
+msgid "Nonce value"
+msgstr "بدون ارزش"
+
+#: includes/REST_API/Stories_Lock_Controller.php:380
+msgid "Unix time of lock"
+msgstr "زمان قفل شدن"
+
+#: includes/REST_API/Stories_Lock_Controller.php:253
+msgid "Sorry, you are not allowed delete others lock."
+msgstr "با عرض پوزش، شما مجاز به حذف قفل دیگران نیستید."
+
+#: includes/REST_API/Stories_Lock_Controller.php:100
+msgid "Unique identifier for the object."
+msgstr "شناسه منحصر به فرد برای شی."
+
+#: includes/REST_API/Stories_Controller.php:280
+msgid "Preview Link."
+msgstr "پیش‌نمایش پیوند."
+
+#: includes/Settings.php:250 assets/js/web-stories-dashboard.js:16
+msgid "Google Ad Manager Slot ID"
+msgstr "شناسه اسلات Google Ad Manager"
+
+#: includes/Settings.php:239 assets/js/web-stories-dashboard.js:18
+msgid "Google AdSense Slot ID"
+msgstr "شناسه اسلات Google AdSense"
+
+#: includes/Settings.php:228 assets/js/web-stories-dashboard.js:17
+msgid "Google AdSense Publisher ID"
+msgstr "شناسه ناشر Google AdSense"
+
+#: includes/Settings.php:216
+msgid "Ad Network"
+msgstr "شبکه تبلیغاتی"
+
+#: includes/Media/SVG.php:363
+msgid "Sorry, this file couldn't be sanitized so for security reasons wasn't uploaded."
+msgstr "با عرض پوزش، این پرونده نمی تواند پاکسازی شود، بنابراین به دلایل امنیتی بارگذاری نشد."
+
+#: includes/Media/SVG.php:338
+msgid "Unable to generate SVG image size."
+msgstr "قادر به تولید اندازه تصویر SVG نبود."
+
+#: includes/Media/SVG.php:319 includes/Media/SVG.php:358
+msgid "Invalid XML in SVG."
+msgstr "XML نامعتبر در SVG."
+
+#: includes/Experiments.php:257
+msgid "Enable SVG upload"
+msgstr "بارگذاری SVG را فعال کنید"
+
+#: includes/Experiments.php:256
+msgid "SVG upload"
+msgstr "بارگذاری SVG"
+
+#: includes/REST_API/Stories_Controller.php:461
+msgid "Load demo data."
+msgstr "بارگذاری داده های نمایشی."
+
+#: includes/Admin/Customizer.php:349 includes/Widgets/Stories.php:355
+#: assets/js/web-stories-block.js:3 assets/js/web-stories-tinymce-button.js:1
+msgid "Left"
+msgstr "چپ"
+
+#: includes/Admin/Customizer.php:350 includes/Widgets/Stories.php:356
+#: assets/js/web-stories-block.js:3 assets/js/web-stories-editor.js:33
+#: assets/js/web-stories-tinymce-button.js:1
+msgid "Right"
+msgstr "راست"
+
+#. translators: %s is list of missing extensions
+#: includes/compat/Web_Stories_Compatibility.php:273
+msgid "The following PHP function is missing: %s. Please contact your host to finish installation."
+msgid_plural "The following PHP functions are missing: %s. Please contact your host to finish installation."
+msgstr[0] "تابع PHP زیر وجود ندارد: %s. لطفاً برای تکمیل نصب با میزبان خود تماس بگیرید."
+
+#. translators: %s is list of missing extensions
+#: includes/compat/Web_Stories_Compatibility.php:229
+msgid "The following PHP class is missing: %s. Please contact your host to finish installation."
+msgid_plural "The following PHP classes are missing: %s. Please contact your host to finish installation."
+msgstr[0] "کلاس PHP زیر وجود ندارد: %s. لطفاً برای تکمیل نصب با میزبان خود تماس بگیرید."
+
+#. translators: %s is list of missing extensions
+#: includes/compat/Web_Stories_Compatibility.php:185
+msgid "The following PHP extension is missing: %s. Please contact your host to finish installation."
+msgid_plural "The following PHP extensions are missing: %s. Please contact your host to finish installation."
+msgstr[0] "پسوند PHP زیر وجود ندارد: %s. لطفاً برای تکمیل نصب با میزبان خود تماس بگیرید."
+
+#. translators: Date format, see
+#. https://www.php.net/manual/en/datetime.format.php
+#: includes/Locale.php:54
+msgid "g:i a"
+msgstr "g:i a"
+
+#: includes/REST_API/Status_Check_Controller.php:214
+msgid "Sorry, you are not allowed run status check."
+msgstr "با عرض پوزش، شما مجاز به اجرای بررسی وضعیت نیستید."
+
+#: includes/REST_API/Status_Check_Controller.php:105
+msgid "Test HTML content."
+msgstr "محتوای HTML را تست کنید."
+
+#: includes/Integrations/Site_Kit.php:201
+msgid "Site Kit by Google"
+msgstr "Site Kit توسط Google"
+
+#: includes/Integrations/Site_Kit.php:166
+#: includes/Integrations/Site_Kit.php:167
+msgid "https://wordpress.org/plugins/google-site-kit/"
+msgstr "https://wordpress.org/plugins/google-site-kit/"
+
+#. translators: %s: publish date.
+#: includes/Renderer/Stories/Renderer.php:788 assets/js/web-stories-block.js:5
+msgid "On %s"
+msgstr "در %s"
+
+#: includes/Stories_Script_Data.php:142 assets/js/web-stories-block.js:3
+#: assets/js/web-stories-editor.js:9
+msgid "List"
+msgstr "لیست"
+
+#. translators: Date format, see
+#. https://www.php.net/manual/en/datetime.format.php
+#: includes/Locale.php:51 assets/js/web-stories-editor.js:34
+msgid "d/m/Y"
+msgstr "d/m/Y"
+
+#. translators: %s: Number of stories.
+#: includes/Story_Post_Type.php:217
+msgid "%s story restored from the Trash."
+msgid_plural "%s stories restored from the Trash."
+msgstr[0] "%s داستان از زباله‌دان بازیابی شد."
+
+#. translators: %s: Number of stories.
+#: includes/Story_Post_Type.php:215
+msgid "%s story moved to the Trash."
+msgid_plural "%s stories moved to the Trash."
+msgstr[0] "%s داستان به زباله‌دان منتقل شد."
+
+#. translators: %s: Number of stories.
+#: includes/Story_Post_Type.php:213
+msgid "%s story permanently deleted."
+msgid_plural "%s stories permanently deleted."
+msgstr[0] "%s داستان برای همیشه حذف شد."
+
+#. translators: %s: Number of stories.
+#: includes/Story_Post_Type.php:211
+msgid "%s story not updated, somebody is editing it."
+msgid_plural "%s stories not updated, somebody is editing them."
+msgstr[0] "%s داستان به‌روزرسانی نشد، کسی در حال ویرایش است."
+
+#: includes/Story_Post_Type.php:209
+msgid "Story not updated, somebody is editing it."
+msgstr "داستان به‌روزرسانی نشد، کسی در حال ویرایش آن است."
+
+#. translators: %s: Number of stories.
+#: includes/Story_Post_Type.php:208
+msgid "%s story updated."
+msgid_plural "%s stories updated."
+msgstr[0] "%s داستان به‌روز شد."
+
+#: includes/AMP/Output_Buffer.php:239 includes/Integrations/Ezoic.php:138
+msgid "There was an error generating the web story, probably because of a server misconfiguration. Try contacting your hosting provider or open a new support request."
+msgstr "احتمالاً به دلیل پیکربندی نادرست سرور، خطایی در ایجاد داستان وب رخ داده است. سعی کنید با ارائه دهنده میزبان خود تماس بگیرید یا یک درخواست پشتیبانی جدید باز کنید."
+
+#: includes/AMP/Optimization.php:92
+msgid "AMP optimization could not be completed due to the following:"
+msgstr "بهینه سازی AMP به دلیل موارد زیر تکمیل نشد:"
+
+#: includes/Settings.php:415
+msgid "Default Page Duration"
+msgstr "مدت زمان صفحه پیش‌فرض "
+
+#: includes/Admin/Dashboard.php:280 includes/Admin/Dashboard.php:281
+#: includes/Admin/PluginActionLinks.php:82
+#: assets/js/web-stories-dashboard.js:15 assets/js/web-stories-dashboard.js:24
+msgid "Settings"
+msgstr "تنظیمات"
+
+#: includes/Admin/Admin.php:170 includes/Block/Web_Stories_Block.php:272
+#: includes/Embed_Base.php:178
+msgid "Web Story"
+msgstr "داستان‌ سایت"
+
+#. Author URI of the plugin
+#: web-stories.php
+msgid "https://opensource.google.com/"
+msgstr "https://opensource.google.com/"
+
+#. Author of the plugin
+#: web-stories.php
+msgid "Google"
+msgstr "گوگل"
+
+#. Description of the plugin
+#: web-stories.php
+msgid "Visual storytelling for WordPress."
+msgstr "داستان سرایی بصری برای وردپرس."
+
+#. Plugin URI of the plugin
+#: web-stories.php
+msgid "https://wp.stories.google/"
+msgstr "https://wp.stories.google/"
+
+#: includes/Media/Media_Source_Taxonomy.php:338
+msgid "Source"
+msgstr "منبع"
+
+#: includes/Media/Video/Poster.php:113
+msgid "The ID of the featured media for the object."
+msgstr "شناسه رسانه ویژه برای شیء."
+
+#: includes/Media/Video/Poster.php:93
+msgid "Attachment id of generated poster image."
+msgstr "شناسه پیوست تصویر پوستر تولید شده"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:116
+msgctxt "demo content"
+msgid "Add your designs to the page, keeping crucial elements inside the safe zone to ensure they are visible across most devices."
+msgstr "طرح های خود را به صفحه اضافه کنید ، عناصر مهم را در داخل منطقه امن نگه دارید تا اطمینان حاصل کنید که در اکثر دستگاه ها قابل مشاهده هستند."
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:92
+msgctxt "demo content"
+msgid "Drag your image or video to the edge of the page to set as page background."
+msgstr "تصویر یا فیلم خود را به لبه صفحه بکشید تا به عنوان پس زمینه صفحه تنظیم شود."
+
+#: includes/templates/admin/dashboard.php:52
+#: includes/templates/admin/edit-story.php:194
+msgid "Please wait..."
+msgstr "لطفا صبر کنید..."
+
+#: includes/templates/admin/experiments.php:37
+msgid "Experimental Settings"
+msgstr "تنظیمات آزمایشی"
+
+#: includes/Media/Video/Poster.php:126
+msgid "URL, width and height."
+msgstr "نشانی، عرض و ارتفاع"
+
+#: includes/Experiments.php:102 includes/Experiments.php:103
+#: includes/Settings.php:352
+msgid "Experiments"
+msgstr "تجربیات"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:151
+msgctxt "demo content"
+msgid "Best Practices"
+msgstr "بهترین روشها"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:148
+msgctxt "demo content"
+msgid "https://amp.dev/documentation/guides-and-tutorials/start/create_successful_stories/"
+msgstr "https://amp.dev/documentation/guides-and-tutorials/start/create_successful_stories/"
+
+#: includes/Experiments.php:221
+msgid "Editor"
+msgstr "ویرایشگر"
+
+#: includes/Admin/Dashboard.php:258 includes/Admin/Dashboard.php:259
+#: includes/Experiments.php:220 assets/js/web-stories-dashboard.js:8
+#: assets/js/web-stories-dashboard.js:13
+msgid "Dashboard"
+msgstr "پیشخوان"
+
+#: includes/Experiments.php:219
+msgid "General"
+msgstr "عمومی"
+
+#: includes/Story_Post_Type.php:340
+msgid "Edit Story"
+msgstr "ویرایش استوری"
+
+#: includes/Story_Post_Type.php:338 includes/Story_Post_Type.php:339
+msgid "Add New Story"
+msgstr "افزودن یک داستان جدید"
+
+#: includes/Story_Post_Type.php:361 assets/js/web-stories-editor.js:34
+msgid "Story published privately."
+msgstr "داستان به صورت خصوصی منتشر شده است."
+
+#: includes/Story_Post_Type.php:360 assets/js/web-stories-editor.js:34
+msgid "Story published."
+msgstr "داستان منتشر شد."
+
+#: includes/Story_Post_Type.php:359
+msgid "Stories list"
+msgstr "فهرست داستان"
+
+#: includes/Story_Post_Type.php:351
+msgid "Uploaded to this story"
+msgstr "بارگذاری‌شده به این داستان"
+
+#: includes/Story_Post_Type.php:349
+msgid "Story Attributes"
+msgstr "ویژگی های داستان"
+
+#: includes/Story_Post_Type.php:348
+msgid "Story Archives"
+msgstr "بایگانی های داستان"
+
+#: includes/Story_Post_Type.php:347 assets/js/web-stories-dashboard.js:1
+msgid "All Stories"
+msgstr "همه داستان ها"
+
+#: includes/Story_Post_Type.php:343
+msgid "View Stories"
+msgstr "نمایش داستان ها"
+
+#: includes/Story_Post_Type.php:342
+msgid "View Story"
+msgstr "نمایش داستان"
+
+#: includes/Story_Post_Type.php:341
+msgid "New Story"
+msgstr "داستان جدید"
+
+#. translators: Separator between blog name and feed type in feed links.
+#: includes/Discovery.php:265
+msgctxt "feed link"
+msgid "&raquo;"
+msgstr "&raquo;"
+
+#: includes/Admin/Customizer.php:282 includes/Widgets/Stories.php:243
+#: assets/js/web-stories-block.js:1 assets/js/web-stories-block.js:3
+#: assets/js/web-stories-dashboard.js:12
+#: assets/js/web-stories-tinymce-button.js:1
+msgid "Title"
+msgstr "عنوان"
+
+#: includes/Experiments.php:246
+msgid "Enable in-progress template actions"
+msgstr "اقدامات قالب درحال انجام را فعال کنید"
+
+#: includes/Story_Post_Type.php:336
+msgctxt "post type general name"
+msgid "Stories"
+msgstr "داستان ها"
+
+#: includes/Story_Post_Type.php:356
+msgid "Filter stories list"
+msgstr "صافی لیست داستان‌ها"
+
+#: includes/Story_Post_Type.php:337
+msgctxt "post type singular name"
+msgid "Story"
+msgstr "داستان"
+
+#: includes/Story_Post_Type.php:358
+msgid "Stories list navigation"
+msgstr "راهبری فهرست داستان‌ها"
+
+#: includes/Story_Post_Type.php:350
+msgid "Insert into story"
+msgstr "درج در داستان داستان"
+
+#: includes/Story_Post_Type.php:346
+msgid "No stories found in Trash."
+msgstr "هیچ داستانی در زباله‌دان یافت نشد."
+
+#: includes/Story_Post_Type.php:345 assets/js/web-stories-block.js:5
+msgid "No stories found."
+msgstr "هیچ داستانی یافت نشد."
+
+#: includes/Story_Post_Type.php:344 assets/js/web-stories-block.js:1
+#: assets/js/web-stories-dashboard.js:13
+msgid "Search Stories"
+msgstr "جستجوی داستان‌ها"
+
+#. translators: %s: WordPress version number
+#: includes/compat/Web_Stories_Compatibility.php:122
+msgid "Web Stories requires WordPress %s or higher."
+msgstr "داستان‌های وب به وردپرس %s یا بالاتر نیاز دارد."
+
+#: includes/templates/admin/dashboard.php:59
+#: includes/templates/admin/edit-story.php:205
+msgid "Web Stories for WordPress requires JavaScript. Please enable JavaScript in your browser settings."
+msgstr "داستان‌های وب برای وردپرس به جاوا اسکریپت نیاز دارد. لطفا جاوا اسکریپت را در تنظیمات مرورگر خود فعال کنید."
+
+#. Plugin Name of the plugin
+#: web-stories.php includes/Admin/Customizer.php:180
+#: includes/Admin/Site_Health.php:121
+#: includes/Renderer/Stories/Carousel_Renderer.php:137
+#: includes/templates/admin/dashboard.php:50
+#: includes/templates/admin/dashboard.php:57
+#: includes/templates/admin/edit-story.php:192
+#: includes/templates/admin/edit-story.php:203 includes/Widgets/Stories.php:101
+#: includes/Widgets/Stories.php:473 assets/js/web-stories-block.js:3
+#: assets/js/web-stories-block.js:5 assets/js/web-stories-dashboard.js:14
+#: assets/js/web-stories-tinymce-button.js:1
+msgid "Web Stories"
+msgstr "داستان‌های وب"
+
+#. translators: %s: story title.
+#: includes/REST_API/Stories_Controller.php:211
+msgid "%s (Copy)"
+msgstr "%s (کپی)"
+
+#: includes/Settings.php:283
+msgid "Publisher Logos"
+msgstr "لوگوهای انتشار دهنده"
+
+#: includes/REST_API/Embed_Controller.php:146
+#: includes/REST_API/Embed_Controller.php:224
+#: includes/REST_API/Hotlinking_Controller.php:228
+#: includes/REST_API/Hotlinking_Controller.php:274
+#: includes/REST_API/Hotlinking_Controller.php:278
+#: includes/REST_API/Hotlinking_Controller.php:292
+#: includes/REST_API/Hotlinking_Controller.php:351
+#: includes/REST_API/Hotlinking_Controller.php:554
+#: includes/REST_API/Hotlinking_Controller.php:560
+#: includes/REST_API/Link_Controller.php:212
+#: includes/REST_API/Link_Controller.php:467
+msgid "Invalid URL"
+msgstr "آدرس URL نامعتبر"
+
+#: includes/Admin/Dashboard.php:269 includes/Admin/Dashboard.php:270
+#: assets/js/web-stories-dashboard.js:8 assets/js/web-stories-dashboard.js:13
+msgid "Explore Templates"
+msgstr "گشتن در میان قالب ها"
+
+#: includes/Demo_Content.php:41
+msgid "Tips to make the most of Web Stories"
+msgstr "نکته‌هایی برای بهره هر چه بیشتر از داستان‌های وب"
+
+#: includes/Story_Post_Type.php:364
+msgid "Story updated."
+msgstr "داستان به‌روزرسانی شد."
+
+#: includes/Story_Post_Type.php:363
+msgid "Story scheduled"
+msgstr "داستان زمانبندی شده"
+
+#: includes/compat/Web_Stories_Compatibility.php:153 web-stories.php:145
+#: web-stories.php:171
+msgid "Web Stories plugin could not be initialized."
+msgstr "افزونه داستان‌های وب نمی تواند مقداردهی اولیه شود."
+
+#: includes/Settings.php:272
+msgid "Default Publisher Logo"
+msgstr "آرم پیشفرض ناشر"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:140
+msgctxt "demo content"
+msgid "Embed stories into your blog post. Open the block menu & select the Web Stories block. Insert the story link to embed your story. That's it!"
+msgstr "داستان ها را در پست وبلاگ خود قرار دهید. فهرست بلوک را باز کنید و بلوک داستان وب را انتخاب کنید. پیوند داستان را برای قرار دادن داستان خود وارد کنید. همین!"
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:124
+msgctxt "demo content"
+msgid "The system layer is docked at the top. Preview your story to ensure system layer icons are not blocking crucial elements."
+msgstr "لایه سیستم در بالا متصل است. برای اطمینان از اینکه آیکون های لایه سیستم عناصر مهم را مسدود نمی کنند ، داستان خود را بازبینی کنید."
+
+#: includes/Story_Post_Type.php:366
+msgctxt "add new on admin bar"
+msgid "Story"
+msgstr "داستان"
+
+#: includes/Story_Post_Type.php:365
+msgctxt "admin menu"
+msgid "Stories"
+msgstr "داستان‌ها"
+
+#: includes/Story_Post_Type.php:362
+msgid "Story reverted to draft."
+msgstr "داستان به پیش‌نویس بازگشت."
+
+#: includes/REST_API/Publisher_Logos_Controller.php:466
+msgid "Publisher logo URL."
+msgstr "پیوند آرم ناشر."
+
+#: includes/REST_API/Embed_Controller.php:339
+msgid "Sorry, you are not allowed to make proxied embed requests."
+msgstr "با عرض پوزش، شما مجاز به درخواست جاسازی پروکسی نیستید."
+
+#: includes/REST_API/Embed_Controller.php:113
+msgid "The URL for which to fetch embed data."
+msgstr "نشانی اینترنتی که برای جاسازی داده ها از آن استفاده می شود."
+
+#. translators: %s: PHP version number
+#: includes/compat/Web_Stories_Compatibility.php:100
+msgid "Web Stories requires PHP %s or higher."
+msgstr "داستان‌های وب به وردپرس %s یا بالاتر نیاز دارد."
+
+#. translators: %s: build commands.
+#: includes/compat/Web_Stories_Compatibility.php:149
+msgid "You appear to be running an incomplete version of the plugin. Please run %s to finish installation."
+msgstr "به نظر می رسد نسخه ناقص افزونه را اجرا می کنید. لطفاً %s  را اجرا کنید تا نصب به پایان برسد."
+
+#: includes/Settings.php:193
+msgid "Google Analytics Tracking ID"
+msgstr "شناسه پیگیری گوگل انالیتیکس"
+
+#: includes/Shopping/Shopping_Vendors.php:92 assets/js/web-stories-editor.js:1
+#: assets/js/web-stories-editor.js:33 assets/js/web-stories-editor.js:34
+msgid "None"
+msgstr "هیچ کدام"
+
+#: includes/Renderer/Stories/Renderer.php:842 assets/js/7830.js:10
+#: assets/js/web-stories-dashboard.js:13 assets/js/web-stories-editor.js:3
+#: assets/js/web-stories-editor.js:9 assets/js/web-stories-editor.js:58
+#: assets/js/web-stories-editor.js:67 assets/js/web-stories-editor.js:82
+#: assets/js/web-stories-editor.js:83 assets/js/web-stories-tinymce-button.js:1
+msgid "Close"
+msgstr "بستن"
+
+#: includes/REST_API/Stories_Controller.php:562
+msgid "The page number requested is larger than the number of pages available."
+msgstr "شماره صفحه درخواست شده بزرگتر از تعداد صفحات موجود است."
+
+#: includes/REST_API/Stories_Base_Controller.php:182
+#: includes/Story_Revisions.php:131
+msgid "Story data"
+msgstr "داده های داستان"
+
+#: includes/Admin/Dashboard.php:578
+msgid "&larr; Return to Web Stories Dashboard"
+msgstr "&larr; بازگشت به داشبورد داستان های وب"
+
+#: includes/Experiments.php:204
+msgid "The Web Stories editor includes experimental features that are useable while they're in development. Select the ones you'd like to enable. These features are likely to change, so avoid using them in production."
+msgstr "ویرایشگر Web Stories شامل ویژگی‌های آزمایشی است که در حین توسعه قابل استفاده هستند. مواردی را که می خواهید فعال کنید انتخاب کنید. این ویژگی ها احتمالاً تغییر می کنند، بنابراین از استفاده از آنها در تولید خودداری کنید."
+
+#. translators: byline. %s: author name.
+#: includes/Renderer/Stories/Renderer.php:779 assets/js/web-stories-block.js:4
+#: assets/js/web-stories-dashboard.js:13
+msgid "By %s"
+msgstr "توسط %s"
+
+#: includes/Media/Media_Source_Taxonomy.php:160
+msgid "Media source."
+msgstr "منبع رسانه."
+
+#: includes/Experiments.php:245
+msgid "Template actions"
+msgstr "اقدامات قالب"
+
+#: includes/Admin/Customizer.php:625 includes/Block/Web_Stories_Block.php:199
+#: includes/Block/Web_Stories_Block.php:323
+#: includes/Shortcode/Stories_Shortcode.php:76 includes/Story_Query.php:217
+#: includes/Widgets/Stories.php:484
+msgid "View all stories"
+msgstr "مشاهده همه داستان‌ها"
+
+#. translators: 1: Blog name, 2: Separator (raquo), 3: Post type name.
+#: includes/Discovery.php:267
+msgid "%1$s %2$s %3$s Feed"
+msgstr "%1$s %2$s %3$s خوراک"
+
+#: includes/REST_API/Page_Template_Controller.php:91
+#: includes/REST_API/Products_Controller.php:486
+#: includes/REST_API/Stories_Controller.php:455
+#: includes/REST_API/Stories_Media_Controller.php:195
+msgid "Envelope request for preloading."
+msgstr "درخواست پاکت برای پیش بارگیری"
+
+#: includes/REST_API/Stories_Autosaves_Controller.php:102
+msgid "The ID for the parent of the object."
+msgstr "شناسه والد شی."
+
+#: includes/REST_API/Stories_Controller.php:274
+msgid "Style presets used by all stories"
+msgstr "از پیش تنظیم های سبک مورد استفاده همه داستان ها"
+
+#: includes/REST_API/Embed_Controller.php:230
+#: includes/REST_API/Embed_Controller.php:236
+msgid "URL is not a story"
+msgstr "URL یک داستان نیست"
+
+#: includes/REST_API/Font_Controller.php:460
+msgid "Font metrics"
+msgstr "معیارهای فونت"
+
+#: includes/REST_API/Font_Controller.php:454
+msgid "Font service"
+msgstr "خدمات فونت "
+
+#: includes/REST_API/Link_Controller.php:449
+msgid "Sorry, you are not allowed to process links."
+msgstr "با عرض پوزش، شما مجاز به پردازش پیوندها نیستید."
+
+#: includes/REST_API/Hotlinking_Controller.php:168
+#: includes/REST_API/Hotlinking_Controller.php:190
+#: includes/REST_API/Link_Controller.php:110
+msgid "The URL to process."
+msgstr "URL برای پردازش."
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:132
+msgctxt "demo content"
+msgid "Our shapes are quite basic for now but they act as masks. Drag an image or video into the mask."
+msgstr "اشکال ما در حال حاضر کاملاً ابتدایی هستند، اما به عنوان ماسک عمل می کنند. یک تصویر یا ویدیو را به داخل ماسک بکشید."
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:108
+msgctxt "demo content"
+msgid "Once you've set a page bg, add a solid, linear or radial gradient overlay to increase text contrast or add visual styling."
+msgstr "هنگامی که صفحه پس زمینه را تنظیم کردید، برای افزایش کنتراست متن یا اضافه کردن یک ظاهر طراحی بصری، یک پوشش گرادیان جامد، خطی یا شعاعی اضافه کنید."
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:100
+msgctxt "demo content"
+msgid "Double-click the image/video to resize, re-center or crop. Note: media set as page background cannot be cropped."
+msgstr "برای تغییر اندازه، وسط بردن مجدد یا برش، روی تصویر/ویدیو دوبار کلیک کنید. توجه: رسانه تنظیم شده به عنوان پس‌زمینه صفحه قابل برش نیست."
+
+#. translators: demo content used in the "Get Started" story
+#: includes/Demo_Content.php:84
+msgctxt "demo content"
+msgid "Tips to make the most of the Web Stories Editor"
+msgstr "نکاتی برای استفاده حداکثری از ویرایشگر داستان‌های وب"

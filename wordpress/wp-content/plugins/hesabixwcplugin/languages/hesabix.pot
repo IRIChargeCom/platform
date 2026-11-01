@@ -1,0 +1,1605 @@
+# Copyright (C) 2025 Mohammad Rezai
+# This file is distributed under the GPL-3.0+.
+msgid ""
+msgstr ""
+"Project-Id-Version: Hesabix: WooCommerce 1.0.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/hesabixWCPlugin\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2025-08-05T11:01:45+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: hesabix\n"
+
+#. Plugin Name of the plugin
+#: hesabix.php
+#: admin/partials/hesabix-admin-display.php:238
+msgid "Hesabix: WooCommerce"
+msgstr ""
+
+#. Plugin URI of the plugin
+#: hesabix.php
+msgid "https://hesabix.ir/"
+msgstr ""
+
+#. Description of the plugin
+#: hesabix.php
+msgid "Connect Hesabix Online Accounting to WooCommerce."
+msgstr ""
+
+#. Author of the plugin
+#: hesabix.php
+#: hesabix.php:60
+msgid "Mohammad Rezai"
+msgstr ""
+
+#. Author URI of the plugin
+#: hesabix.php
+msgid "https://pirouz.xyz"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:178
+#, php-format
+msgid "Hesabix Plugin requires the %s to work!"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:178
+msgid "WooCommerce"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:183
+msgid "Hesabix Plugin need to connect to Hesabix Accounting, Please check the API credential!"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:188
+#: admin/partials/hesabix-admin-setting.php:2038
+#: includes/class-hesabix-webhook.php:166
+msgid "Cannot connect to Hesabix. Business expired."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:193
+msgid "Hesabix Plugin cannot works! because WooCommerce currency in not match with Hesabix."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:202
+msgid "Error: Select maximum 10 orders. Due to some limitations in Hesabix API, sending too many requests in one minute is not possible."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:206
+msgid "Selected orders invoices have been saved. Number of saved invoices: "
+msgstr ""
+
+#: admin/class-hesabix-admin.php:325
+msgid "changes synced successfully"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:345
+msgid "Error syncing prices and inventory. Please check the logs."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:350
+msgid "Prices and inventory synced successfully"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:370
+msgid "Orders synchronized successfully."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:394
+#: admin/class-hesabix-admin.php:422
+msgid "Error updating products. Please check the logs."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:399
+#: admin/class-hesabix-admin.php:427
+msgid "Products updated successfully"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:624
+msgid "Invoice in Hesabix"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:625
+#: admin/class-hesabix-admin.php:661
+#: admin/class-hesabix-admin.php:681
+msgid "Submit Invoice"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:698
+msgid "Submit Invoice in Hesabix"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:742
+msgid "Contact Code in Hesabix"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:748
+msgid "The contact code of this user in Hesabix, if you want to map this user to a contact in Hesabix, enter the Contact code."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:970
+#: admin/class-hesabix-admin.php:1082
+msgid "The new Item code already used for another Item"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1061
+msgid "Hesabix base item code"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1063
+msgid "The base Item code of this product in Hesabix, if you want to map this product to another item in Hesabix, enter the new Item code."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1113
+msgid "Hesabix variable item code"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1115
+msgid "The variable Item code of this product variable in Hesabix, if you want to map this product to another item in Hesabix, enter the new Item code."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1141
+#: admin/partials/hesabix-admin-display.php:13
+#: admin/partials/hesabix-admin-display.php:235
+msgid "Hesabix"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1599
+#: admin/class-hesabix-admin.php:1662
+#: admin/partials/hesabix-admin-setting.php:855
+msgid "National code"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1600
+msgid "please enter your National code"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1610
+#: admin/class-hesabix-admin.php:1666
+#: admin/partials/hesabix-admin-setting.php:879
+msgid "Economic code"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1611
+msgid "please enter your Economic code"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1620
+#: admin/class-hesabix-admin.php:1669
+#: admin/partials/hesabix-admin-setting.php:905
+msgid "Registration number"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1621
+msgid "please enter your Registration number"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1631
+#: admin/class-hesabix-admin.php:1672
+#: admin/partials/hesabix-admin-setting.php:929
+msgid "Website"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1632
+msgid "please enter your Website address"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1699
+#: admin/partials/hesabix-admin-setting.php:279
+msgid "Connected"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1699
+msgid "Not Connected"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1700
+msgid "Total Products"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1701
+msgid "Total Customers"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1702
+msgid "Total Orders"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1703
+msgid "Hesabix Status"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1799
+#: admin/class-hesabix-admin.php:1805
+msgid "Failed to check for updates"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1811
+msgid "Error checking for updates"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1835
+#: admin/partials/hesabix-admin-setting.php:2455
+#: admin/partials/hesabix-admin-setting.php:2540
+#: admin/partials/hesabix-admin-setting.php:2578
+#: admin/partials/hesabix-admin-setting.php:2608
+msgid "Settings saved successfully"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1852
+msgid "API key not configured"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1859
+msgid "Connection failed. Please check your API key and try again."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1864
+msgid "Connection successful!"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1913
+msgid "API Connection Required"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1914
+msgid "This tab requires a valid API connection. Please configure your API settings from the API tab first."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:1918
+msgid "Go to API Settings"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:2006
+msgid "Customers successfully updated in Hesabix."
+msgstr ""
+
+#: admin/class-hesabix-admin.php:2018
+msgid "Error updating customers: "
+msgstr ""
+
+#: admin/class-hesabix-admin.php:2057
+msgid "Customer fields saved successfully"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:2059
+msgid "Failed to save customer fields"
+msgstr ""
+
+#: admin/class-hesabix-admin.php:2063
+msgid "Error saving customer fields: "
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:14
+msgid "Hesabix Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:52
+msgid "Duplicate Product Codes"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:58
+msgid "Hesabix Code"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:59
+msgid "Product ID"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:60
+msgid "Attribute ID"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:84
+msgid "Hesabix Plugin Tools"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:88
+msgid "Delete Plugin Data"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:91
+msgid "Install Plugin Data"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:163
+msgid "Home"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:164
+msgid "API"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:165
+msgid "Catalog"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:166
+msgid "Customers"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:167
+msgid "Invoice"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:168
+msgid "Sync"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:169
+msgid "Log"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:170
+#: admin/partials/hesabix-admin-setting.php:257
+msgid "Extra Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:218
+msgid "Hesabix Plugin requires the WooCommerce to work!"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:219
+msgid "Please install/activate woocommerce and try again"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:239
+msgid "Connect Hesabix Online Accounting to WooCommerce"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:242
+#: admin/partials/hesabix-admin-display.php:263
+#, php-format
+msgid "Version %s"
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:248
+#: admin/partials/hesabix-admin-display.php:271
+msgid "Checking..."
+msgstr ""
+
+#: admin/partials/hesabix-admin-display.php:257
+#: admin/partials/hesabix-admin-display.php:280
+msgid "Plugin Guide"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:45
+msgid "date is not in fiscal year"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:49
+#: admin/partials/hesabix-admin-functions.php:52
+#: admin/partials/hesabix-admin-functions.php:55
+msgid "Cannot connect to Hesabix for get FiscalDate."
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:398
+msgid "Shipping method"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:406
+msgid "Freight service code is not defined"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:419
+msgid "Freight Cost"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:428
+msgid "Freight method"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:673
+msgid "Cash in Transit not found in Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:1263
+msgid "no orders found"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:1811
+msgid "Range ID should not be more than 200"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:1814
+msgid "Please enter a valid product code"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:2093
+#: admin/partials/hesabix-admin-functions.php:2097
+#: admin/partials/hesabix-admin-functions.php:2102
+msgid "please enter a valid national code"
+msgstr ""
+
+#: admin/partials/hesabix-admin-functions.php:2131
+msgid "please enter a valid Website URL"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:43
+msgid "Current Statistics"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:45
+msgid "Overview of your store and Hesabix integration"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:98
+msgid "Setup Guide"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:99
+msgid "Follow these steps to complete the integration"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:106
+msgid "Register in Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:107
+msgid "Visit hesabix.ir and create a free account. Choose your business and get your API keys from the settings menu."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:114
+msgid "Configure API Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:115
+msgid "Go to the API tab and enter your Hesabix API key, business ID, and fiscal year information."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:122
+msgid "Configure Sync Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:123
+msgid "Set up your catalog, customer, and invoice synchronization preferences in their respective tabs."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:130
+msgid "Start Synchronization"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:131
+msgid "Use the sync tab to manually synchronize your existing data or let the automatic sync handle new data."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:139
+msgid "Important Warnings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:140
+msgid "Please read these warnings carefully"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:149
+msgid "Code Management"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:152
+msgid "The plugin uses product codes, customer codes, and invoice numbers for identification. Do not change these codes in Hesabix after they have been created."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:162
+msgid "Plugin Removal"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:165
+msgid "Removing the plugin from WordPress will delete the relationship table from the database and all connections will be lost."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:173
+msgid "Need Help?"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:174
+msgid "Get support and documentation"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:189
+msgid "Complete Guide"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:202
+msgid "Go to Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:215
+msgid "Visit Website"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:223
+msgid "Plugin Tutorial Video"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:237
+msgid "Enable or Disable Debug Mode"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:255
+msgid "This page is for advanced plugin settings."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:270
+#: admin/partials/hesabix-admin-setting.php:1010
+msgid "Inactive"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:279
+msgid "Disconnected"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:304
+msgid "Comprehensive Hesabix System Information"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:309
+msgid "Main Information"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:312
+msgid "Plugin Version:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:316
+msgid "Connection Status:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:323
+msgid "Business Name:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:331
+msgid "Server Information"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:334
+msgid "PHP Version:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:338
+msgid "WordPress Version:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:342
+msgid "WooCommerce Version:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:346
+msgid "MySQL Version:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:353
+msgid "Server Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:357
+msgid "Maximum Execution Time:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:359
+msgid "seconds"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:362
+msgid "Memory Limit:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:366
+msgid "Maximum Upload:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:370
+msgid "Maximum POST:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:384
+msgid "Number of concurrent requests for synchronizing WooCommerce products in Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:389
+#: admin/partials/hesabix-admin-setting.php:422
+#: admin/partials/hesabix-admin-setting.php:448
+#: admin/partials/hesabix-admin-setting.php:463
+#: admin/partials/hesabix-admin-setting.php:488
+msgid "Select"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:412
+#: admin/partials/hesabix-admin-setting.php:479
+#: admin/partials/hesabix-admin-setting.php:510
+msgid "Plugin default: 500"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:416
+msgid "Number of concurrent requests for synchronizing Hesabix products in WooCommerce"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:443
+msgid "تعداد درخواست همزمان برای ایمپورت محصولات"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:454
+msgid "Plugin default: 100"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:458
+msgid "تعداد درخواست همزمان برای اکسپورت محصولات"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:483
+msgid "تعداد درخواست همزمان برای اکسپورت موجودی اولیه محصولات"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:519
+#: admin/partials/hesabix-admin-setting.php:689
+#: admin/partials/hesabix-admin-setting.php:797
+#: admin/partials/hesabix-admin-setting.php:1068
+#: admin/partials/hesabix-admin-setting.php:1239
+msgid "Save Changes"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:540
+#: admin/partials/hesabix-admin-setting.php:673
+msgid "Catalog Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:547
+msgid "Update Price"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:548
+msgid "Update Price after change in Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:555
+msgid "Update Quantity"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:556
+msgid "Update Quantity after change in Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:563
+msgid "Update product's quantity based on"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:571
+msgid "Remove The Titles for Attributes When Saving Product To Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:579
+msgid "Do not update purchase and sales titles in hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:587
+msgid "Do not submit product in Hesabix automatically by saving product in woocommerce"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:595
+msgid "Do not update product price in Hesabix by editing product in woocommerce"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:603
+msgid "Do not update product barcode in Hesabix by saving product in woocommerce"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:611
+msgid "Do not update product category in Hesabix by saving product in woocommerce"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:619
+msgid "Do not update product code in Hesabix by saving product in woocommerce"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:627
+msgid "Show Hesabix ID in Products Page"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:635
+msgid "Show Hesabix Code in Woocommerce Excel Export"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:643
+msgid "Set Special Sale as Discount in invoice"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:650
+msgid "The Sale price does not change"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:651
+msgid "The Sale price gets removed"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:652
+msgid "The sale price get changes in proportion to the regular price"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:655
+msgid "Update sale price"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:675
+msgid "Configure product sync and catalog options between WooCommerce and Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:708
+msgid "Customers Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:715
+msgid "Update Customer Address"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:716
+msgid "Choose when update Customer address in Hesabix."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:720
+msgid "Use first customer address"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:721
+msgid "update address with Invoice address"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:722
+msgid "update address with Delivery address"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:727
+msgid "Customer's Group"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:728
+msgid "Enter a Customer's Group in Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:735
+msgid "Save Customer's group"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:736
+msgid "Automatically save Customer's group in hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:742
+msgid "Customer's detail auto save and update"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:743
+msgid "Save and update Customer's detail automatically in hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:779
+msgid "Customer Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:781
+msgid "Configure customer management and additional checkout fields"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:786
+msgid "Basic Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:804
+msgid "Additional Checkout Fields"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:806
+msgid "Configure additional fields that will be displayed on the checkout page for customer information collection."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:810
+msgid "Field Source"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:816
+msgid "Customer add field to checkout by hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:822
+msgid "Customer add field to checkout by postmeta"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:829
+msgid "Additional checkout fields configuration"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:832
+msgid "Show"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:833
+msgid "Required"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:834
+msgid "Title"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:835
+msgid "Meta code in Postmeta"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:844
+msgid "Show national code field"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:852
+msgid "Make national code field required"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:859
+#: admin/partials/hesabix-admin-setting.php:883
+#: admin/partials/hesabix-admin-setting.php:910
+#: admin/partials/hesabix-admin-setting.php:933
+msgid "Enter meta code"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:860
+msgid "Meta code for national code field"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:868
+msgid "Show economic code field"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:876
+msgid "Make economic code field required"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:884
+msgid "Meta code for economic code field"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:893
+msgid "Show registration number field"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:902
+msgid "Make registration number field required"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:911
+msgid "Meta code for registration number field"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:919
+msgid "Show website field"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:926
+msgid "Make website field required"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:934
+msgid "Meta code for website field"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:946
+msgid "Save Additional Fields"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:962
+#: admin/partials/hesabix-admin-setting.php:1030
+msgid "Invoice Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:969
+msgid "Add invoice in which status"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:973
+msgid "Pending payment"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:974
+msgid "Processing"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:975
+msgid "On hold"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:976
+msgid "Completed"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:977
+msgid "Cancelled"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:978
+msgid "Refunded"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:979
+msgid "Failed"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:980
+msgid "Draft"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:985
+msgid "Save Shipping Costs"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:989
+msgid "Don't Save"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:990
+msgid "Save as Freight"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:991
+msgid "Save as Service"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:993
+msgid "Choose how shipping costs should be handled in invoices"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:997
+msgid "Service Code For Freight"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1000
+msgid "Enter Freight Service Code"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1001
+msgid "Required when \"Save as Service\" is selected. Create this service in Hesabix first."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1006
+msgid "Submit invoice base on Dokan orders"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1011
+msgid "Submit parent order"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1012
+msgid "Submit children orders"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1032
+msgid "Configure invoice generation and freight settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1043
+#: admin/partials/hesabix-admin-setting.php:2203
+msgid "Important Notice"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1046
+msgid "Configure when invoices should be created in Hesabix and when return invoices should be generated for orders."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1048
+msgid "If you choose to save shipping costs as a service, you must first create a service in Hesabix and enter its code in the Freight Service Code field."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1050
+msgid "The \"Save as Service\" option is for tax compliance systems."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1052
+msgid "Please ensure this field is correctly entered to avoid invoice creation issues."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1097
+#: admin/partials/hesabix-admin-setting.php:1149
+msgid "API Settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1104
+msgid "API Key"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1105
+msgid "Find API key in Setting->Access Tokens Menu"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1111
+msgid "API Address"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1118
+msgid "Custom Address"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1123
+msgid "Custom API Address"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1124
+msgid "Enter your custom API address (e.g., your-domain.com)"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1151
+msgid "Configure your Hesabix API connection and settings"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1157
+msgid "Business Information"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1167
+msgid "Business Name"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1178
+msgid "Subscription Plan"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1189
+msgid "Document Credit"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1200
+msgid "Expiry Date"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1207
+msgid "API Configuration"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1215
+msgid "Important Notes"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1219
+msgid "To connect to Hesabix API and activate this plugin, you need to enter your API key and login token here."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1221
+msgid "If you use login token for Hesabix API connection, you don't need to enter email and password."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1223
+msgid "To find login token and API key, go to Settings > API Settings in Hesabix."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1225
+msgid "If you want to connect another business to the plugin, first remove and reinstall the plugin to clear the previous business connections."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1246
+msgid "Test Connection"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1258
+msgid "Warning"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1261
+msgid "To connect another business to the plugin, first remove and reinstall the plugin to clear the previous business connections."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1288
+msgid "No products were exported, All products were exported or there are no product"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1292
+#, php-format
+msgid "Export products completed. %s products added/updated."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1298
+msgid "Export products fail. Hesabix has already contained products."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1302
+msgid "Export products fail. Please check the log file."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1311
+msgid "No products were imported, All products were imported or there are no product"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1315
+#, php-format
+msgid "Import products completed. %s products added/updated."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1320
+msgid "Import products fail. Please check the log file."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1326
+msgid "Export product opening quantity completed."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1333
+msgid "Export product opening quantity fail. No Shareholder exists, Please define Shareholder in Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1337
+msgid "No product available for Export product opening quantity."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1341
+msgid "Export product opening quantity fail. Please check the log file."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1351
+msgid "No customers were exported, All customers were exported or there are no customer"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1355
+#, php-format
+msgid "Export customers completed. %s customers added."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1361
+msgid "Export customers fail. Hesabix has already contained customers."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1365
+msgid "Export customers fail. Please check the log file."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1372
+msgid "Export can take several minutes."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1382
+msgid "Export Products"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1386
+msgid "Export and add all online store products to Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1419
+msgid "Export Products opening quantity"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1423
+msgid "Export the products quantity and record the 'products opening quantity' in the Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1452
+msgid "Export Customers"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1456
+msgid "Export and add all online store customers to Hesabix."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1483
+msgid "Import Products"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1487
+msgid "Import and add all products from Hesabix to online store"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1522
+msgid "This page is for synchronizing information between the store and Hesabix. Please check the settings before starting."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1525
+msgid "Information Synchronization"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1535
+msgid "Store Products Count"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1547
+msgid "Hesabix Products Count"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1568
+msgid "Linked Products"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1575
+msgid "General Changes Synchronization"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1585
+msgid "Synchronize Changes"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1589
+msgid "This operation synchronizes all changes (products, customers, orders)."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1595
+msgid "Update Hesabix Products Based on Woocommerce"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1606
+msgid "Update Hesabix Products"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1610
+msgid "Product features such as name and price in Hesabix are updated based on the store (inventory does not change)."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1616
+msgid "Product Price and Inventory Synchronization"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1628
+#: admin/partials/hesabix-admin-setting.php:1637
+msgid "Synchronize Price and Inventory"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1642
+msgid "Based on the products tab settings, product prices and inventory are synchronized."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1647
+msgid "Order Synchronization (Time Range)"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1655
+msgid "Quick Select:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1659
+msgid "Last 7 Days"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1662
+msgid "Last 30 Days"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1665
+msgid "Last 3 Months"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1668
+msgid "Custom Range"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1677
+msgid "From Date:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1690
+msgid "To Date:"
+msgstr ""
+
+msgid "Please enter date in Jalali format (YYYY/MM/DD)"
+msgstr ""
+
+msgid "Invalid Jalali date format"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1698
+msgid "End date must be after start date."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1710
+msgid "Selected Range:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1725
+msgid "Synchronize Orders"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1730
+msgid "Store orders that are not registered in Hesabix are checked and registered in the selected date range. Choose a preset option or select a custom date range."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1734
+#: admin/partials/hesabix-admin-setting.php:1746
+msgid "Update Hesabix Customers"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1750
+msgid "Customers existing in the store that are not registered in Hesabix will be checked and registered in Hesabix."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1756
+msgid "Update Woocommerce Products Based on Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1769
+msgid "Update Woocommerce Products"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1773
+msgid "Product features such as name and price in Woocommerce are updated based on Hesabix (inventory does not change)."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1783
+msgid "Operation in Progress..."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:1993
+msgid "The fiscal year has passed or not arrived. Please check the fiscal year settings in Hesabix."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2013
+msgid "Hesabix and WooCommerce default currency must be same."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2020
+msgid "Cannot check the Hesabix default currency. Error Message: "
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2029
+msgid "API Setting updated. Test Successfully"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2045
+msgid "Cannot set Hesabix webHook. Error Message:"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2058
+msgid "Cannot connect to Hesabix servers. Please check your Internet connection"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2075
+#: admin/partials/hesabix-admin-setting.php:2123
+#: admin/partials/hesabix-admin-setting.php:2147
+msgid "Choose"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2083
+msgid "Define at least one bank in Hesabix"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2091
+#: admin/partials/hesabix-admin-setting.php:2096
+msgid "Cannot get Banks detail."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2132
+msgid "Cannot get Projects detail."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2136
+msgid "Cannot get projects detail."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2156
+msgid "Cannot get Salesmen detail."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2160
+msgid "Cannot get salesmen detail."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2170
+msgid "The log file was cleared."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2174
+msgid "Log file not found."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2206
+msgid "By clicking the \"Delete All Logs\" button, all log files will be deleted."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2208
+msgid "To delete the current log, click the \"Delete Current Log\" button when the log file is selected."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2210
+msgid "The log history list displays logs from the last 10 days."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2214
+msgid "Events and bugs log"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2225
+msgid "Delete All Logs"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2234
+msgid "Download Current Log"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2243
+msgid "Delete Current Log"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2248
+msgid "Log History (Last 10 Days)"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2256
+#: admin/partials/hesabix-admin-setting.php:2266
+#: admin/partials/hesabix-admin-setting.php:2341
+#: admin/partials/hesabix-admin-setting.php:2342
+#: admin/partials/hesabix-admin-setting.php:2368
+#: admin/partials/hesabix-admin-setting.php:2369
+msgid "No logs found."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2263
+msgid "Log Content"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2282
+#: admin/partials/hesabix-admin-setting.php:2304
+msgid "Loading..."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2291
+#: admin/partials/hesabix-admin-setting.php:2314
+#: admin/partials/hesabix-admin-setting.php:2315
+msgid "Error fetching log!"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2295
+#: admin/partials/hesabix-admin-setting.php:2319
+#: admin/partials/hesabix-admin-setting.php:2320
+#: admin/partials/hesabix-admin-setting.php:2349
+#: admin/partials/hesabix-admin-setting.php:2375
+msgid "Error connecting to server!"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2312
+msgid "log loaded successfully."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2326
+msgid "Are you sure you want to delete this log?"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2334
+msgid "Log deleted."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2335
+msgid "Log deleted successfully."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2345
+msgid "Error deleting log!"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2354
+msgid "Are you sure you want to delete all logs?"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2362
+msgid "All logs deleted."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2363
+msgid "All logs deleted successfully."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2371
+msgid "Error deleting all logs!"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2391
+#: admin/partials/hesabix-admin-setting.php:2398
+msgid "Accounting quantity (Total inventory)"
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2407
+#: admin/partials/hesabix-admin-setting.php:2411
+msgid "Cannot get warehouses."
+msgstr ""
+
+#: admin/partials/hesabix-admin-setting.php:2457
+#: admin/partials/hesabix-admin-setting.php:2542
+#: admin/partials/hesabix-admin-setting.php:2580
+#: admin/partials/hesabix-admin-setting.php:2610
+msgid "Failed to save settings"
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:220
+msgid "Order Pending Payment"
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:223
+msgid "Order Processing"
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:226
+msgid "Order On Hold"
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:229
+msgid "Order Completed"
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:232
+msgid "Order Cancelled"
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:235
+msgid "Order Refunded"
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:238
+msgid "Order Failed"
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:241
+msgid "Order Draft"
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:333
+msgid "Freight cost is not saved in the invoice."
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:336
+msgid "Freight cost is saved as a product."
+msgstr ""
+
+#: admin/partials/hesabix-html-output.php:339
+msgid "Freight cost is saved as a service."
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:17
+msgid "Not Defined"
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:25
+#: admin/services/hesabixCustomerService.php:104
+msgid "Persons:"
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:59
+msgid "Customer ID in OnlineStore: "
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:79
+msgid "Customer"
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:80
+msgid "Marketer"
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:81
+msgid "Employee"
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:82
+msgid "Supplier"
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:83
+msgid "Colleague"
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:84
+msgid "Salesman"
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:102
+msgid "Guest Customer"
+msgstr ""
+
+#: admin/services/hesabixCustomerService.php:146
+msgid "Customer registered as a GuestCustomer."
+msgstr ""
+
+#: hesabix.php:57
+msgid "Hesabix Plugin developed with"
+msgstr ""
+
+#: hesabix.php:59
+msgid "by"
+msgstr ""
+
+#: hesabix.php:69
+msgid "Pirouz"
+msgstr ""
+
+#: includes/class-hesabix-activator.php:11
+msgid "Online Store Customers"
+msgstr ""

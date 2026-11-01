@@ -1,0 +1,380 @@
+<?php
+/**
+ * فایل: class-wsc-settings.php
+ * مسیر: woo-snappshop-connector/includes/class-wsc-settings.php
+ * 
+ * مدیریت صفحه تنظیمات افزونه با استفاده از WordPress Settings API.
+ * شامل: تنظیمات API اسنپ شاپ، درصد افزایش قیمت، و ارسال ایمیل نوتیفیکیشن
+ * 
+ * @package WooCommerce SnappShop Connector
+ * @since 2.0.0
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+class WSC_Settings {
+
+    private $options;
+
+    public function __construct() {
+        add_action( 'admin_init', array( $this, 'register_settings' ) );
+        $this->options = get_option( 'wsc_settings' );
+    }
+
+    /**
+     * دریافت همه تنظیمات
+     *
+     * @return array
+     */
+    public function get_options() {
+        return $this->options;
+    }
+
+    /**
+     * دریافت یک تنظیم خاص (متد استاتیک)
+     *
+     * @param string $key
+     * @param mixed $default
+     * @return mixed
+     */
+    public static function get( $key, $default = null ) {
+        $options = get_option( 'wsc_settings', array() );
+        return isset( $options[ $key ] ) ? $options[ $key ] : $default;
+    }
+
+    /**
+     * ثبت تنظیمات، بخش‌ها و فیلدها
+     */
+    public function register_settings() {
+        // گروه تنظیمات
+        register_setting(
+            'wsc_settings_group',
+            'wsc_settings',
+            array( $this, 'sanitize_settings' )
+        );
+
+        // بخش ۱: تنظیمات API
+        add_settings_section(
+            'wsc_api_section',
+            __( 'تنظیمات API اسنپ شاپ', 'woo-snappshop-connector' ),
+            array( $this, 'print_api_section_info' ),
+            'wsc-settings-page'
+        );
+
+        // فیلد User-Agent
+        add_settings_field(
+            'api_user_agent',
+            __( 'کد یکتای شناسایی (User-Agent)', 'woo-snappshop-connector' ),
+            array( $this, 'render_text_field' ),
+            'wsc-settings-page',
+            'wsc_api_section',
+            array( 'id' => 'api_user_agent', 'desc' => __( 'این کد برای شناسایی شما در API اسنپ شاپ ضروری است.', 'woo-snappshop-connector' ) )
+        );
+
+        // فیلد توکن دسترسی
+        add_settings_field(
+            'api_token',
+            __( 'توکن دسترسی (Bearer Token)', 'woo-snappshop-connector' ),
+            array( $this, 'render_password_field' ),
+            'wsc-settings-page',
+            'wsc_api_section',
+            array( 'id' => 'api_token', 'desc' => __( 'توکن دریافتی از پنل فروشندگان اسنپ شاپ.', 'woo-snappshop-connector' ) )
+        );
+
+        // فیلد شناسه فروشگاه (Vendor ID)
+        add_settings_field(
+            'api_vendor_id',
+            __( 'شناسه فروشگاه (Vendor ID)', 'woo-snappshop-connector' ),
+            array( $this, 'render_text_field' ),
+            'wsc-settings-page',
+            'wsc_api_section',
+            array( 'id' => 'api_vendor_id', 'desc' => __( 'شناسه فروشگاه شما در اسنپ شاپ (مثال: gRppvW).', 'woo-snappshop-connector' ) )
+        );
+
+        // بخش ۲: تنظیمات همگام‌سازی
+        add_settings_section(
+            'wsc_sync_section',
+            __( 'تنظیمات همگام‌سازی', 'woo-snappshop-connector' ),
+            null,
+            'wsc-settings-page'
+        );
+
+        // فیلد درصد افزایش قیمت سراسری
+        add_settings_field(
+            'default_price_percent',
+            __( 'درصد افزایش قیمت سراسری', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array( 'id' => 'default_price_percent', 'desc' => __( 'یک درصد برای افزایش خودکار قیمت‌ها نسبت به ووکامرس (مثلاً 5). خالی بگذارید تا اعمال نشود.', 'woo-snappshop-connector' ) )
+        );
+
+        // فیلد ارسال ایمیل نوتیفیکیشن
+        add_settings_field(
+            'enable_email_notification',
+            __( 'ارسال ایمیل نوتیفیکیشن', 'woo-snappshop-connector' ),
+            array( $this, 'render_checkbox_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array( 'id' => 'enable_email_notification', 'desc' => __( 'ارسال ایمیل به ادمین هنگام دریافت سفارش جدید یا درخواست مرجوعی.', 'woo-snappshop-connector' ) )
+        );
+
+        // فیلد همگام‌سازی خودکار مغایرت‌ها
+        add_settings_field(
+            'enable_auto_reconciliation',
+            __( 'همگام‌سازی خودکار مغایرت‌ها (Reconciliation)', 'woo-snappshop-connector' ),
+            array( $this, 'render_checkbox_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array( 'id' => 'enable_auto_reconciliation', 'desc' => __( 'بررسی دوره‌ای و خودکار دیتابیس و رفع مغایرت‌های موجودی/قیمت با اسنپ‌شاپ (به‌ویژه اولویت کالاهای ناموجود).', 'woo-snappshop-connector' ) )
+        );
+
+        // فیلد بازه زمانی همگام‌سازی خودکار مغایرت‌ها
+        add_settings_field(
+            'auto_reconciliation_interval',
+            __( 'بازه زمانی بررسی خودکار مغایرت‌ها', 'woo-snappshop-connector' ),
+            array( $this, 'render_select_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array(
+                'id'      => 'auto_reconciliation_interval',
+                'desc'    => __( 'تعیین بازه زمانی اجرای کرون‌جاب بررسی مغایرت‌ها.', 'woo-snappshop-connector' ),
+                'options' => array(
+                    'every_thirty_minutes' => __( 'هر ۳۰ دقیقه', 'woo-snappshop-connector' ),
+                    'every_hour'           => __( 'هر ۱ ساعت (پیش‌فرض)', 'woo-snappshop-connector' ),
+                    'every_two_hours'      => __( 'هر ۲ ساعت', 'woo-snappshop-connector' ),
+                    'every_six_hours'      => __( 'هر ۶ ساعت', 'woo-snappshop-connector' ),
+                )
+            )
+        );
+
+        // فیلد تاریخ شروع همگام‌سازی سفارشات (جدید)
+        add_settings_field(
+            'accounting_sync_start_date',
+            __( 'تاریخ شروع همگام‌سازی سفارشات (حسابداری و موجودی)', 'woo-snappshop-connector' ),
+            array( $this, 'render_date_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array( 'id' => 'accounting_sync_start_date', 'desc' => __( 'سفارشات ثبت شده قبل از این تاریخ همگام‌سازی و وارد فروشگاه نخواهند شد. برای همگام‌سازی همه سفارشات خالی بگذارید.', 'woo-snappshop-connector' ) )
+        );
+
+        // بخش ۳: تنظیمات مالی، کارمزدها و محاسبات تسویه
+        add_settings_section(
+            'wsc_finance_section',
+            __( 'تنظیمات مالی، کارمزدها و محاسبات تسویه و خسارت', 'woo-snappshop-connector' ),
+            array( $this, 'print_finance_section_info' ),
+            'wsc-settings-page'
+        );
+
+        // درصد کارمزد اسنپ‌شاپ
+        add_settings_field(
+            'snapp_commission_percent',
+            __( 'درصد کارمزد اسنپ‌شاپ (٪)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_finance_section',
+            array( 'id' => 'snapp_commission_percent', 'desc' => __( 'درصد کارمزد پایه اسنپ‌شاپ از قیمت فروش (پیش‌فرض: 15).', 'woo-snappshop-connector' ) )
+        );
+
+        // درصد مالیات ارزش افزوده روی کارمزد اسنپ
+        add_settings_field(
+            'snapp_vat_commission_percent',
+            __( 'درصد مالیات بر ارزش افزوده کارمزد اسنپ (٪)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_finance_section',
+            array( 'id' => 'snapp_vat_commission_percent', 'desc' => __( 'درصد مالیات ارزش افزوده که روی کارمزد اسنپ محاسبه می‌شود (پیش‌فرض: 10).', 'woo-snappshop-connector' ) )
+        );
+
+        // درصد هزینه ارسال اسنپ
+        add_settings_field(
+            'snapp_shipping_percent',
+            __( 'درصد هزینه ارسال اسنپ (٪)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_finance_section',
+            array( 'id' => 'snapp_shipping_percent', 'desc' => __( 'درصد هزینه ارسال سهم اسنپ از قیمت فروش (پیش‌فرض: 7).', 'woo-snappshop-connector' ) )
+        );
+
+        // حداقل کف هزینه ارسال اسنپ
+        add_settings_field(
+            'snapp_shipping_min_floor',
+            __( 'حداقل کف هزینه ارسال اسنپ (تومان)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_finance_section',
+            array( 'id' => 'snapp_shipping_min_floor', 'desc' => __( 'حداقل مبلغ هزینه ارسال اسنپ حتی اگر درصد آن کمتر شود (پیش‌فرض: 70000 تومان).', 'woo-snappshop-connector' ) )
+        );
+
+        // درصد هزینه زیرساخت اسنپ
+        add_settings_field(
+            'snapp_infrastructure_percent',
+            __( 'درصد هزینه زیرساخت اسنپ (٪)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_finance_section',
+            array( 'id' => 'snapp_infrastructure_percent', 'desc' => __( 'درصد سهم خدمات زیرساخت اسنپ (پیش‌فرض: 1).', 'woo-snappshop-connector' ) )
+        );
+
+        // درصد کارمزد فروشگاه از قیمت خرید (انبار پژواک)
+        add_settings_field(
+            'store_commission_percent',
+            __( 'درصد کارمزد فروشگاه از بهای خرید (انبار پژواک) (٪)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_finance_section',
+            array( 'id' => 'store_commission_percent', 'desc' => __( 'درصد کارمزدی که از بهای خرید به فروشگاه (انبار پژواک) تعلق می‌گیرد (پیش‌فرض: 14).', 'woo-snappshop-connector' ) )
+        );
+    }
+
+    // ========== توابع رندر فیلدها ==========
+
+    public function render_date_field( $args ) {
+        $value = isset( $this->options[ $args['id'] ] ) ? $this->options[ $args['id'] ] : '';
+        printf(
+            '<input type="date" id="%s" name="wsc_settings[%s]" value="%s" class="regular-text ltr" style="width:25em;" /><p class="description">%s</p>',
+            esc_attr( $args['id'] ),
+            esc_attr( $args['id'] ),
+            esc_attr( $value ),
+            esc_html( $args['desc'] )
+        );
+    }
+
+    public function render_text_field( $args ) {
+        $value = isset( $this->options[ $args['id'] ] ) ? $this->options[ $args['id'] ] : '';
+        printf(
+            '<input type="text" id="%s" name="wsc_settings[%s]" value="%s" class="regular-text ltr" /><p class="description">%s</p>',
+            esc_attr( $args['id'] ),
+            esc_attr( $args['id'] ),
+            esc_attr( $value ),
+            esc_html( $args['desc'] )
+        );
+    }
+
+    public function render_password_field( $args ) {
+        $value = isset( $this->options[ $args['id'] ] ) ? $this->options[ $args['id'] ] : '';
+        printf(
+            '<input type="password" id="%s" name="wsc_settings[%s]" value="%s" class="regular-text ltr" /><p class="description">%s</p>',
+            esc_attr( $args['id'] ),
+            esc_attr( $args['id'] ),
+            esc_attr( $value ),
+            esc_html( $args['desc'] )
+        );
+    }
+
+    public function render_number_field( $args ) {
+        $value = isset( $this->options[ $args['id'] ] ) ? $this->options[ $args['id'] ] : '';
+        printf(
+            '<input type="number" id="%s" name="wsc_settings[%s]" value="%s" class="small-text" step="0.1" min="0" /><p class="description">%s</p>',
+            esc_attr( $args['id'] ),
+            esc_attr( $args['id'] ),
+            esc_attr( $value ),
+            esc_html( $args['desc'] )
+        );
+    }
+
+    /**
+     * رندر چک‌باکس برای تنظیمات باینری
+     */
+    public function render_checkbox_field( $args ) {
+        $checked = isset( $this->options[ $args['id'] ] ) && $this->options[ $args['id'] ] == 1;
+        printf(
+            '<input type="checkbox" id="%s" name="wsc_settings[%s]" value="1" %s /> <label for="%s">%s</label>',
+            esc_attr( $args['id'] ),
+            esc_attr( $args['id'] ),
+            checked( $checked, true, false ),
+            esc_attr( $args['id'] ),
+            esc_html( $args['desc'] )
+        );
+    }
+
+    /**
+     * رندر فیلد کشویی (Select)
+     */
+    public function render_select_field( $args ) {
+        $value = isset( $this->options[ $args['id'] ] ) ? $this->options[ $args['id'] ] : '';
+        $options = isset( $args['options'] ) ? $args['options'] : array();
+
+        echo '<select id="' . esc_attr( $args['id'] ) . '" name="wsc_settings[' . esc_attr( $args['id'] ) . ']">';
+        foreach ( $options as $opt_key => $opt_label ) {
+            printf(
+                '<option value="%s" %s>%s</option>',
+                esc_attr( $opt_key ),
+                selected( $value, $opt_key, false ),
+                esc_html( $opt_label )
+            );
+        }
+        echo '</select>';
+        if ( ! empty( $args['desc'] ) ) {
+            echo '<p class="description">' . esc_html( $args['desc'] ) . '</p>';
+        }
+    }
+
+    public function print_api_section_info() {
+        echo '<p>' . __( 'اطلاعات مورد نیاز برای احراز هویت در API اسنپ شاپ را وارد کنید.', 'woo-snappshop-connector' ) . '</p>';
+    }
+
+    public function print_finance_section_info() {
+        echo '<p>' . __( 'ضرایب، درصدها و پارامترهای مالی جهت محاسبه دقیق کسورات اسنپ‌شاپ، ادعای خسارت و کارمزد تسویه با فروشگاه. در صورت تغییر هر یک از نرخ‌ها توسط اسنپ‌شاپ یا توافقات جدید، می‌توانید مبالغ را از این بخش ویرایش نمایید.', 'woo-snappshop-connector' ) . '</p>';
+    }
+
+    /**
+     * اعتبارسنجی و پاکسازی داده‌های ورودی
+     */
+    public function sanitize_settings( $input ) {
+        $sanitized_input = array();
+
+        if ( isset( $input['api_user_agent'] ) ) {
+            $sanitized_input['api_user_agent'] = sanitize_text_field( $input['api_user_agent'] );
+        }
+        if ( isset( $input['api_token'] ) ) {
+            $sanitized_input['api_token'] = trim( $input['api_token'] );
+        }
+        if ( isset( $input['api_vendor_id'] ) ) {
+            $sanitized_input['api_vendor_id'] = sanitize_text_field( $input['api_vendor_id'] );
+        }
+        if ( isset( $input['default_price_percent'] ) ) {
+            $sanitized_input['default_price_percent'] = (float) $input['default_price_percent'];
+        }
+        if ( isset( $input['enable_email_notification'] ) ) {
+            $sanitized_input['enable_email_notification'] = (int) $input['enable_email_notification'];
+        } else {
+            $sanitized_input['enable_email_notification'] = 0;
+        }
+        if ( isset( $input['enable_auto_reconciliation'] ) ) {
+            $sanitized_input['enable_auto_reconciliation'] = (int) $input['enable_auto_reconciliation'];
+        } else {
+            $sanitized_input['enable_auto_reconciliation'] = 0;
+        }
+        if ( isset( $input['auto_reconciliation_interval'] ) ) {
+            $sanitized_input['auto_reconciliation_interval'] = sanitize_text_field( $input['auto_reconciliation_interval'] );
+        }
+        if ( isset( $input['accounting_sync_start_date'] ) ) {
+            $sanitized_input['accounting_sync_start_date'] = sanitize_text_field( trim( $input['accounting_sync_start_date'] ) );
+        }
+
+        // فیلدهای مالی
+        if ( isset( $input['snapp_commission_percent'] ) ) {
+            $sanitized_input['snapp_commission_percent'] = (float) $input['snapp_commission_percent'];
+        }
+        if ( isset( $input['snapp_vat_commission_percent'] ) ) {
+            $sanitized_input['snapp_vat_commission_percent'] = (float) $input['snapp_vat_commission_percent'];
+        }
+        if ( isset( $input['snapp_shipping_percent'] ) ) {
+            $sanitized_input['snapp_shipping_percent'] = (float) $input['snapp_shipping_percent'];
+        }
+        if ( isset( $input['snapp_shipping_min_floor'] ) ) {
+            $sanitized_input['snapp_shipping_min_floor'] = (float) $input['snapp_shipping_min_floor'];
+        }
+        if ( isset( $input['snapp_infrastructure_percent'] ) ) {
+            $sanitized_input['snapp_infrastructure_percent'] = (float) $input['snapp_infrastructure_percent'];
+        }
+        if ( isset( $input['store_commission_percent'] ) ) {
+            $sanitized_input['store_commission_percent'] = (float) $input['store_commission_percent'];
+        }
+
+        return $sanitized_input;
+    }
+}

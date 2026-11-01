@@ -1,0 +1,13 @@
+{
+    "active_panel": "panel_default",
+    "panels": {
+        "panel_default": {
+            "id": "panel_default",
+            "seller_code": "DoG2mo",
+            "panel_label": "پنل اسنپ‌شاپ اصلی",
+            "token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJhdWQiOiIxMDUiLCJqdGkiOiI3YmI4OTUwNWVmYTdmMWM0YjBjYTJlZjA3ODRmZmEyNGE5MjBhYWE2NDIzN2VjZDU1ZmFmMGI0OTY5Y2EzZmYwN2QzZTI0Y2JlYmFjM2M4NCIsImlhdCI6MTc5MzM1NTE2Ny40Mzg0NDksIm5iZiI6MTc5MzM1NTE2Ny40Mzg0NTEsImV4cCI6MTc5Mzk1OTk2Ny40MzU2NTEsInN1YiI6IjEwNjYzNTQxNCIsInNjb3BlcyI6WyJyb2xlOnNlbGxlciJdLCJhdCI6MTEwfQ.LL7xdGSz8TMF4Cbq4SfmMQSnPJRuwzfQpcrylTgBe78ZGWpQokRbc_dYEwNjnqeeSLg4qXvkNTdlDKLZ5-s0nATLqrBikYy-Q6cRxFTqi5wp-YSstGWPwMq3FeVHAQ94rUvEGzj893s1GGKknQMLIbi8m31bY2suuujHBhOZEdE8NjUAhMKjM184LgtIIbNPdiD_shvz8Qhwy-PtNne_EXIthGEZ2lNNoRlCe1ajP6UZ351wWeB-lRTeZ_ziVwGg5wEEHcajGsjoTSpOZgYgxmjYbqv2jC3nCwCcIYu29wpowvxGECcvyiSzBobLOr-1bDhTLkNq-ecRQ5Rx8cjMHsghUh0Vkdesuy8inpVPWLymeNiCmYRBtrhBbSanVbiPnqp3KcVKfXiNwDaf8JinlL0HlpoNyOsNnELit1MOeFMufboZev9BZefOPCphDRwgal0XgIbF_FA75mu9mbpZ7TBKlCiL_QwBdJlEyJURD-DM-xnuJCwS2pfVNsP41a8ROyTM3tFUYuxxtOCminf-6X7F4_lknt4sOnS7QbkXSwZti2Q_L5fiXDIzNmFAtZtAFl7AJNpq73mAzo9BxOSZfBCIYJLutCTM2Bfj0cfHTw4HzpMx639BjKCfaxqSb74NXyN4_i8g1YycA8cYnv8-O0ccWdtDJDhicPV65jVG1v4",
+            "token_updated_at": "2026-10-30 11:12:50",
+            "token_expires_at": 1793959967.435651
+        }
+    }
+}

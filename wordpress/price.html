@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سامانه جامع لیست قیمت (پاپا - زیتون - شیما - پایون) ۱۴۰۴</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Font: Vazirmatn -->
+    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+
+    <style>
+        body {
+            font-family: 'Vazirmatn', sans-serif;
+            background-color: #f8fafc;
+            color: #1f2937;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        .chart-container { position: relative; width: 100%; max-width: 600px; margin: 0 auto; height: 300px; }
+        .product-card { transition: all 0.3s ease; }
+        .product-card:hover { transform: translateY(-4px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* Company Tabs */
+        .company-btn { opacity: 0.7; border-bottom: 3px solid transparent; transition: all 0.3s; }
+        .company-btn:hover { opacity: 1; background: rgba(255,255,255,0.1); }
+        .company-btn.active { opacity: 1; background: rgba(255,255,255,0.15); border-color: currentColor; }
+        
+        /* Brand Colors for Active States */
+        .company-btn.active[data-brand="papa"] { color: #fbbf24; border-color: #fbbf24; }
+        .company-btn.active[data-brand="zeytoon"] { color: #4ade80; border-color: #4ade80; }
+        .company-btn.active[data-brand="shima"] { color: #60a5fa; border-color: #60a5fa; }
+        .company-btn.active[data-brand="payon"] { color: #c084fc; border-color: #c084fc; }
+
+        @media print {
+            body * { visibility: hidden; }
+            #invoice-modal, #invoice-modal * { visibility: visible; }
+            #invoice-modal { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: white; z-index: 9999; }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <nav class="bg-slate-900 text-white shadow-xl sticky top-0 z-50 no-print">
+        <div class="container mx-auto px-4 py-3">
+            <div class="flex flex-col lg:flex-row justify-between items-center gap-4">
+                
+                <!-- Logo & Title -->
+                <div class="flex items-center gap-3 w-full lg:w-auto">
+                    <span class="text-3xl" id="header-icon">👞</span>
+                    <div>
+                        <h1 class="font-bold text-lg leading-tight" id="app-title">سامانه لیست قیمت</h1>
+                        <p class="text-[11px] text-slate-400" id="update-date">برند مورد نظر را انتخاب کنید</p>
+                    </div>
+                </div>
+
+                <!-- Brand Switcher -->
+                <div class="flex bg-slate-800 p-1 rounded-xl w-full lg:w-auto overflow-x-auto gap-1">
+                    <button onclick="switchCompany('papa')" class="company-btn active flex-1 px-4 py-2 rounded-lg flex items-center gap-2 justify-center whitespace-nowrap" data-brand="papa">
+                        <span>🔶</span> <span class="font-bold">پاپا</span>
+                    </button>
+                    <button onclick="switchCompany('zeytoon')" class="company-btn flex-1 px-4 py-2 rounded-lg flex items-center gap-2 justify-center whitespace-nowrap" data-brand="zeytoon">
+                        <span>🟢</span> <span class="font-bold">زیتون</span>
+                    </button>
+                    <button onclick="switchCompany('shima')" class="company-btn flex-1 px-4 py-2 rounded-lg flex items-center gap-2 justify-center whitespace-nowrap" data-brand="shima">
+                        <span>🔵</span> <span class="font-bold">شیما</span>
+                    </button>
+                    <button onclick="switchCompany('payon')" class="company-btn flex-1 px-4 py-2 rounded-lg flex items-center gap-2 justify-center whitespace-nowrap" data-brand="payon">
+                        <span>🟣</span> <span class="font-bold">پایون</span>
+                    </button>
+                </div>
+
+                <!-- Cart Action -->
+                <button onclick="openInvoiceModal()" class="relative bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl transition flex items-center gap-2 shadow-lg shadow-emerald-900/20 w-full lg:w-auto justify-center">
+                    <span>مشاهده فاکتور</span>
+                    <span class="bg-white text-emerald-800 text-xs font-bold px-2 py-0.5 rounded-full" id="cart-badge">0</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto px-4 py-8 space-y-10 no-print">
+
+        <!-- Dashboard -->
+        <section id="dashboard" class="fade-in">
+            <div class="flex items-center gap-3 mb-6 border-b border-slate-200 pb-4">
+                <div class="bg-white p-2 rounded-lg text-2xl shadow-sm">📊</div>
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-800">داشبورد <span id="company-name-highlight" class="text-amber-600">پاپا</span></h2>
+                    <p class="text-sm text-slate-500">آمار کلی محصولات</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                    <p class="text-xs text-slate-400 mb-1">تعداد کالا</p>
+                    <p id="total-count" class="text-3xl font-bold text-slate-800">0</p>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                    <p class="text-xs text-slate-400 mb-1">میانگین قیمت</p>
+                    <p id="avg-price" class="text-2xl font-bold text-blue-600">0</p>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 col-span-2">
+                    <p class="text-xs text-slate-400 mb-1">دامنه قیمت (ریال)</p>
+                    <div class="flex justify-between items-end">
+                        <span id="min-price" class="font-bold text-slate-600">0</span>
+                        <div class="h-1 flex-grow mx-3 bg-slate-100 rounded-full mb-1.5"></div>
+                        <span id="max-price" class="font-bold text-slate-800">0</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Charts -->
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-6 fade-in">
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <h3 class="font-bold text-slate-700 mb-4 text-center text-sm">تنوع دسته‌بندی</h3>
+                <div class="chart-container"><canvas id="categoryChart"></canvas></div>
+            </div>
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <h3 class="font-bold text-slate-700 mb-4 text-center text-sm">توزیع بازه‌های قیمتی</h3>
+                <div class="chart-container"><canvas id="priceChart"></canvas></div>
+            </div>
+        </section>
+
+        <!-- Catalog -->
+        <section id="catalog" class="fade-in">
+            <div class="flex items-center justify-between mb-6 sticky top-20 z-30 bg-slate-50 py-2">
+                <div class="flex items-center gap-3">
+                    <div class="bg-white p-2 rounded-lg text-2xl shadow-sm">📦</div>
+                    <h2 class="text-2xl font-bold text-slate-800">کاتالوگ</h2>
+                </div>
+                <div id="cart-float-summary" class="hidden md:block bg-emerald-100 text-emerald-800 px-4 py-2 rounded-lg text-sm font-bold border border-emerald-200">
+                    جمع فاکتور: <span id="float-total">0</span> ریال
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 mb-6">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <div class="md:col-span-5 relative">
+                        <input type="text" id="search-input" placeholder="جستجوی نام محصول..." 
+                            class="w-full pl-4 pr-10 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50">
+                        <span class="absolute right-3 top-3.5 text-slate-400">🔍</span>
+                    </div>
+                    <div class="md:col-span-3">
+                        <select id="category-filter" class="w-full py-3 px-4 rounded-xl border border-slate-200 bg-slate-50 outline-none">
+                            <option value="all">همه دسته‌ها</option>
+                            <option value="مردانه">مردانه</option>
+                            <option value="زنانه">زنانه</option>
+                            <option value="بچه‌گانه">بچه‌گانه</option>
+                            <option value="کیف">کیف/سایر</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-3">
+                        <select id="sort-filter" class="w-full py-3 px-4 rounded-xl border border-slate-200 bg-slate-50 outline-none">
+                            <option value="default">ترتیب پیش‌فرض</option>
+                            <option value="price-asc">ارزان‌ترین</option>
+                            <option value="price-desc">گران‌ترین</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-1">
+                        <button onclick="resetFilters()" class="w-full h-full flex items-center justify-center bg-red-50 text-red-500 rounded-xl hover:bg-red-100 transition" title="حذف فیلتر">
+                            ↺
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grid -->
+            <div id="product-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                <!-- Items injected here -->
+            </div>
+            
+            <div id="no-results" class="hidden text-center py-12">
+                <p class="text-slate-400">محصولی یافت نشد.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-6 mt-auto no-print">
+        <div class="container mx-auto px-4 text-center text-slate-500 text-sm">
+            <p>سامانه مدیریت قیمت و سفارش‌دهی ۱۴۰۴</p>
+        </div>
+    </footer>
+
+    <!-- Invoice Modal -->
+    <div id="invoice-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden z-[100] flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+            <!-- Modal Header -->
+            <div class="bg-slate-800 text-white p-4 flex justify-between items-center no-print">
+                <h3 class="font-bold flex items-center gap-2 text-lg">🧾 پیش‌فاکتور سفارش</h3>
+                <button onclick="closeInvoiceModal()" class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-700 transition text-2xl">&times;</button>
+            </div>
+
+            <!-- Content -->
+            <div id="printable-area" class="flex-grow overflow-y-auto p-8 bg-white">
+                <div class="flex justify-between items-start border-b-2 border-slate-800 pb-6 mb-6">
+                    <div>
+                        <h1 class="text-3xl font-black text-slate-800 mb-2">پیش‌فاکتور فروش</h1>
+                        <div class="text-slate-600 space-y-1">
+                            <p>فروشنده: <span id="inv-seller" class="font-bold text-lg text-blue-700">-</span></p>
+                            <p class="text-sm">تاریخ لیست: <span id="inv-list-date">-</span></p>
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-100 rounded-xl p-4 text-center">
+                        <p class="text-xs text-slate-500">تاریخ صدور</p>
+                        <p class="font-bold text-slate-800 text-lg" id="inv-date">-</p>
+                    </div>
+                </div>
+
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-700">
+                            <th class="py-3 px-2 text-right rounded-r-lg w-10">#</th>
+                            <th class="py-3 px-2 text-right">شرح کالا</th>
+                            <th class="py-3 px-2 text-center">تعداد در کارتن</th>
+                            <th class="py-3 px-2 text-left">فی (ریال)</th>
+                            <th class="py-3 px-2 text-left rounded-l-lg">مبلغ کل (ریال)</th>
+                            <th class="py-3 px-2 text-center no-print w-10"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoice-items" class="divide-y divide-slate-100"></tbody>
+                    <tfoot>
+                        <tr class="bg-slate-50 font-bold text-slate-900 border-t-2 border-slate-200">
+                            <td colspan="4" class="py-4 px-4 text-left">جمع کل نهایی:</td>
+                            <td class="py-4 px-2 text-left text-xl text-emerald-600" id="inv-total">0</td>
+                            <td class="no-print"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+                
+                <div id="empty-cart-msg" class="hidden text-center py-10 text-slate-400">سبد خرید شما خالی است.</div>
+            </div>
+
+            <!-- Actions -->
+            <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-between items-center no-print">
+                <button onclick="clearCart()" class="text-red-500 hover:bg-red-100 px-4 py-2 rounded-lg text-sm transition font-medium">حذف کل لیست</button>
+                <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white px-6 py-2.5 rounded-xl font-bold shadow-lg transition flex items-center gap-2">
+                    <span>🖨️</span> چاپ / ذخیره PDF
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl translate-y-24 opacity-0 transition-all duration-300 z-[100] flex items-center gap-3 no-print">
+        <span class="text-green-400 text-xl">✓</span>
+        <span>به لیست اضافه شد</span>
+    </div>
+
+    <script>
+        // --- CENTRALIZED DATABASE (Fixed ReferenceError) ---
+        // All data is defined here first to ensure availability.
+        const DATABASES = {
+            papa: [
+                { id: 'p1', name: "فضایی مردانه", pack: "۱۶ زوج", price: 1595000 },
+                { id: 'p2', name: "دیزل مردانه", pack: "۱۶ زوج", price: 1518000 },
+                { id: 'p3', name: "مردانه (مدل WT)", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p4', name: "میلان مردانه", pack: "۱۸ زوج", price: 1782000 },
+                { id: 'p5', name: "حصیری زنانه", pack: "۲۴ زوج", price: 1100000 },
+                { id: 'p6', name: "میلان میانه", pack: "۱۸ زوج", price: 1441000 },
+                { id: 'p7', name: "زمرد زنانه", pack: "۲۴ زوج", price: 1237500 },
+                { id: 'p8', name: "آدرین مردانه", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p9', name: "زمرد انگشتی زنانه", pack: "۲۴ زوج", price: 1210000 },
+                { id: 'p10', name: "پارسا مردانه", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p11', name: "بلوط مردانه", pack: "۱۶ زوج", price: 1375000 },
+                { id: 'p12', name: "بلوط زنانه", pack: "۱۶ زوج", price: 1221000 },
+                { id: 'p13', name: "انگشتی مردانه", pack: "۱۶ زوج", price: 1320000 },
+                { id: 'p14', name: "سیلان مردانه", pack: "۱۶ زوج", price: 1353000 },
+                { id: 'p15', name: "کراکس مردانه", pack: "۱۶ زوج", price: 2607000 },
+                { id: 'p16', name: "سیلان زنانه", pack: "۱۶ زوج", price: 1243000 },
+                { id: 'p17', name: "کراکس پلاس مردانه", pack: "۱۶ زوج", price: 2849000 },
+                { id: 'p18', name: "کوروش مردانه", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p19', name: "کراکس پلاس میانه", pack: "۱۶ زوج", price: 2420000 },
+                { id: 'p20', name: "کوروش زنانه", pack: "۱۶ زوج", price: 1650000 },
+                { id: 'p21', name: "کراکس پلاس پسرانه", pack: "۱۶ زوج", price: 2277000 },
+                { id: 'p22', name: "پویان مردانه", pack: "۱۶ زوج", price: 2150000 },
+                { id: 'p23', name: "کراکس پلاس نقلی", pack: "۱۶ زوج", price: 2101000 },
+                { id: 'p24', name: "المطراش مشکی عسلی", pack: "۱۲ زوج", price: 1990000 },
+                { id: 'p25', name: "نبات زنانه", pack: "۱۲ زوج", price: 2827000 },
+                { id: 'p26', name: "المطراش مشکی کرم", pack: "۱۲ زوج", price: 1990000 },
+                { id: 'p27', name: "بافتی مردانه", pack: "۱۶ زوج", price: 2035000 },
+                { id: 'p28', name: "المطراش قهوه ای عسلی", pack: "۱۲ زوج", price: 1990000 },
+                { id: 'p29', name: "بافتی زنانه", pack: "۱۶ زوج", price: 1760000 },
+                { id: 'p30', name: "المطراش شیری عسلی", pack: "۱۲ زوج", price: 1990000 },
+                { id: 'p31', name: "امید مردانه", pack: "۱۶ زوج", price: 1694000 },
+                { id: 'p32', name: "المطراش (سایر)", pack: "۱۲ زوج", price: 1990000 },
+                { id: 'p33', name: "امید میانه", pack: "۱۶ زوج", price: 1518000 },
+                { id: 'p34', name: "المطراش مشکی مشکی", pack: "۱۲ زوج", price: 1990000 },
+                { id: 'p35', name: "امید پسرانه", pack: "۱۶ زوج", price: 1397000 },
+                { id: 'p36', name: "المطراش طوسی عسلی", pack: "۱۲ زوج", price: 1990000 },
+                { id: 'p37', name: "امید نقلی", pack: "۱۶ زوج", price: 1276000 },
+                { id: 'p38', name: "ژاکلین زنانه", pack: "۱۲ زوج", price: 2090000 },
+                { id: 'p39', name: "گوچی مردانه", pack: "۱۶ زوج", price: 1870000 },
+                { id: 'p40', name: "قو بچه گانه", pack: "۱۶ زوج", price: 1790000 },
+                { id: 'p41', name: "اسکیچرز مردانه", pack: "۱۶ زوج", price: 1496000 },
+                { id: 'p42', name: "آلما زنانه", pack: "۱۲ زوج", price: 2123000 },
+                { id: 'p43', name: "اسکیچرز زنانه", pack: "۱۶ زوج", price: 1441000 },
+                { id: 'p44', name: "بگ آنا پلاس", pack: "۱ عدد", price: 4840000 },
+                { id: 'p45', name: "ایلیا مردانه", pack: "۱۶ زوج", price: 1606000 },
+                { id: 'p46', name: "چکامه بچه گانه", pack: "۱۶ زوج", price: 1606000 },
+                { id: 'p47', name: "ایلیا زنانه", pack: "۱۶ زوج", price: 1430000 },
+                { id: 'p48', name: "چکامه نقلی", pack: "۱۶ زوج", price: 1496000 },
+                { id: 'p49', name: "نارسیس انگشتی مردانه", pack: "۱۶ زوج", price: 1562000 },
+                { id: 'p50', name: "نارسیس انگشتی زنانه", pack: "۱۶ زوج", price: 1441000 },
+                { id: 'p51', name: "شنل زنانه", pack: "۱۲ زوج", price: 3454000 },
+                { id: 'p52', name: "شنل میانه", pack: "۱۲ زوج", price: 2970000 },
+                { id: 'p53', name: "کالیفرنیا زنانه", pack: "۱۲ زوج", price: 2772000 },
+                { id: 'p54', name: "شنل دخترانه", pack: "۱۲ زوج", price: 2700000 },
+                { id: 'p55', name: "هالی زنانه", pack: "۱۲ زوج", price: 2772000 },
+                { id: 'p56', name: "کرومی زنانه", pack: "۱۶ زوج", price: 1870000 },
+                { id: 'p57', name: "پنبه زنانه", pack: "۱۲ زوج", price: 2827000 },
+                { id: 'p58', name: "کرومی دخترانه", pack: "۱۶ زوج", price: 1518000 },
+                { id: 'p59', name: "سافت زنانه", pack: "۱۶ زوج", price: 1221000 },
+                { id: 'p60', name: "کراکس دریا زنانه", pack: "۱۲ زوج", price: 3454000 },
+                { id: 'p61', name: "سافت مردانه", pack: "۱۶ زوج", price: 1265000 },
+                { id: 'p62', name: "نرمینه زنانه", pack: "۱۶ زوج", price: 1221000 },
+                { id: 'p63', name: "تیام مردانه", pack: "۱۶ زوج", price: 1375000 },
+                { id: 'p64', name: "نرمینه مردانه", pack: "۱۶ زوج", price: 1265000 },
+                { id: 'p65', name: "تیام زنانه", pack: "۱۶ زوج", price: 1221000 },
+                { id: 'p66', name: "LV زنانه", pack: "۱۶ زوج", price: 1133000 },
+                { id: 'p67', name: "درنا پلاس زنانه", pack: "۱۲ زوج", price: 2530000 },
+                { id: 'p68', name: "یلدا زنانه", pack: "۱۲ زوج", price: 2167000 },
+                { id: 'p69', name: "کتافی ساده زنانه", pack: "۲۴ زوج", price: 1067000 },
+                { id: 'p70', name: "مژگان انگشتی زنانه", pack: "۱۶ زوج", price: 1254000 },
+                { id: 'p71', name: "روشان زنانه", pack: "۱۶ زوج", price: 1199000 },
+                { id: 'p72', name: "مژگان زنانه", pack: "۱۶ زوج", price: 1254000 },
+                { id: 'p73', name: "لوسی زنانه", pack: "۱۶ زوج", price: 1452000 },
+                { id: 'p74', name: "مژگان میانه", pack: "۱۶ زوج", price: 1089000 },
+                { id: 'p75', name: "رکس زنانه", pack: "۱۲ زوج", price: 2409000 },
+                { id: 'p76', name: "مژگان دخترانه", pack: "۱۶ زوج", price: 968000 },
+                { id: 'p77', name: "میشا زنانه", pack: "۱۲ زوج", price: 2409000 },
+                { id: 'p78', name: "النا پاستیلی زنانه", pack: "۲۴ زوج", price: 1045000 },
+                { id: 'p79', name: "کتی زنانه", pack: "۱۶ زوج", price: 1199000 },
+                { id: 'p80', name: "زیبا زنانه", pack: "۱۶ زوج", price: 1474000 },
+                { id: 'p81', name: "هایو زنانه", pack: "۱۲ زوج", price: 2420000 },
+                { id: 'p82', name: "کنی میانه", pack: "۱۶ زوج", price: 1023000 },
+                { id: 'p83', name: "ثمر انگشتی زنانه", pack: "۲۴ زوج", price: 1001000 },
+                { id: 'p84', name: "کنی دخترانه", pack: "۱۶ زوج", price: 924000 },
+                { id: 'p85', name: "ترمه انگشتی زنانه", pack: "۲۴ زوج", price: 1100000 },
+                { id: 'p86', name: "نارسیس زنانه", pack: "۱۶ زوج", price: 1606000 },
+                { id: 'p87', name: "باران زنانه", pack: "۲۴ زوج", price: 1210000 },
+                { id: 'p88', name: "نارسیس میانه", pack: "۱۶ زوج", price: 1364000 },
+                { id: 'p89', name: "باران میانه", pack: "۲۴ زوج", price: 990000 },
+                { id: 'p90', name: "نارسیس دخترانه", pack: "۱۶ زوج", price: 1144000 },
+                { id: 'p91', name: "باران دخترانه", pack: "۲۴ زوج", price: 836000 },
+                { id: 'p92', name: "هاپو زنانه", pack: "۱۲ زوج", price: 2420000 },
+                { id: 'p93', name: "باران نقلی", pack: "۲۴ زوج", price: 748000 },
+                { id: 'p94', name: "کراکس پوران زنانه", pack: "۱۶ زوج", price: 2442000 },
+                { id: 'p95', name: "هانا زنانه", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p96', name: "جیمی زنانه", pack: "۱۲ زوج", price: 1595000 },
+                { id: 'p97', name: "جیمی میانه", pack: "۱۲ زوج", price: 1287000 },
+                { id: 'p98', name: "جسی زنانه", pack: "۱۲ زوج", price: 4279000 },
+                { id: 'p99', name: "جسی میانه", pack: "۱۲ زوج", price: 4103000 },
+                { id: 'p100', name: "جسی دخترانه", pack: "۱۲ زوج", price: 3982000 },
+                { id: 'p101', name: "۲۲۷ زنانه", pack: "۲۴ زوج", price: 1012000 },
+                { id: 'p102', name: "مایا زنانه", pack: "۱۶ زوج", price: 1903000 },
+                { id: 'p103', name: "مایا میانه", pack: "۱۲ زوج", price: 1606000 },
+                { id: 'p104', name: "مایا دخترانه", pack: "۱۲ زوج", price: 1463000 },
+                { id: 'p105', name: "کراکس پرنسا زنانه", pack: "۱۲ زوج", price: 2783000 },
+                { id: 'p106', name: "لتو زنانه", pack: "۱۶ زوج", price: 1419000 },
+                { id: 'p107', name: "ملوس زنانه", pack: "۱۲ زوج", price: 2167000 },
+                { id: 'p108', name: "خپل زنانه", pack: "۱۲ زوج", price: 4400000 },
+                { id: 'p109', name: "ایموجی زنانه", pack: "۱۲ زوج", price: 2167000 },
+                { id: 'p110', name: "حلزونی میانه", pack: "۱۵ زوج", price: 1155000 },
+                { id: 'p111', name: "ترمه انگشتی زنانه پلاس", pack: "۲۴ زوج", price: 1232000 },
+                { id: 'p112', name: "حلزونی بچه گانه", pack: "۱۵ زوج", price: 1067000 },
+                { id: 'p113', name: "ندا زنانه", pack: "۱۶ زوج", price: 1870000 },
+                { id: 'p114', name: "کالج نقلی", pack: "۱۲ زوج", price: 704000 },
+                { id: 'p115', name: "ندا میانه", pack: "۱۶ زوج", price: 1551000 },
+                { id: 'p116', name: "مینیون میانه", pack: "۱۲ زوج", price: 2959000 },
+                { id: 'p117', name: "ندا دخترانه", pack: "۱۶ زوج", price: 1397000 },
+                { id: 'p118', name: "آرشین پسرانه", pack: "۱۵ زوج", price: 1144000 },
+                { id: 'p119', name: "آرشین بچه گانه", pack: "۱۵ زوج", price: 1067000 },
+                { id: 'p120', name: "تدی زنانه پلاس", pack: "۱۲ زوج", price: 2210000 },
+                { id: 'p121', name: "نیکی زنانه", pack: "۱۶ زوج", price: 1870000 },
+                { id: 'p122', name: "آرشین نقلی", pack: "۱۵ زوج", price: 979000 },
+                { id: 'p123', name: "نانا بچه گانه", pack: "۱۶ زوج", price: 1210000 },
+                { id: 'p124', name: "نیکی دخترانه", pack: "۱۶ زوج", price: 1518000 },
+                { id: 'p125', name: "کراکس پاریس زنانه", pack: "۱۲ زوج", price: 2321000 },
+                { id: 'p126', name: "نانا نقلی", pack: "۱۶ زوج", price: 1144000 },
+                { id: 'p127', name: "فندق زنانه", pack: "۱۲ زوج", price: 2772000 },
+                { id: 'p128', name: "نیکا زنانه", pack: "۱۶ زوج", price: 1903000 },
+                { id: 'p129', name: "مانلی میانه", pack: "۱۲ زوج", price: 1287000 },
+                { id: 'p130', name: "نیکا میانه", pack: "۱۲ زوج", price: 1606000 },
+                { id: 'p131', name: "ویشکا زنانه", pack: "۱۶ زوج", price: 1903000 },
+                { id: 'p132', name: "نیکا دخترانه", pack: "۱۲ زوج", price: 1463000 },
+                { id: 'p133', name: "ویشکا میانه", pack: "۱۲ زوج", price: 1606000 },
+                { id: 'p134', name: "کراکس ۳۰۸ میانه", pack: "۱۶ زوج", price: 2970000 },
+                { id: 'p135', name: "ویشکا دخترانه", pack: "۱۲ زوج", price: 1463000 },
+                { id: 'p136', name: "صندل کارن زنانه", pack: "۱۶ زوج", price: 1650000 },
+                { id: 'p137', name: "آتوسا زنانه", pack: "۱۶ زوج", price: 1529000 },
+                { id: 'p138', name: "هیراد پسرانه", pack: "۱۵ زوج", price: 2530000 },
+                { id: 'p139', name: "آوین انگشتی زنانه", pack: "۱۲ زوج", price: 2233000 },
+                { id: 'p140', name: "آوینا زنانه", pack: "۱۶ زوج", price: 1529000 },
+                { id: 'p141', name: "آنوشا انگشتی زنانه", pack: "۱۶ زوج", price: 1529000 },
+                { id: 'p142', name: "هیون زنانه", pack: "۱۲ زوج", price: 2761000 },
+                { id: 'p143', name: "کاتیا زنانه", pack: "۱۶ زوج", price: 2211000 },
+                { id: 'p144', name: "هیون انگشتی زنانه", pack: "۱۲ زوج", price: 2761000 },
+                { id: 'p145', name: "کراکس هانی پسرانه", pack: "۱۶ زوج", price: 2354000 },
+                { id: 'p146', name: "هایلین زنانه", pack: "۱۲ زوج", price: 2761000 },
+                { id: 'p147', name: "کراکس هانی بچه", pack: "۱۶ زوج", price: 2222000 },
+                { id: 'p148', name: "آیناز زنانه", pack: "۱۲ زوج", price: 2123000 },
+                { id: 'p149', name: "کراکس هانی نقلی", pack: "۱۶ زوج", price: 2035000 },
+                { id: 'p150', name: "بارلی پسرانه", pack: "۱۲ زوج", price: 2134000 },
+                { id: 'p151', name: "جیپ مردانه", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p152', name: "بارلی بچه گانه", pack: "۱۲ زوج", price: 1980000 },
+                { id: 'p153', name: "مونیخ مردانه", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p154', name: "صندل کارن میانه", pack: "۱۶ زوج", price: 1529000 },
+                { id: 'p155', name: "رئال مردانه", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p156', name: "صندل کارن دخترانه", pack: "۱۶ زوج", price: 1353000 },
+                { id: 'p157', name: "کراکس الماس", pack: "۱۲ زوج", price: 3212000 },
+                { id: 'p158', name: "دراگون زنانه", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p159', name: "الماس ۳۲۰", pack: "۱۲ زوج", price: 3212000 },
+                { id: 'p160', name: "دراگون میانه", pack: "۱۶ زوج", price: 1595000 },
+                { id: 'p161', name: "کراکس ۲۱۵ مردانه", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p162', name: "دراگون بچه گانه", pack: "۱۶ زوج", price: 1254000 },
+                { id: 'p163', name: "آهو زنانه", pack: "۱۲ زوج", price: 1705000 },
+                { id: 'p164', name: "آرسام پسرانه", pack: "۱۶ زوج", price: 2244000 },
+                { id: 'p165', name: "کراکس پگاه زنانه", pack: "۱۲ زوج", price: 3025000 },
+                { id: 'p166', name: "آرسام بچه گانه", pack: "۱۶ زوج", price: 2035000 },
+                { id: 'p167', name: "المیرا زنانه", pack: "۱۶ زوج", price: 1738000 },
+                { id: 'p168', name: "هیبا زنانه", pack: "۱۲ زوج", price: 2650000 },
+                { id: 'p169', name: "نایس زنانه", pack: "۱۶ زوج", price: 1870000 },
+                { id: 'p170', name: "نایس دخترانه", pack: "۱۶ زوج", price: 1518000 },
+                { id: 'p171', name: "بگ آلیس بزرگ", pack: "۱ عدد", price: 6160000 },
+                { id: 'p172', name: "کژال زنانه", pack: "۱۶ زوج", price: 1595000 },
+                { id: 'p173', name: "بگ آلیس کوچک", pack: "۱ عدد", price: 4840000 },
+                { id: 'p174', name: "تک شاخ پسرانه", pack: "۱۲ زوج", price: 1606000 },
+                { id: 'p175', name: "بگ آنا", pack: "۱ عدد", price: 4180000 },
+                { id: 'p176', name: "تک شاخ بچه گانه", pack: "۱۲ زوج", price: 1474000 },
+                { id: 'p177', name: "تینا زنانه", pack: "۱۶ زوج", price: 1914000 },
+                { id: 'p178', name: "تک شاخ نقلی", pack: "۱۲ زوج", price: 1364000 },
+                { id: 'p179', name: "هپی زنانه", pack: "۱۶ زوج", price: 2035000 },
+                { id: 'p180', name: "بانی زنانه", pack: "۱۶ زوج", price: 2904000 },
+                { id: 'p181', name: "هپی میانه", pack: "۱۶ زوج", price: 1760000 },
+                { id: 'p182', name: "بانی میانه", pack: "۱۲ زوج", price: 2574000 },
+                { id: 'p183', name: "هپی دخترانه", pack: "۱۶ زوج", price: 1540000 },
+                { id: 'p184', name: "بانی دخترانه", pack: "۱۲ زوج", price: 2189000 },
+                { id: 'p185', name: "کراکس بنیتا زنانه", pack: "۱۲ زوج", price: 2600000 },
+                { id: 'p186', name: "آیدا زنانه", pack: "۱۲ زوج", price: 3025000 },
+                { id: 'p187', name: "کراکس پرینگلز زنانه", pack: "۱۲ زوج", price: 3729000 },
+                { id: 'p188', name: "نارگیل بچه گانه", pack: "۱۶ زوج", price: 2222000 },
+                { id: 'p189', name: "بافتی انگشتی مردانه", pack: "۱۶ زوج", price: 1749000 },
+                { id: 'p190', name: "بافتی انگشتی زنانه", pack: "۱۶ زوج", price: 1529000 },
+                { id: 'p191', name: "صندل بافتی زنانه", pack: "۱۲ زوج", price: 2156000 },
+                { id: 'p192', name: "رها میانه / بچه گانه", pack: "۱۵ زوج", price: 1859000 },
+                { id: 'p193', name: "آرمین پسرانه", pack: "۱۵ زوج", price: 1496000 },
+                { id: 'p194', name: "آرمین بچه گانه", pack: "۱۵ زوج", price: 1364000 },
+                { id: 'p195', name: "آرمین نقلی", pack: "۱۵ زوج", price: 1265000 },
+                { id: 'p196', name: "صندل لاله زنانه", pack: "۱۶ زوج", price: 1892000 },
+                { id: 'p197', name: "شبنم زنانه", pack: "۱۲ زوج", price: 2123000 },
+                { id: 'p198', name: "کوسه زنانه", pack: "۱۲ زوج", price: 1749000 },
+                { id: 'p199', name: "تاپ کراکس مردانه", pack: "۱۲ زوج", price: 3289000 },
+                { id: 'p200', name: "ماندانا زنانه", pack: "۱۶ زوج", price: 1705000 },
+                { id: 'p201', name: "آیس پک زنانه", pack: "۱۶ زوج", price: 1903000 },
+                { id: 'p202', name: "کراکس ویدا زنانه", pack: "۱۶ زوج", price: 2739000 },
+                { id: 'p203', name: "آیسان زنانه", pack: "۱۲ زوج", price: 2230000 },
+                { id: 'p204', name: "آرامیس زنانه", pack: "۱۲ زوج", price: 2230000 },
+                { id: 'p205', name: "ترنج زنانه", pack: "۱۶ زوج", price: 2012000 },
+                { id: 'p206', name: "مک کویین پسرانه", pack: "۱۶ زوج", price: 1990000 },
+                { id: 'p207', name: "نقره زنانه", pack: "۱۲ زوج", price: 2230000 },
+                { id: 'p208', name: "مک کویین بچه گانه", pack: "۱۶ زوج", price: 1890000 },
+                { id: 'p209', name: "باب اسفنجی میانه", pack: "۱۲ زوج", price: 1730000 },
+                { id: 'p210', name: "کراکس چشمک زنانه", pack: "۱۲ زوج", price: 3729000 },
+                { id: 'p211', name: "کایلی زنانه", pack: "۱۶ زوج", price: 1490000 },
+                { id: 'p212', name: "باب اسفنجی بچه گانه", pack: "۱۲ زوج", price: 1560000 },
+                { id: 'p213', name: "ساشا مردانه", pack: "۱۶ زوج", price: 2290000 },
+                { id: 'p214', name: "کراکس دلوین میانه", pack: "۱۲ زوج", price: 2970000 },
+                { id: 'p215', name: "جیکو زنانه", pack: "۱۶ زوج", price: 1639000 },
+                { id: 'p216', name: "سلنا زنانه", pack: "۱۶ زوج", price: 1870000 },
+                { id: 'p217', name: "جیکو میانه", pack: "۱۲ زوج", price: 1465000 },
+                { id: 'p218', name: "سلنا میانه", pack: "۱۶ زوج", price: 1551000 },
+                { id: 'p219', name: "جیکو دخترانه", pack: "۱۲ زوج", price: 1255000 },
+                { id: 'p220', name: "سلنا دخترانه", pack: "۱۶ زوج", price: 1397000 },
+                { id: 'p221', name: "استخری مردانه", pack: "۱۶ زوج", price: 1400000 },
+                { id: 'p222', name: "زنانه LOVE", pack: "۱۶ زوج", price: 2050000 },
+                { id: 'p223', name: "بگ ستاره دریایی بزرگ", pack: "۴ عدد", price: 6160000 },
+                { id: 'p224', name: "کراکس ۲۱۶ مردانه", pack: "۱۶ زوج", price: 1850000 },
+                { id: 'p225', name: "ایسلندی مردانه", pack: "۱۶ زوج", price: 1815000 },
+                { id: 'p226', name: "بگ ستاره دریایی کوچک", pack: "۴ عدد", price: 4840000 },
+                { id: 'p227', name: "بگ کرومی کوچک", pack: "۴ عدد", price: 4840000 },
+                { id: 'p228', name: "لوئیس بچه گانه", pack: "۱۶ زوج", price: 2222000 },
+                { id: 'p229', name: "برامبل بچه گانه", pack: "۱۶ زوج", price: 1606000 },
+                { id: 'p230', name: "پوپک زنانه", pack: "۱۲ زوج", price: 2100000 },
+                { id: 'p231', name: "برامبل نقلی", pack: "۱۶ زوج", price: 1496000 },
+                { id: 'p232', name: "بگ ماری", pack: "۱ عدد", price: 2490000 },
+                { id: 'p233', name: "جولی زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'p234', name: "ماهک زنانه", pack: "۱۲ زوج", price: 1740000 },
+                { id: 'p235', name: "جولی دخترانه", pack: "۱۶ زوج", price: 1618000 },
+                { id: 'p236', name: "هوگو زنانه", pack: "۱۲ زوج", price: 4150000 },
+                { id: 'p237', name: "مل مل", pack: "۱۲ زوج", price: 4150000 },
+                { id: 'p238', name: "هیلاری زنانه", pack: "۱۲ زوج", price: 4390000 },
+                { id: 'p239', name: "یونیکورن زنانه", pack: "۱۲ زوج", price: 3990000 },
+                { id: 'p240', name: "الیوت", pack: "۱۲ زوج", price: 4890000 },
+                { id: 'p241', name: "بابانوئل زنانه", pack: "۱۲ زوج", price: 4150000 },
+                { id: 'p242', name: "یونیکورن میانه", pack: "۱۲ زوج", price: 3690000 },
+                { id: 'p243', name: "یونیکورن دخترانه", pack: "۱۲ زوج", price: 3390000 },
+                { id: 'p244', name: "گیپوری زنانه", pack: "۱۲ زوج", price: 2890000 },
+                { id: 'p245', name: "پاندا زنانه", pack: "۱۲ زوج", price: 2990000 },
+                { id: 'p246', name: "لبوبو پسرانه", pack: "۱۶ زوج", price: 1990000 },
+                { id: 'p247', name: "پانیا زنانه", pack: "۱۲ زوج", price: 2739000 },
+                { id: 'p248', name: "لیویو بچه گانه", pack: "۱۶ زوج", price: 1790000 },
+                { id: 'p249', name: "لبوبو نقلی", pack: "۱۶ زوج", price: 1590000 },
+                { id: 'p250', name: "لنا زنانه", pack: "۱۶ زوج", price: 1914000 },
+                { id: 'p251', name: "نونا زنانه", pack: "۱۶ زوج", price: 1890000 },
+                { id: 'p252', name: "تام و جری بچه گانه", pack: "۱۶ زوج", price: 1606000 },
+                { id: 'p253', name: "تام و جری نقلی", pack: "۱۶ زوج", price: 1496000 },
+                { id: 'p254', name: "آیلار زنانه", pack: "۱ زوج", price: 1990000 },
+                { id: 'p255', name: "جردن مردانه", pack: "۱۶ زوج", price: 1870000 },
+                { id: 'p256', name: "لبوبو زنانه", pack: "۱ زوج", price: 1890000 },
+                { id: 'p257', name: "تارا زنانه", pack: "۱۲ زوج", price: 2561000 },
+                { id: 'p258', name: "لیویو میانه", pack: "۱۶ زوج", price: 1650000 },
+                { id: 'p259', name: "توران زنانه", pack: "۱۲ زوج", price: 2561000 },
+                { id: 'p260', name: "لیویو دخترانه", pack: "۱۶ زوج", price: 1470000 },
+                { id: 'p261', name: "توران انگشتی زنانه", pack: "۱۲ زوج", price: 2561000 },
+                { id: 'p262', name: "اوزاکا آدیداس مردانه", pack: "۱۶ زوج", price: 1990000 }
+            ],
+            zeytoon: [
+                { id: 'z1', name: "دامون مردانه", pack: "۱۲ زوج", price: 2900000 },
+                { id: 'z2', name: "ملودی زنانه", pack: "۱۶ زوج", price: 1610000 },
+                { id: 'z3', name: "ولنتاین زنانه", pack: "۱۲ زوج", price: 2530000 },
+                { id: 'z4', name: "پرو مرد جردن بوما نایک ادیداس", pack: "۱۶ زوج", price: 3320000 },
+                { id: 'z5', name: "دامون زنانه", pack: "۱۶ زوج", price: 2750000 },
+                { id: 'z6', name: "ملودی پسرانه", pack: "۲۴ زوج", price: 1490000 },
+                { id: 'z7', name: "گلدن پرنسس زنانه", pack: "۱۲ زوج", price: 2270000 },
+                { id: 'z8', name: "پرو میانه جردن بوما / نایک ادیداس", pack: "۱۶ زوج", price: 3100000 },
+                { id: 'z9', name: "گلدن دامون زنانه", pack: "۱۶ زوج", price: 2990000 },
+                { id: 'z10', name: "ملودی نقلی", pack: "۱۸ زوج", price: 1300000 },
+                { id: 'z11', name: "پرنسس استیکر زن", pack: "۱۲ زوج", price: 1970000 },
+                { id: 'z12', name: "اسلیم کامفورت مردانه", pack: "۱۶ زوج", price: 2210000 },
+                { id: 'z13', name: "ويدا زنانه", pack: "۱۶ زوج", price: 1750000 },
+                { id: 'z14', name: "ملودی بیبی", pack: "۱۸ زوج", price: 1050000 },
+                { id: 'z15', name: "پرنسس بیسکوییتی زنانه", pack: "۱۲ زوج", price: 1970000 },
+                { id: 'z16', name: "اسلیم کامفورت میانه", pack: "۱۶ زوج", price: 2110000 },
+                { id: 'z17', name: "لیدا دخترانه", pack: "۲۴ زوج", price: 1560000 },
+                { id: 'z18', name: "ملودی نایکی پسرانه", pack: "۲۴ زوج", price: 1490000 },
+                { id: 'z19', name: "پرنسس استیکر دخترانه", pack: "۱۶ زوج", price: 1730000 },
+                { id: 'z20', name: "اسلیم آدیداس مردانه", pack: "۱۶ زوج", price: 2210000 },
+                { id: 'z21', name: "لیدا بچگانه", pack: "۱۶ زوج", price: 1510000 },
+                { id: 'z22', name: "ملودی نایکی نقلی", pack: "۱۸ زوج", price: 1300000 },
+                { id: 'z23', name: "لاکچری استیکر زنانه", pack: "۱۶ زوج", price: 1610000 },
+                { id: 'z24', name: "اسلیم آدیداس میانه", pack: "۱۶ زوج", price: 2110000 },
+                { id: 'z25', name: "فراگ زنانه", pack: "۱۶ زوج", price: 1690000 },
+                { id: 'z26', name: "ملودی نایکی بیبی", pack: "۱۸ زوج", price: 1050000 },
+                { id: 'z27', name: "گلدن لوتوس / روشا زنانه", pack: "۱۲ زوج", price: 2810000 },
+                { id: 'z28', name: "تانگو مردانه", pack: "۱۶ زوج", price: 2350000 },
+                { id: 'z29', name: "فراگ دخترانه", pack: "۱۶ زوج", price: 1560000 },
+                { id: 'z30', name: "ملودی پتی بور زنانه", pack: "۱۶ زوج", price: 1720000 },
+                { id: 'z31', name: "روشا لوتوس پاپیون زنانه", pack: "۱۲ زوج", price: 2810000 },
+                { id: 'z32', name: "تانگو زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z33', name: "پاتریک دخترانه", pack: "۱۶ زوج", price: 1300000 },
+                { id: 'z34', name: "ملودی ریبن / تدی زنانه", pack: "۱۶ زوج", price: 1610000 },
+                { id: 'z35', name: "لوتوس / روشا استیکر زنانه", pack: "۱۲ زوج", price: 2810000 },
+                { id: 'z36', name: "اسنو مردانه", pack: "۱۶ زوج", price: 2350000 },
+                { id: 'z37', name: "پاتریک بچگانه", pack: "۱۶ زوج", price: 1170000 },
+                { id: 'z38', name: "ملودی میکی موس رویاه", pack: "۱۶ زوج", price: 1610000 },
+                { id: 'z39', name: "کاسپین مردانه", pack: "۱۲ زوج", price: 1600000 },
+                { id: 'z40', name: "اسنو زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z41', name: "توی استوری دخترانه", pack: "۱۶ زوج", price: 1300000 },
+                { id: 'z42', name: "ملودی رنگین کمان زنانه", pack: "۱۶ زوج", price: 1610000 },
+                { id: 'z43', name: "كاسبين زنانه", pack: "۱۶ زوج", price: 1490000 },
+                { id: 'z44', name: "هوم مردانه", pack: "۱۶ زوج", price: 2350000 },
+                { id: 'z45', name: "توی استوری بچگانه", pack: "۱۶ زوج", price: 1170000 },
+                { id: 'z46', name: "ملودی رنگین کمان دخترانه", pack: "۲۴ زوج", price: 1490000 },
+                { id: 'z47', name: "کاسپین دخترانه پسرانه", pack: "۲۴ زوج", price: 1050000 },
+                { id: 'z48', name: "هوم زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z49', name: "مارينا زنانه", pack: "۱۶ زوج", price: 2210000 },
+                { id: 'z50', name: "ملودی رنگین کمان نقلی", pack: "۱۸ زوج", price: 1300000 },
+                { id: 'z51', name: "كاسبين نقلی", pack: "۱۸ زوج", price: 960000 },
+                { id: 'z52', name: "ام او مردانه", pack: "۱۶ زوج", price: 2350000 },
+                { id: 'z53', name: "کتی زنانه", pack: "۱۶ زوج", price: 2330000 },
+                { id: 'z54', name: "ملودی رنگین کمان بیبی", pack: "۱۸ زوج", price: 1050000 },
+                { id: 'z55', name: "کاسپین انگشتی مردانه", pack: "۱۲ زوج", price: 1490000 },
+                { id: 'z56', name: "تیک تاک مردانه", pack: "۱۶ زوج", price: 2350000 },
+                { id: 'z57', name: "روژین زنانه", pack: "۱۶ زوج", price: 1770000 },
+                { id: 'z58', name: "ملودی گربه زنانه", pack: "۱۶ زوج", price: 1610000 },
+                { id: 'z59', name: "کاسپین انگشتی زنانه", pack: "۱۶ زوج", price: 1380000 },
+                { id: 'z60', name: "تیک تاک زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z61', name: "دیور زنانه", pack: "۱۶ زوج", price: 1790000 },
+                { id: 'z62', name: "ملودی گربه دخترانه", pack: "۲۴ زوج", price: 1490000 },
+                { id: 'z63', name: "گلدن کراکس باشنه دار زنانه", pack: "۱۲ زوج", price: 2810000 },
+                { id: 'z64', name: "یونیک مردانه", pack: "۱۶ زوج", price: 2350000 },
+                { id: 'z65', name: "ساحلی انگشتی زنانه", pack: "۱۶ زوج", price: 1400000 },
+                { id: 'z66', name: "ملودی گربه نقلی", pack: "۱۸ زوج", price: 1300000 },
+                { id: 'z67', name: "کراکس پاشنه دار زنانه", pack: "۱۲ زوج", price: 2520000 },
+                { id: 'z68', name: "یونیک زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z69', name: "نایس استخری زنانه", pack: "۱۶ زوج", price: 1900000 },
+                { id: 'z70', name: "ملودی گربه بیبی", pack: "۱۸ زوج", price: 1050000 },
+                { id: 'z71', name: "آیدا کراکس زنانه", pack: "۱۲ زوج", price: 3630000 },
+                { id: 'z72', name: "اسلیپر مردانه", pack: "۱۶ زوج", price: 2350000 },
+                { id: 'z73', name: "مانگو زنانه", pack: "۱۲ زوج", price: 2480000 },
+                { id: 'z74', name: "ملودی توت فرنگی زنانه", pack: "۱۶ زوج", price: 1610000 },
+                { id: 'z75', name: "صندل کراکس مردانه", pack: "۱۲ زوج", price: 2920000 },
+                { id: 'z76', name: "اسلیپر زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z77', name: "روتانا زنانه", pack: "۱۲ زوج", price: 2830000 },
+                { id: 'z78', name: "ملودی توت فرنگی دخترانه", pack: "۲۴ زوج", price: 1490000 },
+                { id: 'z79', name: "صندل کراکس زنانه", pack: "۱۶ زوج", price: 2720000 },
+                { id: 'z80', name: "رولت مردانه", pack: "۱۶ زوج", price: 2350000 },
+                { id: 'z81', name: "ريحانا زنانه", pack: "۱۸ زوج", price: 1710000 },
+                { id: 'z82', name: "ملودی توت فرنگی نقلی", pack: "۱۸ زوج", price: 1300000 },
+                { id: 'z83', name: "کراکس مردانه", pack: "۱۲ زوج", price: 1990000 },
+                { id: 'z84', name: "رولت زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z85', name: "سارا نیکا زنانه", pack: "۱۶ زوج", price: 3480000 },
+                { id: 'z86', name: "ملودی توت فرنگی بیبی", pack: "۱۸ زوج", price: 1050000 },
+                { id: 'z87', name: "کراکس زنانه", pack: "۱۶ زوج", price: 1880000 },
+                { id: 'z88', name: "چروک مردانه", pack: "۱۶ زوج", price: 2350000 },
+                { id: 'z89', name: "سامبا مردانه", pack: "۱۲ زوج", price: 2060000 },
+                { id: 'z90', name: "ملودی استیکر پسرانه", pack: "۲۴ زوج", price: 1490000 },
+                { id: 'z91', name: "کراکس استیکر مردانه", pack: "۱۲ زوج", price: 2180000 },
+                { id: 'z92', name: "چروک زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z93', name: "ساميا ميانه", pack: "۱۲ زوج", price: 1830000 },
+                { id: 'z94', name: "ملودی استیکر نقلی", pack: "۱۸ زوج", price: 1300000 },
+                { id: 'z95', name: "کراکس استیکر زنانه", pack: "۱۶ زوج", price: 2050000 },
+                { id: 'z96', name: "تدى زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z97', name: "هلیوم زنانه", pack: "۱۲ زوج", price: 2590000 },
+                { id: 'z98', name: "ملودی استیکر بیبی", pack: "۱۸ زوج", price: 1050000 },
+                { id: 'z99', name: "کراکس استیکر پسرانه", pack: "۲۴ زوج", price: 1620000 },
+                { id: 'z100', name: "ندی دخترانه", pack: "۲۴ زوج", price: 1740000 },
+                { id: 'z101', name: "ونس مرانه", pack: "۱۲ زوج", price: 2900000 },
+                { id: 'z102', name: "ملودی سه بعدی پسرانه", pack: "۲۴ زوج", price: 1610000 },
+                { id: 'z103', name: "کراکس استیکر نقلی", pack: "۱۸ زوج", price: 1390000 },
+                { id: 'z104', name: "تدى نقلى", pack: "۲۴ زوج", price: 1560000 },
+                { id: 'z105', name: "دراگون مردانه", pack: "۱۲ زوج", price: 2900000 },
+                { id: 'z106', name: "ملودی سه بعدی نقلی", pack: "۱۸ زوج", price: 1410000 },
+                { id: 'z107', name: "کراکس استیکر بیبی", pack: "۱۸ زوج", price: 1210000 },
+                { id: 'z108', name: "بیر زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z109', name: "اکونومی مردانه", pack: "۱۶ زوج", price: 1420000 },
+                { id: 'z110', name: "ملودی سه بعدی بیبی", pack: "۱۸ زوج", price: 1170000 },
+                { id: 'z111', name: "کراکس پاترول بچگانه", pack: "۱۶ زوج", price: 1390000 },
+                { id: 'z112', name: "بیر دخترانه", pack: "۲۴ زوج", price: 1740000 },
+                { id: 'z113', name: "300 اسلیم مردانه", pack: "۱۶ زوج", price: 3730000 },
+                { id: 'z114', name: "ملودی پاترول پسرانه", pack: "۲۴ زوج", price: 1490000 },
+                { id: 'z115', name: "اکو کراکس مردانه", pack: "۱۲ زوج", price: 2900000 },
+                { id: 'z116', name: "بیر نقلی", pack: "۲۴ زوج", price: 1560000 },
+                { id: 'z117', name: "200 برو مردانه", pack: "۱۶ زوج", price: 4370000 },
+                { id: 'z118', name: "ملودی پاترول بچگانه", pack: "۱۶ زوج", price: 1300000 },
+                { id: 'z119', name: "گلدن هوکا کراکس زنانه", pack: "۱۲ زوج", price: 3700000 },
+                { id: 'z120', name: "دایان زنانه", pack: "۱۶ زوج", price: 1970000 },
+                { id: 'z121', name: "بالی استخری مردانه", pack: "۱۶ زوج", price: 1790000 },
+                { id: 'z122', name: "تاتی نقلی", pack: "۱۸ زوج", price: 1190000 },
+                { id: 'z123', name: "هوكا كراكس زنانه", pack: "۱۲ زوج", price: 3630000 },
+                { id: 'z124', name: "دایان دخترانه", pack: "۱۶ زوج", price: 1740000 },
+                { id: 'z125', name: "ليون استیکر / جایی مردانه", pack: "۱۲ زوج", price: 2900000 },
+                { id: 'z126', name: "تاتی بیبی", pack: "۱۸ زوج", price: 1110000 },
+                { id: 'z127', name: "هوكا كراكس بلاس زنانه", pack: "۱۲ زوج", price: 3630000 },
+                { id: 'z128', name: "دایان نقلی", pack: "۱۶ زوج", price: 1560000 },
+                { id: 'z129', name: "الكسوس مردانه", pack: "۱۲ زوج", price: 3360000 },
+                { id: 'z130', name: "تاتی سه بعدی نقلی", pack: "۱۸ زوج", price: 1320000 },
+                { id: 'z131', name: "فلای کراکس زنانه", pack: "۱۶ زوج", price: 3240000 },
+                { id: 'z132', name: "کیوت / اسپیس زنانه", pack: "۱۸ زوج", price: 1970000 },
+                { id: 'z133', name: "دیاموند مردانه", pack: "۱۲ زوج", price: 1820000 },
+                { id: 'z134', name: "تاتی سه بعدی بیبی", pack: "۱۸ زوج", price: 1230000 },
+                { id: 'z135', name: "فلای کراکس دخترانه", pack: "۱۶ زوج", price: 2900000 },
+                { id: 'z136', name: "کیوت / اسپیس دخترانه", pack: "۲۴ زوج", price: 1740000 },
+                { id: 'z137', name: "رولکس مردانه", pack: "۱۶ زوج", price: 1730000 },
+                { id: 'z138', name: "تاتی خرسی نقلی", pack: "۱۸ زوج", price: 1320000 },
+                { id: 'z139', name: "فلای کراکس بچگانه", pack: "۱۶ زوج", price: 2700000 },
+                { id: 'z140', name: "کیوت / اسپیس نقلی", pack: "۲۴ زوج", price: 1560000 },
+                { id: 'z141', name: "سوپر استار مردانه", pack: "۱۲ زوج", price: 1770000 },
+                { id: 'z142', name: "تاتی خرسی بیبی", pack: "۱۸ زوج", price: 1230000 },
+                { id: 'z143', name: "کراکس گرافیک مردانه", pack: "۱۲ زوج", price: 3710000 },
+                { id: 'z144', name: "گودنس / سوییت زنانه", pack: "۱۸ زوج", price: 1970000 },
+                { id: 'z145', name: "سافت آدیداس مردانه", pack: "۱۸ زوج", price: 1310000 },
+                { id: 'z146', name: "تاتی استیکر نقلی", pack: "۱۸ زوج", price: 1320000 },
+                { id: 'z147', name: "کراکس گرافیک زنانه", pack: "۱۲ زوج", price: 3480000 },
+                { id: 'z148', name: "گودنس / سوییت دخترانه", pack: "۲۴ زوج", price: 1740000 },
+                { id: 'z149', name: "سافت آدیداس میانه", pack: "۲۴ زوج", price: 1190000 },
+                { id: 'z150', name: "تاتی استیکر بیبی", pack: "۱۸ زوج", price: 1230000 },
+                { id: 'z151', name: "کراکس جونیور بچگانه", pack: "۱۶ زوج", price: 2300000 },
+                { id: 'z152', name: "گودنس / سوییت نقلی", pack: "۲۴ زوج", price: 1560000 },
+                { id: 'z153', name: "سافت آدیداس پسرانه", pack: "۲۴ زوج", price: 1070000 },
+                { id: 'z154', name: "تاتی استیکر چرخشی نقلی", pack: "۱۶ زوج", price: 1400000 },
+                { id: 'z155', name: "کریسمس مردانه", pack: "۱۲ زوج", price: 2960000 },
+                { id: 'z156', name: "الیت / ربیت زنانه", pack: "۱۸ زوج", price: 1970000 },
+                { id: 'z157', name: "ماکسی بسکت", pack: "۵ زوج", price: 5490000 },
+                { id: 'z158', name: "تاتی استیکر چرخشی بیبی", pack: "۱۶ زوج", price: 1320000 },
+                { id: 'z159', name: "کریمس زنانه", pack: "۱۶ زوج", price: 2840000 },
+                { id: 'z160', name: "الیت / ربیت دخترانه", pack: "۲۴ زوج", price: 1740000 },
+                { id: 'z161', name: "مینی بسکت", pack: "۵ زوج", price: 3920000 },
+                { id: 'z162', name: "کیتو بچگانه", pack: "۱۶ زوج", price: 1100000 },
+                { id: 'z163', name: "کریسمس استیکر زنانه", pack: "۱۶ زوج", price: 3330000 },
+                { id: 'z164', name: "الیت / ربیت نقلی", pack: "۲۴ زوج", price: 1560000 },
+                { id: 'z165', name: "لوکس استخری مردانه", pack: "۱۶ زوج", price: 2330000 },
+                { id: 'z166', name: "مارشال بچگانه", pack: "۱۶ زوج", price: 1170000 },
+                { id: 'z167', name: "زارا مردانه", pack: "۱۲ زوج", price: 1850000 },
+                { id: 'z168', name: "بایجی هپی زنانه", pack: "۱۸ زوج", price: 1970000 },
+                { id: 'z169', name: "شیمارو مردانه", pack: "۱۶ زوج", price: 2480000 },
+                { id: 'z170', name: "جيكو نقلی", pack: "۱۸ زوج", price: 1670000 },
+                { id: 'z171', name: "زارا زنانه", pack: "۱۶ زوج", price: 1660000 },
+                { id: 'z172', name: "پابجی هپی دخترانه", pack: "۲۴ زوج", price: 1740000 },
+                { id: 'z173', name: "بیسبال زنانه", pack: "۱۶ زوج", price: 2120000 },
+                { id: 'z174', name: "جيكو بيبي", pack: "۱۸ زوج", price: 1520000 },
+                { id: 'z175', name: "زارا استیکر زنانه", pack: "۱۶ زوج", price: 1660000 },
+                { id: 'z176', name: "بابجي / هبی نقلی", pack: "۲۱ زوج", price: 1560000 },
+                { id: 'z177', name: "هامون مردانه", pack: "۱۶ زوج", price: 1530000 },
+                { id: 'z178', name: "لودر پسرانه", pack: "۲۴ زوج", price: 1740000 },
+                { id: 'z179', name: "ماتریکس مردانه", pack: "۱۲ زوج", price: 2580000 },
+                { id: 'z180', name: "هالو هلو داگ زنانه", pack: "۱۸ زوج", price: 1970000 },
+                { id: 'z181', name: "هانی بچه گانه", pack: "۲۴ زوج", price: 1670000 },
+                { id: 'z182', name: "لو در نقلی", pack: "۲۴ زوج", price: 1560000 },
+                { id: 'z183', name: "ماتریکس زنانه", pack: "۱۶ زوج", price: 2340000 },
+                { id: 'z184', name: "هالو هلو داگ دخترانه", pack: "۲۴ زوج", price: 1740000 },
+                { id: 'z185', name: "ويد البوبو", pack: "۱۶ زوج", price: 1750000 },
+                { id: 'z186', name: "نونا بچگانه", pack: "۱۶ زوج", price: 1320000 },
+                { id: 'z187', name: "و نیز مردانه", pack: "۱۲ زوج", price: 1990000 },
+                { id: 'z188', name: "هالو هلو داگ نقلی", pack: "۲۴ زوج", price: 1560000 },
+                { id: 'z189', name: "ملودی لبوبو", pack: "۱۶ زوج", price: 1750000 },
+                { id: 'z190', name: "باب داگ بچگانه", pack: "۱۶ زوج", price: 1100000 },
+                { id: 'z191', name: "و نیز زنانه", pack: "۱۶ زوج", price: 1580000 },
+                { id: 'z192', name: "داینو زنانه", pack: "۱۸ زوج", price: 1630000 },
+                { id: 'z193', name: "كارتير / استارباکس زنانه", pack: "۱۲ زوج", price: 3080000 },
+                { id: 'z194', name: "نایکی چاپی / بلاس مردانه", pack: "۱۶ زوج", price: 1560000 },
+                { id: 'z195', name: "داینو دخترانه", pack: "۲۴ زوج", price: 1400000 },
+                { id: 'z196', name: "آلفابت زنانه", pack: "۱۲ زوج", price: 3080000 },
+                { id: 'z197', name: "نایکی چاپی / بلاس میانه", pack: "۱۶ زوج", price: 1200000 },
+                { id: 'z198', name: "داینو نقلی", pack: "۲۴ زوج", price: 1230000 }
+            ],
+            shima: [
+                { id: 's1', name: "دوحه بچه گانه", pack: "نامشخص", price: 2385000 },
+                { id: 's2', name: "سرپایی از میر مردانه", pack: "نامشخص", price: 3252000 },
+                { id: 's3', name: "دوحه پسرانه", pack: "نامشخص", price: 2525000 },
+                { id: 's4', name: "سرپایی استانبول مردانه", pack: "نامشخص", price: 3207000 },
+                { id: 's5', name: "دوحه مردانه", pack: "نامشخص", price: 2804000 },
+                { id: 's6', name: "استانبول میانه", pack: "نامشخص", price: 2735000 },
+                { id: 's7', name: "رابی بچه گانه", pack: "نامشخص", price: 1884000 },
+                { id: 's8', name: "اطلس مردانه", pack: "نامشخص", price: 3252000 },
+                { id: 's9', name: "رابی دخترانه", pack: "نامشخص", price: 2176000 },
+                { id: 's10', name: "اطلس پسرانه", pack: "نامشخص", price: 2560000 },
+                { id: 's11', name: "رابی زنانه", pack: "نامشخص", price: 2533000 },
+                { id: 's12', name: "اطلس میانه", pack: "نامشخص", price: 2954000 },
+                { id: 's13', name: "راد بچه گانه", pack: "نامشخص", price: 1780000 },
+                { id: 's14', name: "الگانت پسرانه طرح نبوک", pack: "نامشخص", price: 2133000 },
+                { id: 's15', name: "راد پسرانه کفی مغز رنگ", pack: "نامشخص", price: 2076000 },
+                { id: 's16', name: "الگانت مردانه طرح نبوک", pack: "نامشخص", price: 3101000 },
+                { id: 's17', name: "راد مردانه کفی مغز رنگ", pack: "نامشخص", price: 2787000 },
+                { id: 's18', name: "الگانت میانه طرح نبوک", pack: "نامشخص", price: 2447000 },
+                { id: 's19', name: "راد میانه کفی مغز رنگ", pack: "نامشخص", price: 2364000 },
+                { id: 's20', name: "المطراش 115 مردانه", pack: "نامشخص", price: 3549000 },
+                { id: 's21', name: "رامبد کارکشی مردانه", pack: "نامشخص", price: 3251000 },
+                { id: 's22', name: "المطراش 117 مردانه", pack: "نامشخص", price: 3251000 },
+                { id: 's23', name: "رامتین مردانه", pack: "نامشخص", price: 3252000 },
+                { id: 's24', name: "المطراش 120 مردانه", pack: "نامشخص", price: 4074000 },
+                { id: 's25', name: "رایان کارکشی مردانه", pack: "نامشخص", price: 3251000 },
+                { id: 's26', name: "المطراش 121 مردانه", pack: "نامشخص", price: 4043000 },
+                { id: 's27', name: "رندال مردانه", pack: "نامشخص", price: 3390000 },
+                { id: 's28', name: "ایلماه دخترانه", pack: "نامشخص", price: 2346000 },
+                { id: 's29', name: "روژا 101 زنانه", pack: "نامشخص", price: 3677000 },
+                { id: 's30', name: "ایلماه زنانه", pack: "نامشخص", price: 2967000 },
+                { id: 's31', name: "روزا 102 زنانه", pack: "نامشخص", price: 3677000 },
+                { id: 's32', name: "ایلماه 3 زنانه", pack: "نامشخص", price: 2967000 },
+                { id: 's33', name: "روژا 103 زنانه", pack: "نامشخص", price: 3677000 },
+                { id: 's34', name: "آتلانتا مردانه کفی مغز رنگ", pack: "نامشخص", price: 3147000 },
+                { id: 's35', name: "رویال 102 زنانه", pack: "نامشخص", price: 3870000 },
+                { id: 's36', name: "آدنا 2 مردانه کفی مغز رنگ", pack: "نامشخص", price: 2847000 },
+                { id: 's37', name: "رویال 103 زنانه", pack: "نامشخص", price: 3870000 },
+                { id: 's38', name: "آدنا بچه گانه", pack: "نامشخص", price: 1707000 },
+                { id: 's39', name: "زمرد 2 زنانه", pack: "نامشخص", price: 2992000 },
+                { id: 's40', name: "سارا زنانه", pack: "نامشخص", price: 3073000 },
+                { id: 's41', name: "آدنا پسرانه", pack: "نامشخص", price: 1927000 },
+                { id: 's42', name: "آدنا مردانه بزرگپا", pack: "نامشخص", price: 3131000 },
+                { id: 's43', name: "ساغر زنانه", pack: "نامشخص", price: 3300000 },
+                { id: 's44', name: "سامیار مردانه طرح نبوک", pack: "نامشخص", price: 3222000 },
+                { id: 's45', name: "آدنا میانه", pack: "نامشخص", price: 2099000 },
+                { id: 's46', name: "آکیم مردانه", pack: "نامشخص", price: 2533000 },
+                { id: 's47', name: "سلین زنانه", pack: "نامشخص", price: 3408000 },
+                { id: 's48', name: "سوفيا زنانه", pack: "نامشخص", price: 3880000 },
+                { id: 's49', name: "اکیم میانه", pack: "نامشخص", price: 2066000 },
+                { id: 's50', name: "باران زنانه جلو بسته", pack: "نامشخص", price: 3919000 },
+                { id: 's51', name: "شبنم زنانه جلو بسته", pack: "نامشخص", price: 3919000 },
+                { id: 's52', name: "باربارا زنانه", pack: "نامشخص", price: 2398000 },
+                { id: 's53', name: "شهاب 2 مردانه", pack: "نامشخص", price: 3101000 },
+                { id: 's54', name: "بندری پسرانه طرح پارچه", pack: "نامشخص", price: 1736000 },
+                { id: 's55', name: "صدف بافتی زنانه", pack: "نامشخص", price: 4046000 },
+                { id: 's56', name: "سرپایی بندری مردانه", pack: "نامشخص", price: 2369000 },
+                { id: 's57', name: "فراز 2 مردانه", pack: "نامشخص", price: 3307000 },
+                { id: 's58', name: "سرپایی بندری میانه", pack: "نامشخص", price: 2053000 },
+                { id: 's59', name: "فرانک بچه گانه", pack: "نامشخص", price: 2252000 },
+                { id: 's60', name: "پارسیان چسبی کارکشی مردانه", pack: "نامشخص", price: 4189000 },
+                { id: 's61', name: "فرانک پسرانه", pack: "نامشخص", price: 2491000 },
+                { id: 's62', name: "پاستور دوکاره مردانه", pack: "نامشخص", price: 3474000 },
+                { id: 's63', name: "فرانک مردانه", pack: "نامشخص", price: 3252000 },
+                { id: 's64', name: "پاستور دوکاره میانه", pack: "نامشخص", price: 3027000 },
+                { id: 's65', name: "فرانک میانه", pack: "نامشخص", price: 2954000 },
+                { id: 's66', name: "پرچمی پسرانه", pack: "نامشخص", price: 2470000 },
+                { id: 's67', name: "فرشاد دوکاره پسرانه طرح نبوک", pack: "نامشخص", price: 2252000 },
+                { id: 's68', name: "پرچمی میانه", pack: "نامشخص", price: 2742000 },
+                { id: 's69', name: "فرشاد دوکاره مردانه طرح نبوک", pack: "نامشخص", price: 3176000 },
+                { id: 's70', name: "پرهام کارکشی مردانه", pack: "نامشخص", price: 3402000 },
+                { id: 's71', name: "فرشاد دوکاره مردانه 47-45", pack: "نامشخص", price: 3376000 },
+                { id: 's72', name: "پروانه بافتی زنانه", pack: "نامشخص", price: 3880000 },
+                { id: 's73', name: "فرشاد دوکاره میانه طرح نبوک", pack: "نامشخص", price: 2511000 },
+                { id: 's74', name: "سرپایی ترنج زنانه", pack: "نامشخص", price: 2235000 },
+                { id: 's75', name: "فلاور زنانه", pack: "نامشخص", price: 4290000 },
+                { id: 's76', name: "سرپایی جمیرا زنانه", pack: "نامشخص", price: 2623000 },
+                { id: 's77', name: "فلور دخترانه", pack: "نامشخص", price: 3131000 },
+                { id: 's78', name: "سرپایی جنیفر زنانه", pack: "نامشخص", price: 3880000 },
+                { id: 's79', name: "فلور زنانه", pack: "نامشخص", price: 4356000 },
+                { id: 's80', name: "جورجیا لا انگشتی زنانه", pack: "نامشخص", price: 3880000 },
+                { id: 's81', name: "فورد کارکشی مردانه", pack: "نامشخص", price: 4189000 },
+                { id: 's82', name: "خورشید زنانه", pack: "نامشخص", price: 2967000 },
+                { id: 's83', name: "قشم مردانه کفی مغز رنگ طرح نبوک", pack: "نامشخص", price: 3283000 },
+                { id: 's84', name: "داریا مردانه", pack: "نامشخص", price: 2999000 },
+                { id: 's85', name: "سرپایی کاترینا زنانه", pack: "نامشخص", price: 3485000 },
+                { id: 's86', name: "کمل مردانه", pack: "نامشخص", price: 3086000 },
+                { id: 's87', name: "کامران 3 مردانه", pack: "نامشخص", price: 3160000 },
+                { id: 's88', name: "کندو بافتی زنانه", pack: "نامشخص", price: 4046000 },
+                { id: 's89', name: "کلارک 2 مردانه", pack: "نامشخص", price: 2952000 },
+                { id: 's90', name: "كوبا 3 مردانه كفى مغز رنگ", pack: "نامشخص", price: 3161000 },
+                { id: 's91', name: "کلارک 2 میانه", pack: "نامشخص", price: 2734000 },
+                { id: 's92', name: "كوبا مردانه 45-47", pack: "نامشخص", price: 3360000 },
+                { id: 's93', name: "کیهان 2 مردانه", pack: "نامشخص", price: 3175000 },
+                { id: 's94', name: "ماری زنانه", pack: "نامشخص", price: 3252000 },
+                { id: 's95', name: "مارنیا زنانه", pack: "نامشخص", price: 3804000 },
+                { id: 's96', name: "ماهور 103 زنانه", pack: "نامشخص", price: 3527000 },
+                { id: 's97', name: "نرگس زنانه", pack: "نامشخص", price: 2384000 },
+                { id: 's98', name: "مبينا زنانه", pack: "نامشخص", price: 4337000 },
+                { id: 's99', name: "نسترن زنانه", pack: "نامشخص", price: 3400000 },
+                { id: 's100', name: "مستر بچه گانه طرح نبوک", pack: "نامشخص", price: 2252000 },
+                { id: 's101', name: "نفیسه زنانه", pack: "نامشخص", price: 3189000 },
+                { id: 's102', name: "مستر پسرانه طرح نبوک", pack: "نامشخص", price: 2323000 },
+                { id: 's103', name: "نکیسا مردانه", pack: "نامشخص", price: 3302000 },
+                { id: 's104', name: "مستر مردانه کفی مغز رنگ", pack: "نامشخص", price: 3295000 },
+                { id: 's105', name: "نیکو زنانه", pack: "نامشخص", price: 2981000 },
+                { id: 's106', name: "مستر میانه طرح نبوک", pack: "نامشخص", price: 2623000 },
+                { id: 's107', name: "نیلا زنانه", pack: "نامشخص", price: 4312000 },
+                { id: 's108', name: "مک کوئین مردانه", pack: "نامشخص", price: 3191000 },
+                { id: 's109', name: "نیوشا زنانه", pack: "نامشخص", price: 3415000 },
+                { id: 's110', name: "مهوا بافتی زنانه", pack: "نامشخص", price: 3880000 },
+                { id: 's111', name: "هانوفر مردانه کفی مغز رنگ", pack: "نامشخص", price: 2804000 },
+                { id: 's112', name: "مودریچ مردانه", pack: "نامشخص", price: 3252000 },
+                { id: 's113', name: "هانوفر 3 بچه گانه طرح نبوک", pack: "نامشخص", price: 1812000 },
+                { id: 's114', name: "مولر مردانه", pack: "نامشخص", price: 3252000 },
+                { id: 's115', name: "هانوفر 3 پسرانه طرح نبوک", pack: "نامشخص", price: 2076000 },
+                { id: 's116', name: "میترا زنانه", pack: "نامشخص", price: 3136000 },
+                { id: 's117', name: "هانوفر 3 میانه طرح نبوک", pack: "نامشخص", price: 2372000 },
+                { id: 's118', name: "میشیگان مردانه", pack: "نامشخص", price: 3333000 },
+                { id: 's119', name: "ویدال مردانه", pack: "نامشخص", price: 3191000 },
+                { id: 's120', name: "میلاد مردانه", pack: "نامشخص", price: 3252000 },
+                { id: 's121', name: "ویکتور مردانه", pack: "نامشخص", price: 3333000 },
+                { id: 's122', name: "ناریکا زنانه", pack: "نامشخص", price: 3189000 },
+                { id: 's123', name: "صندل ستایش زنانه", pack: "نامشخص", price: 2967000 },
+                { id: 's124', name: "سریابی سهند مردانه", pack: "نامشخص", price: 3082000 },
+                { id: 's125', name: "صندل ستایش دخترانه", pack: "نامشخص", price: 2253000 },
+                { id: 's126', name: "سرپایی ایفل مردانه", pack: "نامشخص", price: 3101000 },
+                { id: 's127', name: "صندل جیران زنانه", pack: "نامشخص", price: 3222000 },
+                { id: 's128', name: "دوکاره توماس مردانه", pack: "نامشخص", price: 3735000 },
+                { id: 's129', name: "صندل جیران دخترانه", pack: "نامشخص", price: 2501000 },
+                { id: 's130', name: "سرپایی گیلدا زنانه", pack: "نامشخص", price: 2938000 },
+                { id: 's131', name: "صندل مرسانا 2 زنانه", pack: "نامشخص", price: 3639000 },
+                { id: 's132', name: "صندل آرشیدا زنانه", pack: "نامشخص", price: 4365000 },
+                { id: 's133', name: "صندل چکامه زنانه", pack: "نامشخص", price: 3906000 },
+                { id: 's134', name: "صندل آرشیدا دخترانه", pack: "نامشخص", price: 3296000 },
+                { id: 's135', name: "صندل چکامه دخترانه", pack: "نامشخص", price: 3296000 },
+                { id: 's136', name: "صندل لبخند زنانه", pack: "نامشخص", price: 3894000 },
+                { id: 's137', name: "صندل مرجان زنانه", pack: "نامشخص", price: 3253000 },
+                { id: 's138', name: "صندل لبخند دخترانه", pack: "نامشخص", price: 2967000 },
+                { id: 's139', name: "صندل پاس زنانه", pack: "نامشخص", price: 4365000 },
+                { id: 's140', name: "صندل لبخند بچگانه", pack: "نامشخص", price: 2856000 },
+                { id: 's141', name: "صندل پاس دخترانه", pack: "نامشخص", price: 3296000 },
+                { id: 's142', name: "صندل یاس بچگانه", pack: "نامشخص", price: 2967000 }
+            ],
+            payon: [
+                { id: 'py1', name: "دایاکو استخری مردانه", pack: "۱۶ جفت", price: 1580000 },
+                { id: 'py2', name: "کامفورت مردانه", pack: "۲۰ جفت", price: 1600000 },
+                { id: 'py3', name: "ماکان استخری مردانه", pack: "۱۶ جفت", price: 1580000 },
+                { id: 'py4', name: "وارنا (Varna) زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py5', name: "گلوری زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py6', name: "میلو (Milo) زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py7', name: "الین (Elin) زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py8', name: "مارس استخری مردانه", pack: "۱۶ جفت", price: 1580000 },
+                { id: 'py9', name: "هراز مردانه", pack: "۲۰ جفت", price: 2000000 },
+                { id: 'py10', name: "نیلا انگشتی زنانه", pack: "۲۰ جفت", price: 1500000 },
+                { id: 'py11', name: "برسام میانه", pack: "۱۶ جفت", price: 1450000 },
+                { id: 'py12', name: "دلا دخترانه", pack: "۳۶ جفت", price: 1200000 },
+                { id: 'py13', name: "تدی زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py14', name: "برسام مردانه", pack: "۱۲ جفت", price: 1800000 },
+                { id: 'py15', name: "برسام مردانه مشکی", pack: "۱۲ جفت", price: 1800000 },
+                { id: 'py16', name: "برسام مردانه تک رنگ", pack: "۱۲ جفت", price: 1800000 },
+                { id: 'py17', name: "برسام زنانه", pack: "۱۶ جفت", price: 1700000 },
+                { id: 'py18', name: "آرکا مردانه", pack: "۱۲ جفت", price: 1680000 },
+                { id: 'py19', name: "آرکا مردانه مشکی", pack: "۱۲ جفت", price: 1680000 },
+                { id: 'py20', name: "آرکا مردانه تک رنگ", pack: "۱۲ جفت", price: 1680000 },
+                { id: 'py21', name: "دیاموند مردانه", pack: "۱۶ جفت", price: 1750000 },
+                { id: 'py22', name: "رادو مردانه مشکی", pack: "۱۶ جفت", price: 1950000 },
+                { id: 'py23', name: "دیاموند مردانه مشکی", pack: "۱۶ جفت", price: 1750000 },
+                { id: 'py24', name: "رادو مردانه", pack: "۱۶ جفت", price: 1950000 },
+                { id: 'py25', name: "مارو مردانه", pack: "۲۰ جفت", price: 2000000 },
+                { id: 'py26', name: "دیاموند مردانه تک رنگ", pack: "۱۶ جفت", price: 1750000 },
+                { id: 'py27', name: "پاستیل نقلی", pack: "۲۴ جفت", price: 1500000 },
+                { id: 'py28', name: "برسام چریک مردانه", pack: "۱۲ جفت", price: 2050000 },
+                { id: 'py29', name: "نیلا پلاس انگشتی زنانه", pack: "۲۰ جفت", price: 1500000 },
+                { id: 'py30', name: "دلا دخترانه", pack: "۲۴ جفت", price: 1200000 },
+                { id: 'py31', name: "نایکی مردانه", pack: "۲۰ جفت", price: 1500000 },
+                { id: 'py32', name: "هپی زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py33', name: "هپی مردانه", pack: "۲۰ جفت", price: 2000000 },
+                { id: 'py34', name: "آدیداس (adidas) مردانه", pack: "۲۰ جفت", price: 1500000 },
+                { id: 'py35', name: "کراکس کلاسیک (Classic BALL) مردانه", pack: "۱۶ جفت", price: 2100000 },
+                { id: 'py36', name: "کراکس کلاسیک (Classic Nurse) زنانه", pack: "۲۰ جفت", price: 1950000 },
+                { id: 'py37', name: "نایکی مردانه تک رنگ", pack: "۲۰ جفت", price: 1500000 },
+                { id: 'py38', name: "آدیداس (adidas) مردانه تک رنگ", pack: "۲۰ جفت", price: 1500000 },
+                { id: 'py39', name: "اسپاد مردانه", pack: "۲۴ جفت", price: 1750000 },
+                { id: 'py40', name: "کراکس کلاسیک (Classic BALL) مردانه تک رنگ", pack: "۱۶ جفت", price: 2100000 },
+                { id: 'py41', name: "کراکس کلاسیک (Classic Rubik) مردانه", pack: "۱۶ جفت", price: 2100000 },
+                { id: 'py42', name: "ماشروم میانه", pack: "۲۰ جفت", price: 1900000 },
+                { id: 'py43', name: "ماشروم زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py44', name: "ماشروم بچگانه", pack: "۲۰ جفت", price: 1700000 },
+                { id: 'py45', name: "کراکس کلاسیک (Classic Star) زنانه", pack: "۲۰ جفت", price: 1950000 },
+                { id: 'py46', name: "موچی زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py47', name: "موچی میانه", pack: "۲۰ جفت", price: 1900000 },
+                { id: 'py48', name: "موچی دخترانه", pack: "۲۰ جفت", price: 1700000 },
+                { id: 'py49', name: "کراکس کلاسیک (Classic Nurse) زنانه تک رنگ", pack: "۲۰ جفت", price: 1950000 },
+                { id: 'py50', name: "کراکس کلاسیک (Classic Van) مردانه", pack: "۱۶ جفت", price: 2100000 },
+                { id: 'py51', name: "کراکس کلاسیک (Classic Emoji) زنانه", pack: "۲۰ جفت", price: 1950000 },
+                { id: 'py52', name: "هکتور بچگانه", pack: "۲۴ جفت", price: 1700000 },
+                { id: 'py53', name: "کراکس کلاسیک (Classic GYM) مردانه", pack: "۱۶ جفت", price: 2100000 },
+                { id: 'py54', name: "اوزاکا نایکی مردانه", pack: "۱۶ جفت", price: 1990000 },
+                { id: 'py55', name: "اولگا زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py56', name: "نانا زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py57', name: "برناد زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py58', name: "زارا زنانه", pack: "۲۰ جفت", price: 1950000 },
+                { id: 'py59', name: "مهرسا زنانه", pack: "۱۶ جفت", price: 2200000 },
+                { id: 'py60', name: "نانا میانه", pack: "۲۰ جفت", price: 1900000 },
+                { id: 'py61', name: "نانا دخترانه", pack: "۲۰ جفت", price: 1700000 },
+                { id: 'py62', name: "کراکس پیتر مردانه", pack: "۱۲ جفت", price: 3100000 },
+                { id: 'py63', name: "باربی زنانه", pack: "۱۶ جفت", price: 1900000 },
+                { id: 'py64', name: "آیس کریم ICE CREAM زنانه", pack: "۲۴ جفت", price: 1760000 },
+                { id: 'py65', name: "آیس کریم ICE CREAM میانه", pack: "۲۴ جفت", price: 1570000 },
+                { id: 'py66', name: "آیس کریم ICE CREAM بچگانه", pack: "۲۴ جفت", price: 1430000 },
+                { id: 'py67', name: "لی لی پوت دخترانه", pack: "۲۰ جفت", price: 1900000 },
+                { id: 'py68', name: "لی لی پوت میانه", pack: "۲۰ جفت", price: 2050000 },
+                { id: 'py69', name: "سالمون مردانه", pack: "۱۶ جفت", price: 2150000 },
+                { id: 'py70', name: "شوکوهی بچگانه", pack: "۲۴ جفت", price: 1800000 },
+                { id: 'py71', name: "مهرسا مردانه", pack: "۱۶ جفت", price: 2300000 },
+                { id: 'py72', name: "چیکو زنانه", pack: "۲۴ جفت", price: 1950000 },
+                { id: 'py73', name: "چیکو میانه", pack: "۲۴ جفت", price: 1750000 },
+                { id: 'py74', name: "چیکو دخترانه", pack: "۲۴ جفت", price: 1650000 },
+                { id: 'py75', name: "کراکس ددی مردانه", pack: "۱۶ جفت", price: 2400000 },
+                { id: 'py76', name: "کراکس ددی میانه", pack: "۱۶ جفت", price: 2300000 },
+                { id: 'py77', name: "پینکی دخترانه", pack: "۲۰ جفت", price: 1750000 },
+                { id: 'py78', name: "پینکی میانه", pack: "۲۰ جفت", price: 1950000 },
+                { id: 'py79', name: "پینکی زنانه", pack: "۲۰ جفت", price: 2150000 },
+                { id: 'py80', name: "شانل زنانه", pack: "۲۰ جفت", price: 2100000 },
+                { id: 'py81', name: "کمپینگ مردانه", pack: "۲۰ جفت", price: 2000000 },
+                { id: 'py82', name: "زیمو زنانه", pack: "۲۰ جفت", price: 1950000 }
+            ]
+        };
+
+        // --- APP STATE ---
+        let currentCompany = 'papa';
+        let cart = [];
+        let filters = { search: '', category: 'all', sort: 'default' };
+        let chartInstances = {};
+
+        // --- INIT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadCompanyData();
+        });
+
+        // --- LOGIC ---
+        function switchCompany(company) {
+            currentCompany = company;
+            // Update UI
+            document.querySelectorAll('.company-btn').forEach(btn => btn.classList.remove('active'));
+            const activeBtn = document.querySelector(`.company-btn[data-brand="${company}"]`);
+            if(activeBtn) activeBtn.classList.add('active');
+            
+            resetFilters();
+            loadCompanyData();
+        }
+
+        function loadCompanyData() {
+            const data = DATABASES[currentCompany] || [];
+            
+            // UI Updates
+            const titles = { papa: 'پاپا', zeytoon: 'زیتون', shima: 'شیما', payon: 'پایون' };
+            const colors = { papa: 'text-amber-600', zeytoon: 'text-green-700', shima: 'text-blue-600', payon: 'text-purple-600' };
+            const dates = { papa: '۱۴۰۴/۰۶/۳۰', zeytoon: '۱۴۰۴/۰۷/۱۲', shima: '۱۴۰۴/۰۸/۲۰', payon: '۱۴۰۴/۰۹/۰۸' };
+            
+            document.getElementById('company-name-highlight').textContent = titles[currentCompany];
+            document.getElementById('company-name-highlight').className = `text-2xl font-bold ${colors[currentCompany]}`;
+            document.getElementById('update-date').textContent = `بروزرسانی: ${dates[currentCompany]}`;
+
+            processAndRender(data);
+        }
+
+        function processAndRender(data) {
+            const processed = data.map(item => {
+                let cat = 'سایر';
+                const n = item.name.toLowerCase();
+                if (n.includes('بچ') || n.includes('دختر') || n.includes('پسر') || n.includes('نقل') || n.includes('نوجوان')) cat = 'بچه‌گانه';
+                else if (n.includes('زن')) cat = 'زنانه';
+                else if (n.includes('مرد')) cat = 'مردانه';
+                else if (n.includes('کیف') || n.includes('بگ')) cat = 'کیف';
+                
+                return { ...item, category: cat, priceFmt: item.price.toLocaleString('fa-IR') };
+            });
+
+            // Dashboard
+            const count = processed.length;
+            const prices = processed.map(p => p.price);
+            const avg = count ? Math.round(prices.reduce((a,b)=>a+b,0)/count) : 0;
+            const min = count ? Math.min(...prices) : 0;
+            const max = count ? Math.max(...prices) : 0;
+
+            document.getElementById('total-count').textContent = count.toLocaleString('fa-IR');
+            document.getElementById('avg-price').textContent = avg.toLocaleString('fa-IR');
+            document.getElementById('min-price').textContent = min.toLocaleString('fa-IR');
+            document.getElementById('max-price').textContent = max.toLocaleString('fa-IR');
+
+            renderCharts(processed);
+            renderGrid(processed);
+        }
+
+        function renderCharts(data) {
+            if (chartInstances.cat) chartInstances.cat.destroy();
+            if (chartInstances.price) chartInstances.price.destroy();
+
+            // Categories
+            const cats = {};
+            data.forEach(i => cats[i.category] = (cats[i.category] || 0) + 1);
+            
+            const ctx1 = document.getElementById('categoryChart').getContext('2d');
+            chartInstances.cat = new Chart(ctx1, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(cats),
+                    datasets: [{
+                        data: Object.values(cats),
+                        backgroundColor: ['#3b82f6', '#ec4899', '#f59e0b', '#10b981', '#8b5cf6'],
+                        borderWidth: 0
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { font: { family: 'Vazirmatn' } } } } }
+            });
+
+            // Prices
+            const ranges = { 'کمتر از ۲.۵':0, '۲.۵ تا ۳.۵':0, 'بیشتر از ۳.۵':0 };
+            data.forEach(p => {
+                if(p.price < 2500000) ranges['کمتر از ۲.۵']++;
+                else if(p.price < 3500000) ranges['۲.۵ تا ۳.۵']++;
+                else ranges['بیشتر از ۳.۵']++;
+            });
+
+            const ctx2 = document.getElementById('priceChart').getContext('2d');
+            chartInstances.price = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(ranges),
+                    datasets: [{
+                        label: 'تعداد',
+                        data: Object.values(ranges),
+                        backgroundColor: '#64748b',
+                        borderRadius: 4
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true }, x: { grid: { display: false } } } }
+            });
+        }
+
+        function renderGrid(data) {
+            let filtered = data.filter(item => {
+                const matchSearch = item.name.includes(filters.search);
+                const matchCat = filters.category === 'all' || item.category === filters.category;
+                return matchSearch && matchCat;
+            });
+
+            if (filters.sort === 'price-asc') filtered.sort((a,b) => a.price - b.price);
+            else if (filters.sort === 'price-desc') filtered.sort((a,b) => b.price - a.price);
+
+            const grid = document.getElementById('product-grid');
+            grid.innerHTML = '';
+            document.getElementById('no-results').classList.toggle('hidden', filtered.length > 0);
+
+            filtered.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'bg-white p-4 rounded-xl border border-slate-100 product-card flex flex-col justify-between h-full';
+                
+                let icon = '👟';
+                if(item.category==='زنانه') icon='👠';
+                else if(item.category==='بچه‌گانه') icon='🧸';
+                else if(item.category==='کیف') icon='🎒';
+
+                let btnColor = 'bg-slate-800';
+                if(currentCompany === 'zeytoon') btnColor = 'bg-green-600';
+                if(currentCompany === 'shima') btnColor = 'bg-blue-600';
+                if(currentCompany === 'payon') btnColor = 'bg-purple-600';
+
+                div.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start mb-3">
+                            <span class="text-3xl bg-slate-50 p-2 rounded-lg">${icon}</span>
+                            <span class="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded-md">${item.category}</span>
+                        </div>
+                        <h3 class="font-bold text-slate-800 text-sm mb-1">${item.name}</h3>
+                        <p class="text-xs text-slate-400 mb-4">${item.pack}</p>
+                    </div>
+                    <div class="pt-3 border-t border-slate-50 flex items-center justify-between mt-auto">
+                        <div class="text-slate-700 font-bold">${item.priceFmt} <span class="text-[10px] font-normal text-slate-400">ریال</span></div>
+                        <button onclick="addToCart('${item.id}', '${item.name}', '${item.pack}', ${item.price})" class="${btnColor} text-white w-8 h-8 rounded-lg flex items-center justify-center hover:opacity-90 transition shadow-lg shadow-slate-200 active:scale-95">+</button>
+                    </div>
+                `;
+                grid.appendChild(div);
+            });
+        }
+
+        // --- CART ---
+        function addToCart(id, name, pack, price) {
+            cart.push({ id, name, pack, price });
+            updateCartUI();
+            
+            const toast = document.getElementById('toast');
+            toast.classList.remove('translate-y-24', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-24', 'opacity-0'), 2000);
+        }
+
+        function removeFromCart(index) {
+            cart.splice(index, 1);
+            updateCartUI();
+            renderInvoiceItems(); // Re-render modal list immediately
+        }
+
+        function updateCartUI() {
+            const count = cart.length;
+            const total = cart.reduce((a,b)=>a+b.price, 0);
+            
+            document.getElementById('cart-badge').textContent = count.toLocaleString('fa-IR');
+            document.getElementById('float-total').textContent = total.toLocaleString('fa-IR');
+            
+            // Check cart emptiness inside modal if open
+            if(!document.getElementById('invoice-modal').classList.contains('hidden')) {
+                renderInvoiceItems();
+            }
+        }
+
+        function openInvoiceModal() {
+            const modal = document.getElementById('invoice-modal');
+            renderInvoiceItems();
+            modal.classList.remove('hidden');
+        }
+
+        function renderInvoiceItems() {
+            const tbody = document.getElementById('invoice-items');
+            tbody.innerHTML = '';
+            let total = 0;
+
+            if (cart.length === 0) {
+                document.getElementById('empty-cart-msg').classList.remove('hidden');
+                document.getElementById('inv-total').textContent = '0';
+                return;
+            } else {
+                document.getElementById('empty-cart-msg').classList.add('hidden');
+            }
+
+            // Header Info
+            const sellers = { papa: 'پاپا', zeytoon: 'زیتون', shima: 'شیما', payon: 'پایون' };
+            document.getElementById('inv-seller').textContent = `کفش ${sellers[currentCompany]}`;
+            document.getElementById('inv-date').textContent = new Date().toLocaleDateString('fa-IR');
+            
+            cart.forEach((item, idx) => {
+                total += item.price;
+                const tr = document.createElement('tr');
+                tr.className = 'border-b border-slate-50 last:border-0 hover:bg-slate-50 transition';
+                tr.innerHTML = `
+                    <td class="py-3 px-2 text-right text-slate-400">${(idx+1).toLocaleString('fa-IR')}</td>
+                    <td class="py-3 px-2 text-right font-medium text-slate-700">${item.name}</td>
+                    <td class="py-3 px-2 text-center text-slate-500">${item.pack}</td>
+                    <td class="py-3 px-2 text-left text-slate-600">${item.price.toLocaleString('fa-IR')}</td>
+                    <td class="py-3 px-2 text-left font-bold text-slate-800">${item.price.toLocaleString('fa-IR')}</td>
+                    <td class="py-3 px-2 text-center no-print">
+                        <button onclick="removeFromCart(${idx})" class="text-red-400 hover:text-red-600 transition text-lg">&times;</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            document.getElementById('inv-total').textContent = total.toLocaleString('fa-IR');
+        }
+
+        function closeInvoiceModal() {
+            document.getElementById('invoice-modal').classList.add('hidden');
+        }
+
+        function clearCart() {
+            if(confirm('آیا از حذف کل سبد خرید اطمینان دارید؟')) {
+                cart = [];
+                updateCartUI();
+                closeInvoiceModal();
+            }
+        }
+
+        function resetFilters() {
+            filters = { search: '', category: 'all', sort: 'default' };
+            document.getElementById('search-input').value = '';
+            document.getElementById('category-filter').value = 'all';
+            document.getElementById('sort-filter').value = 'default';
+            loadCompanyData(); // Re-render grid with reset filters
+        }
+
+        // Listeners
+        document.getElementById('search-input').addEventListener('input', e => { filters.search = e.target.value; loadCompanyData(); });
+        document.getElementById('category-filter').addEventListener('change', e => { filters.category = e.target.value; loadCompanyData(); });
+        document.getElementById('sort-filter').addEventListener('change', e => { filters.sort = e.target.value; loadCompanyData(); });
+
+    </script>
+</body>
+</html>
