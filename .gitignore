@@ -1,4 +1,4 @@
-﻿# OS & IDE
+# OS & IDE
 .DS_Store
 Thumbs.db
 *.tmp
@@ -37,3 +37,6 @@ central_api/logs/*
 !central_api/logs/.gitkeep
 central_api/temp/*
 !central_api/temp/.gitkeep
+
+# Agents
+.agents/
