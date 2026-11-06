@@ -381,16 +381,28 @@ namespace pachin_agent.Services
 
             var pc = new PersianCalendar();
             var now = DateTime.Now;
-            var date = int.Parse($"{pc.GetYear(now):D4}{pc.GetMonth(now):D2}{pc.GetDayOfMonth(now):D2}");
+            int reqYear = pc.GetYear(now);
+            int reqMonth = pc.GetMonth(now);
+            int reqDay = pc.GetDayOfMonth(now);
+            
+            if (!string.IsNullOrWhiteSpace(request.InvoiceDate) && DateTime.TryParse(request.InvoiceDate, out var parsedDate))
+            {
+                reqYear = pc.GetYear(parsedDate);
+                reqMonth = pc.GetMonth(parsedDate);
+                reqDay = pc.GetDayOfMonth(parsedDate);
+                now = parsedDate; // Update now so logDate uses it too, optional but good for consistency
+            }
+
+            var date = int.Parse($"{reqYear:D4}{reqMonth:D2}{reqDay:D2}");
 
             await connection.ExecuteAsync("INSERT INTO khoroj (code, fshom, tcode, roz, mah, sal, tarikh, nfacsh, node, s_unique, m_kol, albagi, nesieh, sh) VALUES (@code, @fshom, @tcode, @roz, @mah, @sal, @tarikh, 'پيش فاكتور', @node, @s_unique, @m_kol, 0, 0, @sh)", 
                 new { 
                     code = newCode, 
                     fshom = newFshom, 
                     tcode = tcodeToUse, 
-                    roz = pc.GetDayOfMonth(now), 
-                    mah = pc.GetMonth(now), 
-                    sal = pc.GetYear(now), 
+                    roz = reqDay, 
+                    mah = reqMonth, 
+                    sal = reqYear, 
                     tarikh = date, 
                     node = request.PrimaryWarehouseId > 0 ? request.PrimaryWarehouseId : _nodeId, // Use PrimaryWarehouseId for Header
                     s_unique = sUnique, 

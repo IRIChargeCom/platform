@@ -60,6 +60,7 @@ try {
     $orderData = [
         'customer_id' => $input['customer_id'] ?? null,
         'description' => $input['description'] ?? 'Manual Invoice via AI',
+        'invoice_date' => $input['invoice_date'] ?? null,
         'items' => $input['items']
         // ID سفارش به صورت خودکار در سرویس تولید می‌شود
     ];

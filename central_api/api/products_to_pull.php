@@ -92,6 +92,10 @@ try {
                         'is_delta' => true,
                         'items' => $cleanItems
                     ];
+                    
+                    if (isset($payload['invoice_date'])) {
+                        $cleanPayload['invoice_date'] = $payload['invoice_date'];
+                    }
                 } elseif ($isStockAdjustment) {
                     $taskType = 'PENDING_STOCK_ADJUSTMENT';
                     

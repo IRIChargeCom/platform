@@ -106,13 +106,17 @@
                 <form id="invoiceForm">
                     <!-- Customer Info -->
                     <div class="row mb-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label">نام مشتری (اختیاری)</label>
                             <input type="text" class="form-control" id="customerName" placeholder="مثلاً: علی رضایی">
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label">توضیحات</label>
                             <input type="text" class="form-control" id="invoiceDescription" placeholder="توضیحات فاکتور">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">تاریخ فاکتور (اختیاری)</label>
+                            <input type="text" class="form-control" id="invoiceDate" placeholder="YYYY/MM/DD یا YYYY-MM-DD" dir="ltr">
                         </div>
                     </div>
 
@@ -240,6 +244,12 @@
             const approveButton = event.target.closest('[data-approve-invoice]');
             if (approveButton) {
                 window.approveInvoice(approveButton.getAttribute('data-approve-invoice'));
+                return;
+            }
+
+            const resendButton = event.target.closest('[data-resend-invoice]');
+            if (resendButton) {
+                window.resendInvoice(resendButton.getAttribute('data-resend-invoice'));
             }
         });
 
@@ -316,6 +326,7 @@
             id: currentDraftId,
             customer_name: document.getElementById('customerName').value,
             description: document.getElementById('invoiceDescription').value,
+            invoice_date: document.getElementById('invoiceDate').value,
             items: cartItems.map(function(item) { return Object.assign({}, item); }),
             pending_item: {
                 selected_product: selectedProduct ? Object.assign({}, selectedProduct) : null,
@@ -354,6 +365,7 @@
         suppressDraftAutosave = true;
         document.getElementById('customerName').value = '';
         document.getElementById('invoiceDescription').value = '';
+        document.getElementById('invoiceDate').value = '';
         document.getElementById('productSearch').value = '';
         document.getElementById('itemQty').value = '1';
         document.getElementById('itemPrice').value = '';
@@ -381,6 +393,7 @@
         suppressDraftAutosave = true;
         document.getElementById('customerName').value = draft.customer_name || '';
         document.getElementById('invoiceDescription').value = draft.description || '';
+        document.getElementById('invoiceDate').value = draft.invoice_date || '';
         cartItems = Array.isArray(draft.items) ? draft.items.map(function(item) { return Object.assign({}, item); }) : [];
         const pending = draft.pending_item || {};
         selectedProduct = pending.selected_product ? Object.assign({}, pending.selected_product) : null;
@@ -512,6 +525,7 @@
                     actionBtn = '<button type="button" class="btn btn-sm btn-success" data-approve-invoice="' + safeId + '">تأیید نهایی</button>';
                 } else if (order.current_status === 'processing') {
                     actionBtn = '<span class="badge bg-info">در حسابداری</span>';
+                    actionBtn += ' <button type="button" class="btn btn-sm btn-outline-warning ms-1" data-resend-invoice="' + safeId + '"><i class="bi bi-arrow-repeat"></i> ارسال مجدد</button>';
                 } else {
                     actionBtn = '<span class="badge bg-secondary">تکمیل شده</span>';
                 }
@@ -771,6 +785,7 @@
         const payload = {
             customer_name: document.getElementById('customerName').value,
             description: document.getElementById('invoiceDescription').value,
+                invoice_date: document.getElementById('invoiceDate').value,
             items: cartItems.map(i => ({
                 sku: i.sku,
                 quantity: i.quantity,
@@ -824,6 +839,22 @@
             }
         } catch (error) {
             alert('خطا در تایید فاکتور: ' + error.message);
+        }
+    };
+
+    window.resendInvoice = async function(orderId) {
+        if (!confirm('آیا از ارسال مجدد این فاکتور به حسابداری مطمئن هستید؟ توجه: در صورت وجود فاکتور قبلی در حسابداری، باید ابتدا آن را حذف کنید تا فاکتور جدید ثبت شود وگرنه دو بار ثبت می‌شود.')) return;
+
+        try {
+            const data = await api_post_js('/manual_invoice_resend.php', { order_id: orderId });
+            if (data.success) {
+                alert(data.message);
+                loadInvoices(); // Refresh list
+            } else {
+                alert('خطا: ' + data.error);
+            }
+        } catch (error) {
+            alert('خطا در ارسال مجدد فاکتور: ' + error.message);
         }
     };
 
