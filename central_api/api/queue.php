@@ -22,8 +22,8 @@ try {
 
     if (!empty($_GET['status'])) {
         if ($_GET['status'] === 'PENDING') {
-            // If the user is asking for PENDING, also include PENDING_CREATE as they are both "unsynced" states
-            $where_clauses[] = "status IN ('PENDING', 'PENDING_CREATE')";
+            // Include all pending statuses (PENDING_ORDER_PROFORMA, PENDING_CREATE, PENDING_STOCK_ADJUSTMENT, etc.)
+            $where_clauses[] = "status LIKE 'PENDING%'";
         } else {
             $where_clauses[] = "status = :status";
             $params[':status'] = $_GET['status'];
