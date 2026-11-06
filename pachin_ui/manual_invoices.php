@@ -115,8 +115,8 @@
                             <input type="text" class="form-control" id="invoiceDescription" placeholder="توضیحات فاکتور">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label">تاریخ فاکتور (اختیاری)</label>
-                            <input type="text" class="form-control" id="invoiceDate" placeholder="YYYY/MM/DD یا YYYY-MM-DD" dir="ltr">
+                            <label class="form-label">تاریخ فاکتور شمسی (اختیاری)</label>
+                            <input type="text" class="form-control" id="invoiceDate" placeholder="مثلاً: 1405/08/15 (تاریخ شمسی)" dir="ltr">
                         </div>
                     </div>
 
@@ -204,6 +204,53 @@
     let currentDraftId = null;
     let draftSaveTimer = null;
     let suppressDraftAutosave = false;
+
+    // --- Jalali (Shamsi) to Gregorian Date Converter ---
+    // Converts a Shamsi date string (e.g., "1405/08/15") to Gregorian ISO format (e.g., "2026-11-05")
+    // Used to ensure the C# agent (which uses DateTime.TryParse) always receives Gregorian dates.
+    function jalaliToGregorian(jy, jm, jd) {
+        jy = parseInt(jy); jm = parseInt(jm); jd = parseInt(jd);
+        jy += 1595;
+        var days = -355668 + (365 * jy) + (Math.floor(jy / 33) * 8) + Math.floor(((jy % 33) + 3) / 4) + jd + ((jm < 7) ? (jm - 1) * 31 : ((jm - 7) * 30 + 186));
+        var gy = 400 * Math.floor(days / 146097);
+        days %= 146097;
+        if (days > 36524) {
+            gy += 100 * Math.floor(--days / 36524);
+            days %= 36524;
+            if (days >= 365) days++;
+        }
+        gy += 4 * Math.floor(days / 1461);
+        days %= 1461;
+        if (days > 365) {
+            gy += Math.floor((days - 1) / 365);
+            days = (days - 1) % 365;
+        }
+        var gd = days + 1;
+        var sal_a = [0, 31, ((gy % 4 === 0 && gy % 100 !== 0) || (gy % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        var gm;
+        for (gm = 0; gm < 13 && gd > sal_a[gm]; gm++) gd -= sal_a[gm];
+        return gy + '-' + String(gm).padStart(2, '0') + '-' + String(gd).padStart(2, '0');
+    }
+
+    // Converts the raw invoice date input to Gregorian format for the API.
+    // If the year >= 1300, it's treated as Shamsi and converted.
+    // If already Gregorian or empty, returns as-is.
+    function convertInvoiceDateForApi(rawDate) {
+        if (!rawDate || rawDate.trim() === '') return '';
+        var cleaned = rawDate.trim().replace(/[\/\-\.]/g, '/');
+        var parts = cleaned.split('/');
+        if (parts.length !== 3) return rawDate; // Not a recognizable date, send as-is
+        var year = parseInt(parts[0]);
+        var month = parseInt(parts[1]);
+        var day = parseInt(parts[2]);
+        if (isNaN(year) || isNaN(month) || isNaN(day)) return rawDate;
+        // If year >= 1300, it's Shamsi (Jalali) -> convert to Gregorian
+        if (year >= 1300 && year < 1500) {
+            return jalaliToGregorian(year, month, day);
+        }
+        // Otherwise assume Gregorian, return in ISO format
+        return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+    }
 
     // --- Initialization ---
     document.addEventListener('DOMContentLoaded', function() {
@@ -785,7 +832,7 @@
         const payload = {
             customer_name: document.getElementById('customerName').value,
             description: document.getElementById('invoiceDescription').value,
-                invoice_date: document.getElementById('invoiceDate').value,
+                invoice_date: convertInvoiceDateForApi(document.getElementById('invoiceDate').value),
             items: cartItems.map(i => ({
                 sku: i.sku,
                 quantity: i.quantity,
