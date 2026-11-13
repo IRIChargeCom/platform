@@ -369,7 +369,11 @@ class OrderService {
                 $order->customer_id = $data['customer_id'] ?? null;
                 // Manual invoice name is stored in the existing buyer-name field for display.
                 $order->snapp_buyer_name = $data['customer_name'] ?? null;
-                $order->order_date = date('Y-m-d H:i:s');
+                if (!empty($data['invoice_date'])) {
+                    $order->order_date = date('Y-m-d H:i:s', strtotime($data['invoice_date']));
+                } else {
+                    $order->order_date = date('Y-m-d H:i:s');
+                }
                 $order->current_status = ($type === 'Physical') ? 'processing' : 'pending_approval';
                 
                 // افزودن توضیحات درباره نوع فاکتور
@@ -427,10 +431,12 @@ class OrderService {
                             'item_code' => $accountingItem['item_code'] ?? null
                         ];
                     }
+                    $invoiceDate = !empty($data['invoice_date']) ? $data['invoice_date'] : null;
                     $this->inventoryService->enqueueOrderProforma(
                         $order->id,
                         $accountingItems,
-                        'فروش روزانه پاچین - سفارش ' . $order->id
+                        'فروش روزانه پاچین - سفارش ' . $order->id,
+                        $invoiceDate
                     );
                 }
 
@@ -515,6 +521,68 @@ class OrderService {
             $orderObj->snapp_delivery_type = $order['snapp_delivery_type'] ?? null;
 
             $this->orderRepository->update($orderObj);
+            
+            $this->db->commit();
+            return true;
+
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    public function resendManualOrderToAccounting(string $orderId): bool {
+        $this->db->beginTransaction();
+        try {
+            $order = $this->orderRepository->findById($orderId);
+            if (!$order) throw new Exception("سفارش یافت نشد.");
+
+            if ($order['channel_id'] != 99) {
+                throw new Exception("این سفارش از نوع فاکتور دستی نیست.");
+            }
+
+            if ($order['current_status'] !== 'processing' && $order['current_status'] !== 'completed') {
+                throw new Exception("تنها فاکتورهای ثبت شده در حسابداری قابل ارسال مجدد هستند.");
+            }
+
+            $items = $this->orderItemRepository->findByOrderId($orderId);
+            $accountingItems = [];
+            
+            foreach ($items as $item) {
+                $product = $this->productVariantRepository->findBySku($item['sku']);
+                if (!$product) continue;
+                
+                $warehouseId = $product['default_accounting_warehouse_id'] ?? 1;
+
+                $accountingItems[] = [
+                    'sku' => $item['sku'],
+                    'quantity' => (int)$item['quantity'],
+                    'price' => (float)$item['price_per_item'],
+                    'warehouse_id' => (int)$warehouseId,
+                    'item_code' => $product['ItemCode'] ?? null
+                ];
+            }
+
+            if (empty($accountingItems)) {
+                throw new Exception("آیتم معتبری برای ارسال به حسابداری یافت نشد.");
+            }
+
+            $invoiceDate = !empty($order['order_date']) ? $order['order_date'] : null;
+            $this->inventoryService->enqueueOrderProforma(
+                $orderId,
+                $accountingItems,
+                'فروش روزانه پاچین - سفارش ' . $orderId,
+                $invoiceDate
+            );
+
+            // Optional: reset the accounting document link so it waits for a new sync status
+            $resetStmt = $this->db->prepare(
+                "UPDATE orders 
+                 SET accounting_document_code = NULL, 
+                     accounting_document_number = NULL 
+                 WHERE id = :id"
+            );
+            $resetStmt->execute([':id' => $orderId]);
             
             $this->db->commit();
             return true;

@@ -170,7 +170,7 @@ class ProductService {
     }
 
     public function getProductsForLocalPull(int $limit = 50): array {
-        return $this->queueRepository->getAndMarkPendingItems($limit);
+        return $this->queueRepository->getAndMarkPendingItems($limit, 'SYNCING', true);
     }
 
     public function finalizeSuccessfulSync(string $sku, ?int $itemCode, ?string $successMessage = null): bool {

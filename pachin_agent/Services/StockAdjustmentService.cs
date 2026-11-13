@@ -381,16 +381,47 @@ namespace pachin_agent.Services
 
             var pc = new PersianCalendar();
             var now = DateTime.Now;
-            var date = int.Parse($"{pc.GetYear(now):D4}{pc.GetMonth(now):D2}{pc.GetDayOfMonth(now):D2}");
+            int reqYear = pc.GetYear(now);
+            int reqMonth = pc.GetMonth(now);
+            int reqDay = pc.GetDayOfMonth(now);
+            
+            if (!string.IsNullOrWhiteSpace(request.InvoiceDate))
+            {
+                var trimmed = request.InvoiceDate.Trim();
+                var parts = trimmed.Split(new[] { '/', '-', ' ', 'T' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 3 && int.TryParse(parts[0], out int y) && int.TryParse(parts[1], out int m) && int.TryParse(parts[2], out int d))
+                {
+                    if (y >= 1300 && y < 1500)
+                    {
+                        // تاریخ مستقیماً شمسی است
+                        reqYear = y;
+                        reqMonth = m;
+                        reqDay = d;
+                    }
+                    else if (y >= 1900 && y < 2200)
+                    {
+                        // تاریخ میلادی است، با InvariantCulture تبدیل دقیق به شمسی می‌شود
+                        if (DateTime.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedGregorian))
+                        {
+                            reqYear = pc.GetYear(parsedGregorian);
+                            reqMonth = pc.GetMonth(parsedGregorian);
+                            reqDay = pc.GetDayOfMonth(parsedGregorian);
+                            now = parsedGregorian;
+                        }
+                    }
+                }
+            }
+
+            var date = int.Parse($"{reqYear:D4}{reqMonth:D2}{reqDay:D2}");
 
             await connection.ExecuteAsync("INSERT INTO khoroj (code, fshom, tcode, roz, mah, sal, tarikh, nfacsh, node, s_unique, m_kol, albagi, nesieh, sh) VALUES (@code, @fshom, @tcode, @roz, @mah, @sal, @tarikh, 'پيش فاكتور', @node, @s_unique, @m_kol, 0, 0, @sh)", 
                 new { 
                     code = newCode, 
                     fshom = newFshom, 
                     tcode = tcodeToUse, 
-                    roz = pc.GetDayOfMonth(now), 
-                    mah = pc.GetMonth(now), 
-                    sal = pc.GetYear(now), 
+                    roz = reqDay, 
+                    mah = reqMonth, 
+                    sal = reqYear, 
                     tarikh = date, 
                     node = request.PrimaryWarehouseId > 0 ? request.PrimaryWarehouseId : _nodeId, // Use PrimaryWarehouseId for Header
                     s_unique = sUnique, 
@@ -454,7 +485,7 @@ namespace pachin_agent.Services
             }
             
             // Generate a manual Log entry (so the Scanner detects this headless insertion)
-            string logDate = $"{pc.GetYear(now):D4}/{pc.GetMonth(now):D2}/{pc.GetDayOfMonth(now):D2}-{now.Hour:D2}:{now.Minute:D2}:{now.Second:D2}";
+            string logDate = $"{reqYear:D4}/{reqMonth:D2}/{reqDay:D2}-{now.Hour:D2}:{now.Minute:D2}:{now.Second:D2}";
             await connection.ExecuteAsync(@"INSERT INTO log (Datetime, Ind, Type, Stationno, Userno, Code, Sh) 
                 VALUES (@Datetime, 1, 1, 1, 99, @Code, @Sh)", 
                 new { Datetime = logDate, Code = (float)newCode, Sh = Truncate("[PACHIN_PROFORMA] ثبت پیش فاکتور فروش سیستمی", 50) }, transaction);

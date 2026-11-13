@@ -35,7 +35,7 @@ try {
     // We count items in the queue that are NOT 'COMPLETED'
     // Or specifically 'PENDING_CREATE', 'PENDING_UPDATE', 'PENDING_STOCK_ADJUSTMENT'
     // Using the repository logic: status != 'COMPLETED'
-    $stmt = $db->query("SELECT COUNT(*) FROM product_sync_queue WHERE status IN ('PENDING_CREATE', 'PENDING_UPDATE', 'PENDING_STOCK_ADJUSTMENT')");
+    $stmt = $db->query("SELECT COUNT(*) FROM product_sync_queue WHERE status LIKE 'PENDING%'");
     $stats['sync_pending'] = (int)$stmt->fetchColumn();
 
     // 7. Failed Items

@@ -52,6 +52,9 @@ namespace pachin_agent.Services
 
     public class StockAdjustmentServiceRequest
     {
+        [JsonProperty("invoice_date")]
+        public string? InvoiceDate { get; set; }
+
         [JsonProperty("sku")]
         public string Sku { get; set; } = string.Empty;
 

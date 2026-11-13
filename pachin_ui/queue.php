@@ -38,6 +38,8 @@ function get_status_badge_class($status) {
         case 'PENDING':
         case 'PENDING_CREATE':
         case 'PENDING_UPDATE':
+        case 'PENDING_ORDER_PROFORMA':
+        case 'PENDING_RETAIL_PURCHASE':
             return 'bg-primary';
         case 'PENDING_STOCK_ADJUSTMENT':
         case 'WOOCOMMERCE_SYNC':
@@ -73,7 +75,8 @@ function get_status_badge_class($status) {
                     <label for="status" class="form-label">Status</label>
                     <select id="status" name="status" class="form-select">
                         <option value="">All Statuses</option>
-                        <option value="PENDING" <?= (($_GET['status'] ?? '') == 'PENDING') ? 'selected' : ''; ?>>PENDING</option>
+                        <option value="PENDING" <?= (($_GET['status'] ?? '') == 'PENDING') ? 'selected' : ''; ?>>PENDING (همه موارد در انتظار)</option>
+                        <option value="PENDING_ORDER_PROFORMA" <?= (($_GET['status'] ?? '') == 'PENDING_ORDER_PROFORMA') ? 'selected' : ''; ?>>PENDING_ORDER_PROFORMA (پیش‌فاکتور دستی)</option>
                         <option value="PENDING_CREATE" <?= (($_GET['status'] ?? '') == 'PENDING_CREATE') ? 'selected' : ''; ?>>PENDING_CREATE</option>
                         <option value="PENDING_UPDATE" <?= (($_GET['status'] ?? '') == 'PENDING_UPDATE') ? 'selected' : ''; ?>>PENDING_UPDATE</option>
                         <option value="PENDING_STOCK_ADJUSTMENT" <?= (($_GET['status'] ?? '') == 'PENDING_STOCK_ADJUSTMENT') ? 'selected' : ''; ?>>PENDING_STOCK_ADJUSTMENT</option>
@@ -117,7 +120,7 @@ function get_status_badge_class($status) {
                         // Determine row color based on status
                         $rowClass = '';
                         $status = strtoupper($item['status']);
-                        if (in_array($status, ['PENDING', 'PENDING_CREATE', 'PENDING_UPDATE', 'PENDING_STOCK_ADJUSTMENT', 'WOOCOMMERCE_SYNC'])) {
+                        if (strpos($status, 'PENDING') === 0 || $status === 'WOOCOMMERCE_SYNC') {
                             $rowClass = 'table-primary';
                         } elseif ($status === 'SYNCING') {
                             $rowClass = 'table-warning';

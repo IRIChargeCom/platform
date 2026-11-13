@@ -37,7 +37,7 @@ class InventoryService {
      * Central inventory movements are performed by the caller, one SKU at a time;
      * this method only queues the accounting document and never changes stock.
      */
-    public function enqueueOrderProforma(string $orderId, array $items, string $description = ''): bool {
+    public function enqueueOrderProforma(string $orderId, array $items, string $description = '', ?string $invoiceDate = null): bool {
         $orderId = trim($orderId);
         if ($orderId === '' || empty($items)) {
             throw new InvalidArgumentException('Order ID and at least one item are required for an aggregated proforma.');
@@ -79,6 +79,10 @@ class InventoryService {
             'comment' => trim($description),
             'items' => $normalizedItems
         ];
+
+        if ($invoiceDate) {
+            $payload['invoice_date'] = $invoiceDate;
+        }
 
         $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($json === false) {

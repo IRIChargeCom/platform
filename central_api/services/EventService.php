@@ -95,13 +95,30 @@ class EventService {
 
             // State-Aware Matching for Stock Adjustments and Order Deductions
             if (!empty($inventoryOps)) {
+                // Lookup linked order in orders table using DocumentCode / InvoiceNumber
+                $linkedOrderId = null;
+                try {
+                    $docCodeVal = (int)$event->DocumentCode;
+                    $invNumVal = isset($event->Snapshot->Header->InvoiceNumber) ? (int)$event->Snapshot->Header->InvoiceNumber : $docCodeVal;
+                    $orderLookupStmt = $this->db->prepare("
+                        SELECT id FROM orders 
+                        WHERE accounting_document_code = :doc_code 
+                           OR (accounting_document_number IS NOT NULL AND accounting_document_number = :doc_num)
+                        LIMIT 1
+                    ");
+                    $orderLookupStmt->execute([':doc_code' => $docCodeVal, ':doc_num' => $invNumVal]);
+                    $linkedOrderId = $orderLookupStmt->fetchColumn() ?: null;
+                } catch (Exception $e) {
+                    // Ignore lookup error and fall back to description parsing
+                }
+
                 foreach ($inventoryOps as $key => $op) {
                     $deltaToMatch = (int)$op['delta'];
                     if ($deltaToMatch === 0) continue;
 
-                    // Extract any order number from sh/comment description (e.g., [STOCK_ADJ] 1736323200 or order IDs)
-                    $extractedOrderRef = null;
-                    if (isset($event->Snapshot->Items) && is_array($event->Snapshot->Items)) {
+                    // Extract any order number from sh/comment description or link from orders table
+                    $extractedOrderRef = $linkedOrderId;
+                    if (!$extractedOrderRef && isset($event->Snapshot->Items) && is_array($event->Snapshot->Items)) {
                         foreach ($event->Snapshot->Items as $itm) {
                             if (!empty($itm->Description) && preg_match('/(?:\[STOCK_ADJ\]|اسنپ:|باسلام:|\#)\s*([0-9A-Za-z_-]+)/u', $itm->Description, $matches)) {
                                 $extractedOrderRef = trim($matches[1]);
@@ -110,8 +127,8 @@ class EventService {
                         }
                     }
 
-                    // Query matching ORDER_REDUCE or MANUAL_ADJUSTMENT movements that belong to this order/proforma.
-                    // SECURITY: reference_id IS NULL / '' is intentionally excluded to prevent a MANUAL_ADJUSTMENT
+                    // Query matching ORDER_REDUCE or MANUAL_ADJUSTMENT/MANUAL_INVOICE_PHYSICAL movements that belong to this order/proforma.
+                    // SECURITY: reference_id IS NULL / '' is intentionally excluded to prevent a movement
                     //   with no reference from accidentally matching any incoming invoice and suppressing its deduction.
                     $stmt = $this->db->prepare("
                         SELECT id, quantity_change 
@@ -119,7 +136,7 @@ class EventService {
                         WHERE sku = :sku 
                           AND warehouse_id = :warehouse_id 
                           AND (
-                            (event_type = 'MANUAL_ADJUSTMENT' AND reference_id IN (:ref_id, :extracted_ref))
+                            (event_type IN ('MANUAL_ADJUSTMENT', 'MANUAL_INVOICE_PHYSICAL') AND reference_id IN (:ref_id, :extracted_ref))
                             OR
                             (event_type = 'ORDER_REDUCE' AND (reference_id = :ref_id OR (:extracted_ref <> '' AND reference_id = :extracted_ref)))
                           )
