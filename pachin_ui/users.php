@@ -19,6 +19,26 @@ try {
     $error_message = "خطا در دریافت نقش‌ها";
 }
 
+// Handle Toggle Scope (Local-Only vs Global)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_scope') {
+    try {
+        $result = api_post('/users.php', [
+            'action' => 'toggle_local_only',
+            'id' => $_POST['id'],
+            'is_local_only' => (int)$_POST['is_local_only']
+        ]);
+        if (isset($result['success']) && $result['success']) {
+            $message = "محدوده دسترسی کاربر با موفقیت تغییر کرد.";
+            $msg_type = "info";
+        } else {
+            throw new Exception($result['error'] ?? 'خطا در تغییر وضعیت دسترسی');
+        }
+    } catch (Exception $e) {
+        $message = $e->getMessage();
+        $msg_type = "danger";
+    }
+}
+
 // Handle Form Submission (Add User)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'create') {
     $payload = [
@@ -26,7 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         'username' => $_POST['username'],
         'password' => $_POST['password'],
         'role_id' => $_POST['role_id'], // Send ID
-        'full_name' => $_POST['full_name']
+        'full_name' => $_POST['full_name'],
+        'is_local_only' => isset($_POST['is_local_only']) ? 1 : 0
     ];
     
     try {
@@ -118,6 +139,7 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
                                 <th>نام کاربری</th>
                                 <th>نام کامل</th>
                                 <th>نقش</th>
+                                <th>محدوده دسترسی</th>
                                 <th>عملیات</th>
                             </tr>
                         </thead>
@@ -131,8 +153,23 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
                                         <td data-label="نقش">
                                             <span class="badge bg-info text-dark"><?= htmlspecialchars($user['role_name'] ?? 'نامشخص'); ?></span>
                                         </td>
+                                        <td data-label="محدوده دسترسی">
+                                            <?php if (!empty($user['is_local_only'])): ?>
+                                                <span class="badge bg-warning text-dark"><i class="bi bi-hdd-network me-1"></i>فقط شبکه محلی</span>
+                                            <?php else: ?>
+                                                <span class="badge bg-success"><i class="bi bi-globe me-1"></i>اینترنت و لوکال</span>
+                                            <?php endif; ?>
+                                        </td>
                                         <td data-label="عملیات">
                                             <?php if($user['username'] !== 'admin' && $user['username'] !== $_SESSION['username']): ?>
+                                                <form method="POST" class="d-inline me-1">
+                                                    <input type="hidden" name="action" value="toggle_scope">
+                                                    <input type="hidden" name="id" value="<?= $user['id'] ?>">
+                                                    <input type="hidden" name="is_local_only" value="<?= !empty($user['is_local_only']) ? 0 : 1 ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-secondary" title="<?= !empty($user['is_local_only']) ? 'تبدیل به دسترسی سراسری (اینترنت + لوکال)' : 'محدودسازی به شبکه محلی (فقط لوکال)' ?>">
+                                                        <i class="bi bi-arrow-repeat"></i>
+                                                    </button>
+                                                </form>
                                                 <form method="POST" class="d-inline" onsubmit="return confirm('آیا مطمئن هستید؟');">
                                                     <input type="hidden" name="action" value="delete">
                                                     <input type="hidden" name="id" value="<?= $user['id'] ?>">
@@ -145,7 +182,7 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
                                     </tr>
                                 <?php endforeach; ?>
                             <?php else: ?>
-                                <tr><td colspan="5" class="text-center text-muted p-3">کاربری یافت نشد.</td></tr>
+                                <tr><td colspan="6" class="text-center text-muted p-3">کاربری یافت نشد.</td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
@@ -182,6 +219,15 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
                                     <option value="<?= $r['id']; ?>"><?= htmlspecialchars($r['name']); ?></option>
                                 <?php endforeach; ?>
                             </select>
+                        </div>
+                        <div class="mb-3 p-3 bg-light rounded border">
+                            <div class="form-check form-switch mb-1">
+                                <input class="form-check-input" type="checkbox" name="is_local_only" id="is_local_only" value="1">
+                                <label class="form-check-label fw-bold text-dark" for="is_local_only">
+                                    <i class="bi bi-hdd-network me-1"></i>مخصوص شبکه محلی (فقط لوکال)
+                                </label>
+                            </div>
+                            <small class="text-muted d-block">در صورت فعال‌بودن، ورود با این حساب فقط از طریق دستگاه‌های متصل به شبکه محلی/وای‌فای مجاز است و از اینترنت مسدود می‌شود.</small>
                         </div>
                         <button type="submit" class="btn btn-primary w-100">ایجاد کاربر</button>
                     </form>

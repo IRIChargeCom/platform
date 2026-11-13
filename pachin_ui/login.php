@@ -17,10 +17,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	// بعد از require_once 'config.php';
 	$api_base_for_curl = defined('INTERNAL_API_BASE') ? INTERNAL_API_BASE : API_BASE_URL;
 	$api_url = $api_base_for_curl . '/users.php';
+    // تشخیص آی‌پی واقعی کاربر جهت بررسی دسترسی شبکه محلی (Local-Only)
+    $client_ip = $_SERVER['HTTP_CF_CONNECTING_IP'] 
+              ?? $_SERVER['HTTP_X_FORWARDED_FOR'] 
+              ?? $_SERVER['REMOTE_ADDR'] 
+              ?? '127.0.0.1';
+    if (strpos($client_ip, ',') !== false) {
+        $client_ip = trim(explode(',', $client_ip)[0]);
+    }
+
     $data = [
         'action' => 'login',
         'username' => $username,
-        'password' => $password
+        'password' => $password,
+        'client_ip' => $client_ip
     ];
 
     $ch = curl_init($api_url);

@@ -15,6 +15,19 @@ if (!function_exists('sendJsonResponse')) {
     }
 }
 
+if (!function_exists('isClientIpLocal')) {
+    function isClientIpLocal($ip) {
+        if (empty($ip)) return false;
+        if ($ip === '127.0.0.1' || $ip === '::1' || $ip === 'localhost') {
+            return true;
+        }
+        // FILTER_FLAG_NO_PRIV_RANGE: fails if IP is in private range (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16)
+        // FILTER_FLAG_NO_RES_RANGE: fails if IP is in reserved range
+        $isPublic = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+        return ($isPublic === false && filter_var($ip, FILTER_VALIDATE_IP) !== false);
+    }
+}
+
 require_once __DIR__ . '/../config/Database.php';
 require_once 'auth_check.php'; // To secure admin actions later
 
@@ -50,7 +63,7 @@ if ($method === 'POST' && isset($input['action']) && $input['action'] === 'login
     }
 
     // Query to fetch user with role permissions
-    $query = "SELECT u.id, u.username, u.password_hash, u.full_name, r.slug as role_slug, r.permissions, r.allowed_categories 
+    $query = "SELECT u.id, u.username, u.password_hash, u.full_name, u.is_local_only, r.slug as role_slug, r.permissions, r.allowed_categories 
               FROM users u 
               LEFT JOIN roles r ON u.role_id = r.id 
               WHERE u.username = :username LIMIT 1";
@@ -62,6 +75,18 @@ if ($method === 'POST' && isset($input['action']) && $input['action'] === 'login
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if ($user && password_verify($password, $user['password_hash'])) {
+        // Enforce Local-Only access restriction
+        if (!empty($user['is_local_only'])) {
+            $clientIp = trim($input['client_ip'] ?? $ip);
+            if (!isClientIpLocal($clientIp)) {
+                $logger->log('login_blocked_ip', "ورود مسدود شد: کاربر {$user['username']} فقط از شبکه محلی مجاز است. آی‌پی کلاینت: $clientIp", $user['username'], $user['id']);
+                sendJsonResponse([
+                    'success' => false,
+                    'error' => 'دسترسی غیرمجاز: این حساب کاربری فقط از داخل شبکه محلی (لوکال) مجاز به ورود است.'
+                ], 403);
+            }
+        }
+
         // Password is correct - Clear failed attempts
         try {
             $stmtClear = $db->prepare("DELETE FROM login_attempts WHERE ip_address = :ip OR username = :username");
@@ -174,8 +199,8 @@ if ($method === 'POST' && isset($input['action']) && $input['action'] === 'logou
 check_api_key([UI_API_KEY]); 
 
 if ($method === 'GET') {
-    // List users with Role Name
-    $query = "SELECT u.id, u.username, u.full_name, r.name as role_name, r.slug as role_slug 
+    // List users with Role Name and Local-Only status
+    $query = "SELECT u.id, u.username, u.full_name, u.is_local_only, r.name as role_name, r.slug as role_slug 
               FROM users u 
               LEFT JOIN roles r ON u.role_id = r.id 
               ORDER BY u.id ASC";
@@ -194,6 +219,7 @@ if ($method === 'POST') {
         $password = $input['password'] ?? '';
         $role_id = isset($input['role_id']) ? (int)$input['role_id'] : null;
         $fullName = trim($input['full_name'] ?? '');
+        $isLocalOnly = !empty($input['is_local_only']) ? 1 : 0;
 
         if (empty($username) || empty($password) || empty($role_id)) {
             sendJsonResponse(['success' => false, 'error' => 'نام کاربری، رمز عبور و نقش الزامی است.'], 400);
@@ -210,13 +236,14 @@ if ($method === 'POST') {
 
         $passwordHash = password_hash($password, PASSWORD_BCRYPT);
 
-        // Insert with role_id
-        $query = "INSERT INTO users (username, password_hash, role_id, full_name) VALUES (:username, :password_hash, :role_id, :full_name)";
+        // Insert with role_id and is_local_only
+        $query = "INSERT INTO users (username, password_hash, role_id, full_name, is_local_only) VALUES (:username, :password_hash, :role_id, :full_name, :is_local_only)";
         $stmt = $db->prepare($query);
         $stmt->bindParam(':username', $username);
         $stmt->bindParam(':password_hash', $passwordHash);
         $stmt->bindParam(':role_id', $role_id, PDO::PARAM_INT);
         $stmt->bindParam(':full_name', $fullName);
+        $stmt->bindParam(':is_local_only', $isLocalOnly, PDO::PARAM_INT);
 
         if ($stmt->execute()) {
             sendJsonResponse(['success' => true, 'message' => 'کاربر با موفقیت ایجاد شد.'], 200);
@@ -224,6 +251,26 @@ if ($method === 'POST') {
             $errorInfo = $stmt->errorInfo();
             error_log("User create error: " . print_r($errorInfo, true));
             sendJsonResponse(['success' => false, 'error' => 'خطا در ایجاد کاربر: ' . $errorInfo[2]], 500);
+        }
+    }
+
+    if ($action === 'toggle_local_only') {
+        $id = intval($input['id'] ?? 0);
+        $isLocalOnly = !empty($input['is_local_only']) ? 1 : 0;
+
+        if ($id <= 0) {
+            sendJsonResponse(['success' => false, 'error' => 'ID نامعتبر است.'], 400);
+        }
+
+        $query = "UPDATE users SET is_local_only = :is_local_only WHERE id = :id";
+        $stmt = $db->prepare($query);
+        $stmt->bindParam(':is_local_only', $isLocalOnly, PDO::PARAM_INT);
+        $stmt->bindParam(':id', $id, PDO::PARAM_INT);
+
+        if ($stmt->execute()) {
+            sendJsonResponse(['success' => true, 'message' => 'محدوده دسترسی کاربر با موفقیت تغییر یافت.'], 200);
+        } else {
+            sendJsonResponse(['success' => false, 'error' => 'خطا در تغییر دسترسی کاربر.'], 500);
         }
     }
 

@@ -4007,6 +4007,7 @@ CREATE TABLE `users` (
   `role` enum('admin','operator') NOT NULL DEFAULT 'operator',
   `role_id` int(11) DEFAULT NULL,
   `full_name` varchar(100) DEFAULT NULL,
+  `is_local_only` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0: All networks, 1: Local network only',
   PRIMARY KEY (`id`),
   UNIQUE KEY `username` (`username`),
   KEY `fk_users_role` (`role_id`),
@@ -4014,10 +4015,10 @@ CREATE TABLE `users` (
 ) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Dumping sample data for `users` (3 rows)
-INSERT INTO `users` (`id`, `username`, `password_hash`, `role`, `role_id`, `full_name`) VALUES
-('1', 'king', '$2y$12$YqAnm720m8PzBJWyDe6GleMUUIMt80kDrQo2SmeKZvKTgVJmN2GBu', 'admin', '1', 'مدیر کل'),
-('11', 'ali', '$2y$10$T17/tcIB0Q/YYbcmFHvrPuO0EFn/hM/3sbqaYCipNCcUCM4.JlHDO', 'operator', '1', 'محمد'),
-('12', 'bahar', '$2y$10$CDbloeAXpPbhbD9VNtwar.OodvUGNUyUaTn71vJcrp6MauVGUifgW', 'operator', '1', 'خانم صالحی');
+INSERT INTO `users` (`id`, `username`, `password_hash`, `role`, `role_id`, `full_name`, `is_local_only`) VALUES
+('1', 'king', '$2y$12$YqAnm720m8PzBJWyDe6GleMUUIMt80kDrQo2SmeKZvKTgVJmN2GBu', 'admin', '1', 'مدیر کل', 0),
+('11', 'ali', '$2y$10$T17/tcIB0Q/YYbcmFHvrPuO0EFn/hM/3sbqaYCipNCcUCM4.JlHDO', 'operator', '1', 'محمد', 0),
+('12', 'bahar', '$2y$10$CDbloeAXpPbhbD9VNtwar.OodvUGNUyUaTn71vJcrp6MauVGUifgW', 'operator', '1', 'خانم صالحی', 0);
 
 
 -- --------------------------------------------------------
