@@ -68,6 +68,19 @@ $user_role_slug = $_SESSION['user_role'] ?? '';
 $user_permissions = $_SESSION['user_permissions'] ?? [];
 $is_admin = ($user_role_slug === 'admin');
 
+// کنترل مجوز دسترسی به بخش تحویل اسنپ
+$has_snapp_access = $is_admin 
+    || in_array('snapp_orders', $user_permissions) 
+    || in_array('snapp_view_prices', $user_permissions) 
+    || in_array('snapp_view_customers', $user_permissions) 
+    || in_array('orders_manage', $user_permissions);
+
+if (!$has_snapp_access) {
+    echo '<div class="container my-5"><div class="alert alert-danger"><i class="bi bi-shield-x"></i> دسترسی غیرمجاز: شما مجوز دسترسی به بخش تحویل سفارشات اسنپ را ندارید.</div></div>';
+    require_once 'includes/footer.php';
+    exit();
+}
+
 // دسترسی مشاهده قیمت‌های فروش و فاکتور
 $can_view_prices = $is_admin || in_array('snapp_view_prices', $user_permissions);
 // دسترسی مشاهده بانک اطلاعات مشتریان اسنپ

@@ -3,6 +3,7 @@ session_start();
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Pragma: no-cache");
 require_once 'api_client.php';
+require_once __DIR__ . '/permissions_config.php';
 
 if (!function_exists('gregorian_to_jalali')) {
     function gregorian_to_jalali($gy, $gm, $gd, $mod = '') {
@@ -548,25 +549,52 @@ if (!isset($_SESSION['user_logged_in']) && $current_page !== 'login.php') {
 <body class="animate__animated animate__fadeIn">
 
 <?php
-// --- Menu items array (با مجوزها) ---
+// --- Menu items array (تنظیم شده با دسترسی‌های دقیق و پشتیبانی از Fallback) ---
 $menu_items = [
-    ['href' => 'index.php', 'icon' => 'bi-grid-fill', 'title' => 'داشبورد', 'permission' => 'dashboard_view'],
-    ['href' => 'products.php', 'icon' => 'bi-receipt', 'title' => 'جستجوی سریع', 'permission' => 'product_search'],
-    ['href' => 'variant_form_legacy.php', 'icon' => 'bi-plus-circle-dotted', 'title' => 'ایجاد محصول', 'permission' => 'product_create'],
-    ['href' => 'quick_add_color.php', 'icon' => 'bi-palette-fill', 'title' => 'افزودن رنگ جدید', 'permission' => 'product_create'],
-    ['href' => 'daily_preinvoices.php', 'icon' => 'bi-receipt-cutoff', 'title' => 'پیش‌فاکتور', 'permission' => 'orders_manage'],
+    [
+        'href' => 'index.php', 
+        'icon' => 'bi-grid-fill', 
+        'title' => 'داشبورد', 
+        'permission' => 'dashboard_view'
+    ],
+    [
+        'href' => 'products.php', 
+        'icon' => 'bi-receipt', 
+        'title' => 'جستجوی سریع', 
+        'permission' => 'product_search'
+    ],
+    [
+        'href' => 'variant_form_legacy.php', 
+        'icon' => 'bi-plus-circle-dotted', 
+        'title' => 'ایجاد محصول', 
+        'permission' => 'product_create'
+    ],
+    [
+        'href' => 'quick_add_color.php', 
+        'icon' => 'bi-palette-fill', 
+        'title' => 'افزودن رنگ جدید', 
+        'permission' => 'quick_add_color',
+        'fallback_permissions' => ['product_create']
+    ],
+    [
+        'href' => 'daily_preinvoices.php', 
+        'icon' => 'bi-receipt-cutoff', 
+        'title' => 'پیش‌فاکتور', 
+        'permission' => 'daily_preinvoices',
+        'fallback_permissions' => ['orders_manage']
+    ],
     [
         'title' => 'مدیریت اطلاعات پایه',
         'icon' => 'bi-database-fill',
         'permission' => 'base_info_manage',
         'submenu' => [
-            ['href' => 'brands.php', 'title' => 'مدیریت برندها', 'permission' => 'base_info_manage'],
-            ['href' => 'models.php', 'title' => 'مدیریت مدل‌ها', 'permission' => 'base_info_manage'],
-            ['href' => 'colors.php', 'title' => 'مدیریت رنگ‌ها', 'permission' => 'base_info_manage'],
-            ['href' => 'tags.php', 'title' => 'مدیریت تگ‌ها', 'permission' => 'base_info_manage'],
-            ['href' => 'categories.php', 'title' => 'مدیریت دسته‌بندی‌ها', 'permission' => 'category_manage'],
-            ['href' => 'woo_category_sync_logs.php', 'title' => 'لاگ تطبیق ووکامرس', 'permission' => 'category_manage'],
-            ['href' => 'warehouses.php', 'title' => 'مدیریت انبارها', 'permission' => 'warehouse_manage'],
+            ['href' => 'brands.php', 'title' => 'مدیریت برندها', 'permission' => 'brands_manage', 'fallback_permissions' => ['base_info_manage']],
+            ['href' => 'models.php', 'title' => 'مدیریت مدل‌ها', 'permission' => 'models_manage', 'fallback_permissions' => ['base_info_manage']],
+            ['href' => 'colors.php', 'title' => 'مدیریت رنگ‌ها', 'permission' => 'colors_manage', 'fallback_permissions' => ['base_info_manage']],
+            ['href' => 'tags.php', 'title' => 'مدیریت تگ‌ها', 'permission' => 'tags_manage', 'fallback_permissions' => ['base_info_manage']],
+            ['href' => 'categories.php', 'title' => 'مدیریت دسته‌بندی‌ها', 'permission' => 'category_manage', 'fallback_permissions' => ['base_info_manage']],
+            ['href' => 'woo_category_sync_logs.php', 'title' => 'لاگ تطبیق ووکامرس', 'permission' => 'woo_category_sync_logs', 'fallback_permissions' => ['category_manage', 'base_info_manage']],
+            ['href' => 'warehouses.php', 'title' => 'مدیریت انبارها', 'permission' => 'warehouse_manage', 'fallback_permissions' => ['base_info_manage']],
         ]
     ],
     [
@@ -574,16 +602,16 @@ $menu_items = [
         'icon' => 'bi-collection-fill',
         'permission' => 'bulk_operations',
         'submenu' => [
-            ['href' => 'bulk_entry.php', 'title' => 'ثبت ورودی گروهی', 'permission' => 'bulk_entry'],
-            ['href' => 'products.php', 'title' => 'جستجوی محصولات', 'permission' => 'product_search'],
-            ['href' => 'stock_adjustment_form.php', 'title' => 'اصلاح موجودی', 'permission' => 'stock_adjust'],
-            ['href' => 'stock_take_wizard.php', 'title' => 'انبارگردانی (موبایل)', 'permission' => 'stock_adjust'],
-            ['href' => 'stock_take_wizard_v2.php', 'title' => 'انبارگردانی ۲ (لمسی)', 'permission' => 'stock_adjust'],
-            ['href' => 'inventory_history.php', 'title' => 'تاریخچه موجودی', 'permission' => 'product_search'],
-            ['href' => 'smart_price_updater.php', 'title' => '⚡ آپدیت هوشمند قیمت (جدید)', 'permission' => 'price_update'],
-            ['href' => 'price_rules_manager.php', 'title' => 'قوانین و مپینگ قیمت‌گذاری', 'permission' => 'price_settings_manage'],
-            ['href' => 'price_history.php', 'title' => 'تاریخچه تغییرات قیمت', 'permission' => 'price_update'],
-            ['href' => 'price_updater.php', 'title' => 'آپدیت گروهی قیمت (کلاسیک)', 'permission' => 'price_update'],
+            ['href' => 'bulk_entry.php', 'title' => 'ثبت ورودی گروهی', 'permission' => 'bulk_entry', 'fallback_permissions' => ['bulk_operations']],
+            ['href' => 'products.php', 'title' => 'جستجوی محصولات', 'permission' => 'product_search', 'fallback_permissions' => ['bulk_operations']],
+            ['href' => 'stock_adjustment_form.php', 'title' => 'اصلاح موجودی', 'permission' => 'stock_adjust', 'fallback_permissions' => ['bulk_operations']],
+            ['href' => 'stock_take_wizard.php', 'title' => 'انبارگردانی (موبایل)', 'permission' => 'stock_take_wizard', 'fallback_permissions' => ['stock_adjust', 'bulk_operations']],
+            ['href' => 'stock_take_wizard_v2.php', 'title' => 'انبارگردانی ۲ (لمسی)', 'permission' => 'stock_take_wizard_v2', 'fallback_permissions' => ['stock_adjust', 'bulk_operations']],
+            ['href' => 'inventory_history.php', 'title' => 'تاریخچه موجودی', 'permission' => 'inventory_history', 'fallback_permissions' => ['product_search', 'bulk_operations']],
+            ['href' => 'smart_price_updater.php', 'title' => '⚡ آپدیت هوشمند قیمت (جدید)', 'permission' => 'smart_price_updater', 'fallback_permissions' => ['price_update', 'bulk_operations']],
+            ['href' => 'price_rules_manager.php', 'title' => 'قوانین و مپینگ قیمت‌گذاری', 'permission' => 'price_settings_manage', 'fallback_permissions' => ['bulk_operations']],
+            ['href' => 'price_history.php', 'title' => 'تاریخچه تغییرات قیمت', 'permission' => 'price_history', 'fallback_permissions' => ['price_update', 'bulk_operations']],
+            ['href' => 'price_updater.php', 'title' => 'آپدیت گروهی قیمت (کلاسیک)', 'permission' => 'price_updater', 'fallback_permissions' => ['price_update', 'bulk_operations']],
         ]
     ],
     [
@@ -591,12 +619,12 @@ $menu_items = [
         'icon' => 'bi-shop-window',
         'permission' => 'bulk_operations',
         'submenu' => [
-            ['href' => 'warehouse_panel.php', 'title' => 'پنل انبار (LPN)', 'permission' => 'warehouse_manage'],
-            ['href' => 'bulk_products.php', 'title' => 'محصولات عمده', 'permission' => 'bulk_operations'],
-            ['href' => 'currency_dashboard.php', 'title' => 'داشبورد نرخ ارز', 'permission' => 'bulk_operations'],
-            ['href' => 'admin_families.php', 'title' => 'خانواده‌ها و قیمت‌گذاری', 'permission' => 'bulk_operations'],
-            ['href' => 'inventory_report.php', 'title' => 'گزارش موجودی بسته‌ها', 'permission' => 'bulk_operations'],
-            ['href' => 'wholesale_sync_queue.php', 'title' => 'صف عمده → ووکامرس', 'permission' => 'queue_manage'],
+            ['href' => 'warehouse_panel.php', 'title' => 'پنل انبار (LPN)', 'permission' => 'warehouse_panel', 'fallback_permissions' => ['warehouse_manage', 'bulk_operations']],
+            ['href' => 'bulk_products.php', 'title' => 'محصولات عمده', 'permission' => 'bulk_products', 'fallback_permissions' => ['bulk_operations']],
+            ['href' => 'currency_dashboard.php', 'title' => 'داشبورد نرخ ارز', 'permission' => 'currency_dashboard', 'fallback_permissions' => ['bulk_operations']],
+            ['href' => 'admin_families.php', 'title' => 'خانواده‌ها و قیمت‌گذاری', 'permission' => 'admin_families', 'fallback_permissions' => ['bulk_operations']],
+            ['href' => 'inventory_report.php', 'title' => 'گزارش موجودی بسته‌ها', 'permission' => 'inventory_report', 'fallback_permissions' => ['bulk_operations']],
+            ['href' => 'wholesale_sync_queue.php', 'title' => 'صف عمده → ووکامرس', 'permission' => 'wholesale_sync_queue', 'fallback_permissions' => ['queue_manage', 'bulk_operations']],
         ]
     ],
     [
@@ -604,30 +632,65 @@ $menu_items = [
         'icon' => 'bi-gear-fill',
         'permission' => 'settings_manage',
         'submenu' => [
-            ['href' => 'bale_payment_dashboard.php', 'title' => 'درگاه کیف‌پول بله', 'permission' => 'settings_manage'],
-            ['href' => 'telegram_channels.php', 'title' => 'مدیریت تلگرام', 'permission' => 'settings_manage'],
-            ['href' => 'telegram_users.php', 'title' => 'کاربران ربات (CRM)', 'permission' => 'users_manage'],
-            ['href' => 'telegram_broadcast.php', 'title' => 'ارسال پیام هوشمند', 'permission' => 'users_manage'],
-            ['href' => 'bot_activities.php', 'title' => 'فعالیت‌های ربات', 'permission' => 'users_manage'],
-            ['href' => 'messenger_queue_monitor.php', 'title' => 'مانیتور پیام‌رسان‌ها', 'permission' => 'queue_manage'],
-            ['href' => 'category_mapping.php', 'title' => 'اتصال دسته‌بندی‌ها', 'permission' => 'settings_manage'],
-            ['href' => 'attribute_mapping.php', 'title' => 'اتصال ویژگی‌ها', 'permission' => 'settings_manage'],
-            ['href' => 'queue.php', 'title' => 'صف همگام سازی', 'permission' => 'queue_manage'],
-            ['href' => 'woocommerce_queue.php', 'title' => 'صف ووکامرس', 'permission' => 'queue_manage'],
-            ['href' => 'seo_sync.php', 'title' => 'همگام‌سازی برند و سئو', 'permission' => 'settings_manage'],
-            ['href' => 'image_sync.php', 'title' => 'تایید تصاویر هوش مصنوعی', 'permission' => 'settings_manage'],
-            ['href' => 'api_connections.php', 'title' => 'مدیریت اتصالات (API & Sessions)', 'permission' => 'admin_only'],
-            ['href' => 'roles.php', 'title' => 'مدیریت نقش‌ها', 'permission' => 'users_manage'],
+            ['href' => 'bale_payment_dashboard.php', 'title' => 'درگاه کیف‌پول بله', 'permission' => 'bale_payment_dashboard', 'fallback_permissions' => ['settings_manage']],
+            ['href' => 'telegram_channels.php', 'title' => 'مدیریت تلگرام', 'permission' => 'telegram_channels', 'fallback_permissions' => ['settings_manage']],
+            ['href' => 'telegram_users.php', 'title' => 'کاربران ربات (CRM)', 'permission' => 'telegram_users', 'fallback_permissions' => ['users_manage', 'settings_manage']],
+            ['href' => 'telegram_broadcast.php', 'title' => 'ارسال پیام هوشمند', 'permission' => 'telegram_broadcast', 'fallback_permissions' => ['users_manage', 'settings_manage']],
+            ['href' => 'bot_activities.php', 'title' => 'فعالیت‌های ربات', 'permission' => 'bot_activities', 'fallback_permissions' => ['users_manage', 'settings_manage']],
+            ['href' => 'messenger_queue_monitor.php', 'title' => 'مانیتور پیام‌رسان‌ها', 'permission' => 'messenger_queue_monitor', 'fallback_permissions' => ['queue_manage', 'settings_manage']],
+            ['href' => 'category_mapping.php', 'title' => 'اتصال دسته‌بندی‌ها', 'permission' => 'category_mapping', 'fallback_permissions' => ['settings_manage']],
+            ['href' => 'attribute_mapping.php', 'title' => 'اتصال ویژگی‌ها', 'permission' => 'attribute_mapping', 'fallback_permissions' => ['settings_manage']],
+            ['href' => 'queue.php', 'title' => 'صف همگام سازی', 'permission' => 'queue_manage', 'fallback_permissions' => ['settings_manage']],
+            ['href' => 'woocommerce_queue.php', 'title' => 'صف ووکامرس', 'permission' => 'woocommerce_queue', 'fallback_permissions' => ['queue_manage', 'settings_manage']],
+            ['href' => 'seo_sync.php', 'title' => 'همگام‌سازی برند و سئو', 'permission' => 'seo_sync', 'fallback_permissions' => ['settings_manage']],
+            ['href' => 'image_sync.php', 'title' => 'تایید تصاویر هوش مصنوعی', 'permission' => 'image_sync', 'fallback_permissions' => ['settings_manage']],
+            ['href' => 'api_connections.php', 'title' => 'مدیریت اتصالات (API & Sessions)', 'permission' => 'api_connections', 'fallback_permissions' => ['admin_only', 'settings_manage']],
+            ['href' => 'roles.php', 'title' => 'مدیریت نقش‌ها', 'permission' => 'roles_manage', 'fallback_permissions' => ['users_manage']],
             ['href' => 'users.php', 'title' => 'مدیریت کاربران', 'permission' => 'users_manage'],
             ['href' => 'events_log.php', 'title' => 'لاگ رویدادها', 'permission' => 'logs_view'],
         ]
     ],
-    ['href' => 'orders.php', 'icon' => 'bi-cart-check-fill', 'title' => 'مدیریت سفارشات', 'permission' => 'orders_manage'],
-    ['href' => 'snapp.php', 'icon' => 'bi-bicycle', 'title' => 'تحویل سفارشات اسنپ', 'permission' => 'orders_manage'],
-    ['href' => 'crm.php', 'icon' => 'bi-people-fill', 'title' => 'باشگاه مشتریان (CRM)', 'permission' => 'orders_manage'],
-    ['href' => 'print_queue.php', 'icon' => 'bi-printer-fill', 'title' => 'صف چاپ فاکتورها (۵۷mm)', 'permission' => 'orders_manage'],
-    ['href' => 'manual_invoices.php', 'icon' => 'bi-receipt', 'title' => 'فاکتور دستی', 'permission' => 'orders_manage'],
-    ['href' => 'accounting_documents.php', 'icon' => 'bi-file-earmark-spreadsheet-fill', 'title' => 'اسناد حسابداری (محلی)', 'permission' => 'orders_manage'],
+    [
+        'href' => 'orders.php', 
+        'icon' => 'bi-cart-check-fill', 
+        'title' => 'مدیریت سفارشات', 
+        'permission' => 'orders_manage'
+    ],
+    [
+        'href' => 'snapp.php', 
+        'icon' => 'bi-bicycle', 
+        'title' => 'تحویل سفارشات اسنپ', 
+        'permission' => 'snapp_orders',
+        'fallback_permissions' => ['snapp_view_prices', 'snapp_view_customers', 'orders_manage']
+    ],
+    [
+        'href' => 'crm.php', 
+        'icon' => 'bi-people-fill', 
+        'title' => 'باشگاه مشتریان (CRM)', 
+        'permission' => 'crm_manage',
+        'fallback_permissions' => ['orders_manage']
+    ],
+    [
+        'href' => 'print_queue.php', 
+        'icon' => 'bi-printer-fill', 
+        'title' => 'صف چاپ فاکتورها (۵۷mm)', 
+        'permission' => 'print_queue',
+        'fallback_permissions' => ['orders_manage']
+    ],
+    [
+        'href' => 'manual_invoices.php', 
+        'icon' => 'bi-receipt', 
+        'title' => 'فاکتور دستی', 
+        'permission' => 'manual_invoices',
+        'fallback_permissions' => ['orders_manage']
+    ],
+    [
+        'href' => 'accounting_documents.php', 
+        'icon' => 'bi-file-earmark-spreadsheet-fill', 
+        'title' => 'اسناد حسابداری (محلی)', 
+        'permission' => 'accounting_documents',
+        'fallback_permissions' => ['orders_manage']
+    ],
 ];
 
 $user_permissions = $_SESSION['user_permissions'] ?? [];
@@ -636,21 +699,28 @@ $user_role_slug = $_SESSION['user_role'] ?? '';
 function render_menu($items, $current_page, $user_permissions, $user_role_slug) {
     $menu_id_counter = 0;
     $is_super_admin = ($user_role_slug === 'admin');
+    
     foreach ($items as $item) {
-        $has_access = $is_super_admin || (isset($item['permission']) && in_array($item['permission'], $user_permissions));
-        if (!$has_access) continue;
         if (isset($item['submenu'])) {
             $menu_id_counter++;
             $submenu_id = 'submenu-' . $menu_id_counter;
             $is_open = false;
             $child_html = '';
+            
+            // دسترسی والد در صورتی که کاربر مجوز کلی والد را داشته باشد
+            $parent_perm_granted = $is_super_admin || (isset($item['permission']) && in_array($item['permission'], $user_permissions));
+            
             foreach ($item['submenu'] as $sub) {
-                $sub_has_access = $is_super_admin || (isset($sub['permission']) && in_array($sub['permission'], $user_permissions));
+                // اگر کاربر مجوز والد را دارد یا مجوز اختصاصی این زیرمنو، نمایش داده می‌شود
+                $sub_has_access = $parent_perm_granted || has_menu_permission($sub, $user_permissions, $is_super_admin);
                 if (!$sub_has_access) continue;
+                
                 $active_class = ($current_page === $sub['href']) ? 'active' : '';
                 if ($current_page === $sub['href']) $is_open = true;
                 $child_html .= '<a href="' . $sub['href'] . '" class="nav-link ps-4 ' . $active_class . '"><i class="bi bi-circle small me-2" style="font-size:6px"></i><span class="menu-text">' . $sub['title'] . '</span></a>';
             }
+            
+            // تنها زمانی منوی آکاردئونی والد را نمایش بده که حداقل یک فرزند قابل نمایش داشته باشد
             if (!empty($child_html)) {
                 $collapsed = $is_open ? '' : 'collapsed';
                 $show = $is_open ? 'show' : '';
@@ -659,6 +729,9 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
                 echo '<div class="collapse ' . $show . '" id="' . $submenu_id . '"><nav class="nav flex-column">' . $child_html . '</nav></div>';
             }
         } else {
+            $has_access = has_menu_permission($item, $user_permissions, $is_super_admin);
+            if (!$has_access) continue;
+            
             $active_class = ($current_page === $item['href']) ? 'active' : '';
             echo '<a href="' . $item['href'] . '" class="nav-link ' . $active_class . '"><i class="bi ' . $item['icon'] . '"></i> <span class="menu-text">' . $item['title'] . '</span></a>';
         }
