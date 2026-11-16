@@ -40,3 +40,7 @@ central_api/temp/*
 
 # Agents
 .agents/
+
+# Standalone Repositories / Sub-projects
+pachin-v1/
+
