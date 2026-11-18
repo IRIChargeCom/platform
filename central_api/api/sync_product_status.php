@@ -110,6 +110,36 @@ try {
                 throw $e;
             }
         }
+        // Purchase order receipts (Retail PO) from wizard are reported as "PO-{id}"
+        if (strpos($sku, 'PO-') === 0) {
+            $poId = (int)substr($sku, 3);
+            $status = $item['TaskType'];
+            $error = $item['error_message'] ?? null;
+
+            if ($status === 'SYNCED') {
+                $db->beginTransaction();
+                try {
+                    if ($poId > 0) {
+                        $stmtPo = $db->prepare("UPDATE purchase_orders SET status = 'synced', updated_at = NOW() WHERE id = ?");
+                        $stmtPo->execute([$poId]);
+                    }
+                    if ($queueId > 0) {
+                        $queueRepo->deleteItem($queueId);
+                    }
+                    $db->commit();
+                    return true;
+                } catch (Throwable $e) {
+                    if ($db->inTransaction()) $db->rollBack();
+                    throw $e;
+                }
+            } elseif ($status === 'FAILED') {
+                if ($queueId > 0) {
+                    return $queueRepo->updateItemStatus($queueId, 'FAILED', $error);
+                }
+                return false;
+            }
+        }
+
         $status = $item['TaskType'];
         $itemCode = $item['item_code'] ?? null;
         $error = $item['error_message'] ?? null;

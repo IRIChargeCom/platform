@@ -173,7 +173,7 @@ class ProductService {
         return $this->queueRepository->getAndMarkPendingItems($limit, 'SYNCING', true);
     }
 
-    public function finalizeSuccessfulSync(string $sku, ?int $itemCode, ?string $successMessage = null): bool {
+    public function finalizeSuccessfulSync(string $sku, ?int $itemCode, ?string $successMessage = null, ?int $queueId = null): bool {
         $this->db->beginTransaction();
         try {
             if ($itemCode !== null) {
@@ -184,7 +184,11 @@ class ProductService {
             //   هر بار که مامور محلی سند جدیدی ثبت می‌کند، شماره سند قدیمی رکوردهای
             //   قبلی نیز تغییر کند (باگ: رکورد سند ۷۴ شماره سند ۷۵ می‌گرفت).
             //   شماره سند توسط مامور محلی خودش در لاگ‌های events_log/product_sync_queue ثبت می‌شود.
-            $this->productSyncQueueRepository->deleteItemBySku($sku);
+            if ($queueId !== null && $queueId > 0) {
+                $this->productSyncQueueRepository->deleteItem($queueId);
+            } else {
+                $this->productSyncQueueRepository->deleteItemBySku($sku);
+            }
             $this->db->commit();
             return true;
         } catch (Exception $e) {

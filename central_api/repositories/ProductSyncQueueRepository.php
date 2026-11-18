@@ -90,7 +90,9 @@ class ProductSyncQueueRepository {
     }
 
     public function deleteItemBySku(string $sku): bool {
-        $query = "DELETE FROM product_sync_queue WHERE sku = :sku";
+        $query = "DELETE FROM product_sync_queue 
+                  WHERE sku = :sku 
+                    AND status NOT IN ('PENDING_RETAIL_PURCHASE', 'PENDING_ORDER_PROFORMA')";
         $stmt = $this->conn->prepare($query);
         $stmt->bindParam(':sku', $sku);
         return $stmt->execute();
