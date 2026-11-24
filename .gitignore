@@ -44,3 +44,7 @@ central_api/temp/*
 # Standalone Repositories / Sub-projects
 pachin-v1/
 
+# AI Bundles
+ai_bundles/
+
+
