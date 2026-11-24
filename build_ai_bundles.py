@@ -159,7 +159,7 @@ RE_DEFINE_SECRET = re.compile(
     re.IGNORECASE,
 )
 RE_PHP_VAR_SECRET = re.compile(
-    r"(\$(?:localApiKey|HESABIX_API_KEY|API_KEY|apiKey|api_key|secret|botToken|token|password)\s*=\s*)['\"][^'\"]+['\"]",
+    r"(?<![A-Za-z0-9_])(\$(?:localApiKey|HESABIX_API_KEY|API_KEY|apiKey|api_key|botToken)\s*=\s*)['\"][^'\"]+['\"]",
     re.IGNORECASE,
 )
 RE_AUTH_HEADER = re.compile(
@@ -182,13 +182,14 @@ RE_TOKEN_COMPARE = re.compile(
 )
 
 
-def redact_secrets(text: str) -> str:
+def redact_secrets(text: str, rel_path: str = "") -> str:
     """Mask API keys, DB passwords, tokens, and secrets in bundle output only."""
     text = RE_DEFINE_SECRET.sub(r"\1'[REDACTED]'\2", text)
     text = RE_PHP_VAR_SECRET.sub(r"\1'[REDACTED]'", text)
     text = RE_AUTH_HEADER.sub(r"\1[REDACTED]", text)
-    text = RE_JSON_SECRET.sub(r'\1"[REDACTED]"', text)
-    text = RE_CONNSTR_PASS.sub(r"\1[REDACTED]", text)
+    if rel_path.endswith('.json'):
+        text = RE_JSON_SECRET.sub(r'\1"[REDACTED]"', text)
+        text = RE_CONNSTR_PASS.sub(r"\1[REDACTED]", text)
     text = RE_BOT_URL_TOKEN.sub(r"\1[REDACTED]", text)
     text = RE_RAW_TOKEN_PREFIXES.sub("[REDACTED]", text)
     text = RE_TOKEN_COMPARE.sub(r"\1'[REDACTED]'", text)
@@ -223,7 +224,7 @@ def format_file_block(rel_path: str, raw_text: str | None = None) -> str:
         with open(ROOT_DIR / rel_path, 'r', encoding='utf-8-sig', errors='replace') as f:
             raw_text = f.read()
 
-    raw_text = redact_secrets(raw_text)
+    raw_text = redact_secrets(raw_text, rel_path)
     lines = raw_text.splitlines()
 
     # Collapse consecutive blank lines while preserving original line numbers!
