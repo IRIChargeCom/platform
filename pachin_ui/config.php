@@ -159,15 +159,15 @@ function save_snapp_full_config($fullData) {
 }
 
 /**
- * اتصال پایگاه داده برای بانک اطلاعات مشتریان اسنپ
+ * اتصال پایگاه داده برای بانک اطلاعات مشتریان اسنپ و سامانه CRM پاچین
  */
 function get_snapp_db() {
     static $pdo = null;
     if ($pdo === null) {
-        $dbName = 'dafeir_siteasli';
-        $dbUser = 'root';
-        $dbPass = '';
-        $dbHost = 'localhost';
+        $dbHost = defined('DB_HOST') ? DB_HOST : 'localhost';
+        $dbName = defined('DB_NAME') ? DB_NAME : 'dafeir_server';
+        $dbUser = defined('DB_USER') ? DB_USER : 'root';
+        $dbPass = defined('DB_PASS') ? DB_PASS : '';
         
         $pdo = new PDO("mysql:host={$dbHost};dbname={$dbName};charset=utf8mb4", $dbUser, $dbPass, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,

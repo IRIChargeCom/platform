@@ -302,7 +302,7 @@ switch ($action) {
             $stmt = $db->prepare(
                 "SELECT o.id, o.order_number, o.tracking_code, o.total_price, 
                         o.items_summary, o.destination_address, o.created_at, o.meta_data,
-                        c.full_name AS customer_name, c.phone AS customer_phone, c.address_area
+                        c.id AS customer_id, c.full_name AS customer_name, c.phone AS customer_phone, c.address_area
                  FROM crm_orders o
                  LEFT JOIN crm_customers c ON c.id = o.customer_id
                  {$whereSql}
@@ -337,6 +337,51 @@ switch ($action) {
             ]);
         } catch (Exception $e) {
             echo json_encode(['success' => false, 'message' => 'خطا در واکشی سفارش‌های اسنپ: ' . $e->getMessage()]);
+        }
+        break;
+
+    // ویرایش مشخصات مشتری و آدرس سفارش اسنپ
+    case 'update_customer':
+        try {
+            $orderNumber = trim($_POST['order_number'] ?? '');
+            $customerPhone = trim($_POST['customer_phone'] ?? '');
+            $addressArea = trim($_POST['address_area'] ?? '');
+
+            if (empty($orderNumber)) {
+                echo json_encode(['success' => false, 'message' => 'شماره سفارش الزامی است.']);
+                exit();
+            }
+
+            // ۱. به‌روزرسانی در جدول اختصاصی snapp_customers
+            $stmtSnapp = $db->prepare("UPDATE snapp_customers SET customer_phone = ?, address_area = ? WHERE order_number = ?");
+            $stmtSnapp->execute([$customerPhone, $addressArea, $orderNumber]);
+
+            // ۲. به‌روزرسانی در crm_orders و crm_customers
+            $stmtOrd = $db->prepare("SELECT id, customer_id FROM crm_orders WHERE order_number = ? AND channel = 'snapp_shop' LIMIT 1");
+            $stmtOrd->execute([$orderNumber]);
+            $orderRow = $stmtOrd->fetch();
+
+            if ($orderRow) {
+                $stmtUpdOrd = $db->prepare("UPDATE crm_orders SET destination_address = ? WHERE id = ?");
+                $stmtUpdOrd->execute([$addressArea, $orderRow['id']]);
+
+                if (!empty($orderRow['customer_id'])) {
+                    $stmtUpdCust = $db->prepare("UPDATE crm_customers SET phone = ?, address_area = ?, updated_at = NOW() WHERE id = ?");
+                    $stmtUpdCust->execute([$customerPhone, $addressArea, $orderRow['customer_id']]);
+                }
+            }
+
+            echo json_encode([
+                'success' => true,
+                'message' => 'مشخصات با موفقیت به‌روزرسانی شد.',
+                'data' => [
+                    'order_number'   => $orderNumber,
+                    'customer_phone' => $customerPhone,
+                    'address_area'   => $addressArea
+                ]
+            ]);
+        } catch (Exception $e) {
+            echo json_encode(['success' => false, 'message' => 'خطا: ' . $e->getMessage()]);
         }
         break;
 

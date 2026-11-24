@@ -229,6 +229,215 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
     font-weight: 800 !important;
     transition: all 0.25s ease-in-out !important;
 }
+
+/* ======================================================== */
+/* استایل‌های جامع ریسپانسیو برای بانک اطلاعات مشتریان CRM     */
+/* ======================================================== */
+#crm-customers-section {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+
+#crm-customers-section > .col-12 {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+}
+
+.crm-main-card {
+    border-radius: 18px !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05) !important;
+    border: 1px solid rgba(0, 0, 0, 0.06) !important;
+}
+
+.crm-main-card .card-body {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    padding: 14px 12px !important;
+}
+
+@media (min-width: 768px) {
+    .crm-main-card .card-body {
+        padding: 22px 24px !important;
+    }
+}
+
+.crm-main-card-header {
+    background: #ffffff !important;
+    padding: 14px 16px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100% !important;
+}
+
+@media (min-width: 992px) {
+    .crm-main-card-header {
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        padding: 18px 24px !important;
+        gap: 16px;
+    }
+}
+
+.crm-header-title-box {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.crm-header-actions-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+@media (min-width: 992px) {
+    .crm-header-actions-box {
+        width: auto !important;
+        justify-content: flex-end !important;
+        flex: 0 0 auto;
+    }
+}
+
+.crm-search-input-group {
+    flex: 1 1 200px;
+    min-width: 180px;
+    max-width: 320px;
+}
+
+@media (max-width: 767.98px) {
+    .crm-search-input-group {
+        max-width: 100% !important;
+        width: 100% !important;
+        flex: 1 1 100% !important;
+    }
+}
+
+/* جدول ریسپانسیو اختصاصی با اسکرول افقی بسیار روان */
+.crm-table-responsive-wrapper {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #ffffff;
+    position: relative;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.02);
+    margin-bottom: 14px;
+}
+
+/* اسکرول‌بار نرم و مدرن افقی */
+.crm-table-responsive-wrapper::-webkit-scrollbar {
+    height: 8px;
+}
+.crm-table-responsive-wrapper::-webkit-scrollbar-track {
+    background: #f8fafc;
+    border-radius: 10px;
+}
+.crm-table-responsive-wrapper::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 10px;
+}
+.crm-table-responsive-wrapper::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+.crm-responsive-table {
+    width: 100%;
+    min-width: 1050px; /* تضمین خوانایی و پهنای مناسب در تمام اندازه‌ها بدون فشرده‌شدن */
+    margin-bottom: 0 !important;
+    font-size: 0.86rem;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.crm-responsive-table thead th {
+    background: #f8fafc !important;
+    color: #475569 !important;
+    font-weight: 700 !important;
+    font-size: 0.82rem !important;
+    padding: 12px 10px !important;
+    white-space: nowrap !important;
+    border-bottom: 2px solid #e2e8f0 !important;
+    vertical-align: middle !important;
+}
+
+.crm-responsive-table tbody td {
+    padding: 10px 8px !important;
+    vertical-align: middle !important;
+    white-space: nowrap;
+    border-bottom: 1px solid #f1f5f9 !important;
+}
+
+.crm-responsive-table tbody tr:hover td {
+    background-color: #f0fdf4 !important;
+}
+
+.crm-col-area {
+    white-space: normal !important;
+    max-width: 180px !important;
+    min-width: 120px !important;
+    line-height: 1.35 !important;
+    font-size: 0.8rem !important;
+    word-break: break-word !important;
+}
+
+.crm-col-items {
+    white-space: normal !important;
+    max-width: 220px !important;
+    min-width: 160px !important;
+    line-height: 1.35 !important;
+    font-size: 0.8rem !important;
+    text-align: right !important;
+    word-break: break-word !important;
+}
+
+.crm-badge-wrap {
+    white-space: normal !important;
+    text-align: right !important;
+    line-height: 1.35 !important;
+    display: inline-block !important;
+    max-width: 100% !important;
+    word-break: break-word !important;
+}
+
+.crm-mobile-swipe-hint {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    font-size: 0.78rem;
+}
+
+.crm-mobile-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    word-break: break-word;
+    border-radius: 16px;
+    border: 1px solid rgba(0,0,0,0.07);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+    background: #ffffff;
+    margin-bottom: 14px;
+}
+
+#mobile-saved-customers-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+}
 </style>
 
 <!-- ======================================================== -->
@@ -496,16 +705,22 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
     <!-- تب ۳: باشگاه مشتریان و سفارش‌های ثبت‌شده (CRM Tab) -->
     <div id="mobile-tab-content-crm" class="mobile-tab-pane d-none">
         
-        <div class="d-flex justify-content-between align-items-center mb-2 px-1">
-            <div>
-                <h6 class="fw-bold mb-0 text-success">بانک مشتریان اسنپ</h6>
-                <small class="text-muted" id="mobile-customers-total-count-text">تعداد کل: ۰</small>
+        <div class="d-flex justify-content-between align-items-center mb-3 px-1">
+            <div class="min-w-0">
+                <h6 class="fw-bold mb-1 text-success d-flex align-items-center gap-1" style="font-size: 0.95rem;">
+                    <i class="bi bi-people-fill"></i>
+                    <span>بانک اطلاعات مشتریان اسنپ‌شاپ (CRM یکپارچه)</span>
+                </h6>
+                <small class="text-muted" id="mobile-customers-total-count-text">تعداد کل سفارشات: ۰</small>
             </div>
-            <div class="d-flex gap-1">
-                <a href="crm_action.php?action=export_csv&channel=snapp_shop" class="btn btn-sm btn-outline-success rounded-pill px-2" title="دانلود اکسل">
+            <div class="d-flex align-items-center gap-1">
+                <a href="crm_action.php?action=export_csv&channel=snapp_shop" class="btn btn-sm btn-outline-success rounded-pill px-2 shadow-sm" title="دانلود اکسل">
                     <i class="bi bi-file-earmark-excel"></i>
                 </a>
-                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2" onclick="loadSavedCustomersList(1)" title="تازه‌سازی">
+                <a href="crm.php" class="btn btn-sm btn-outline-primary rounded-pill px-2 shadow-sm" title="CRM جامع">
+                    <i class="bi bi-box-arrow-up-right"></i>
+                </a>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 shadow-sm" onclick="loadSavedCustomersList(1)" title="تازه‌سازی">
                     <i class="bi bi-arrow-clockwise"></i>
                 </button>
             </div>
@@ -529,8 +744,8 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
         </div>
 
         <!-- صفحه‌بندی اختصاصی موبایل برای CRM -->
-        <div class="d-flex justify-content-center align-items-center gap-2 mt-3" id="mobile-customers-pagination-wrapper">
-            <ul class="pagination pagination-sm mb-0" id="mobile-customers-pagination"></ul>
+        <div class="d-flex justify-content-center align-items-center gap-1 flex-wrap mt-3" id="mobile-customers-pagination-wrapper">
+            <ul class="pagination pagination-sm mb-0 flex-wrap justify-content-center" id="mobile-customers-pagination"></ul>
         </div>
 
     </div>
@@ -838,62 +1053,73 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
 
     <?php if ($can_view_customers): ?>
     <!-- CRM: Saved Customers Database Section -->
-    <div class="row mt-4 mb-4">
+    <div class="row mt-4 mb-4" id="crm-customers-section">
         <div class="col-12">
-            <div class="card border-0 shadow-sm" style="border-radius: 16px;">
-                <div class="card-header bg-transparent border-0 pt-4 px-4 pb-2 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-                    <div>
-                        <h5 class="fw-bold d-flex align-items-center gap-2 mb-0 text-success">
-                            <i class="bi bi-people-fill"></i>
+            <div class="card border-0 shadow-sm crm-main-card">
+                <div class="card-header crm-main-card-header">
+                    <div class="crm-header-title-box">
+                        <h5 class="fw-bold d-flex align-items-center gap-2 mb-1 text-success">
+                            <i class="bi bi-people-fill fs-5"></i>
                             <span>بانک اطلاعات مشتریان اسنپ‌شاپ (CRM یکپارچه)</span>
                         </h5>
-                        <small class="text-muted">ثبت‌شده از کد تحویل پیک — شناسه پنل در هر ردیف نمایش داده می‌شود</small>
+                        <small class="text-muted d-block">ثبت‌شده از کد تحویل پیک — شناسه پنل در هر ردیف نمایش داده می‌شود</small>
                     </div>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="crm-header-actions-box">
                         <!-- Search Box -->
-                        <div class="input-group input-group-sm" style="width: 250px;">
-                            <input type="text" id="customer-search-input" class="form-control rounded-start" placeholder="جستجوی نام، تلفن، محله..." onkeyup="if(event.key==='Enter') loadSavedCustomersList(1)">
-                            <button class="btn btn-outline-secondary" onclick="loadSavedCustomersList(1)"><i class="bi bi-search"></i></button>
+                        <div class="input-group input-group-sm crm-search-input-group">
+                            <input type="text" id="customer-search-input" class="form-control" placeholder="جستجوی نام، تلفن، محله..." onkeyup="if(event.key==='Enter') loadSavedCustomersList(1)">
+                            <button class="btn btn-outline-secondary" onclick="loadSavedCustomersList(1)" title="جستجو"><i class="bi bi-search"></i></button>
                         </div>
-                        <!-- Export Button -->
-                        <a href="crm_action.php?action=export_csv&channel=snapp_shop" class="btn btn-sm btn-success rounded-pill px-3 shadow-sm d-flex align-items-center gap-1">
-                            <i class="bi bi-file-earmark-excel-fill"></i>
-                            <span>دانلود اکسل مشتریان</span>
-                        </a>
-                        <!-- CRM Full Page Link -->
-                        <a href="crm.php" class="btn btn-sm btn-outline-primary rounded-pill px-3 d-flex align-items-center gap-1">
-                            <i class="bi bi-box-arrow-up-right"></i>
-                            <span>CRM کامل</span>
-                        </a>
-                        <!-- Refresh Button -->
-                        <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="loadSavedCustomersList(1)">
-                            <i class="bi bi-arrow-clockwise"></i>
-                        </button>
+                        <!-- Action Buttons -->
+                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                            <a href="crm_action.php?action=export_csv&channel=snapp_shop" class="btn btn-sm btn-success rounded-pill px-3 shadow-sm d-inline-flex align-items-center gap-1" title="دانلود اکسل مشتریان">
+                                <i class="bi bi-file-earmark-excel-fill"></i>
+                                <span>دانلود اکسل</span>
+                            </a>
+                            <a href="crm.php" class="btn btn-sm btn-outline-primary rounded-pill px-3 d-inline-flex align-items-center gap-1" title="ورود به CRM کامل">
+                                <i class="bi bi-box-arrow-up-right"></i>
+                                <span>CRM کامل</span>
+                            </a>
+                            <button class="btn btn-sm btn-outline-secondary rounded-pill px-2" onclick="loadSavedCustomersList(1)" title="تازه‌سازی">
+                                <i class="bi bi-arrow-clockwise"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                <div class="card-body p-4">
-                    <div class="table-responsive border rounded-3 overflow-hidden mb-3">
-                        <table class="table table-hover align-middle mb-0 text-center" style="font-size: 0.9rem;">
+                <div class="card-body p-3 p-md-4">
+                    <!-- راهنمای اسکرول در صفحات کوچک/موبایل -->
+                    <div class="d-flex d-xl-none align-items-center justify-content-between p-2 px-3 mb-2 rounded-3 crm-mobile-swipe-hint">
+                        <span class="d-flex align-items-center gap-1 small text-muted">
+                            <i class="bi bi-arrows-expand text-success"></i>
+                            <span>برای مشاهده تمام ستون‌ها (تلفن، محله، اقلام، دکمه ویرایش)، جدول را به چپ و راست بکشید.</span>
+                        </span>
+                        <span class="badge bg-light text-dark border small font-monospace">↔️ اسکرول افقی</span>
+                    </div>
+
+                    <!-- Responsive Table Wrapper -->
+                    <div class="crm-table-responsive-wrapper">
+                        <table class="table table-hover align-middle mb-0 text-center crm-responsive-table">
                             <thead class="table-light">
                                 <tr>
-                                    <th>#</th>
-                                    <th>شماره سفارش</th>
-                                    <th>نام خریدار</th>
-                                    <th>شماره موبایل مشتری</th>
-                                    <th>محدوده آدرس / محله</th>
-                                    <th>نام و شماره پیک</th>
+                                    <th style="width: 50px;">#</th>
+                                    <th style="min-width: 110px;">شماره سفارش</th>
+                                    <th style="min-width: 120px;">نام خریدار</th>
+                                    <th style="min-width: 125px;">شماره موبایل مشتری</th>
+                                    <th style="min-width: 125px;">محدوده آدرس / محله</th>
+                                    <th style="min-width: 130px;">نام و شماره پیک</th>
                                     <?php if ($can_view_prices): ?>
-                                    <th>مبلغ فاکتور</th>
+                                    <th style="min-width: 110px;">مبلغ فاکتور</th>
                                     <?php endif; ?>
-                                    <th>اقلام سفارش</th>
-                                    <th>پنل اسنپ</th>
-                                    <th>تاریخ ثبت</th>
+                                    <th style="min-width: 180px; max-width: 250px;">اقلام سفارش</th>
+                                    <th style="min-width: 110px;">پنل اسنپ</th>
+                                    <th style="min-width: 120px;">تاریخ ثبت</th>
+                                    <th style="min-width: 90px;">عملیات</th>
                                 </tr>
                             </thead>
                             <tbody id="saved-customers-tbody">
                                 <tr>
-                                    <td colspan="<?= $can_view_prices ? 10 : 9 ?>" class="py-4 text-center text-muted">
+                                    <td colspan="<?= $can_view_prices ? 11 : 10 ?>" class="py-4 text-center text-muted">
                                         <div class="spinner-border spinner-border-sm text-success me-1" role="status"></div>
                                         در حال بارگذاری بانک اطلاعات مشتریان...
                                     </td>
@@ -903,9 +1129,9 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                     </div>
 
                     <!-- CRM Pagination -->
-                    <div class="d-flex justify-content-between align-items-center" id="customers-pagination-wrapper">
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 mt-3 pt-2 border-top" id="customers-pagination-wrapper">
                         <small class="text-muted" id="customers-total-count-text">تعداد کل سفارشات: ۰</small>
-                        <ul class="pagination pagination-sm mb-0" id="customers-pagination"></ul>
+                        <ul class="pagination pagination-sm mb-0 flex-wrap justify-content-center" id="customers-pagination"></ul>
                     </div>
                 </div>
             </div>
@@ -992,18 +1218,95 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
     </div>
 </div>
 
+<!-- Modal ویرایش اطلاعات مشتری (تلفن و محدوده آدرس) -->
+<div class="modal fade" id="editCustomerModal" tabindex="-1" aria-labelledby="editCustomerModalLabel" aria-hidden="true" dir="rtl">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
+            <div class="modal-header bg-light border-0 py-3 px-4">
+                <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0" id="editCustomerModalLabel">
+                    <i class="bi bi-pencil-square text-primary fs-5"></i>
+                    <span>ویرایش اطلاعات مشتری اسنپ‌شاپ</span>
+                </h5>
+                <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="بستن"></button>
+            </div>
+            <div class="modal-body p-4">
+                <!-- خلاصه مشخصات سفارش -->
+                <div class="p-3 bg-light bg-opacity-75 rounded-3 border mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small">شماره سفارش:</span>
+                        <span class="fw-bold text-primary font-monospace fs-6" id="modal-edit-order-number">-</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="text-muted small">نام خریدار:</span>
+                        <span class="fw-bold text-dark" id="modal-edit-customer-name">-</span>
+                    </div>
+                </div>
+
+                <form id="edit-customer-form" onsubmit="saveCustomerEdit(event)">
+                    <input type="hidden" id="modal-edit-order-input" value="">
+
+                    <!-- شماره موبایل -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-secondary mb-1">
+                            <i class="bi bi-telephone-fill text-primary"></i> شماره موبایل مشتری: <span class="text-danger fw-bold">*</span>
+                        </label>
+                        <input type="tel" id="modal-edit-phone-input" class="form-control text-center font-monospace form-control-lg rounded-3" 
+                               placeholder="مثال: 09123456789" maxlength="20" dir="ltr" required>
+                    </div>
+
+                    <!-- محدوده آدرس / محله -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-secondary mb-1">
+                            <i class="bi bi-geo-alt-fill text-danger"></i> محدوده آدرس / محله مقصد:
+                        </label>
+                        <input type="text" id="modal-edit-area-input" class="form-control rounded-3" 
+                               placeholder="مثال: سعادت‌آباد، صادقیه، پاسداران، تهرانپارس...">
+                        <div class="form-text small text-muted">این محدوده در بانک مشتریان و CRM جهت گزارش‌گیری مناطق ثبت می‌شود.</div>
+                    </div>
+
+                    <!-- پیام بازخورد در مدال -->
+                    <div id="modal-edit-feedback"></div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-2 border-top">
+                        <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">انصراف</button>
+                        <button type="submit" id="modal-edit-submit-btn" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm d-flex align-items-center gap-2">
+                            <i class="bi bi-check-circle-fill"></i>
+                            <span>ذخیره تغییرات</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- JavaScript Logic -->
 <script>
+const CAN_VIEW_PRICES = <?= json_encode($can_view_prices) ?>;
 let currentLoadedBatch = null;
 let currentActivePanelId = 'panel_default';
 let allPanelsCache = [];
 let allExpressOrdersCache = [];
+
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
 
 document.addEventListener('DOMContentLoaded', function() {
     initViewModePreference();
     checkTokenStatus();
     loadExpressOrdersList();
     loadSavedCustomersList(1);
+
+    if (window.location.hash === '#crm' || window.location.hash === '#crm-customers-section') {
+        switchMobileTab('crm');
+    }
 });
 
 /**
@@ -1700,7 +2003,57 @@ function renderOrderDetails(data, query) {
             mobCodeInput.disabled = true;
             mobCodeInput.value = 'تایید شده';
         }
+
+        // نمایش اطلاعات ذخیره‌شده قبلی مشتری و فعال‌سازی امکان ویرایش آنها در همین صفحه
+        const savedPhone = batchData.saved_customer_phone || '';
+        const savedArea = batchData.saved_address_area || '';
+        const savedNotes = batchData.saved_notes || '';
+
+        const deskPhone = document.getElementById('customer-phone-input');
+        const deskArea = document.getElementById('address-area-input');
+        const deskNotes = document.getElementById('notes-input');
+        if (deskPhone) { deskPhone.value = savedPhone; deskPhone.disabled = false; }
+        if (deskArea) { deskArea.value = savedArea; deskArea.disabled = false; }
+        if (deskNotes) { deskNotes.value = savedNotes; deskNotes.disabled = false; }
+
+        const mobPhone = document.getElementById('mobile-customer-phone-input');
+        const mobArea = document.getElementById('mobile-address-area-input');
+        const mobNotes = document.getElementById('mobile-notes-input');
+        if (mobPhone) { mobPhone.value = savedPhone; mobPhone.disabled = false; }
+        if (mobArea) { mobArea.value = savedArea; mobArea.disabled = false; }
+        if (mobNotes) { mobNotes.value = savedNotes; mobNotes.disabled = false; }
+
+        // دکمه اختصاصی ذخیره ویرایش در دسکتاپ
+        let deskEditBtn = document.getElementById('btn-update-delivered-customer');
+        if (!deskEditBtn && btnSubmit && btnSubmit.parentNode) {
+            deskEditBtn = document.createElement('button');
+            deskEditBtn.id = 'btn-update-delivered-customer';
+            deskEditBtn.type = 'button';
+            deskEditBtn.className = 'btn btn-primary btn-lg w-100 py-2 fw-bold mt-2 shadow-sm d-flex align-items-center justify-content-center gap-2 rounded-3';
+            deskEditBtn.innerHTML = '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و محدوده آدرس</span>';
+            deskEditBtn.onclick = () => saveDeliveredOrderCustomer(false);
+            btnSubmit.parentNode.insertBefore(deskEditBtn, btnSubmit.nextSibling);
+        }
+        if (deskEditBtn) deskEditBtn.classList.remove('d-none');
+
+        // دکمه اختصاصی ذخیره ویرایش در موبایل
+        let mobEditBtn = document.getElementById('mobile-btn-update-delivered-customer');
+        if (!mobEditBtn && mobBtnSubmit && mobBtnSubmit.parentNode) {
+            mobEditBtn = document.createElement('button');
+            mobEditBtn.id = 'mobile-btn-update-delivered-customer';
+            mobEditBtn.type = 'button';
+            mobEditBtn.className = 'btn btn-primary btn-lg w-100 py-2 fw-bold rounded-3 mt-2 shadow-sm d-flex align-items-center justify-content-center gap-2';
+            mobEditBtn.innerHTML = '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و آدرس</span>';
+            mobEditBtn.onclick = () => saveDeliveredOrderCustomer(true);
+            mobBtnSubmit.parentNode.insertBefore(mobEditBtn, mobBtnSubmit.nextSibling);
+        }
+        if (mobEditBtn) mobEditBtn.classList.remove('d-none');
     } else {
+        // مخفی‌سازی دکمه‌های ویرایش برای سفارش جدید
+        const deskEditBtn = document.getElementById('btn-update-delivered-customer');
+        if (deskEditBtn) deskEditBtn.classList.add('d-none');
+        const mobEditBtn = document.getElementById('mobile-btn-update-delivered-customer');
+        if (mobEditBtn) mobEditBtn.classList.add('d-none');
         if (btnSubmit) {
             btnSubmit.disabled = false;
             btnSubmit.className = 'btn btn-success btn-lg w-100 py-3 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2';
@@ -2200,7 +2553,10 @@ function selectOrderForDelivery(orderNumber) {
  * دریافت لیست سفارشات اسنپ از جداول CRM یکپارچه (جایگزین snapp_customers قدیمی)
  * پشتیبانی از چندپنل: نام و کد پنل در هر ردیف نمایش داده می‌شود
  */
+let currentCrmPage = 1;
+
 function loadSavedCustomersList(page = 1) {
+    currentCrmPage = page;
     const tbody = document.getElementById('saved-customers-tbody');
     const deskSearchVal = document.getElementById('customer-search-input') ? document.getElementById('customer-search-input').value.trim() : '';
     const mobSearchVal = document.getElementById('mobile-customer-search-input') ? document.getElementById('mobile-customer-search-input').value.trim() : '';
@@ -2209,11 +2565,12 @@ function loadSavedCustomersList(page = 1) {
     const countText = document.getElementById('customers-total-count-text');
     const mobCountText = document.getElementById('mobile-customers-total-count-text');
     const mobContainer = document.getElementById('mobile-saved-customers-container');
+    const totalCols = CAN_VIEW_PRICES ? 11 : 10;
 
     if (tbody) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="10" class="py-4 text-center text-muted">
+                <td colspan="${totalCols}" class="py-4 text-center text-muted">
                     <div class="spinner-border spinner-border-sm text-success me-1" role="status"></div>
                     در حال بارگذاری اطلاعات مشتریان...
                 </td>
@@ -2237,18 +2594,20 @@ function loadSavedCustomersList(page = 1) {
                 if (tbody) {
                     tbody.innerHTML = `
                         <tr>
-                            <td colspan="10" class="py-4 text-center text-muted">
-                                <i class="bi bi-people fs-4 d-block mb-1"></i>
-                                هنوز سفارشی در CRM ثبت نشده است. با ثبت اولین کد تحویل، اطلاعات به این بخش افزوده می‌شود.
+                            <td colspan="${totalCols}" class="py-5 text-center text-muted">
+                                <i class="bi bi-people fs-2 d-block mb-2 text-secondary opacity-50"></i>
+                                <div class="fw-bold">هنوز سفارشی در بانک اطلاعات مشتریان ثبت نشده است.</div>
+                                <small class="text-muted">با ثبت اولین کد تحویل پیک، مشخصات مشتریان به طور خودکار به این جدول افزوده می‌شود.</small>
                             </td>
                         </tr>
                     `;
                 }
                 if (mobContainer) {
                     mobContainer.innerHTML = `
-                        <div class="mobile-card text-center py-4 text-muted">
-                            <i class="bi bi-people fs-3 d-block mb-2 text-secondary"></i>
-                            <div class="fw-bold small">هنوز سفارشی در CRM ثبت نشده است.</div>
+                        <div class="mobile-card crm-mobile-card text-center py-4 text-muted p-3">
+                            <i class="bi bi-people fs-2 d-block mb-2 text-secondary opacity-50"></i>
+                            <div class="fw-bold small">هنوز سفارشی در بانک مشتریان ثبت نشده است.</div>
+                            <small class="text-muted d-block mt-1">با ثبت اولین تحویل پیک، اطلاعات در اینجا نمایش داده می‌شود.</small>
                         </div>
                     `;
                 }
@@ -2266,48 +2625,68 @@ function loadSavedCustomersList(page = 1) {
 
             res.data.forEach((row, index) => {
                 const phone = row.customer_phone
-                    ? `<span class="badge bg-light text-dark border font-monospace fs-6">${row.customer_phone}</span>`
+                    ? `<span class="badge bg-light text-dark border font-monospace fs-6">${escapeHtml(row.customer_phone)}</span>`
                     : '<span class="text-muted small">ثبت نشده</span>';
 
-                const area = (row.address_area || row.destination_address)
-                    ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1"><i class="bi bi-geo-alt"></i> ${row.address_area || row.destination_address}</span>`
+                const rawArea = (row.address_area || row.destination_address || '').trim();
+                const areaBadgeDesktop = rawArea
+                    ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 crm-badge-wrap" title="${escapeHtml(rawArea)}"><i class="bi bi-geo-alt"></i> ${escapeHtml(rawArea)}</span>`
                     : '<span class="text-muted small">-</span>';
+
+                const areaBadgeMobile = rawArea
+                    ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 crm-badge-wrap text-end" style="max-width: 100%; font-size: 0.78rem;" title="${escapeHtml(rawArea)}"><i class="bi bi-geo-alt"></i> ${escapeHtml(rawArea)}</span>`
+                    : '<span class="text-muted small">ثبت نشده</span>';
 
                 const price = row.total_price
                     ? Number(row.total_price).toLocaleString('fa-IR') + ' تومان'
                     : '-';
 
-                const biker = row.biker_name
-                    ? `${row.biker_name} <span class="text-muted small">(${row.biker_phone || ''})</span>`
+                const bikerDesktop = row.biker_name
+                    ? `${escapeHtml(row.biker_name)} <span class="text-muted small font-monospace">(${escapeHtml(row.biker_phone || '')})</span>`
                     : '-';
 
                 const date = row.created_at ? row.created_at.substring(0, 16) : '-';
 
-                const items = row.items_summary
-                    ? `<small class="text-truncate d-inline-block" style="max-width: 180px;" title="${row.items_summary}">${row.items_summary}</small>`
+                const itemsDesktop = row.items_summary
+                    ? `<small class="text-truncate d-inline-block" style="max-width: 200px;" title="${escapeHtml(row.items_summary)}">${escapeHtml(row.items_summary)}</small>`
                     : '-';
 
                 // نمایش پنل: badge رنگی بر اساس seller_code
                 const panelBadge = row.panel_label
                     ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 small">
-                           <i class="bi bi-shop"></i> ${row.panel_label}
+                           <i class="bi bi-shop"></i> ${escapeHtml(row.panel_label)}
                        </span>`
                     : '<span class="text-muted small">-</span>';
+
+                const safeOrderNum = JSON.stringify(row.order_number || '');
+                const safeCustName = JSON.stringify(row.customer_name || 'مشتری اسنپ‌شاپ');
+                const safePhone = JSON.stringify(row.customer_phone || '');
+                const safeArea = JSON.stringify(row.address_area || row.destination_address || '');
+
+                const priceCol = CAN_VIEW_PRICES ? `<td class="fw-bold font-monospace text-secondary">${price}</td>` : '';
 
                 // ردیف جدول دسکتاپ
                 if (tbody) {
                     tbody.innerHTML += `
                         <tr>
                             <td class="text-muted small">${(page - 1) * 20 + index + 1}</td>
-                            <td class="fw-bold font-monospace text-primary">${row.order_number || '-'}</td>
-                            <td class="fw-bold text-dark">${row.customer_name || 'مشتری اسنپ'}</td>
+                            <td class="fw-bold font-monospace text-primary">${escapeHtml(row.order_number || '-')}</td>
+                            <td class="fw-bold text-dark">${escapeHtml(row.customer_name || 'مشتری اسنپ')}</td>
                             <td>${phone}</td>
-                            <td>${area}</td>
-                            <td class="small">${biker}</td>
-                            <td class="fw-bold text-secondary">${price}</td>
-                            <td>${items}</td>
+                            <td class="crm-col-area">${areaBadgeDesktop}</td>
+                            <td class="small">${bikerDesktop}</td>
+                            ${priceCol}
+                            <td class="crm-col-items text-end">${itemsDesktop}</td>
                             <td>${panelBadge}</td>
-                            <td class="small text-muted">${date}</td>
+                            <td class="small text-muted font-monospace">${date}</td>
+                            <td>
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 shadow-sm d-inline-flex align-items-center gap-1 fw-bold"
+                                        onclick='openEditCustomerModal(${safeOrderNum}, ${safeCustName}, ${safePhone}, ${safeArea})'
+                                        title="ویرایش شماره تماس و محدوده آدرس">
+                                    <i class="bi bi-pencil-square"></i>
+                                    <span>ویرایش</span>
+                                </button>
+                            </td>
                         </tr>
                     `;
                 }
@@ -2315,36 +2694,56 @@ function loadSavedCustomersList(page = 1) {
                 // کارت لمسی موبایل برای هر مشتری CRM
                 if (mobContainer) {
                     mobContainer.innerHTML += `
-                        <div class="mobile-card">
-                            <div class="mobile-card-header bg-light bg-opacity-50">
-                                <div>
-                                    <span class="fw-bold text-primary font-monospace">${row.order_number || '-'}</span>
-                                    ${row.panel_label ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.7rem;">${row.panel_label}</span>` : ''}
+                        <div class="mobile-card crm-mobile-card">
+                            <div class="mobile-card-header bg-light bg-opacity-50 d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3">
+                                <div class="d-flex align-items-center gap-1 flex-wrap min-w-0">
+                                    <span class="fw-bold text-primary font-monospace" style="font-size: 0.95rem;">${escapeHtml(row.order_number || '-')}</span>
+                                    ${row.panel_label ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.7rem;">${escapeHtml(row.panel_label)}</span>` : ''}
                                 </div>
-                                <span class="text-muted small font-monospace" style="font-size: 0.7rem;">${date}</span>
+                                <span class="text-muted small font-monospace" style="font-size: 0.72rem;">${date}</span>
                             </div>
-                            <div class="mobile-card-body">
+                            <div class="mobile-card-body p-3">
                                 <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-                                    <span class="text-muted small">نام مشتری:</span>
-                                    <span class="fw-bold text-dark">${row.customer_name || 'مشتری اسنپ'}</span>
+                                    <span class="text-muted small text-nowrap"><i class="bi bi-person text-secondary me-1"></i> نام مشتری:</span>
+                                    <span class="fw-bold text-dark text-truncate ms-2" style="max-width: 65%;" title="${escapeHtml(row.customer_name || 'مشتری اسنپ')}">${escapeHtml(row.customer_name || 'مشتری اسنپ')}</span>
                                 </div>
                                 <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-                                    <span class="text-muted small">شماره موبایل:</span>
-                                    <div>
-                                        ${row.customer_phone ? `<a href="tel:${row.customer_phone}" class="mobile-call-pill font-monospace"><i class="bi bi-telephone-fill"></i> ${row.customer_phone}</a>` : '<span class="text-muted small">-</span>'}
+                                    <span class="text-muted small text-nowrap"><i class="bi bi-telephone text-primary me-1"></i> شماره موبایل:</span>
+                                    <div class="ms-2">
+                                        ${row.customer_phone ? `<a href="tel:${escapeHtml(row.customer_phone)}" class="mobile-call-pill font-monospace"><i class="bi bi-telephone-fill"></i> ${escapeHtml(row.customer_phone)}</a>` : '<span class="text-muted small">ثبت نشده</span>'}
                                     </div>
                                 </div>
-                                <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-                                    <span class="text-muted small">محدوده محله:</span>
-                                    <span>${area}</span>
+                                <div class="d-flex justify-content-between align-items-start mb-2 pb-2 border-bottom">
+                                    <span class="text-muted small text-nowrap"><i class="bi bi-geo-alt text-danger me-1"></i> محدوده محله:</span>
+                                    <div class="text-end min-w-0 ms-2" style="max-width: 65%;">
+                                        ${areaBadgeMobile}
+                                    </div>
                                 </div>
-                                <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-                                    <span class="text-muted small">پیک تحویل‌گیرنده:</span>
-                                    <span class="small">${biker}</span>
+                                <div class="d-flex justify-content-between align-items-start mb-2 pb-2 border-bottom">
+                                    <span class="text-muted small text-nowrap"><i class="bi bi-bicycle text-success me-1"></i> پیک تحویل:</span>
+                                    <div class="text-end min-w-0 ms-2" style="max-width: 65%;">
+                                        <span class="small fw-semibold d-block">${escapeHtml(row.biker_name || 'تعیین‌نشده')}</span>
+                                        ${row.biker_phone ? `<a href="tel:${escapeHtml(row.biker_phone)}" class="text-muted small text-decoration-none font-monospace"><i class="bi bi-telephone"></i> ${escapeHtml(row.biker_phone)}</a>` : ''}
+                                    </div>
                                 </div>
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <span class="text-muted small">اقلام:</span>
-                                    <span class="small text-truncate" style="max-width: 200px;" title="${row.items_summary || ''}">${row.items_summary || '-'}</span>
+                                ${CAN_VIEW_PRICES ? `
+                                <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                    <span class="text-muted small text-nowrap"><i class="bi bi-cash text-success me-1"></i> مبلغ فاکتور:</span>
+                                    <span class="fw-bold font-monospace text-secondary small ms-2">${price}</span>
+                                </div>
+                                ` : ''}
+                                <div class="d-flex justify-content-between align-items-start mb-2 pb-2 border-bottom">
+                                    <span class="text-muted small text-nowrap"><i class="bi bi-bag text-warning me-1"></i> اقلام:</span>
+                                    <div class="text-end min-w-0 ms-2" style="max-width: 68%;">
+                                        <span class="small text-muted d-inline-block text-break" style="line-height: 1.4;" title="${escapeHtml(row.items_summary || '')}">${escapeHtml(row.items_summary || '-')}</span>
+                                    </div>
+                                </div>
+                                <div class="mt-3 pt-1">
+                                    <button type="button" class="btn btn-sm btn-outline-primary w-100 py-2 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-1"
+                                            onclick='openEditCustomerModal(${safeOrderNum}, ${safeCustName}, ${safePhone}, ${safeArea})'>
+                                        <i class="bi bi-pencil-square"></i>
+                                        <span>ویرایش شماره تلفن و محدوده آدرس</span>
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -2358,13 +2757,13 @@ function loadSavedCustomersList(page = 1) {
             if (tbody) {
                 tbody.innerHTML = `
                     <tr>
-                        <td colspan="10" class="py-4 text-center text-danger">خطا در دریافت لیست مشتریان از دیتابیس.</td>
+                        <td colspan="${totalCols}" class="py-4 text-center text-danger">خطا در دریافت لیست مشتریان از دیتابیس.</td>
                     </tr>
                 `;
             }
             if (mobContainer) {
                 mobContainer.innerHTML = `
-                    <div class="mobile-card text-center py-4 text-danger">
+                    <div class="mobile-card crm-mobile-card text-center py-4 text-danger p-3">
                         خطا در دریافت اطلاعات مشتریان.
                     </div>
                 `;
@@ -2386,6 +2785,230 @@ function renderCustomersPagination(currentPage, totalPages) {
     }
     if (ul) ul.innerHTML = paginationHtml;
     if (mobUl) mobUl.innerHTML = paginationHtml;
+}
+
+/**
+ * باز کردن مدال ویرایش اطلاعات مشتری اسنپ
+ */
+function openEditCustomerModal(orderNumber, customerName, phone, addressArea) {
+    const orderNumEl = document.getElementById('modal-edit-order-number');
+    const orderInpEl = document.getElementById('modal-edit-order-input');
+    const custNameEl = document.getElementById('modal-edit-customer-name');
+    const phoneInp = document.getElementById('modal-edit-phone-input');
+    const areaInp = document.getElementById('modal-edit-area-input');
+    const feedback = document.getElementById('modal-edit-feedback');
+
+    if (orderNumEl) orderNumEl.innerText = orderNumber || '-';
+    if (orderInpEl) orderInpEl.value = orderNumber || '';
+    if (custNameEl) custNameEl.innerText = customerName || 'مشتری اسنپ‌شاپ';
+    if (phoneInp) phoneInp.value = phone || '';
+    if (areaInp) areaInp.value = addressArea || '';
+    if (feedback) feedback.innerHTML = '';
+
+    const modalEl = document.getElementById('editCustomerModal');
+    if (modalEl) {
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+        setTimeout(() => {
+            if (phoneInp) phoneInp.focus();
+        }, 300);
+    }
+}
+
+/**
+ * ذخیره اطلاعات ویرایش‌شده مشتری از داخل مدال
+ */
+function saveCustomerEdit(e) {
+    if (e) e.preventDefault();
+
+    const orderNumber = document.getElementById('modal-edit-order-input').value.trim();
+    const phone = document.getElementById('modal-edit-phone-input').value.trim();
+    const addressArea = document.getElementById('modal-edit-area-input').value.trim();
+    const feedback = document.getElementById('modal-edit-feedback');
+    const submitBtn = document.getElementById('modal-edit-submit-btn');
+
+    if (!orderNumber) {
+        alert('شماره سفارش مشخص نشده است.');
+        return;
+    }
+
+    if (!phone) {
+        if (feedback) {
+            feedback.innerHTML = `
+                <div class="alert alert-warning py-2 px-3 small rounded-3 mt-2">
+                    لطفاً شماره موبایل مشتری را وارد نمایید.
+                </div>
+            `;
+        }
+        document.getElementById('modal-edit-phone-input').focus();
+        return;
+    }
+
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> در حال ذخیره...';
+    }
+    if (feedback) feedback.innerHTML = '';
+
+    const formData = new FormData();
+    formData.append('order_number', orderNumber);
+    formData.append('customer_phone', phone);
+    formData.append('address_area', addressArea);
+
+    fetch('snapp_action.php?action=update_customer', {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(res => {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>ذخیره تغییرات</span>';
+        }
+
+        if (res.success) {
+            if (feedback) {
+                feedback.innerHTML = `
+                    <div class="alert alert-success py-2 px-3 small rounded-3 mt-2 d-flex align-items-center gap-2">
+                        <i class="bi bi-check-circle-fill fs-6"></i>
+                        <span>${res.message || 'اطلاعات با موفقیت به‌روزرسانی شد.'}</span>
+                    </div>
+                `;
+            }
+
+            // در صورتی که سفارش در باکس بالای صفحه لود باشد، فیلدهای آن هم به‌روز شوند
+            if (currentLoadedBatch && (currentLoadedBatch.orderNumber === orderNumber || currentLoadedBatch.trackingId === orderNumber)) {
+                const deskPhone = document.getElementById('customer-phone-input');
+                const deskArea = document.getElementById('address-area-input');
+                const mobPhone = document.getElementById('mobile-customer-phone-input');
+                const mobArea = document.getElementById('mobile-address-area-input');
+                if (deskPhone) deskPhone.value = phone;
+                if (deskArea) deskArea.value = addressArea;
+                if (mobPhone) mobPhone.value = phone;
+                if (mobArea) mobArea.value = addressArea;
+            }
+
+            playSuccessBeep();
+
+            // بستن خودکار مدال و تازه‌سازی لیست
+            setTimeout(() => {
+                const modalEl = document.getElementById('editCustomerModal');
+                if (modalEl) {
+                    const modal = bootstrap.Modal.getInstance(modalEl);
+                    if (modal) modal.hide();
+                }
+                loadSavedCustomersList(currentCrmPage);
+            }, 600);
+        } else {
+            if (feedback) {
+                feedback.innerHTML = `
+                    <div class="alert alert-danger py-2 px-3 small rounded-3 mt-2">
+                        ${res.message || 'خطا در ثبت تغییرات.'}
+                    </div>
+                `;
+            }
+        }
+    })
+    .catch(err => {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>ذخیره تغییرات</span>';
+        }
+        if (feedback) {
+            feedback.innerHTML = `
+                <div class="alert alert-danger py-2 px-3 small rounded-3 mt-2">
+                    خطا در برقراری ارتباط با سرور.
+                </div>
+            `;
+        }
+    });
+}
+
+/**
+ * ذخیره مستقیم تغییرات شماره و آدرس سفارش تحویل‌شده از باکس بالای صفحه
+ */
+function saveDeliveredOrderCustomer(isMobile = false) {
+    if (!currentLoadedBatch || !currentLoadedBatch.orderNumber) {
+        alert('ابتدا سفارش را استعلام کنید.');
+        return;
+    }
+
+    const orderNumber = currentLoadedBatch.orderNumber;
+    let phone = '';
+    let addressArea = '';
+    let notes = '';
+
+    if (isMobile) {
+        const phoneEl = document.getElementById('mobile-customer-phone-input');
+        const areaEl = document.getElementById('mobile-address-area-input');
+        const notesEl = document.getElementById('mobile-notes-input');
+        phone = phoneEl ? phoneEl.value.trim() : '';
+        addressArea = areaEl ? areaEl.value.trim() : '';
+        notes = notesEl ? notesEl.value.trim() : '';
+    } else {
+        const phoneEl = document.getElementById('customer-phone-input');
+        const areaEl = document.getElementById('address-area-input');
+        const notesEl = document.getElementById('notes-input');
+        phone = phoneEl ? phoneEl.value.trim() : '';
+        addressArea = areaEl ? areaEl.value.trim() : '';
+        notes = notesEl ? notesEl.value.trim() : '';
+    }
+
+    if (!phone) {
+        alert('لطفاً شماره موبایل مشتری را وارد نمایید.');
+        const phoneInp = isMobile ? document.getElementById('mobile-customer-phone-input') : document.getElementById('customer-phone-input');
+        if (phoneInp) phoneInp.focus();
+        return;
+    }
+
+    const editBtn = isMobile ? document.getElementById('mobile-btn-update-delivered-customer') : document.getElementById('btn-update-delivered-customer');
+    if (editBtn) {
+        editBtn.disabled = true;
+        editBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> در حال ذخیره...';
+    }
+
+    const formData = new FormData();
+    formData.append('order_number', orderNumber);
+    formData.append('customer_phone', phone);
+    formData.append('address_area', addressArea);
+    formData.append('notes', notes);
+
+    fetch('snapp_action.php?action=update_customer', {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(res => {
+        if (editBtn) {
+            editBtn.disabled = false;
+            editBtn.innerHTML = '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و محدوده آدرس</span>';
+        }
+
+        const feedbackId = isMobile ? 'mobile-search-feedback' : 'search-feedback';
+        const feedbackEl = document.getElementById(feedbackId);
+
+        if (res.success) {
+            if (feedbackEl) {
+                feedbackEl.innerHTML = `
+                    <div class="alert alert-success border-0 shadow-sm p-3 rounded-3 mt-3 animate__animated animate__fadeIn">
+                        <h6 class="fw-bold mb-1"><i class="bi bi-check-circle-fill"></i> اطلاعات با موفقیت به‌روزرسانی شد!</h6>
+                        <p class="small mb-0">شماره تماس (${phone}) و محدوده آدرس (${addressArea || 'ثبت نشده'}) برای سفارش ${orderNumber} ذخیره گردید.</p>
+                    </div>
+                `;
+            }
+            playSuccessBeep();
+            loadSavedCustomersList(currentCrmPage);
+        } else {
+            alert('خطا در ذخیره تغییرات: ' + (res.message || 'خطای نامشخص'));
+        }
+    })
+    .catch(err => {
+        if (editBtn) {
+            editBtn.disabled = false;
+            editBtn.innerHTML = '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و محدوده آدرس</span>';
+        }
+        alert('خطا در ارتباط با سرور.');
+    });
 }
 
 </script>

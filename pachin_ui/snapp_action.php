@@ -468,6 +468,40 @@ switch ($action) {
         // تطبیق کد SKU اقلام با دیتابیس پاچین و الصاق نام‌های تعریف‌شده در پاچین
         $batchData = enrich_batch_data_with_pachin_names($batchData);
 
+        // استخراج اطلاعات ذخیره‌شده قبلی مشتری (در صورت وجود در دیتابیس لوکال)
+        try {
+            $db = get_snapp_db();
+            $searchOrderNum = $batchData['order_number'] ?? $query;
+            $searchTrackingId = $batchData['tracking_id'] ?? $query;
+            $stmtSaved = $db->prepare("SELECT customer_phone, address_area, notes FROM snapp_customers WHERE order_number = ? OR tracking_id = ? LIMIT 1");
+            $stmtSaved->execute([$searchOrderNum, $searchTrackingId]);
+            $savedCustomer = $stmtSaved->fetch();
+
+            if (!$savedCustomer) {
+                $stmtCrm = $db->prepare("SELECT c.phone AS customer_phone, c.address_area, o.destination_address 
+                                          FROM crm_orders o 
+                                          LEFT JOIN crm_customers c ON c.id = o.customer_id 
+                                          WHERE (o.order_number = ? OR o.tracking_code = ?) AND o.channel = 'snapp_shop' LIMIT 1");
+                $stmtCrm->execute([$searchOrderNum, $searchTrackingId]);
+                $crmRow = $stmtCrm->fetch();
+                if ($crmRow) {
+                    $savedCustomer = [
+                        'customer_phone' => $crmRow['customer_phone'] ?? '',
+                        'address_area'   => $crmRow['address_area'] ?: ($crmRow['destination_address'] ?? ''),
+                        'notes'          => ''
+                    ];
+                }
+            }
+
+            if ($savedCustomer) {
+                $batchData['saved_customer_phone'] = $savedCustomer['customer_phone'] ?? '';
+                $batchData['saved_address_area']   = $savedCustomer['address_area'] ?? '';
+                $batchData['saved_notes']          = $savedCustomer['notes'] ?? '';
+            }
+        } catch (Exception $e) {
+            // خطا در دیتابیس لوکال مانع از نمایش اطلاعات اصلی سفارش نمی‌شود
+        }
+
         echo json_encode([
             'success' => true,
             'data' => $batchData
@@ -685,6 +719,60 @@ switch ($action) {
             'data' => $expressOrders,
             'meta' => $result['data']['meta'] ?? []
         ]);
+        break;
+
+    // ویرایش مشخصات مشتری (شماره موبایل و محدوده آدرس)
+    case 'update_customer':
+        try {
+            $db = get_snapp_db();
+            $orderNumber = trim($_POST['order_number'] ?? '');
+            $customerPhone = trim($_POST['customer_phone'] ?? '');
+            $addressArea = trim($_POST['address_area'] ?? '');
+            $notes = isset($_POST['notes']) ? trim($_POST['notes']) : null;
+
+            if (empty($orderNumber)) {
+                echo json_encode(['success' => false, 'message' => 'شماره سفارش الزامی است.']);
+                exit();
+            }
+
+            // ۱. به‌روزرسانی جدول اختصاصی snapp_customers
+            if ($notes !== null) {
+                $stmtSnapp = $db->prepare("UPDATE snapp_customers SET customer_phone = ?, address_area = ?, notes = ? WHERE order_number = ?");
+                $stmtSnapp->execute([$customerPhone, $addressArea, $notes, $orderNumber]);
+            } else {
+                $stmtSnapp = $db->prepare("UPDATE snapp_customers SET customer_phone = ?, address_area = ? WHERE order_number = ?");
+                $stmtSnapp->execute([$customerPhone, $addressArea, $orderNumber]);
+            }
+
+            // ۲. به‌روزرسانی در جداول CRM مرکزی (crm_orders و crm_customers)
+            $stmtOrd = $db->prepare("SELECT id, customer_id FROM crm_orders WHERE order_number = ? AND channel = 'snapp_shop' LIMIT 1");
+            $stmtOrd->execute([$orderNumber]);
+            $orderRow = $stmtOrd->fetch();
+
+            if ($orderRow) {
+                // به‌روزرسانی آدرس مقصد در سفارش CRM
+                $stmtUpdOrd = $db->prepare("UPDATE crm_orders SET destination_address = ? WHERE id = ?");
+                $stmtUpdOrd->execute([$addressArea, $orderRow['id']]);
+
+                // به‌روزرسانی شماره تلفن و محدوده در پروفایل مشتری CRM
+                if (!empty($orderRow['customer_id'])) {
+                    $stmtUpdCust = $db->prepare("UPDATE crm_customers SET phone = ?, address_area = ?, updated_at = NOW() WHERE id = ?");
+                    $stmtUpdCust->execute([$customerPhone, $addressArea, $orderRow['customer_id']]);
+                }
+            }
+
+            echo json_encode([
+                'success' => true,
+                'message' => 'اطلاعات مشتری (شماره موبایل و محدوده آدرس) با موفقیت به‌روزرسانی شد.',
+                'data' => [
+                    'order_number'   => $orderNumber,
+                    'customer_phone' => $customerPhone,
+                    'address_area'   => $addressArea
+                ]
+            ]);
+        } catch (Exception $e) {
+            echo json_encode(['success' => false, 'message' => 'خطا در ویرایش اطلاعات: ' . $e->getMessage()]);
+        }
         break;
 
 
