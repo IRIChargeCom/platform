@@ -441,7 +441,7 @@ protected function prepare_products_data( $product_ids ) {
         $discounts       = array();
         $clear_discounts = array();
         foreach ( $mapping_by_id as $sid => $m_row ) {
-            $has_discount_record  = ! empty( $m_row['discount_enabled'] ) || ( isset( $m_row['special_price'] ) && (int) $m_row['special_price'] > 0 );
+            $has_discount_record  = ! empty( $m_row['discount_enabled'] );
             $has_exception_record = ! empty( $m_row['discount_exception_approved'] );
 
             if ( $has_discount_record || $has_exception_record ) {

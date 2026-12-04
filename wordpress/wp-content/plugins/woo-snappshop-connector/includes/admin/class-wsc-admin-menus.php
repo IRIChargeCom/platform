@@ -36,12 +36,14 @@ class WSC_Admin_Menus {
 
         if ( strpos( $hook, 'wsc-discounts' ) !== false ) {
             wp_enqueue_script( 'wsc-discounts', WSC_PLUGIN_URL . 'assets/js/wsc-discounts.js', array( 'jquery' ), WSC_VERSION, true );
+            $allowed_tabs = array( 'apply', 'review', 'buybox' );
+            $initial_tab  = ( isset( $_GET['tab'] ) && in_array( $_GET['tab'], $allowed_tabs, true ) ) ? sanitize_key( $_GET['tab'] ) : 'apply';
             wp_localize_script( 'wsc-discounts', 'wsc_discounts_vars', array(
                 'ajax_url'          => admin_url( 'admin-ajax.php' ),
                 'nonce'             => wp_create_nonce( 'wsc_sync_nonce' ),
                 'today'             => current_time( 'Y-m-d' ),
                 'default_days'      => 7,
-                'initial_tab'       => ( isset( $_GET['tab'] ) && $_GET['tab'] === 'review' ) ? 'review' : 'apply',
+                'initial_tab'       => $initial_tab,
                 'threshold_percent' => (float) WSC_Settings::get( 'max_discount_alert_percent', 10 ),
             ) );
         }

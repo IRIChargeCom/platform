@@ -73,6 +73,9 @@ jQuery(document).ready(function ($) {
         if (typeof data.active_count !== 'undefined') {
             $('#wsc-active-discounts-count').text(formatNumber(data.active_count));
         }
+        if (typeof data.expired_count !== 'undefined') {
+            $('#wsc-expired-discount-count').text(formatNumber(data.expired_count));
+        }
         if (typeof data.pending_count !== 'undefined') {
             const p = parseInt(data.pending_count, 10) || 0;
             $('#wsc-pending-alert-count').text(formatNumber(p));
@@ -520,25 +523,26 @@ jQuery(document).ready(function ($) {
 
     // ======================== جستجو ========================
 
-    function runSearch(onlyDiscounted) {
+    function runSearch(modeArg) {
         hideNotice();
+        const mode = modeArg === true ? 'active' : (modeArg === false || !modeArg ? 'all' : String(modeArg));
         const sku = $.trim($('#wsc-discount-sku-input').val());
-        if (!onlyDiscounted && sku === '') {
+        if (mode === 'all' && sku === '') {
             alert('لطفاً یک کد SKU نمونه (مثلاً ARF-25-11) وارد کنید.');
             $('#wsc-discount-sku-input').focus();
             return;
         }
 
-        lastSearchMode = onlyDiscounted ? 'active' : 'sku';
+        lastSearchMode = mode;
         const $spinner = $('#wsc-discount-search-spinner');
         $spinner.addClass('is-active');
-        $('#wsc-discount-search-btn, #wsc-discount-show-active-btn').prop('disabled', true);
+        $('#wsc-discount-search-btn, #wsc-discount-show-active-btn, #wsc-discount-show-expired-btn').prop('disabled', true);
 
         $.post(ajaxUrl, {
             action: 'wsc_discount_search_sku',
             nonce: nonce,
             sku: sku,
-            only_discounted: onlyDiscounted ? 1 : 0
+            filter_mode: mode
         }, function (response) {
             if (response && response.success && response.data) {
                 syncCounters(response.data);
@@ -550,17 +554,21 @@ jQuery(document).ready(function ($) {
             showNotice('خطا در ارتباط با سرور هنگام جستجو.', 'error');
         }).always(function () {
             $spinner.removeClass('is-active');
-            $('#wsc-discount-search-btn, #wsc-discount-show-active-btn').prop('disabled', false);
+            $('#wsc-discount-search-btn, #wsc-discount-show-active-btn, #wsc-discount-show-expired-btn').prop('disabled', false);
         });
     }
 
     $('#wsc-discount-search-form').on('submit', function (e) {
         e.preventDefault();
-        runSearch(false);
+        runSearch('all');
     });
 
     $('#wsc-discount-show-active-btn').on('click', function () {
-        runSearch(true);
+        runSearch('active');
+    });
+
+    $('#wsc-discount-show-expired-btn').on('click', function () {
+        runSearch('expired');
     });
 
     // ======================== استعلام لایو از اسنپ ========================
@@ -859,6 +867,9 @@ jQuery(document).ready(function ($) {
 
         if (tabName === 'review' && !reviewLoadedOnce) {
             loadExcessiveList();
+        }
+        if (tabName === 'buybox' && !buyboxLoadedOnce) {
+            loadBuyBoxMonitor();
         }
     }
 
@@ -1220,7 +1231,345 @@ jQuery(document).ready(function ($) {
         setExceptionApproval(snappIds, false, $(this));
     });
 
+    // ======================== تب سوم: رصد بای باکس رقبا و کف سود ========================
+
+    let buyboxLoadedOnce = false;
+    let buyboxScanning = false;
+    let buyboxStopRequested = false;
+
+    function getBuyBoxStatusBadge(item) {
+        let html = '';
+        if (item.bb_status === 'winner') {
+            const sibNote = (!item.is_buy_box && item.parent_has_winner)
+                ? '<div style="font-size:10px; color:#15803d;">(برنده از طریق سایز هم‌گروه)</div>'
+                : '';
+            html += '<span class="wsc-status-badge wsc-status-active">✅ برنده بای باکس</span>' + sibNote;
+        } else if (item.bb_status === 'tied_losing') {
+            html += '<span class="wsc-status-badge wsc-status-scheduled">🤝 هم‌قیمت با رقیب</span>';
+        } else if (item.bb_status === 'losing_clear' && item.can_compete) {
+            html += '<span class="wsc-status-badge" style="background:#dbeafe;color:#1e40af;border:1px solid #93c5fd;">⚡ بازنده (قابل رقابت)</span>';
+        } else if (item.bb_status === 'losing_clear') {
+            html += '<span class="wsc-status-badge wsc-status-expired">🛑 بازنده (زیر کف سود)</span>';
+        } else {
+            html += '<span class="wsc-status-badge wsc-status-none">بدون بای باکس</span>';
+        }
+
+        if (item.is_blacklist) {
+            html += '<div style="margin-top:4px;"><span class="wsc-status-badge wsc-status-expired">⛔ بلک‌لیست سقف قیمت</span></div>';
+        }
+        return html;
+    }
+
+    function updateBuyBoxStats(stats) {
+        if (!stats) return;
+        $('#wsc-bb-stat-scanned').text(formatNumber(stats.scanned_total || 0));
+        $('#wsc-bb-stat-winners').text(formatNumber(stats.winners || 0));
+        $('#wsc-bb-stat-losing-prof').text(formatNumber(stats.losing_profitable || 0));
+        $('#wsc-bb-stat-losing-unprof').text(formatNumber(stats.losing_unprofitable || 0));
+        $('#wsc-bb-stat-tied').text(formatNumber(stats.tied || 0));
+        $('#wsc-bb-stat-blacklist').text(formatNumber(stats.blacklisted || 0));
+        if (stats.last_scan_at) {
+            $('#wsc-bb-last-scan').text('آخرین اسکن: ' + stats.last_scan_at);
+        }
+    }
+
+    function formatProfitHtml(profitVal) {
+        if (profitVal === null || typeof profitVal === 'undefined') {
+            return '<span style="color:#94a3b8;">نامشخص (بدون قیمت خرید)</span>';
+        }
+        const n = parseInt(profitVal, 10) || 0;
+        const color = n >= 0 ? '#15803d' : '#b91c1c';
+        const sign = n > 0 ? '+' : '';
+        return `<strong class="ltr" style="color:${color};">${sign}${formatNumber(n)} ت</strong>`;
+    }
+
+    function buildBuyBoxRowHtml(item) {
+        const titleHtml = item.wc_title
+            ? (item.edit_url
+                ? `<a href="${escapeHtml(item.edit_url)}" target="_blank" style="font-weight:600;">${escapeHtml(item.wc_title)}</a>`
+                : `<strong>${escapeHtml(item.wc_title)}</strong>`)
+            : `<span style="color:#64748b;">${escapeHtml(item.snapp_name || 'محصول')}</span>`;
+
+        const diffText = item.buy_box_price > 0 && item.diff_to_buybox !== 0
+            ? (item.diff_to_buybox > 0
+                ? `<div style="font-size:11px; color:#b91c1c; margin-top:3px;">+${formatNumber(item.diff_to_buybox)} ت گران‌تر از رقیب</div>`
+                : `<div style="font-size:11px; color:#15803d; margin-top:3px;">${formatNumber(Math.abs(item.diff_to_buybox))} ت ارزان‌تر</div>`)
+            : '';
+
+        const refHtml = item.reference_price > 0
+            ? `<div style="font-size:11px; color:#475569; margin-top:3px;">سقف مرجع اسنپ: <strong class="ltr">${formatNumber(item.reference_price)}</strong> ت</div>`
+            : '';
+
+        const discLine = item.has_active_discount
+            ? `<div style="font-size:11px; color:#15803d; margin-top:2px;">تخفیف فعال روی پایه <span class="ltr">${formatNumber(item.snapp_price)}</span> ت</div>`
+            : `<div style="font-size:11px; color:#64748b; margin-top:2px;">پایه مورد انتظار WC: <span class="ltr">${formatNumber(item.expected_base_price)}</span> ت</div>`;
+
+        const costLine = item.purchase_price > 0
+            ? `<div>خرید: <strong class="ltr">${formatNumber(item.purchase_price)}</strong> ت ${item.is_pezhvak ? '<span class="wsc-fbs-tag">پژواک</span>' : ''}</div>
+               <div style="font-size:11px; color:#475569; margin-top:2px;">بهای موثر: <span class="ltr">${formatNumber(item.effective_cost)}</span> ت</div>
+               <div style="font-size:12px; color:#1d4ed8; margin-top:3px;">کف ایمن: <strong class="ltr">${formatNumber(item.min_safe_price)}</strong> ت</div>
+               <div style="font-size:11px; margin-top:2px;">سود خالص فعلی: ${formatProfitHtml(item.profit_at_current)}</div>`
+            : '<div style="color:#b45309; font-size:12px;">قیمت خرید در دافیر ثبت نشده</div>';
+
+        let suggestionHtml = '';
+        if (item.can_compete && item.suggested_price > 0) {
+            const canQuickDiscount = item.expected_base_price > 0 && item.suggested_price < item.expected_base_price;
+            suggestionHtml = `
+                <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:7px; margin-bottom:6px;">
+                    <div style="font-size:12px; color:#166534; font-weight:600;">پیشنهاد: <span class="ltr">${formatNumber(item.suggested_price)}</span> ت</div>
+                    <div style="font-size:11px; color:#334155; margin-top:2px;">سود خالص پس از رقابت: ${formatProfitHtml(item.profit_at_suggested)}</div>
+                </div>
+                <div class="wsc-row-actions">
+                    ${canQuickDiscount ? `<button type="button" class="button button-primary button-small wsc-bb-apply-suggested-btn" data-snapp-id="${escapeHtml(item.snapp_id)}" data-sku="${escapeHtml(item.sku)}" data-suggested="${item.suggested_price}" data-stock="${item.wc_stock > 0 ? item.wc_stock : item.snapp_stock}">⚡ اعمال تخفیف ۷روزه (${formatNumber(item.suggested_price)})</button>` : ''}
+                    <button type="button" class="button button-small wsc-bb-goto-apply-btn" data-sku="${escapeHtml(item.sku)}" data-suggested="${item.suggested_price}">🔍 تنظیم در تب تخفیف</button>
+                </div>
+            `;
+        } else if (item.bb_status === 'losing_clear' && !item.can_compete) {
+            suggestionHtml = `
+                <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:7px; margin-bottom:6px;">
+                    <div style="font-size:12px; color:#991b1b; font-weight:600;">🛑 توقف رقابت (زیر کف سود)</div>
+                    <div style="font-size:11px; color:#7f1d1d; margin-top:2px;">سود در قیمت پیشنهادی: ${formatProfitHtml(item.profit_at_suggested)}</div>
+                </div>
+                <div class="wsc-row-actions">
+                    <button type="button" class="button button-small wsc-bb-goto-apply-btn" data-sku="${escapeHtml(item.sku)}">🔍 مشاهده در تب تخفیف</button>
+                </div>
+            `;
+        } else {
+            suggestionHtml = `
+                <div class="wsc-row-actions">
+                    <button type="button" class="button button-small wsc-bb-goto-apply-btn" data-sku="${escapeHtml(item.sku)}">🔍 مدیریت تخفیف SKU</button>
+                </div>
+            `;
+        }
+
+        return `
+            <tr data-snapp-id="${escapeHtml(item.snapp_id)}">
+                <td>
+                    ${titleHtml}
+                    <div class="wsc-sku-code ltr" style="margin-top:3px;">${escapeHtml(item.sku || '-')}</div>
+                    <div style="font-size:11px; color:#64748b; margin-top:2px;">
+                        Snapp: <span class="ltr">${escapeHtml(item.snapp_id)}</span>
+                        ${item.parent_product_number ? ' | مدل: <span class="ltr">' + escapeHtml(item.parent_product_number) + '</span>' : ''}
+                    </div>
+                    <div style="font-size:11px; color:#475569; margin-top:2px;">موجودی WC: <strong>${item.wc_stock}</strong> | اسنپ: <strong>${item.snapp_stock}</strong></div>
+                </td>
+                <td>
+                    <div>موثر فعلی: <strong class="ltr" style="font-size:14px;">${formatNumber(item.effective_snapp_price)}</strong> ت</div>
+                    ${discLine}
+                </td>
+                <td>
+                    <div>بای باکس: <strong class="ltr" style="font-size:14px; color:#0f172a;">${item.buy_box_price > 0 ? formatNumber(item.buy_box_price) + ' ت' : '—'}</strong></div>
+                    ${diffText}
+                    <div style="margin-top:5px;">${getBuyBoxStatusBadge(item)}</div>
+                    ${refHtml}
+                </td>
+                <td>${costLine}</td>
+                <td>
+                    ${suggestionHtml}
+                    <div class="wsc-row-feedback"></div>
+                </td>
+            </tr>
+        `;
+    }
+
+    function loadBuyBoxMonitor() {
+        buyboxLoadedOnce = true;
+        const filter = $('#wsc-bb-filter').val() || 'losing_profitable';
+        const search = $.trim($('#wsc-bb-search-input').val());
+        const onlyInStock = $('#wsc-bb-only-instock').is(':checked') ? 1 : 0;
+
+        $('#wsc-bb-spinner').addClass('is-active');
+        $('#wsc-bb-refresh-btn').prop('disabled', true);
+
+        $.post(ajaxUrl, {
+            action: 'wsc_buybox_get_monitor',
+            nonce: nonce,
+            filter: filter,
+            search: search,
+            only_in_stock: onlyInStock,
+            limit: 200
+        }, function (response) {
+            if (!response || !response.success || !response.data) {
+                showNotice(response?.data?.message || 'خطا در دریافت اطلاعات رصد بای باکس.', 'error');
+                return;
+            }
+            const data = response.data;
+            syncCounters(data);
+            updateBuyBoxStats(data.stats);
+
+            const items = data.items || [];
+            const $tbody = $('#wsc-bb-tbody');
+            $tbody.empty();
+
+            if (items.length === 0) {
+                $('#wsc-bb-results-card').hide();
+                const emptyMsg = (data.stats && data.stats.scanned_total === 0)
+                    ? 'هنوز هیچ داده‌ای از بای باکس ذخیره نشده است. برای شروع روی «رصد زنده بای باکس کل محصولات» کلیک کنید.'
+                    : 'هیچ محصولی در این فیلتر یافت نشد.';
+                $('#wsc-bb-empty-state p').text(emptyMsg);
+                $('#wsc-bb-empty-state').show();
+            } else {
+                $('#wsc-bb-empty-state').hide();
+                $('#wsc-bb-results-card').show();
+                items.forEach(function (item) {
+                    $tbody.append(buildBuyBoxRowHtml(item));
+                });
+            }
+        }).fail(function () {
+            showNotice('خطا در ارتباط با سرور هنگام بارگذاری مانیتور بای باکس.', 'error');
+        }).always(function () {
+            $('#wsc-bb-spinner').removeClass('is-active');
+            $('#wsc-bb-refresh-btn').prop('disabled', false);
+        });
+    }
+
+    function runBuyBoxScanPage(page, accumulatedCount, accumulatedBb) {
+        if (buyboxStopRequested) {
+            buyboxScanning = false;
+            $('#wsc-bb-scan-btn').prop('disabled', false);
+            $('#wsc-bb-stop-btn').hide();
+            $('#wsc-bb-scan-status').text(`رصد توسط کاربر متوقف شد (${accumulatedCount} محصول بررسی شد).`);
+            loadBuyBoxMonitor();
+            return;
+        }
+
+        $.post(ajaxUrl, {
+            action: 'wsc_buybox_scan_page',
+            nonce: nonce,
+            page: page
+        }, function (response) {
+            if (!response || !response.success || !response.data) {
+                buyboxScanning = false;
+                $('#wsc-bb-scan-btn').prop('disabled', false);
+                $('#wsc-bb-stop-btn').hide();
+                showNotice(response?.data?.message || `خطا در اسکن صفحه ${page} از API اسنپ.`, 'error');
+                loadBuyBoxMonitor();
+                return;
+            }
+
+            const d = response.data;
+            const totalPages = Math.max(1, parseInt(d.total_pages, 10) || 1);
+            const curPage = parseInt(d.current_page, 10) || page;
+            const totalItems = parseInt(d.total_items, 10) || 0;
+            const newAcc = accumulatedCount + (parseInt(d.page_count, 10) || 0);
+            const newBb = accumulatedBb + (parseInt(d.buybox_count, 10) || 0);
+            const pct = Math.min(100, Math.round((curPage / totalPages) * 100));
+
+            $('#wsc-bb-scan-bar').css('width', pct + '%');
+            $('#wsc-bb-scan-status').text(`صفحه ${curPage} از ${totalPages} (${pct}٪) — ${newAcc} از ${totalItems} محصول بررسی شد (${newBb} مورد دارای بای باکس)`);
+
+            if (curPage < totalPages) {
+                runBuyBoxScanPage(curPage + 1, newAcc, newBb);
+            } else {
+                buyboxScanning = false;
+                $('#wsc-bb-scan-btn').prop('disabled', false);
+                $('#wsc-bb-stop-btn').hide();
+                showNotice(`رصد کامل با موفقیت انجام شد: ${newAcc} محصول بروزرسانی و ${newBb} مورد دارای بای باکس ثبت شد.`, 'success');
+                loadBuyBoxMonitor();
+            }
+        }).fail(function () {
+            buyboxScanning = false;
+            $('#wsc-bb-scan-btn').prop('disabled', false);
+            $('#wsc-bb-stop-btn').hide();
+            showNotice(`خطا در ارتباط با سرور در صفحه ${page}.`, 'error');
+            loadBuyBoxMonitor();
+        });
+    }
+
+    $('#wsc-bb-scan-btn').on('click', function () {
+        if (buyboxScanning) return;
+        hideNotice();
+        buyboxScanning = true;
+        buyboxStopRequested = false;
+        $('#wsc-bb-scan-btn').prop('disabled', true);
+        $('#wsc-bb-stop-btn').prop('disabled', false).text('⏹ توقف رصد').show();
+        $('#wsc-bb-scan-progress-wrap').show();
+        $('#wsc-bb-scan-bar').css('width', '2%');
+        $('#wsc-bb-scan-status').text('در حال دریافت صفحه ۱ از API اسنپ شاپ (۵۰تایی)...');
+        runBuyBoxScanPage(1, 0, 0);
+    });
+
+    $('#wsc-bb-stop-btn').on('click', function () {
+        buyboxStopRequested = true;
+        $(this).prop('disabled', true).text('در حال توقف...');
+    });
+
+    $('#wsc-bb-filter, #wsc-bb-only-instock').on('change', function () {
+        loadBuyBoxMonitor();
+    });
+
+    $('#wsc-bb-refresh-btn').on('click', function () {
+        loadBuyBoxMonitor();
+    });
+
+    $('#wsc-bb-search-input').on('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            loadBuyBoxMonitor();
+        }
+    });
+
+    $(document).on('click', '.wsc-bb-goto-apply-btn', function () {
+        const sku = String($(this).data('sku') || '');
+        if (!sku) return;
+        $('#wsc-discount-sku-input').val(sku);
+        switchTab('apply');
+        runSearch('all');
+    });
+
+    $(document).on('click', '.wsc-bb-apply-suggested-btn', function () {
+        const $btn = $(this);
+        const $row = $btn.closest('tr');
+        const snappId = String($btn.data('snapp-id'));
+        const sku = String($btn.data('sku'));
+        const suggested = parseInt($btn.data('suggested'), 10) || 0;
+        const stock = Math.max(1, parseInt($btn.data('stock'), 10) || 1);
+        const endAt = addDaysYmd(today, defaultDays);
+
+        if (!snappId || suggested <= 0) return;
+        if (!confirm(`تخفیف ۷روزه روی ${sku} با قیمت پیشنهادی ${formatNumber(suggested)} تومان در اسنپ اعمال شود؟`)) {
+            return;
+        }
+
+        const origText = $btn.text();
+        $btn.prop('disabled', true).text('در حال ارسال...');
+
+        $.post(ajaxUrl, {
+            action: 'wsc_discount_apply',
+            nonce: nonce,
+            items: JSON.stringify([{
+                snapp_id: snappId,
+                markup_percent: 0,
+                special_price: suggested,
+                special_price_stock: stock,
+                special_price_start_at: today,
+                special_price_end_at: endAt
+            }])
+        }, function (response) {
+            const data = response && response.data ? response.data : {};
+            syncCounters(data);
+            if (data.payload_sent) {
+                showPayloadDebug(data.payload_sent);
+            }
+            const $fb = $row.find('.wsc-row-feedback');
+            if (response && response.success) {
+                $fb.removeClass('is-err').addClass('is-ok').text('✓ تخفیف پیشنهادی ثبت شد.');
+                showNotice(data.message || 'تخفیف پیشنهادی با موفقیت ارسال شد.', 'success');
+            } else {
+                const msg = (Array.isArray(data.results) && data.results[0] && data.results[0].message) ? data.results[0].message : (data.message || 'خطا در ارسال تخفیف.');
+                $fb.removeClass('is-ok').addClass('is-err').text('✗ ' + msg);
+                showNotice(msg, 'error');
+            }
+        }).fail(function () {
+            showNotice('خطا در ارتباط با سرور هنگام ارسال تخفیف پیشنهادی.', 'error');
+        }).always(function () {
+            $btn.prop('disabled', false).text(origText);
+        });
+    });
+
     if (wsc_discounts_vars.initial_tab === 'review') {
         loadExcessiveList();
+    } else if (wsc_discounts_vars.initial_tab === 'buybox') {
+        loadBuyBoxMonitor();
     }
 });

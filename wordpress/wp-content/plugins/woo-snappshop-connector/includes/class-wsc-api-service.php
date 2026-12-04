@@ -55,7 +55,7 @@ class WSC_API_Service {
 
     // ======================== محصولات ========================
 
-    public function get_products_page( $page = 1, $retry = self::MAX_RETRIES ) {
+    public function get_products_page( $page = 1, $retry = self::MAX_RETRIES, $per_page = 50 ) {
         $headers = $this->get_headers();
         if ( ! $headers ) {
             return new WP_Error( 'auth_failed', __( 'اطلاعات احراز هویت اسنپ شاپ کامل نیست.', 'woo-snappshop-connector' ) );
@@ -65,9 +65,11 @@ class WSC_API_Service {
         if ( empty( $vendor_id ) ) {
             return new WP_Error( 'no_vendor_id', __( 'شناسه فروشگاه (Vendor ID) اسنپ شاپ تنظیم نشده.', 'woo-snappshop-connector' ) );
         }
-        
-        $url = "{$this->base_url}/vendors/{$vendor_id}/products?page={$page}";
-        $args = array( 'headers' => $headers, 'timeout' => 45 );
+
+        $page     = max( 1, (int) $page );
+        $per_page = max( 1, min( 50, (int) $per_page ) );
+        $url      = "{$this->base_url}/vendors/{$vendor_id}/products?page={$page}&per_page={$per_page}";
+        $args     = array( 'headers' => $headers, 'timeout' => 45 );
         $response = wp_remote_get( $url, $args );
         return $this->handle_response_with_retry( $response, $retry, $url, $args, 'get_products_page' );
     }

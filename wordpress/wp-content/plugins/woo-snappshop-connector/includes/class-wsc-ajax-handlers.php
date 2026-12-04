@@ -58,6 +58,10 @@ class WSC_Ajax_Handlers {
         add_action( 'wp_ajax_wsc_discount_live_refresh', array( $this, 'handle_discount_live_refresh' ) );
         add_action( 'wp_ajax_wsc_discount_get_excessive', array( $this, 'handle_discount_get_excessive' ) );
         add_action( 'wp_ajax_wsc_discount_approve_exception', array( $this, 'handle_discount_approve_exception' ) );
+
+        // BuyBox Competitor Monitor
+        add_action( 'wp_ajax_wsc_buybox_get_monitor', array( $this, 'handle_buybox_get_monitor' ) );
+        add_action( 'wp_ajax_wsc_buybox_scan_page', array( $this, 'handle_buybox_scan_page' ) );
     }
 
     /**
@@ -463,19 +467,20 @@ class WSC_Ajax_Handlers {
                     continue;
                 }
                 
-                $data = isset( $api_res['data'] ) ? $api_res['data'] : null;
+                $data = isset( $api_res['data'] ) && is_array( $api_res['data'] ) ? $api_res['data'] : null;
                 if ( ! $data ) {
                     continue;
                 }
-                
-                $live_stock = isset( $data['stock'] ) ? (int) $data['stock'] : 0;
-                $live_price = isset( $data['price'] ) ? (int) $data['price'] : 0;
-                $api_discount = isset( $data['discount'] ) && is_array( $data['discount'] ) ? $data['discount'] : null;
 
-                // بروزرسانی قیمت پایه، موجودی و وضعیت تخفیف در جدول نگاشت
-                $mapping_repo->update_snapp_price_stock( $snapp_id, $live_price, $live_stock );
-                $mapping_repo->sync_discount_from_api_payload( $snapp_id, $api_discount );
-                $item_success = true;
+                if ( empty( $data['id'] ) ) {
+                    $data['id'] = $snapp_id;
+                }
+                $ingested = $mapping_repo->ingest_api_product_item( $data, false );
+                if ( $ingested ) {
+                    $live_stock   = $ingested['stock'];
+                    $live_price   = $ingested['price'];
+                    $item_success = true;
+                }
             }
             
             if ( $item_success ) {
@@ -899,6 +904,8 @@ class WSC_Ajax_Handlers {
                 } else {
                     $discount_status = 'active';
                 }
+            } elseif ( ! $discount_enabled && $special_price > 0 && ! empty( $end_at ) && $end_at < $today ) {
+                $discount_status = 'expired';
             }
 
             $base_price           = (int) $resolved['price'];
@@ -932,29 +939,36 @@ class WSC_Ajax_Handlers {
     }
 
     /**
-     * جستجوی متغیرهای اسنپ بر اساس SKU مدل یا فیلتر تخفیف‌های فعال
+     * جستجوی متغیرهای اسنپ بر اساس SKU مدل یا فیلتر تخفیف‌های فعال / منقضی‌شده
      */
     public function handle_discount_search_sku() {
         $this->check_permission_and_nonce();
 
         $sku_query       = isset( $_POST['sku'] ) ? sanitize_text_field( wp_unslash( $_POST['sku'] ) ) : '';
+        $filter_mode     = isset( $_POST['filter_mode'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_mode'] ) ) : '';
         $only_discounted = ! empty( $_POST['only_discounted'] );
 
-        if ( $sku_query === '' && ! $only_discounted ) {
+        if ( ! in_array( $filter_mode, array( 'all', 'active', 'expired' ), true ) ) {
+            $filter_mode = $only_discounted ? 'active' : 'all';
+        }
+
+        if ( $sku_query === '' && $filter_mode === 'all' ) {
             wp_send_json_error( array(
                 'message' => __( 'لطفاً یک کد SKU نمونه وارد کنید.', 'woo-snappshop-connector' ),
             ) );
         }
 
         $mapping_repo = new WSC_Mapping_Repository();
-        $rows         = $mapping_repo->search_mappings_by_sku( $sku_query, $only_discounted, 200 );
+        $rows         = $mapping_repo->search_mappings_by_sku( $sku_query, $filter_mode, 200 );
         $items        = $this->format_discount_rows( $rows );
 
         wp_send_json_success( array(
-            'items'        => $items,
-            'total'        => count( $items ),
-            'active_count' => $mapping_repo->count_active_discounts(),
-            'today'        => current_time( 'Y-m-d' ),
+            'items'         => $items,
+            'total'         => count( $items ),
+            'active_count'  => $mapping_repo->count_active_discounts(),
+            'expired_count' => $mapping_repo->count_expired_discounts(),
+            'filter_mode'   => $filter_mode,
+            'today'         => current_time( 'Y-m-d' ),
         ) );
     }
 
@@ -1058,14 +1072,15 @@ class WSC_Ajax_Handlers {
                 $failed++;
                 continue;
             }
-            $data         = $api_res['data'];
-            $live_stock   = isset( $data['stock'] ) ? (int) $data['stock'] : 0;
-            $live_price   = isset( $data['price'] ) ? (int) $data['price'] : 0;
-            $api_discount = isset( $data['discount'] ) && is_array( $data['discount'] ) ? $data['discount'] : null;
-
-            $mapping_repo->update_snapp_price_stock( $sid, $live_price, $live_stock );
-            $mapping_repo->sync_discount_from_api_payload( $sid, $api_discount );
-            $updated++;
+            $data = (array) $api_res['data'];
+            if ( empty( $data['id'] ) ) {
+                $data['id'] = $sid;
+            }
+            if ( $mapping_repo->ingest_api_product_item( $data, false ) ) {
+                $updated++;
+            } else {
+                $failed++;
+            }
         }
 
         $mappings_by_id = $mapping_repo->get_mappings_by_snapp_ids( $snapp_ids );
@@ -1200,6 +1215,91 @@ class WSC_Ajax_Handlers {
             'pending_count'  => $mapping_repo->count_excessive_discounts( $threshold, 'pending' ),
             'approved_count' => $mapping_repo->count_excessive_discounts( $threshold, 'approved' ),
             'active_count'   => $mapping_repo->count_active_discounts(),
+            'expired_count'  => $mapping_repo->count_expired_discounts(),
+        ) );
+    }
+
+    /**
+     * دریافت اطلاعات مانیتورینگ بای باکس و تحلیل کف سود
+     */
+    public function handle_buybox_get_monitor() {
+        $this->check_permission_and_nonce();
+
+        $allowed_filters = array( 'losing_profitable', 'losing_unprofitable', 'losing_all', 'tied', 'winners', 'blacklist', 'all' );
+        $filter          = isset( $_POST['filter'] ) ? sanitize_text_field( wp_unslash( $_POST['filter'] ) ) : 'losing_profitable';
+        if ( ! in_array( $filter, $allowed_filters, true ) ) {
+            $filter = 'losing_profitable';
+        }
+
+        $search        = isset( $_POST['search'] ) ? sanitize_text_field( wp_unslash( $_POST['search'] ) ) : '';
+        $only_in_stock = isset( $_POST['only_in_stock'] ) ? ! empty( $_POST['only_in_stock'] ) : true;
+        $limit         = isset( $_POST['limit'] ) ? min( 500, max( 10, (int) $_POST['limit'] ) ) : 200;
+
+        $mapping_repo = new WSC_Mapping_Repository();
+        $data         = $mapping_repo->get_buybox_monitor_data( array(
+            'filter'        => $filter,
+            'search'        => $search,
+            'only_in_stock' => $only_in_stock,
+            'limit'         => $limit,
+        ) );
+
+        wp_send_json_success( array(
+            'items'                    => $data['items'],
+            'total'                    => $data['total'],
+            'stats'                    => $data['stats'],
+            'undercut_step'            => (int) WSC_Settings::get( 'buybox_undercut_step', 1000 ),
+            'min_net_profit_percent'   => (float) WSC_Settings::get( 'min_net_profit_percent', 0 ),
+            'reprice_cooldown_minutes' => (int) WSC_Settings::get( 'reprice_cooldown_minutes', 30 ),
+            'active_count'             => $mapping_repo->count_active_discounts(),
+            'expired_count'            => $mapping_repo->count_expired_discounts(),
+        ) );
+    }
+
+    /**
+     * اسکن صفحه‌به‌صفحه محصولات از API اسنپ شاپ (۵۰ تایی) برای بروزرسانی بای باکس
+     */
+    public function handle_buybox_scan_page() {
+        $this->check_permission_and_nonce();
+
+        $page = isset( $_POST['page'] ) ? max( 1, (int) $_POST['page'] ) : 1;
+
+        $plugin       = WSC_Plugin::get_instance();
+        $api_service  = $plugin->get_api_service();
+        $mapping_repo = new WSC_Mapping_Repository();
+
+        $res = $api_service->get_products_page( $page, 1, 50 );
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array(
+                'message' => $res->get_error_message(),
+                'page'    => $page,
+            ) );
+        }
+
+        $products     = isset( $res['data'] ) && is_array( $res['data'] ) ? $res['data'] : array();
+        $processed    = 0;
+        $with_buybox  = 0;
+
+        foreach ( $products as $product ) {
+            $product_arr = (array) $product;
+            if ( $mapping_repo->ingest_api_product_item( $product_arr, true ) ) {
+                $processed++;
+                if ( isset( $product_arr['buy_box'] ) && $product_arr['buy_box'] !== null && (int) $product_arr['buy_box'] > 0 ) {
+                    $with_buybox++;
+                }
+            }
+        }
+
+        $pagination   = isset( $res['meta']['pagination'] ) && is_array( $res['meta']['pagination'] ) ? $res['meta']['pagination'] : array();
+        $current_page = isset( $pagination['current_page'] ) ? (int) $pagination['current_page'] : $page;
+        $total_pages  = isset( $pagination['total_pages'] ) ? (int) $pagination['total_pages'] : $current_page;
+        $total_items  = isset( $pagination['total'] ) ? (int) $pagination['total'] : $processed;
+
+        wp_send_json_success( array(
+            'current_page' => $current_page,
+            'total_pages'  => max( 1, $total_pages ),
+            'total_items'  => $total_items,
+            'page_count'   => $processed,
+            'buybox_count' => $with_buybox,
         ) );
     }
 

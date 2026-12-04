@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WSC_Activator {
 
-    const DB_SCHEMA_VERSION = '3.3.0';
+    const DB_SCHEMA_VERSION = '3.4.0';
 
     /**
      * فعال‌سازی افزونه — سریع و امن
@@ -71,12 +71,22 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
             discount_exception_approved tinyint(1) DEFAULT 0,
             approved_effective_price bigint(20) unsigned DEFAULT 0,
             discount_base_price bigint(20) unsigned DEFAULT 0,
+            vendor_product_info_id varchar(100) DEFAULT '',
+            parent_product_number varchar(50) DEFAULT '',
+            product_number varchar(50) DEFAULT '',
+            buy_box_price bigint(20) unsigned DEFAULT NULL,
+            is_buy_box tinyint(1) DEFAULT 0,
+            is_blacklist tinyint(1) DEFAULT 0,
+            reference_price bigint(20) unsigned DEFAULT 0,
+            snapp_active tinyint(1) DEFAULT 1,
+            buy_box_updated_at datetime DEFAULT NULL,
             last_synced timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             UNIQUE KEY unique_mapping (wc_variation_sku, snapp_shop_id),
             UNIQUE KEY unique_snapp_id (snapp_shop_id),
             KEY idx_wc_product (wc_product_id),
             KEY idx_wc_sku (wc_variation_sku),
+            KEY idx_parent_prod (parent_product_number),
             KEY idx_last_synced (last_synced)
         ) $charset;";
         dbDelta( $sql );

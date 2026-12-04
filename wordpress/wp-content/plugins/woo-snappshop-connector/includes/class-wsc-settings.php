@@ -242,6 +242,56 @@ class WSC_Settings {
             'wsc_finance_section',
             array( 'id' => 'store_commission_percent', 'desc' => __( 'درصد کارمزدی که از بهای خرید به فروشگاه (انبار پژواک) تعلق می‌گیرد (پیش‌فرض: 14).', 'woo-snappshop-connector' ) )
         );
+
+        // بخش ۴: تنظیمات استراتژی بای باکس و کف سود ایمن
+        add_settings_section(
+            'wsc_buybox_section',
+            __( 'تنظیمات رصد بای باکس و کف سود ایمن (ضد ضرر)', 'woo-snappshop-connector' ),
+            array( $this, 'print_buybox_section_info' ),
+            'wsc-settings-page'
+        );
+
+        add_settings_field(
+            'min_net_profit_percent',
+            __( 'حداقل حاشیه سود خالص مجاز روی بهای تمام‌شده (٪)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_buybox_section',
+            array(
+                'id'      => 'min_net_profit_percent',
+                'default' => 0,
+                'max'     => 200,
+                'desc'    => __( '۰ یعنی نقطه سر‌به‌سر بدون ضرر بعد از کسر کارمزد اسنپ، مالیات کارمزد، ارسال و زیرساخت. مثلاً ۵ یعنی حداقل ۵٪ سود خالص روی قیمت خرید (و سهم انبار پژواک) حفظ شود.', 'woo-snappshop-connector' ),
+            )
+        );
+
+        add_settings_field(
+            'buybox_undercut_step',
+            __( 'پله کاهش قیمت نسبت به بای باکس رقیب (تومان)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_buybox_section',
+            array(
+                'id'      => 'buybox_undercut_step',
+                'default' => 1000,
+                'step'    => 100,
+                'desc'    => __( 'مبلغی که هنگام پیشنهاد قیمت یا کاهش پله‌ای، از قیمت بای باکس رقیب کمتر در نظر گرفته می‌شود (پیش‌فرض: 1000 تومان).', 'woo-snappshop-connector' ),
+            )
+        );
+
+        add_settings_field(
+            'reprice_cooldown_minutes',
+            __( 'فاصله انتظار بین پله‌های کاهش قیمت (دقیقه)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_buybox_section',
+            array(
+                'id'      => 'reprice_cooldown_minutes',
+                'default' => 30,
+                'step'    => 5,
+                'desc'    => __( 'مدت زمان انتظار پس از هر تغییر قیمت تا بروزرسانی کش بای باکس اسنپ برای جلوگیری از رقابت با کش قیمت قبلی خودتان (پیش‌فرض: 30 دقیقه).', 'woo-snappshop-connector' ),
+            )
+        );
     }
 
     // ========== توابع رندر فیلدها ==========
@@ -287,12 +337,14 @@ class WSC_Settings {
         } else {
             $value = '';
         }
-        $max_attr = isset( $args['max'] ) ? ' max="' . esc_attr( $args['max'] ) . '"' : '';
+        $max_attr  = isset( $args['max'] ) ? ' max="' . esc_attr( $args['max'] ) . '"' : '';
+        $step_attr = isset( $args['step'] ) ? esc_attr( $args['step'] ) : '0.1';
         printf(
-            '<input type="number" id="%s" name="wsc_settings[%s]" value="%s" class="small-text" step="0.1" min="0"%s /><p class="description">%s</p>',
+            '<input type="number" id="%s" name="wsc_settings[%s]" value="%s" class="small-text" step="%s" min="0"%s /><p class="description">%s</p>',
             esc_attr( $args['id'] ),
             esc_attr( $args['id'] ),
             esc_attr( $value ),
+            $step_attr,
             $max_attr,
             esc_html( $args['desc'] )
         );
@@ -341,6 +393,10 @@ class WSC_Settings {
 
     public function print_finance_section_info() {
         echo '<p>' . __( 'ضرایب، درصدها و پارامترهای مالی جهت محاسبه دقیق کسورات اسنپ‌شاپ، ادعای خسارت و کارمزد تسویه با فروشگاه. در صورت تغییر هر یک از نرخ‌ها توسط اسنپ‌شاپ یا توافقات جدید، می‌توانید مبالغ را از این بخش ویرایش نمایید.', 'woo-snappshop-connector' ) . '</p>';
+    }
+
+    public function print_buybox_section_info() {
+        echo '<p>' . __( 'تنظیمات کف سود ایمن و پله قیمت‌گذاری برای جلوگیری از فروش با ضرر هنگام رقابت در بای باکس اسنپ‌شاپ.', 'woo-snappshop-connector' ) . '</p>';
     }
 
     /**
@@ -401,6 +457,21 @@ class WSC_Settings {
         }
         if ( isset( $input['store_commission_percent'] ) ) {
             $sanitized_input['store_commission_percent'] = (float) $input['store_commission_percent'];
+        }
+        if ( isset( $input['min_net_profit_percent'] ) && $input['min_net_profit_percent'] !== '' ) {
+            $sanitized_input['min_net_profit_percent'] = max( 0.0, min( 200.0, (float) $input['min_net_profit_percent'] ) );
+        } else {
+            $sanitized_input['min_net_profit_percent'] = 0.0;
+        }
+        if ( isset( $input['buybox_undercut_step'] ) && $input['buybox_undercut_step'] !== '' ) {
+            $sanitized_input['buybox_undercut_step'] = max( 100, (int) $input['buybox_undercut_step'] );
+        } else {
+            $sanitized_input['buybox_undercut_step'] = 1000;
+        }
+        if ( isset( $input['reprice_cooldown_minutes'] ) && $input['reprice_cooldown_minutes'] !== '' ) {
+            $sanitized_input['reprice_cooldown_minutes'] = max( 5, (int) $input['reprice_cooldown_minutes'] );
+        } else {
+            $sanitized_input['reprice_cooldown_minutes'] = 30;
         }
 
         return $sanitized_input;

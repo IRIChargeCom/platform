@@ -22,6 +22,7 @@ class WSC_Discounts_Page {
         $mapping_repo      = new WSC_Mapping_Repository();
         $threshold_percent = (float) WSC_Settings::get( 'max_discount_alert_percent', 10 );
         $active_count      = $mapping_repo->count_active_discounts();
+        $expired_count     = $mapping_repo->count_expired_discounts();
         $pending_count     = $mapping_repo->count_excessive_discounts( $threshold_percent, 'pending', false );
         $pending_total     = $mapping_repo->count_excessive_discounts( $threshold_percent, 'pending', true );
         $pending_oos_count = max( 0, $pending_total - $pending_count );
@@ -30,7 +31,10 @@ class WSC_Discounts_Page {
         $default_days      = 7;
         $default_end       = date( 'Y-m-d', strtotime( $today . ' +' . $default_days . ' days' ) );
         $initial_sku       = isset( $_GET['sku'] ) ? sanitize_text_field( wp_unslash( $_GET['sku'] ) ) : '';
-        $initial_tab       = ( isset( $_GET['tab'] ) && $_GET['tab'] === 'review' ) ? 'review' : 'apply';
+        $allowed_tabs      = array( 'apply', 'review', 'buybox' );
+        $initial_tab       = ( isset( $_GET['tab'] ) && in_array( $_GET['tab'], $allowed_tabs, true ) ) ? sanitize_key( $_GET['tab'] ) : 'apply';
+        $min_profit_pct    = (float) WSC_Settings::get( 'min_net_profit_percent', 0 );
+        $undercut_step     = (int) WSC_Settings::get( 'buybox_undercut_step', 1000 );
         ?>
         <div class="wrap wsc-discounts-wrap">
             <h1 class="wp-heading-inline">
@@ -53,6 +57,9 @@ class WSC_Discounts_Page {
                 <a href="#review" class="nav-tab <?php echo $initial_tab === 'review' ? 'nav-tab-active' : ''; ?>" data-tab="review">
                     <?php printf( __( '⚠️ بررسی تخفیف‌ها و قیمت‌های بیش از %s٪', 'woo-snappshop-connector' ), esc_html( $threshold_percent ) ); ?>
                     <span class="wsc-tab-count" id="wsc-tab-pending-count" <?php echo $pending_count > 0 ? '' : 'style="display:none;"'; ?>><?php echo number_format_i18n( $pending_count ); ?></span>
+                </a>
+                <a href="#buybox" class="nav-tab <?php echo $initial_tab === 'buybox' ? 'nav-tab-active' : ''; ?>" data-tab="buybox">
+                    <?php _e( '🎯 رصد بای باکس رقبا و کف سود', 'woo-snappshop-connector' ); ?>
                 </a>
             </h2>
             <hr class="wp-header-end">
@@ -92,6 +99,9 @@ class WSC_Discounts_Page {
                     </button>
                     <button type="button" id="wsc-discount-show-active-btn" class="button button-large">
                         <?php _e( '🏷️ نمایش موارد دارای تخفیف', 'woo-snappshop-connector' ); ?>
+                    </button>
+                    <button type="button" id="wsc-discount-show-expired-btn" class="button button-large">
+                        <?php printf( __( '⏳ تخفیف‌های منقضی‌شده (%s)', 'woo-snappshop-connector' ), '<span id="wsc-expired-discount-count">' . number_format_i18n( $expired_count ) . '</span>' ); ?>
                     </button>
                     <button type="button" id="wsc-discount-live-refresh-btn" class="button button-large" style="display:none; background:#e0f2fe; color:#0369a1; border-color:#bae6fd;">
                         <?php _e( '🔄 استعلام لایو از اسنپ', 'woo-snappshop-connector' ); ?>
@@ -285,6 +295,109 @@ class WSC_Discounts_Page {
                     <p style="font-size:15px; margin:0;"></p>
                 </div>
             </div><!-- پایان تب دوم -->
+
+            <!-- ==================== تب سوم: رصد بای باکس رقبا و کف سود ==================== -->
+            <div id="wsc-tab-buybox" class="wsc-tab-panel" style="<?php echo $initial_tab === 'buybox' ? '' : 'display:none;'; ?>">
+                <div class="wsc-bb-kpi-grid" id="wsc-bb-stats-strip">
+                    <div class="wsc-bb-kpi-card">
+                        <span class="wsc-bb-kpi-label"><?php _e( 'کل رصدشده', 'woo-snappshop-connector' ); ?></span>
+                        <strong class="wsc-bb-kpi-val" id="wsc-bb-stat-scanned">-</strong>
+                    </div>
+                    <div class="wsc-bb-kpi-card is-win">
+                        <span class="wsc-bb-kpi-label"><?php _e( 'برنده بای باکس ✅', 'woo-snappshop-connector' ); ?></span>
+                        <strong class="wsc-bb-kpi-val" id="wsc-bb-stat-winners">-</strong>
+                    </div>
+                    <div class="wsc-bb-kpi-card is-prof">
+                        <span class="wsc-bb-kpi-label"><?php _e( 'بازنده قابل رقابت ⚡', 'woo-snappshop-connector' ); ?></span>
+                        <strong class="wsc-bb-kpi-val" id="wsc-bb-stat-losing-prof">-</strong>
+                    </div>
+                    <div class="wsc-bb-kpi-card is-loss">
+                        <span class="wsc-bb-kpi-label"><?php _e( 'زیر کف سود / توقف 🛑', 'woo-snappshop-connector' ); ?></span>
+                        <strong class="wsc-bb-kpi-val" id="wsc-bb-stat-losing-unprof">-</strong>
+                    </div>
+                    <div class="wsc-bb-kpi-card is-tied">
+                        <span class="wsc-bb-kpi-label"><?php _e( 'هم‌قیمت با رقیب 🤝', 'woo-snappshop-connector' ); ?></span>
+                        <strong class="wsc-bb-kpi-val" id="wsc-bb-stat-tied">-</strong>
+                    </div>
+                    <div class="wsc-bb-kpi-card is-bl">
+                        <span class="wsc-bb-kpi-label"><?php _e( 'بلک‌لیست ⛔', 'woo-snappshop-connector' ); ?></span>
+                        <strong class="wsc-bb-kpi-val" id="wsc-bb-stat-blacklist">-</strong>
+                    </div>
+                </div>
+
+                <div class="wsc-card">
+                    <div class="wsc-bb-scan-row">
+                        <button type="button" id="wsc-bb-scan-btn" class="button button-primary button-large">
+                            <?php _e( '🔄 رصد زنده بای باکس کل محصولات (۵۰تایی)', 'woo-snappshop-connector' ); ?>
+                        </button>
+                        <button type="button" id="wsc-bb-stop-btn" class="button wsc-btn-danger" style="display:none;">
+                            <?php _e( '⏹ توقف رصد', 'woo-snappshop-connector' ); ?>
+                        </button>
+                        <a href="<?php echo esc_url( admin_url( 'admin.php?page=wsc-settings-page#min_net_profit_percent' ) ); ?>" class="button">
+                            <?php printf( __( '⚙️ حداقل سود: %s٪ | پله کاهش: %s تومان', 'woo-snappshop-connector' ), esc_html( $min_profit_pct ), esc_html( number_format_i18n( $undercut_step ) ) ); ?>
+                        </a>
+                        <span class="wsc-bb-last-scan" id="wsc-bb-last-scan"></span>
+                    </div>
+
+                    <div id="wsc-bb-scan-progress-wrap" style="display:none; margin-top:12px;">
+                        <div class="wsc-bb-progress-track">
+                            <div class="wsc-bb-progress-fill" id="wsc-bb-scan-bar" style="width:0%;"></div>
+                        </div>
+                        <div id="wsc-bb-scan-status" style="font-size:12px; color:#334155; margin-top:6px;"></div>
+                    </div>
+
+                    <div class="wsc-review-toolbar" style="margin-top:14px; padding-top:12px; border-top:1px solid #e2e8f0;">
+                        <div class="wsc-review-filters">
+                            <label for="wsc-bb-filter" style="font-weight:600; font-size:13px;"><?php _e( 'فیلتر وضعیت:', 'woo-snappshop-connector' ); ?></label>
+                            <select id="wsc-bb-filter" style="min-width:250px;">
+                                <option value="losing_profitable"><?php _e( '⚡ بازنده بای باکس (سودآور و قابل رقابت)', 'woo-snappshop-connector' ); ?></option>
+                                <option value="losing_unprofitable"><?php _e( '🛑 بازنده زیر کف سود (توقف رقابت)', 'woo-snappshop-connector' ); ?></option>
+                                <option value="losing_all"><?php _e( '📉 همه بازنده‌های بای باکس', 'woo-snappshop-connector' ); ?></option>
+                                <option value="tied"><?php _e( '🤝 هم‌قیمت با رقیب', 'woo-snappshop-connector' ); ?></option>
+                                <option value="winners"><?php _e( '✅ برنده‌های بای باکس', 'woo-snappshop-connector' ); ?></option>
+                                <option value="blacklist"><?php _e( '⛔ بلک‌لیست / سقف قیمت', 'woo-snappshop-connector' ); ?></option>
+                                <option value="all"><?php _e( '📋 همه موارد رصدشده', 'woo-snappshop-connector' ); ?></option>
+                            </select>
+
+                            <label style="display:inline-flex; align-items:center; gap:5px; margin-right:10px; cursor:pointer; font-size:13px;">
+                                <input type="checkbox" id="wsc-bb-only-instock" value="1" checked />
+                                <span><?php _e( 'فقط کالاهای دارای موجودی', 'woo-snappshop-connector' ); ?></span>
+                            </label>
+                        </div>
+
+                        <div class="wsc-review-search-wrap">
+                            <input type="text" id="wsc-bb-search-input" class="regular-text ltr" placeholder="<?php esc_attr_e( 'جستجو بر اساس SKU یا نام محصول...', 'woo-snappshop-connector' ); ?>" />
+                            <button type="button" id="wsc-bb-refresh-btn" class="button">
+                                <?php _e( '🔄 نمایش لیست', 'woo-snappshop-connector' ); ?>
+                            </button>
+                            <span id="wsc-bb-spinner" class="spinner" style="float:none; margin:0 4px;"></span>
+                        </div>
+                    </div>
+
+                    <p class="description" style="margin-top:10px;">
+                        <?php _e( 'کف سود ایمن بر اساس قیمت خرید (دیتابیس دافیر)، کارمزد انبار پژواک، کمیسیون و هزینه ارسال اسنپ و حداقل سود خالص تنظیمات محاسبه می‌شود. اسنپ روی یک مدل ممکن است پرچم برنده بای باکس را فقط روی یکی از سایزها بگذارد؛ سیستم هم‌گروهی‌های همان مدل را نیز لحاظ می‌کند.', 'woo-snappshop-connector' ); ?>
+                    </p>
+                </div>
+
+                <div class="wsc-card" id="wsc-bb-results-card" style="display:none; padding:0; overflow-x:auto;">
+                    <table class="wp-list-table widefat fixed striped wsc-discount-table" id="wsc-bb-table">
+                        <thead>
+                            <tr>
+                                <th style="width:20%;"><?php _e( 'SKU / متغیر و موجودی', 'woo-snappshop-connector' ); ?></th>
+                                <th style="width:17%;"><?php _e( 'قیمت فروش ما در اسنپ', 'woo-snappshop-connector' ); ?></th>
+                                <th style="width:21%;"><?php _e( 'بای باکس و وضعیت رقابت', 'woo-snappshop-connector' ); ?></th>
+                                <th style="width:20%;"><?php _e( 'قیمت خرید و کف سود ایمن', 'woo-snappshop-connector' ); ?></th>
+                                <th style="width:22%;"><?php _e( 'پیشنهاد هوشمند و عملیات', 'woo-snappshop-connector' ); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody id="wsc-bb-tbody"></tbody>
+                    </table>
+                </div>
+
+                <div class="wsc-card" id="wsc-bb-empty-state" style="display:none; text-align:center; padding:36px 20px; color:#64748b;">
+                    <p style="font-size:15px; margin:0;"></p>
+                </div>
+            </div><!-- پایان تب سوم -->
 
             <!-- نمایشگر آخرین Payload ارسالی به API اسنپ -->
             <details class="wsc-card" id="wsc-payload-debug-box" style="display:none; margin-top:15px;">
@@ -580,6 +693,51 @@ class WSC_Discounts_Page {
                 padding: 1px 5px;
                 border-radius: 4px;
                 display: inline-block;
+            }
+            .wsc-bb-kpi-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+                gap: 10px;
+                margin-bottom: 14px;
+            }
+            .wsc-bb-kpi-card {
+                background: #fff;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                padding: 12px 14px;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+            }
+            .wsc-bb-kpi-card.is-win { border-right: 4px solid #16a34a; }
+            .wsc-bb-kpi-card.is-prof { border-right: 4px solid #2563eb; }
+            .wsc-bb-kpi-card.is-loss { border-right: 4px solid #dc2626; }
+            .wsc-bb-kpi-card.is-tied { border-right: 4px solid #0d9488; }
+            .wsc-bb-kpi-card.is-bl { border-right: 4px solid #475569; }
+            .wsc-bb-kpi-label { font-size: 12px; color: #64748b; }
+            .wsc-bb-kpi-val { font-size: 20px; color: #0f172a; }
+            .wsc-bb-scan-row {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 10px;
+            }
+            .wsc-bb-last-scan {
+                font-size: 12px;
+                color: #64748b;
+                margin-right: auto;
+            }
+            .wsc-bb-progress-track {
+                width: 100%;
+                height: 10px;
+                background: #e2e8f0;
+                border-radius: 999px;
+                overflow: hidden;
+            }
+            .wsc-bb-progress-fill {
+                height: 100%;
+                background: linear-gradient(90deg, #2563eb, #0ea5e9);
+                transition: width 0.25s ease;
             }
             @media screen and (max-width: 960px) {
                 .wsc-bulk-grid {
