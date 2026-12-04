@@ -149,8 +149,34 @@ class WSC_Reconciliation_Cron {
 
         $map_table = $wpdb->prefix . WSC_MAPPING_TABLE;
         $default_percent = (float) WSC_Settings::get( 'default_price_percent', 0 );
+        $today = current_time( 'Y-m-d' );
+
+        $base_price_sql = "
+            CASE 
+                WHEN IFNULL(CAST(pm_manual.meta_value AS DECIMAL(15,2)), 0) > 0 
+                    THEN ROUND(CAST(pm_manual.meta_value AS DECIMAL(15,2)), -2)
+                WHEN {$default_percent} > 0 
+                    THEN ROUND(CAST(pm_price.meta_value AS DECIMAL(15,2)) * (1 + ({$default_percent} / 100)), -2)
+                ELSE ROUND(CAST(pm_price.meta_value AS DECIMAL(15,2)), -2)
+            END
+        ";
+
+        $expected_snapp_price_sql = "
+            CASE
+                WHEN m.discount_enabled = 1
+                     AND m.special_price > 0
+                     AND (m.special_price_end_at IS NULL OR m.special_price_end_at >= %s)
+                     AND m.discount_price_markup_percent > 0
+                     AND IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) > 0
+                    THEN ROUND(({$base_price_sql}) * (1 + (m.discount_price_markup_percent / 100)))
+                ELSE ({$base_price_sql})
+            END
+        ";
+
+        $exception_valid_sql = "(m.discount_exception_approved = 1 AND m.discount_base_price > 0 AND m.discount_base_price = ({$base_price_sql}))";
 
         // کوئری مستقیم SQL با بهینه‌سازی بالا و بدون لود کردن آبجکت‌های سنگین
+        // اتصال از طریق p.ID = m.wc_product_id انجام می‌شود تا تداخل Collation رشته‌ای روی SKU رخ ندهد
         $sql = "
             SELECT 
                 p.ID,
@@ -161,37 +187,36 @@ class WSC_Reconciliation_Cron {
                 m.snapp_price,
                 CASE 
                     WHEN (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) <= 0 AND m.snapp_stock > 0) THEN 1
-                    WHEN (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) != m.snapp_stock) THEN 2
-                    ELSE 3
+                    WHEN (
+                        NOT {$exception_valid_sql}
+                        AND m.snapp_price < ({$expected_snapp_price_sql})
+                        AND (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) > 0 OR m.snapp_stock > 0)
+                    ) THEN 2
+                    WHEN (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) != m.snapp_stock) THEN 3
+                    WHEN (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) > 0 OR m.snapp_stock > 0) THEN 4
+                    ELSE 5
                 END AS priority_level
             FROM {$wpdb->posts} p
-            INNER JOIN {$wpdb->postmeta} pm_sku ON (p.ID = pm_sku.post_id AND pm_sku.meta_key = '_sku')
-            INNER JOIN {$map_table} m ON (pm_sku.meta_value = m.wc_variation_sku AND m.is_ignored = 0)
+            INNER JOIN {$map_table} m ON (p.ID = m.wc_product_id AND m.is_ignored = 0)
             LEFT JOIN {$wpdb->postmeta} pm_stock ON (p.ID = pm_stock.post_id AND pm_stock.meta_key = '_stock')
             LEFT JOIN {$wpdb->postmeta} pm_price ON (p.ID = pm_price.post_id AND pm_price.meta_key = '_price')
             LEFT JOIN {$wpdb->postmeta} pm_manual ON (p.ID = pm_manual.post_id AND pm_manual.meta_key = '_snappshop_manual_price')
             WHERE p.post_type IN ('product', 'product_variation')
               AND p.post_status = 'publish'
-              AND pm_sku.meta_value != ''
+              AND m.snapp_shop_id IS NOT NULL
+              AND m.snapp_shop_id != ''
               AND (
                   (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) != m.snapp_stock)
                   OR (
-                      m.snapp_price != (
-                          CASE 
-                              WHEN IFNULL(CAST(pm_manual.meta_value AS DECIMAL(15,2)), 0) > 0 
-                                  THEN ROUND(CAST(pm_manual.meta_value AS DECIMAL(15,2)), -2)
-                              WHEN {$default_percent} > 0 
-                                  THEN ROUND(CAST(pm_price.meta_value AS DECIMAL(15,2)) * (1 + ({$default_percent} / 100)), -2)
-                              ELSE ROUND(CAST(pm_price.meta_value AS DECIMAL(15,2)), -2)
-                          END
-                      )
+                      NOT {$exception_valid_sql}
+                      AND m.snapp_price != ({$expected_snapp_price_sql})
                   )
               )
             ORDER BY priority_level ASC, p.ID DESC
             LIMIT %d
         ";
 
-        $results = $wpdb->get_results( $wpdb->prepare( $sql, $limit ) );
+        $results = $wpdb->get_results( $wpdb->prepare( $sql, $today, $today, $limit ) );
 
         if ( empty( $results ) ) {
             return array();

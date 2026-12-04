@@ -34,6 +34,18 @@ class WSC_Admin_Menus {
             ) );
         }
 
+        if ( strpos( $hook, 'wsc-discounts' ) !== false ) {
+            wp_enqueue_script( 'wsc-discounts', WSC_PLUGIN_URL . 'assets/js/wsc-discounts.js', array( 'jquery' ), WSC_VERSION, true );
+            wp_localize_script( 'wsc-discounts', 'wsc_discounts_vars', array(
+                'ajax_url'          => admin_url( 'admin-ajax.php' ),
+                'nonce'             => wp_create_nonce( 'wsc_sync_nonce' ),
+                'today'             => current_time( 'Y-m-d' ),
+                'default_days'      => 7,
+                'initial_tab'       => ( isset( $_GET['tab'] ) && $_GET['tab'] === 'review' ) ? 'review' : 'apply',
+                'threshold_percent' => (float) WSC_Settings::get( 'max_discount_alert_percent', 10 ),
+            ) );
+        }
+
         if ( strpos( $hook, 'wsc-order-list' ) !== false ) {
             wp_enqueue_script( 'jquery-ui-datepicker' );
             wp_enqueue_style( 'jquery-ui-style', '//code.jquery.com/ui/1.12.1/themes/base/jquery-ui.css' );
@@ -208,6 +220,25 @@ class WSC_Admin_Menus {
                 $page->render_page();
             }
         );
+
+        // ۱۴. مدیریت و اعمال تخفیف‌های اسنپ شاپ (Lazy Loaded) با بج هشدار تخفیف‌های بیش از حد مجاز
+        $excessive_alert_count = $orphaned_repo->count_excessive_discounts( null, 'pending' );
+        $discounts_badge       = $excessive_alert_count > 0
+            ? ' <span class="awaiting-mod update-plugins count-' . $excessive_alert_count . '" style="background-color:#d63638;"><span class="plugin-count">' . number_format_i18n( $excessive_alert_count ) . '</span></span>'
+            : '';
+
+        add_submenu_page(
+            'wsc-main-page',
+            __( 'تخفیف‌های اسنپ شاپ', 'woo-snappshop-connector' ),
+            __( 'تخفیف‌های اسنپ شاپ', 'woo-snappshop-connector' ) . $discounts_badge,
+            'manage_woocommerce',
+            'wsc-discounts',
+            function() {
+                require_once WSC_PLUGIN_DIR . 'includes/admin/class-wsc-discounts-page.php';
+                $page = new WSC_Discounts_Page();
+                $page->render_page();
+            }
+        );
 	}
 
 
@@ -267,6 +298,11 @@ class WSC_Admin_Menus {
 		$current_interval = WSC_Settings::get( 'auto_reconciliation_interval', 'every_hour' );
 		$next_run = wp_next_scheduled( WSC_Reconciliation_Cron::HOOK_NAME );
 		$next_run_str = $next_run ? date_i18n( 'Y/m/d H:i:s', $next_run + ( get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) ) : __( 'تعیین نشده', 'woo-snappshop-connector' );
+
+		require_once WSC_PLUGIN_DIR . 'includes/class-wsc-mapping-repository.php';
+		$dash_mapping_repo  = new WSC_Mapping_Repository();
+		$dash_threshold     = (float) WSC_Settings::get( 'max_discount_alert_percent', 10 );
+		$excessive_count    = $dash_mapping_repo->count_excessive_discounts( $dash_threshold, 'pending' );
 		
 		?>
 		<div class="wrap">
@@ -329,8 +365,18 @@ class WSC_Admin_Menus {
 				<form method="post" action="">
 					<?php wp_nonce_field( 'wsc_fetch_ids_action' ); ?>
 					<button type="submit" name="wsc_action" value="fetch_ids" class="button button-secondary"><?php _e( 'شروع دریافت و ساخت نگاشت محصولات', 'woo-snappshop-connector' ); ?></button>
-					<p class="description"><?php _e( 'این عملیات ممکن است بسته به تعداد محصولات شما طول بکشد و در پس‌زمینه اجرا می‌شود.', 'woo-snappshop-connector' ); ?></p>
+					<p class="description"><?php _e( 'این عملیات ممکن است بسته به تعداد محصولات شما طول بکشد و در پس‌زمینه اجرا می‌شود. پس از هر تغییر دستی در پنل اسنپ شاپ، این دکمه را بزنید تا قیمت‌های جدید خوانده و بررسی شوند.', 'woo-snappshop-connector' ); ?></p>
 				</form>
+				<?php if ( $excessive_count > 0 ) : ?>
+					<div style="margin-top:12px; padding:10px 12px; background:#fef2f2; border:1px solid #fecaca; border-right:4px solid #dc2626; border-radius:4px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+						<span style="color:#991b1b; font-weight:600;">
+							<?php printf( __( '⚠️ %s محصول در اسنپ دارای تخفیف یا افت قیمت بیش از %s٪ نسبت به قیمت پایه مورد انتظار هستند.', 'woo-snappshop-connector' ), number_format_i18n( $excessive_count ), esc_html( $dash_threshold ) ); ?>
+						</span>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=wsc-discounts&tab=review' ) ); ?>" class="button button-primary button-small">
+							<?php _e( 'بررسی و اصلاح / تایید استثناها', 'woo-snappshop-connector' ); ?>
+						</a>
+					</div>
+				<?php endif; ?>
 			</div>
 			
 			<div class="card" style="max-width: 800px;">

@@ -42,6 +42,7 @@ class WSC_Ajax_Handlers {
         add_action( 'wp_ajax_wsc_fetch_order_events_immediate', array( $this, 'handle_fetch_order_events_immediate' ) );
         add_action( 'wp_ajax_wsc_set_return_date', array( $this, 'handle_set_return_date' ) );
         add_action( 'wp_ajax_wsc_debug_orders_api', array( $this, 'handle_debug_orders_api' ) );
+        add_action( 'wp_ajax_wsc_retry_wc_order', array( $this, 'handle_retry_wc_order' ) );
 
         // Claims & Damages Tracker
         add_action( 'wp_ajax_wsc_save_order_claim', array( $this, 'handle_save_order_claim' ) );
@@ -49,6 +50,14 @@ class WSC_Ajax_Handlers {
 
         // Store Settlement & Accounting
         add_action( 'wp_ajax_wsc_toggle_store_settled', array( $this, 'handle_toggle_store_settled' ) );
+
+        // Discounts Management
+        add_action( 'wp_ajax_wsc_discount_search_sku', array( $this, 'handle_discount_search_sku' ) );
+        add_action( 'wp_ajax_wsc_discount_apply', array( $this, 'handle_discount_apply' ) );
+        add_action( 'wp_ajax_wsc_discount_remove', array( $this, 'handle_discount_remove' ) );
+        add_action( 'wp_ajax_wsc_discount_live_refresh', array( $this, 'handle_discount_live_refresh' ) );
+        add_action( 'wp_ajax_wsc_discount_get_excessive', array( $this, 'handle_discount_get_excessive' ) );
+        add_action( 'wp_ajax_wsc_discount_approve_exception', array( $this, 'handle_discount_approve_exception' ) );
     }
 
     /**
@@ -186,8 +195,13 @@ class WSC_Ajax_Handlers {
         $manual_price_subquery = "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = p.ID AND meta_key = '_snappshop_manual_price' LIMIT 1), 0)";
         
         $default_percent = (float) WSC_Settings::get( 'default_price_percent', 0 );
+        $today           = current_time( 'Y-m-d' );
         
-        $expected_price_formula = "IF({$manual_price_subquery} > 0, ROUND({$manual_price_subquery}, -2), IF({$default_percent} > 0, ROUND({$price_subquery} * (1 + ({$default_percent} / 100)), -2), ROUND({$price_subquery}, -2)))";
+        $base_price_formula = "IF({$manual_price_subquery} > 0, ROUND({$manual_price_subquery}, -2), IF({$default_percent} > 0, ROUND({$price_subquery} * (1 + ({$default_percent} / 100)), -2), ROUND({$price_subquery}, -2)))";
+        $expected_price_formula = $wpdb->prepare(
+            "IF(wsc_map.discount_enabled = 1 AND wsc_map.special_price > 0 AND (wsc_map.special_price_end_at IS NULL OR wsc_map.special_price_end_at >= %s) AND wsc_map.discount_price_markup_percent > 0 AND {$stock_subquery} > 0, ROUND(({$base_price_formula}) * (1 + (wsc_map.discount_price_markup_percent / 100))), {$base_price_formula})",
+            $today
+        );
 
         $query = "
             SELECT DISTINCT p.ID 
@@ -199,7 +213,10 @@ class WSC_Ajax_Handlers {
               AND wsc_map.snapp_shop_id != ''
               AND (
                   wsc_map.snapp_stock != {$stock_subquery}
-                  OR wsc_map.snapp_price != {$expected_price_formula}
+                  OR (
+                      NOT (wsc_map.discount_exception_approved = 1 AND wsc_map.discount_base_price > 0 AND wsc_map.discount_base_price = ({$base_price_formula}))
+                      AND wsc_map.snapp_price != {$expected_price_formula}
+                  )
               )
         ";
 
@@ -453,37 +470,27 @@ class WSC_Ajax_Handlers {
                 
                 $live_stock = isset( $data['stock'] ) ? (int) $data['stock'] : 0;
                 $live_price = isset( $data['price'] ) ? (int) $data['price'] : 0;
-                
-                // بررسی قیمت تخفیف خورده لایو
-                if ( isset( $data['discount']['special_price'] ) && $data['discount']['special_price'] > 0 ) {
-                    $today = current_time( 'Y-m-d' );
-                    $start = isset( $data['discount']['start_at'] ) ? $data['discount']['start_at'] : '';
-                    $end = isset( $data['discount']['end_at'] ) ? $data['discount']['end_at'] : '';
-                    $is_active = true;
-                    if ( ! empty( $start ) && $today < $start ) {
-                        $is_active = false;
-                    }
-                    if ( ! empty( $end ) && $today > $end ) {
-                        $is_active = false;
-                    }
-                    if ( $is_active ) {
-                        $live_price = (int) $data['discount']['special_price'];
-                    }
-                }
-                
-                // بروزرسانی قیمت و موجودی در جدول نگاشت
+                $api_discount = isset( $data['discount'] ) && is_array( $data['discount'] ) ? $data['discount'] : null;
+
+                // بروزرسانی قیمت پایه، موجودی و وضعیت تخفیف در جدول نگاشت
                 $mapping_repo->update_snapp_price_stock( $snapp_id, $live_price, $live_stock );
+                $mapping_repo->sync_discount_from_api_payload( $snapp_id, $api_discount );
                 $item_success = true;
             }
             
             if ( $item_success ) {
                 // بروزرسانی موجودی و قیمت ووکامرس بر اساس مقادیر لایو اسنپ (منبع حقیقت)
-                // توجه: قیمت ووکامرس باید معکوس درصد افزایش سراسری باشد تا قیمت نهایی در اسنپ حفظ شود
+                // توجه: قیمت ووکامرس باید معکوس درصد افزایش سراسری (و در صورت فعال بودن، افزایش قیمت تخفیف) باشد تا قیمت اصلی حفظ شود
+                $base_live_price = $live_price;
+                $map_row = ! empty( $snapp_ids ) ? $mapping_repo->get_by_snapp_id( $snapp_ids[0] ) : null;
+                if ( $map_row && ! empty( $map_row->discount_enabled ) && ! empty( $map_row->discount_price_markup_percent ) && (float) $map_row->discount_price_markup_percent > 0 ) {
+                    $base_live_price = round( $base_live_price / ( 1 + ( (float) $map_row->discount_price_markup_percent / 100 ) ) );
+                }
                 $default_percent = (float) WSC_Settings::get( 'default_price_percent', 0 );
                 if ( $default_percent > 0 ) {
-                    $woo_price = round( $live_price / ( 1 + ( $default_percent / 100 ) ) );
+                    $woo_price = round( $base_live_price / ( 1 + ( $default_percent / 100 ) ) );
                 } else {
-                    $woo_price = $live_price;
+                    $woo_price = $base_live_price;
                 }
                 
                 // غیرفعال کردن موقت هوک‌های محصول برای جلوگیری از همگام‌سازی بیهوده در زمان بروزرسانی دستی از اسنپ
@@ -565,14 +572,17 @@ class WSC_Ajax_Handlers {
         if ( ! is_wp_error( $result ) && $result['total_processed_events'] == 0 ) {
             WSC_Logger::info( "Events sync returned 0 events. Running fallback sync from orders list (last 3 days)." );
             $list_result = $order_sync->sync_orders_from_list( 3 );
-            if ( ! is_wp_error( $list_result ) ) {
-                $result['total_processed_events'] = $list_result['total_processed_events'];
-                $result['saved_count']            = $list_result['saved_count'];
-                $result['skipped_count']          = $list_result['skipped_count'];
-                $result['failed_count']           = $list_result['failed_count'];
-                $result['failures']               = $list_result['failures'];
-                $using_fallback = true;
+            if ( is_wp_error( $list_result ) ) {
+                wp_send_json_error( array( 'message' => $list_result->get_error_message() ) );
             }
+            $result['total_processed_events'] = $list_result['total_processed_events'];
+            $result['pages_fetched']          = $list_result['pages_fetched'];
+            $result['last_cursor']            = $list_result['last_cursor'];
+            $result['saved_count']            = $list_result['saved_count'];
+            $result['skipped_count']          = $list_result['skipped_count'];
+            $result['failed_count']           = $list_result['failed_count'];
+            $result['failures']               = $list_result['failures'];
+            $using_fallback = true;
         }
 
         // بررسی و بازگرداندن اطلاعات دقیق آماری جهت دیباگ کاربر
@@ -681,6 +691,35 @@ class WSC_Ajax_Handlers {
             'orders_raw'      => $orders_raw,
             'orders_date_raw' => $orders_date_raw,
             'dates_used'      => array( 'start' => $start_date, 'end' => $end_date )
+        ) );
+    }
+
+    /**
+     * تلاش مجدد برای ساخت سفارش ووکامرس از سفارش معلق اسنپ
+     */
+    public function handle_retry_wc_order() {
+        if ( ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_send_json_error( array( 'message' => __( 'شما مجوز انجام این عملیات را ندارید.', 'woo-snappshop-connector' ) ) );
+        }
+        if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( $_POST['nonce'], 'wsc_order_nonce' ) ) {
+            wp_send_json_error( array( 'message' => __( 'خطای امنیتی. لطفاً صفحه را مجدداً بارگذاری کنید.', 'woo-snappshop-connector' ) ) );
+        }
+
+        $order_number = isset( $_POST['order_number'] ) ? sanitize_text_field( trim( $_POST['order_number'] ) ) : '';
+        if ( empty( $order_number ) ) {
+            wp_send_json_error( array( 'message' => __( 'شماره سفارش نامعتبر است.', 'woo-snappshop-connector' ) ) );
+        }
+
+        $order_sync = WSC_Plugin::get_instance()->get_order_sync();
+        $res = $order_sync->retry_wc_order( $order_number );
+
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        wp_send_json_success( array(
+            'message'     => sprintf( __( 'سفارش ووکامرس #%d با موفقیت برای سفارش اسنپ #%s ثبت شد.', 'woo-snappshop-connector' ), $res['wc_order_id'], $order_number ),
+            'wc_order_id' => $res['wc_order_id'],
         ) );
     }
 
@@ -809,6 +848,359 @@ class WSC_Ajax_Handlers {
         WSC_Logger::info( "WSC Accounting: {$log_msg}" );
 
         wp_send_json_success( array( 'message' => __( 'وضعیت تسویه با موفقیت ذخیره شد.', 'woo-snappshop-connector' ) ) );
+    }
+
+    // ======================== مدیریت تخفیف‌های اسنپ شاپ ========================
+
+    /**
+     * تبدیل ردیف‌های جدول نگاشت به آرایه غنی‌شده برای جدول صفحه تخفیف‌ها
+     *
+     * @param array $rows
+     * @return array
+     */
+    private function format_discount_rows( $rows ) {
+        if ( empty( $rows ) ) {
+            return array();
+        }
+
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-fbs-helper.php';
+        $fbs_inventory = WSC_FBS_Helper::get_fbs_inventory();
+        $today         = current_time( 'Y-m-d' );
+        $items         = array();
+
+        foreach ( $rows as $row ) {
+            $resolved  = $this->sync_coordinator->resolve_mapping_price_stock( $row, $fbs_inventory );
+            $wc_id     = (int) $row->wc_product_id;
+            $wc_title  = '';
+            $edit_url  = '';
+
+            if ( $wc_id > 0 && function_exists( 'wc_get_product' ) ) {
+                $product = wc_get_product( $wc_id );
+                if ( $product ) {
+                    $wc_title  = $product->get_name();
+                    $parent_id = $product->get_parent_id() ? $product->get_parent_id() : $wc_id;
+                    $edit_url  = get_edit_post_link( $parent_id, 'raw' );
+                }
+            }
+
+            $discount_enabled = ! empty( $row->discount_enabled );
+            $special_price    = isset( $row->special_price ) ? (int) $row->special_price : 0;
+            $special_stock    = isset( $row->special_price_stock ) ? (int) $row->special_price_stock : 0;
+            $markup_percent   = isset( $row->discount_price_markup_percent ) ? (float) $row->discount_price_markup_percent : 0.0;
+            $start_at         = ! empty( $row->special_price_start_at ) ? (string) $row->special_price_start_at : '';
+            $end_at           = ! empty( $row->special_price_end_at ) ? (string) $row->special_price_end_at : '';
+
+            $discount_status = 'none';
+            if ( $discount_enabled && $special_price > 0 ) {
+                if ( ! empty( $end_at ) && $end_at < $today ) {
+                    $discount_status = 'expired';
+                } elseif ( ! empty( $start_at ) && $start_at > $today ) {
+                    $discount_status = 'scheduled';
+                } else {
+                    $discount_status = 'active';
+                }
+            }
+
+            $base_price           = (int) $resolved['price'];
+            $effective_base_price = WSC_Sync_Coordinator::apply_markup_to_price( $base_price, $markup_percent );
+
+            $items[] = array(
+                'mapping_id'             => (int) $row->id,
+                'wc_product_id'          => $wc_id,
+                'sku'                    => (string) $row->wc_variation_sku,
+                'snapp_id'               => (string) $row->snapp_shop_id,
+                'snapp_name'             => (string) $row->snapp_product_name,
+                'wc_title'               => $wc_title,
+                'edit_url'               => $edit_url ? $edit_url : '',
+                'base_price'             => $base_price,
+                'markup_percent'         => $markup_percent,
+                'effective_base_price'   => $effective_base_price,
+                'total_stock'            => (int) $resolved['stock'],
+                'snapp_price'            => (int) $row->snapp_price,
+                'snapp_stock'            => (int) $row->snapp_stock,
+                'is_fbs'                 => ! empty( $resolved['is_fbs'] ),
+                'discount_enabled'       => $discount_enabled,
+                'discount_status'        => $discount_status,
+                'special_price'          => $special_price,
+                'special_price_stock'    => $special_stock,
+                'special_price_start_at' => $start_at,
+                'special_price_end_at'   => $end_at,
+            );
+        }
+
+        return $items;
+    }
+
+    /**
+     * جستجوی متغیرهای اسنپ بر اساس SKU مدل یا فیلتر تخفیف‌های فعال
+     */
+    public function handle_discount_search_sku() {
+        $this->check_permission_and_nonce();
+
+        $sku_query       = isset( $_POST['sku'] ) ? sanitize_text_field( wp_unslash( $_POST['sku'] ) ) : '';
+        $only_discounted = ! empty( $_POST['only_discounted'] );
+
+        if ( $sku_query === '' && ! $only_discounted ) {
+            wp_send_json_error( array(
+                'message' => __( 'لطفاً یک کد SKU نمونه وارد کنید.', 'woo-snappshop-connector' ),
+            ) );
+        }
+
+        $mapping_repo = new WSC_Mapping_Repository();
+        $rows         = $mapping_repo->search_mappings_by_sku( $sku_query, $only_discounted, 200 );
+        $items        = $this->format_discount_rows( $rows );
+
+        wp_send_json_success( array(
+            'items'        => $items,
+            'total'        => count( $items ),
+            'active_count' => $mapping_repo->count_active_discounts(),
+            'today'        => current_time( 'Y-m-d' ),
+        ) );
+    }
+
+    /**
+     * اعمال تخفیف تکی یا گروهی به اسنپ شاپ
+     */
+    public function handle_discount_apply() {
+        $this->check_permission_and_nonce();
+
+        $raw_items = isset( $_POST['items'] ) ? wp_unslash( $_POST['items'] ) : array();
+        if ( is_string( $raw_items ) ) {
+            $decoded = json_decode( $raw_items, true );
+            $raw_items = is_array( $decoded ) ? $decoded : array();
+        }
+
+        if ( empty( $raw_items ) || ! is_array( $raw_items ) ) {
+            wp_send_json_error( array(
+                'message' => __( 'هیچ آیتمی برای اعمال تخفیف ارسال نشد.', 'woo-snappshop-connector' ),
+            ) );
+        }
+
+        $result       = $this->sync_coordinator->apply_discounts_batch( $raw_items );
+        $mapping_repo = new WSC_Mapping_Repository();
+
+        $response_data = array(
+            'message'        => $result['message'],
+            'results'        => isset( $result['results'] ) ? $result['results'] : array(),
+            'stats'          => isset( $result['stats'] ) ? $result['stats'] : array(),
+            'payload_sent'   => isset( $result['payload_sent'] ) ? $result['payload_sent'] : array(),
+            'active_count'   => $mapping_repo->count_active_discounts(),
+            'pending_count'  => $mapping_repo->count_excessive_discounts( null, 'pending' ),
+            'approved_count' => $mapping_repo->count_excessive_discounts( null, 'approved' ),
+        );
+
+        if ( ! empty( $result['success'] ) ) {
+            wp_send_json_success( $response_data );
+        } else {
+            wp_send_json_error( $response_data );
+        }
+    }
+
+    /**
+     * حذف تخفیف تکی یا گروهی از اسنپ شاپ
+     */
+    public function handle_discount_remove() {
+        $this->check_permission_and_nonce();
+
+        $snapp_ids = isset( $_POST['snapp_ids'] ) ? (array) wp_unslash( $_POST['snapp_ids'] ) : array();
+        $snapp_ids = array_values( array_unique( array_filter( array_map( 'sanitize_text_field', $snapp_ids ) ) ) );
+
+        if ( empty( $snapp_ids ) ) {
+            wp_send_json_error( array(
+                'message' => __( 'هیچ محصولی برای حذف تخفیف انتخاب نشده است.', 'woo-snappshop-connector' ),
+            ) );
+        }
+
+        $result       = $this->sync_coordinator->remove_discounts_batch( $snapp_ids );
+        $mapping_repo = new WSC_Mapping_Repository();
+
+        $response_data = array(
+            'message'        => $result['message'],
+            'results'        => isset( $result['results'] ) ? $result['results'] : array(),
+            'stats'          => isset( $result['stats'] ) ? $result['stats'] : array(),
+            'payload_sent'   => isset( $result['payload_sent'] ) ? $result['payload_sent'] : array(),
+            'active_count'   => $mapping_repo->count_active_discounts(),
+            'pending_count'  => $mapping_repo->count_excessive_discounts( null, 'pending' ),
+            'approved_count' => $mapping_repo->count_excessive_discounts( null, 'approved' ),
+        );
+
+        if ( ! empty( $result['success'] ) ) {
+            wp_send_json_success( $response_data );
+        } else {
+            wp_send_json_error( $response_data );
+        }
+    }
+
+    /**
+     * استعلام وضعیت لایو قیمت، موجودی و تخفیف از API اسنپ شاپ برای آیتم‌های لیست‌شده
+     */
+    public function handle_discount_live_refresh() {
+        $this->check_permission_and_nonce();
+
+        $snapp_ids = isset( $_POST['snapp_ids'] ) ? (array) wp_unslash( $_POST['snapp_ids'] ) : array();
+        $snapp_ids = array_values( array_unique( array_filter( array_map( 'sanitize_text_field', $snapp_ids ) ) ) );
+
+        if ( empty( $snapp_ids ) ) {
+            wp_send_json_error( array(
+                'message' => __( 'هیچ شناسه‌ای برای استعلام لایو وجود ندارد.', 'woo-snappshop-connector' ),
+            ) );
+        }
+
+        $plugin       = WSC_Plugin::get_instance();
+        $api_service  = $plugin->get_api_service();
+        $mapping_repo = new WSC_Mapping_Repository();
+        $updated      = 0;
+        $failed       = 0;
+
+        foreach ( array_slice( $snapp_ids, 0, 50 ) as $sid ) {
+            $api_res = $api_service->get_product_details( $sid );
+            if ( is_wp_error( $api_res ) || empty( $api_res['data'] ) ) {
+                $failed++;
+                continue;
+            }
+            $data         = $api_res['data'];
+            $live_stock   = isset( $data['stock'] ) ? (int) $data['stock'] : 0;
+            $live_price   = isset( $data['price'] ) ? (int) $data['price'] : 0;
+            $api_discount = isset( $data['discount'] ) && is_array( $data['discount'] ) ? $data['discount'] : null;
+
+            $mapping_repo->update_snapp_price_stock( $sid, $live_price, $live_stock );
+            $mapping_repo->sync_discount_from_api_payload( $sid, $api_discount );
+            $updated++;
+        }
+
+        $mappings_by_id = $mapping_repo->get_mappings_by_snapp_ids( $snapp_ids );
+        $ordered_rows   = array();
+        foreach ( $snapp_ids as $sid ) {
+            if ( isset( $mappings_by_id[ $sid ] ) ) {
+                $ordered_rows[] = $mappings_by_id[ $sid ];
+            }
+        }
+
+        wp_send_json_success( array(
+            'message'        => sprintf( __( 'استعلام لایو برای %d مورد انجام شد (%d ناموفق).', 'woo-snappshop-connector' ), $updated, $failed ),
+            'items'          => $this->format_discount_rows( $ordered_rows ),
+            'active_count'   => $mapping_repo->count_active_discounts(),
+            'pending_count'  => $mapping_repo->count_excessive_discounts( null, 'pending' ),
+            'approved_count' => $mapping_repo->count_excessive_discounts( null, 'approved' ),
+        ) );
+    }
+
+    /**
+     * دریافت لیست محصولات دارای تخفیف یا افت قیمت بیش از آستانه مجاز
+     */
+    public function handle_discount_get_excessive() {
+        $this->check_permission_and_nonce();
+
+        $status = isset( $_POST['status'] ) ? sanitize_text_field( wp_unslash( $_POST['status'] ) ) : 'pending';
+        if ( ! in_array( $status, array( 'pending', 'approved', 'all' ), true ) ) {
+            $status = 'pending';
+        }
+        $search               = isset( $_POST['search'] ) ? sanitize_text_field( wp_unslash( $_POST['search'] ) ) : '';
+        $include_out_of_stock = ! empty( $_POST['include_out_of_stock'] );
+        $threshold            = (float) WSC_Settings::get( 'max_discount_alert_percent', 10 );
+
+        $mapping_repo = new WSC_Mapping_Repository();
+        $rows         = $mapping_repo->get_excessive_discounts( $threshold, $status, $search, 200, $include_out_of_stock );
+        $today        = current_time( 'Y-m-d' );
+        $items        = array();
+
+        foreach ( $rows as $row ) {
+            $wc_id     = (int) $row->wc_product_id;
+            $parent_id = ! empty( $row->wc_parent_id ) ? (int) $row->wc_parent_id : $wc_id;
+            $edit_url  = $parent_id > 0 ? get_edit_post_link( $parent_id, 'raw' ) : '';
+
+            $expected_base     = (int) $row->expected_base_price;
+            $snapp_price       = (int) $row->snapp_price;
+            $special_price     = (int) $row->special_price;
+            $effective_snapp   = (int) $row->effective_snapp_price;
+            $end_at            = ! empty( $row->special_price_end_at ) ? (string) $row->special_price_end_at : '';
+            $start_at          = ! empty( $row->special_price_start_at ) ? (string) $row->special_price_start_at : '';
+            $has_active_disc   = ! empty( $row->discount_enabled ) && $special_price > 0 && ( $end_at === '' || $end_at >= $today );
+
+            $is_base_underpriced = ( $snapp_price > 0 && $snapp_price < $expected_base );
+            $wc_price_changed    = ( ! empty( $row->discount_exception_approved ) && (int) $row->discount_base_price !== $expected_base );
+            if ( $wc_price_changed ) {
+                $alert_reason = 'wc_price_changed';
+            } elseif ( $is_base_underpriced ) {
+                $alert_reason = $has_active_disc ? 'both_underpriced_and_discount' : 'underpriced_base';
+            } else {
+                $alert_reason = 'excessive_discount';
+            }
+
+            $items[] = array(
+                'mapping_id'                  => (int) $row->id,
+                'wc_product_id'               => $wc_id,
+                'sku'                         => (string) $row->wc_variation_sku,
+                'snapp_id'                    => (string) $row->snapp_shop_id,
+                'snapp_name'                  => (string) $row->snapp_product_name,
+                'wc_title'                    => (string) $row->wc_post_title,
+                'edit_url'                    => $edit_url ? $edit_url : '',
+                'wc_raw_price'                => (int) round( (float) $row->wc_raw_price ),
+                'wc_manual_price'             => (int) round( (float) $row->wc_manual_price ),
+                'wc_stock'                    => isset( $row->wc_stock ) ? (int) $row->wc_stock : 0,
+                'expected_base_price'         => $expected_base,
+                'snapp_price'                 => $snapp_price,
+                'snapp_stock'                 => (int) $row->snapp_stock,
+                'has_active_discount'         => $has_active_disc,
+                'special_price'               => $special_price,
+                'special_price_stock'         => (int) $row->special_price_stock,
+                'special_price_start_at'      => $start_at,
+                'special_price_end_at'        => $end_at,
+                'effective_snapp_price'       => $effective_snapp,
+                'drop_percent'                => (float) $row->drop_percent,
+                'alert_reason'                => $alert_reason,
+                'discount_exception_approved' => ! empty( $row->discount_exception_approved ) && (int) $row->approved_effective_price === $effective_snapp && (int) $row->discount_base_price === $expected_base,
+                'approved_effective_price'    => (int) $row->approved_effective_price,
+                'discount_base_price'         => (int) $row->discount_base_price,
+            );
+        }
+
+        $pending_in_stock = $mapping_repo->count_excessive_discounts( $threshold, 'pending', false );
+        $pending_total    = $mapping_repo->count_excessive_discounts( $threshold, 'pending', true );
+        $approved_count   = $mapping_repo->count_excessive_discounts( $threshold, 'approved', $include_out_of_stock );
+
+        wp_send_json_success( array(
+            'items'                => $items,
+            'total'                => count( $items ),
+            'threshold_percent'    => $threshold,
+            'default_percent'      => (float) WSC_Settings::get( 'default_price_percent', 0 ),
+            'pending_count'        => $pending_in_stock,
+            'pending_oos_count'    => max( 0, $pending_total - $pending_in_stock ),
+            'approved_count'       => $approved_count,
+            'active_count'         => $mapping_repo->count_active_discounts(),
+            'include_out_of_stock' => $include_out_of_stock,
+        ) );
+    }
+
+    /**
+     * تایید یا لغو تایید استثنا برای تخفیف یا افت قیمت اسنپ
+     */
+    public function handle_discount_approve_exception() {
+        $this->check_permission_and_nonce();
+
+        $snapp_ids = isset( $_POST['snapp_ids'] ) ? (array) wp_unslash( $_POST['snapp_ids'] ) : array();
+        $snapp_ids = array_values( array_unique( array_filter( array_map( 'sanitize_text_field', $snapp_ids ) ) ) );
+        $approve   = ! isset( $_POST['approve'] ) || (int) $_POST['approve'] === 1;
+
+        if ( empty( $snapp_ids ) ) {
+            wp_send_json_error( array(
+                'message' => __( 'هیچ محصولی انتخاب نشده است.', 'woo-snappshop-connector' ),
+            ) );
+        }
+
+        $mapping_repo = new WSC_Mapping_Repository();
+        $updated      = $mapping_repo->approve_discount_exception( $snapp_ids, $approve );
+        $threshold    = (float) WSC_Settings::get( 'max_discount_alert_percent', 10 );
+
+        wp_send_json_success( array(
+            'message'        => $approve
+                ? sprintf( __( 'استثنا برای %d مورد تایید شد.', 'woo-snappshop-connector' ), $updated )
+                : sprintf( __( 'تایید استثنا برای %d مورد لغو شد.', 'woo-snappshop-connector' ), $updated ),
+            'updated'        => $updated,
+            'pending_count'  => $mapping_repo->count_excessive_discounts( $threshold, 'pending' ),
+            'approved_count' => $mapping_repo->count_excessive_discounts( $threshold, 'approved' ),
+            'active_count'   => $mapping_repo->count_active_discounts(),
+        ) );
     }
 
 }

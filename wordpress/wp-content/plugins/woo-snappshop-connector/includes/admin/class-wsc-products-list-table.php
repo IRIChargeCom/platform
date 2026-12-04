@@ -138,11 +138,21 @@ class WSC_Products_List_Table extends WP_List_Table {
         
         if ( ! empty( $item['mappings'] ) ) {
             $snapp_prices = array();
+            $today = current_time( 'Y-m-d' );
             foreach ( $item['mappings'] as $map ) {
                 $snapp_price = $map['snapp_price'];
-                $has_mismatch = ( (int) $snapp_price !== (int) $woo_price );
+                $expected_price = (int) $woo_price;
+                $has_active_discount = ! empty( $map['discount_enabled'] ) && ! empty( $map['special_price'] ) && ( empty( $map['special_price_end_at'] ) || $map['special_price_end_at'] >= $today );
+                if ( $has_active_discount && ! empty( $map['discount_price_markup_percent'] ) && (float) $map['discount_price_markup_percent'] > 0 ) {
+                    $expected_price = (int) round( $woo_price * ( 1 + ( (float) $map['discount_price_markup_percent'] / 100 ) ) );
+                }
+                $has_mismatch = ( (int) $snapp_price !== $expected_price );
                 $style = $has_mismatch ? 'color: #d63638; font-weight: bold; background-color: #fcf0f1; padding: 2px 6px; border-radius: 4px; display: inline-block;' : '';
-                $snapp_prices[] = '<span style="' . $style . '">' . wc_price( $snapp_price ) . '</span>';
+                $price_html = '<span style="' . $style . '">' . wc_price( $snapp_price ) . '</span>';
+                if ( $has_active_discount ) {
+                    $price_html .= ' <span style="color:#047857; background:#ecfdf5; border:1px solid #a7f3d0; padding:1px 5px; border-radius:3px; font-size:10px; display:inline-block;">' . sprintf( __( 'تخفیف: %s', 'woo-snappshop-connector' ), wc_price( $map['special_price'] ) ) . '</span>';
+                }
+                $snapp_prices[] = $price_html;
             }
             $output .= '<div style="margin-top: 4px; font-size: 11px; color: #666;"><strong>' . __( 'اسنپ:', 'woo-snappshop-connector' ) . '</strong> ' . implode( ', ', $snapp_prices ) . '</div>';
         }
@@ -298,13 +308,21 @@ class WSC_Products_List_Table extends WP_List_Table {
         $manual_price_subquery = "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = '_snappshop_manual_price' LIMIT 1), 0)";
         
         $default_percent = (float) WSC_Settings::get( 'default_price_percent', 0 );
+        $today           = current_time( 'Y-m-d' );
         
         // فرمول محاسبه قیمت مورد انتظار با احتساب قیمت دستی، درصد سراسری و گرد کردن به نزدیک‌ترین ۱۰۰
-        $expected_price_formula = "IF({$manual_price_subquery} > 0, ROUND({$manual_price_subquery}, -2), IF({$default_percent} > 0, ROUND({$price_subquery} * (1 + ({$default_percent} / 100)), -2), ROUND({$price_subquery}, -2)))";
+        $base_price_formula = "IF({$manual_price_subquery} > 0, ROUND({$manual_price_subquery}, -2), IF({$default_percent} > 0, ROUND({$price_subquery} * (1 + ({$default_percent} / 100)), -2), ROUND({$price_subquery}, -2)))";
+        $expected_price_formula = $wpdb->prepare(
+            "IF(wsc_map.discount_enabled = 1 AND wsc_map.special_price > 0 AND (wsc_map.special_price_end_at IS NULL OR wsc_map.special_price_end_at >= %s) AND wsc_map.discount_price_markup_percent > 0 AND {$stock_subquery} > 0, ROUND(({$base_price_formula}) * (1 + (wsc_map.discount_price_markup_percent / 100))), {$base_price_formula})",
+            $today
+        );
         
         $where .= " AND (
             wsc_map.snapp_stock != {$stock_subquery}
-            OR wsc_map.snapp_price != {$expected_price_formula}
+            OR (
+                NOT (wsc_map.discount_exception_approved = 1 AND wsc_map.discount_base_price > 0 AND wsc_map.discount_base_price = ({$base_price_formula}))
+                AND wsc_map.snapp_price != {$expected_price_formula}
+            )
         )";
         return $where;
     }

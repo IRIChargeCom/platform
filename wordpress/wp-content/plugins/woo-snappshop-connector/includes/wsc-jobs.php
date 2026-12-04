@@ -172,27 +172,14 @@ function wsc_run_id_fetch_job( $page ) {
             continue;
         }
 
-        $snapp_price = isset( $product['price'] ) ? (int) $product['price'] : 0;
-        if ( isset( $product['discount']['special_price'] ) && $product['discount']['special_price'] > 0 ) {
-            $today = current_time( 'Y-m-d' );
-            $start = isset( $product['discount']['start_at'] ) ? $product['discount']['start_at'] : '';
-            $end = isset( $product['discount']['end_at'] ) ? $product['discount']['end_at'] : '';
-            $is_active = true;
-            if ( ! empty( $start ) && $today < $start ) {
-                $is_active = false;
-            }
-            if ( ! empty( $end ) && $today > $end ) {
-                $is_active = false;
-            }
-            if ( $is_active ) {
-                $snapp_price = (int) $product['discount']['special_price'];
-            }
-        }
-        $snapp_stock = isset( $product['stock'] ) ? (int) $product['stock'] : 0;
+        $snapp_price   = isset( $product['price'] ) ? (int) $product['price'] : 0;
+        $snapp_stock   = isset( $product['stock'] ) ? (int) $product['stock'] : 0;
+        $api_discount  = isset( $product['discount'] ) && is_array( $product['discount'] ) ? $product['discount'] : null;
 
         // سناریو ۱: بدون SKU → ذخیره به عنوان یتیم
         if ( empty( $sku ) ) {
             $mapping_repo->update_or_replace_mapping( 0, '', $snapp_id, $snapp_name, $snapp_price, $snapp_stock );
+            $mapping_repo->sync_discount_from_api_payload( $snapp_id, $api_discount );
             WSC_Logger::warning( "محصول بدون SKU در اسنپ: {$snapp_name} (Snapp ID: {$snapp_id})" );
             continue;
         }
@@ -203,6 +190,7 @@ function wsc_run_id_fetch_job( $page ) {
         if ( ! $product_id ) {
             // سناریو ۳: SKU در ووکامرس پیدا نشد → ذخیره به عنوان یتیم
             $mapping_repo->update_or_replace_mapping( 0, $sku, $snapp_id, $snapp_name, $snapp_price, $snapp_stock );
+            $mapping_repo->sync_discount_from_api_payload( $snapp_id, $api_discount );
             WSC_Logger::warning( "SKU ناموجود در ووکامرس: {$sku} / {$snapp_name} (Snapp ID: {$snapp_id})" );
             continue;
         }
@@ -210,6 +198,7 @@ function wsc_run_id_fetch_job( $page ) {
         // سناریو ۴: تطابق کامل → ذخیره با product_id واقعی
         try {
             $mapping_repo->update_or_replace_mapping( $product_id, $sku, $snapp_id, $snapp_name, $snapp_price, $snapp_stock );
+            $mapping_repo->sync_discount_from_api_payload( $snapp_id, $api_discount );
             WSC_Logger::info( "Mapped SKU {$sku} to Snapp ID {$snapp_id} (product ID: {$product_id})" );
         } catch ( Exception $e ) {
             WSC_Logger::error( "Mapping failed for SKU {$sku}: " . $e->getMessage() );

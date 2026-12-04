@@ -111,6 +111,21 @@ class WSC_Settings {
             array( 'id' => 'default_price_percent', 'desc' => __( 'یک درصد برای افزایش خودکار قیمت‌ها نسبت به ووکامرس (مثلاً 5). خالی بگذارید تا اعمال نشود.', 'woo-snappshop-connector' ) )
         );
 
+        // فیلد آستانه هشدار تخفیف یا افت قیمت نسبت به قیمت پایه اسنپ
+        add_settings_field(
+            'max_discount_alert_percent',
+            __( 'حداکثر درصد مجاز تخفیف نسبت به قیمت پایه اسنپ (٪)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array(
+                'id'      => 'max_discount_alert_percent',
+                'default' => 10,
+                'max'     => 99.9,
+                'desc'    => __( 'پیش‌فرض: 10 درصد. اگر قیمت مؤثر محصول در اسنپ (تخفیف یا قیمت پایه) بیش از این درصد پایین‌تر از قیمت پایه مورد انتظار اسنپ باشد، در لیست بررسی تخفیف‌های مشکوک نمایش داده می‌شود.', 'woo-snappshop-connector' ),
+            )
+        );
+
         // فیلد ارسال ایمیل نوتیفیکیشن
         add_settings_field(
             'enable_email_notification',
@@ -265,12 +280,20 @@ class WSC_Settings {
     }
 
     public function render_number_field( $args ) {
-        $value = isset( $this->options[ $args['id'] ] ) ? $this->options[ $args['id'] ] : '';
+        if ( isset( $this->options[ $args['id'] ] ) && $this->options[ $args['id'] ] !== '' ) {
+            $value = $this->options[ $args['id'] ];
+        } elseif ( isset( $args['default'] ) ) {
+            $value = $args['default'];
+        } else {
+            $value = '';
+        }
+        $max_attr = isset( $args['max'] ) ? ' max="' . esc_attr( $args['max'] ) . '"' : '';
         printf(
-            '<input type="number" id="%s" name="wsc_settings[%s]" value="%s" class="small-text" step="0.1" min="0" /><p class="description">%s</p>',
+            '<input type="number" id="%s" name="wsc_settings[%s]" value="%s" class="small-text" step="0.1" min="0"%s /><p class="description">%s</p>',
             esc_attr( $args['id'] ),
             esc_attr( $args['id'] ),
             esc_attr( $value ),
+            $max_attr,
             esc_html( $args['desc'] )
         );
     }
@@ -337,6 +360,11 @@ class WSC_Settings {
         }
         if ( isset( $input['default_price_percent'] ) ) {
             $sanitized_input['default_price_percent'] = (float) $input['default_price_percent'];
+        }
+        if ( isset( $input['max_discount_alert_percent'] ) && $input['max_discount_alert_percent'] !== '' ) {
+            $sanitized_input['max_discount_alert_percent'] = max( 0.0, min( 99.9, (float) $input['max_discount_alert_percent'] ) );
+        } else {
+            $sanitized_input['max_discount_alert_percent'] = 10.0;
         }
         if ( isset( $input['enable_email_notification'] ) ) {
             $sanitized_input['enable_email_notification'] = (int) $input['enable_email_notification'];

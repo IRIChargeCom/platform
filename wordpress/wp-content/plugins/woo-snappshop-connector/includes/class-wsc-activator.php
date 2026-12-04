@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WSC_Activator {
 
-    const DB_SCHEMA_VERSION = '3.0.0';
+    const DB_SCHEMA_VERSION = '3.3.0';
 
     /**
      * فعال‌سازی افزونه — سریع و امن
@@ -62,6 +62,15 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
             is_ignored tinyint(1) DEFAULT 0,
             snapp_price bigint(20) unsigned DEFAULT 0,
             snapp_stock int(11) DEFAULT 0,
+            discount_enabled tinyint(1) DEFAULT 0,
+            special_price bigint(20) unsigned DEFAULT 0,
+            special_price_stock int(11) DEFAULT 0,
+            special_price_start_at date DEFAULT NULL,
+            special_price_end_at date DEFAULT NULL,
+            discount_price_markup_percent decimal(5,2) DEFAULT 0,
+            discount_exception_approved tinyint(1) DEFAULT 0,
+            approved_effective_price bigint(20) unsigned DEFAULT 0,
+            discount_base_price bigint(20) unsigned DEFAULT 0,
             last_synced timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             UNIQUE KEY unique_mapping (wc_variation_sku, snapp_shop_id),
@@ -106,6 +115,7 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
             wc_order_created tinyint(1) DEFAULT 0,
             snapp_status varchar(50) NOT NULL,
             local_status varchar(50) NOT NULL DEFAULT 'pending',
+            item_origin varchar(50) DEFAULT NULL,
             order_date datetime NOT NULL,
             cancel_date datetime DEFAULT NULL,
             return_request_date datetime DEFAULT NULL,
