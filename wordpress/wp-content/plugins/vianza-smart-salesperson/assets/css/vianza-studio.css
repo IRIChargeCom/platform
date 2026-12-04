@@ -1,0 +1,1429 @@
+/* Vianza Smart Salesperson Studio - Strictly Scoped to #vianza-studio-root */
+
+@font-face {
+  font-family: 'VianzaVazirmatn';
+  src: url('../fonts/Vazirmatn-FD-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'VianzaVazirmatn';
+  src: url('../fonts/Vazirmatn-FD-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'VianzaVazirmatn';
+  src: url('../fonts/Vazirmatn-FD-Bold.woff2') format('woff2');
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+#vianza-studio-root,
+#vianza-studio-root *,
+#vianza-studio-root *::before,
+#vianza-studio-root *::after {
+  box-sizing: border-box;
+}
+
+/* Default / Dark Studio Variables */
+#vianza-studio-root,
+#vianza-studio-root.vs-mode-dark {
+  --vs-bg: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(255, 255, 255, 0.04) 0%, transparent 70%),
+           linear-gradient(180deg, #090b11 0%, #050609 100%);
+  --vs-grid-line: rgba(255, 255, 255, 0.025);
+  --vs-floor-glow: rgba(255, 255, 255, 0.05);
+  --vs-topbar-bg: rgba(11, 13, 20, 0.8);
+  --vs-frame-bg: linear-gradient(165deg, rgba(16, 19, 28, 0.9) 0%, rgba(8, 10, 16, 0.97) 100%);
+  --vs-frame-shadow: 0 32px 90px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --vs-screen-bg: linear-gradient(155deg, rgba(22, 26, 38, 0.92) 0%, rgba(10, 12, 19, 0.96) 100%);
+  --vs-screen-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+  --vs-card-bg: rgba(255, 255, 255, 0.048);
+  --vs-card-hover: rgba(255, 255, 255, 0.09);
+  --vs-surface: rgba(16, 19, 28, 0.82);
+  --vs-border: rgba(255, 255, 255, 0.12);
+  --vs-border-strong: rgba(255, 255, 255, 0.16);
+  --vs-text: #f8fafc;
+  --vs-text-soft: #cbd5e1;
+  --vs-muted: #94a3b8;
+  --vs-hud-bg: linear-gradient(to top, rgba(5, 6, 9, 0.96) 0%, rgba(5, 6, 9, 0.72) 65%, transparent 100%);
+  --vs-subtitle-bg: rgba(8, 10, 15, 0.9);
+  --vs-subtitle-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --vs-pill-active-bg: #ffffff;
+  --vs-pill-active-text: #090a0f;
+  --vs-cutout-shadow: drop-shadow(0 28px 38px rgba(0, 0, 0, 0.88));
+  --vs-bar-track: rgba(255, 255, 255, 0.14);
+  --vs-guarantee-bg: rgba(20, 184, 166, 0.14);
+  --vs-guarantee-border: rgba(20, 184, 166, 0.35);
+  --vs-guarantee-text: #99f6e4;
+  --vs-stock-bg: rgba(15, 23, 42, 0.86);
+  --vs-stock-text: #fde68a;
+
+  --vs-accent: #f59e0b;
+  --vs-accent-soft: rgba(245, 158, 11, 0.16);
+  --vs-accent-border: rgba(245, 158, 11, 0.38);
+  --vs-accent-text: #fde68a;
+  --vs-cta-bg: #fbbf24;
+  --vs-cta-text: #090a0f;
+  --vs-aura: radial-gradient(circle, rgba(245, 158, 11, 0.34) 0%, transparent 70%);
+}
+
+/* Light Minimal Daylight Variables */
+#vianza-studio-root.vs-mode-light {
+  --vs-bg: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(255, 255, 255, 0.95) 0%, transparent 70%),
+           linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%);
+  --vs-grid-line: rgba(15, 23, 42, 0.04);
+  --vs-floor-glow: rgba(15, 23, 42, 0.05);
+  --vs-topbar-bg: rgba(255, 255, 255, 0.86);
+  --vs-frame-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.98) 100%);
+  --vs-frame-shadow: 0 24px 70px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1);
+  --vs-screen-bg: rgba(255, 255, 255, 0.9);
+  --vs-screen-shadow: 0 16px 48px rgba(15, 23, 42, 0.07);
+  --vs-card-bg: #f8fafc;
+  --vs-card-hover: #f1f5f9;
+  --vs-surface: rgba(255, 255, 255, 0.92);
+  --vs-border: #e2e8f0;
+  --vs-border-strong: #cbd5e1;
+  --vs-text: #0f172a;
+  --vs-text-soft: #334155;
+  --vs-muted: #475569;
+  --vs-hud-bg: linear-gradient(to top, rgba(241, 245, 249, 0.98) 0%, rgba(248, 250, 252, 0.78) 68%, transparent 100%);
+  --vs-subtitle-bg: rgba(255, 255, 255, 0.94);
+  --vs-subtitle-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+  --vs-pill-active-bg: #0f172a;
+  --vs-pill-active-text: #ffffff;
+  --vs-cutout-shadow: drop-shadow(0 18px 28px rgba(15, 23, 42, 0.22));
+  --vs-bar-track: #e2e8f0;
+  --vs-guarantee-bg: rgba(13, 148, 136, 0.1);
+  --vs-guarantee-border: rgba(13, 148, 136, 0.28);
+  --vs-guarantee-text: #0f766e;
+  --vs-stock-bg: rgba(255, 255, 255, 0.94);
+  --vs-stock-text: #b45309;
+
+  --vs-accent: #d97706;
+  --vs-accent-soft: rgba(245, 158, 11, 0.12);
+  --vs-accent-border: rgba(217, 119, 6, 0.35);
+  --vs-accent-text: #b45309;
+  --vs-cta-bg: #0f172a;
+  --vs-cta-text: #ffffff;
+  --vs-aura: radial-gradient(circle, rgba(245, 158, 11, 0.2) 0%, transparent 70%);
+}
+
+/* Occasion Accent Themes (Dark + Light compatible) */
+#vianza-studio-root.vs-theme-blackfriday {
+  --vs-accent: #f43f5e;
+  --vs-accent-soft: rgba(244, 63, 94, 0.14);
+  --vs-accent-border: rgba(244, 63, 94, 0.4);
+  --vs-accent-text: #fb7185;
+  --vs-cta-bg: #f43f5e;
+  --vs-cta-text: #ffffff;
+  --vs-aura: radial-gradient(circle, rgba(244, 63, 94, 0.32) 0%, transparent 70%);
+}
+
+#vianza-studio-root.vs-mode-light.vs-theme-blackfriday {
+  --vs-accent-text: #e11d48;
+  --vs-aura: radial-gradient(circle, rgba(244, 63, 94, 0.16) 0%, transparent 70%);
+}
+
+#vianza-studio-root.vs-theme-celebration {
+  --vs-accent: #10b981;
+  --vs-accent-soft: rgba(16, 185, 129, 0.14);
+  --vs-accent-border: rgba(16, 185, 129, 0.38);
+  --vs-accent-text: #34d399;
+  --vs-cta-bg: #10b981;
+  --vs-cta-text: #ffffff;
+  --vs-aura: radial-gradient(circle, rgba(16, 185, 129, 0.28) 0%, transparent 70%);
+}
+
+#vianza-studio-root.vs-mode-light.vs-theme-celebration {
+  --vs-accent-text: #047857;
+  --vs-aura: radial-gradient(circle, rgba(16, 185, 129, 0.16) 0%, transparent 70%);
+}
+
+#vianza-studio-root.vs-theme-mourning {
+  --vs-accent: #64748b;
+  --vs-accent-soft: rgba(100, 116, 139, 0.12);
+  --vs-accent-border: rgba(100, 116, 139, 0.28);
+  --vs-accent-text: #cbd5e1;
+  --vs-cta-bg: #334155;
+  --vs-cta-text: #ffffff;
+  --vs-aura: radial-gradient(circle, rgba(100, 116, 139, 0.14) 0%, transparent 70%);
+}
+
+#vianza-studio-root.vs-mode-light.vs-theme-mourning {
+  --vs-accent-text: #475569;
+}
+
+#vianza-studio-root {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  direction: rtl;
+  font-family: 'VianzaVazirmatn', Vazirmatn, Tahoma, sans-serif !important;
+  color: var(--vs-text);
+  background: var(--vs-bg);
+  overflow-x: hidden;
+  line-height: 1.65;
+  transition: background 0.35s ease, color 0.35s ease;
+}
+
+#vianza-studio-root button,
+#vianza-studio-root a,
+#vianza-studio-root input,
+#vianza-studio-root h1,
+#vianza-studio-root h2,
+#vianza-studio-root h3,
+#vianza-studio-root p,
+#vianza-studio-root span,
+#vianza-studio-root div {
+  font-family: 'VianzaVazirmatn', Vazirmatn, Tahoma, sans-serif;
+}
+
+#vianza-studio-root button,
+#vianza-studio-root a {
+  text-decoration: none;
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: none;
+}
+
+#vianza-studio-root button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+#vianza-studio-root img {
+  max-width: 100%;
+  display: block;
+}
+
+/* Studio ambient backdrop */
+#vianza-studio-root .vs-ambient-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+#vianza-studio-root .vs-ambient-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--vs-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--vs-grid-line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, #000 30%, transparent 100%);
+}
+
+#vianza-studio-root .vs-aura {
+  position: absolute;
+  top: -120px;
+  right: 8%;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: var(--vs-aura);
+  filter: blur(70px);
+  opacity: 0.9;
+  transition: background 0.5s ease;
+}
+
+#vianza-studio-root .vs-floor-glow {
+  position: absolute;
+  bottom: -140px;
+  left: 12%;
+  width: 640px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, var(--vs-floor-glow) 0%, transparent 72%);
+  filter: blur(50px);
+}
+
+/* Top bar */
+#vianza-studio-root .vs-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--vs-topbar-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--vs-border);
+  padding: 10px 18px;
+}
+
+#vianza-studio-root .vs-topbar-inner {
+  max-width: 1380px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#vianza-studio-root .vs-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--vs-text);
+}
+
+#vianza-studio-root .vs-brand-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--vs-accent), #f43f5e);
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#vianza-studio-root .vs-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+#vianza-studio-root .vs-brand-text strong {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--vs-text);
+}
+
+#vianza-studio-root .vs-brand-fa {
+  color: var(--vs-accent-text);
+}
+
+#vianza-studio-root .vs-brand-text small {
+  font-size: 11px;
+  color: var(--vs-muted);
+}
+
+#vianza-studio-root .vs-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#vianza-studio-root .vs-char-switcher,
+#vianza-studio-root .vs-mode-switcher {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--vs-card-bg);
+  border: 1px solid var(--vs-border);
+}
+
+#vianza-studio-root .vs-pill-btn {
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--vs-muted);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#vianza-studio-root .vs-pill-btn.is-active {
+  background: var(--vs-pill-active-bg);
+  color: var(--vs-pill-active-text);
+}
+
+#vianza-studio-root .vs-theme-toggle-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--vs-border);
+  background: var(--vs-card-bg);
+  color: var(--vs-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+#vianza-studio-root .vs-theme-toggle-btn:hover {
+  border-color: var(--vs-accent-border);
+  background: var(--vs-card-hover);
+}
+
+#vianza-studio-root .vs-kiosk-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--vs-accent-soft);
+  border: 1px solid var(--vs-accent-border);
+  color: var(--vs-accent-text);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* Main studio stage */
+#vianza-studio-root .vs-main {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px 18px;
+}
+
+#vianza-studio-root .vs-frame {
+  position: relative;
+  width: 100%;
+  min-height: 610px;
+  border-radius: 28px;
+  border: 1px solid var(--vs-border);
+  background: var(--vs-frame-bg);
+  box-shadow: var(--vs-frame-shadow);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: clip;
+}
+
+#vianza-studio-root .vs-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 26px 28px 18px;
+}
+
+#vianza-studio-root .vs-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
+  align-items: center;
+}
+
+#vianza-studio-root .vs-presenter-col {
+  grid-column: span 5 / span 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 360px;
+}
+
+#vianza-studio-root .vs-screen-col {
+  grid-column: span 7 / span 7;
+}
+
+#vianza-studio-root .vs-grid.is-flipped .vs-presenter-col {
+  order: 2;
+}
+
+#vianza-studio-root .vs-grid.is-flipped .vs-screen-col {
+  order: 1;
+}
+
+#vianza-studio-root .vs-presenter-cutout {
+  max-height: 450px;
+  width: auto;
+  object-fit: contain;
+  filter: var(--vs-cutout-shadow);
+  will-change: transform, opacity;
+}
+
+#vianza-studio-root .vs-presenter-fallback {
+  background: var(--vs-surface);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--vs-border);
+  border-radius: 24px;
+  padding: 26px 22px;
+  text-align: center;
+  width: 240px;
+}
+
+#vianza-studio-root .vs-avatar-circle {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: var(--vs-accent-soft);
+  border: 1px solid var(--vs-accent-border);
+  color: var(--vs-accent-text);
+  font-size: 28px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Glass screen */
+#vianza-studio-root .vs-screen {
+  background: var(--vs-screen-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--vs-border-strong);
+  border-radius: 26px;
+  padding: 24px;
+  box-shadow: var(--vs-screen-shadow);
+}
+
+#vianza-studio-root .vs-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--vs-accent-soft);
+  border: 1px solid var(--vs-accent-border);
+  color: var(--vs-accent-text);
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 14px;
+}
+
+#vianza-studio-root .vs-hero-title {
+  margin: 0 0 12px;
+  font-size: clamp(22px, 2.8vw, 36px);
+  font-weight: 900;
+  line-height: 1.35;
+  color: var(--vs-text);
+}
+
+#vianza-studio-root .vs-hero-sub {
+  margin: 0 0 18px;
+  color: var(--vs-muted);
+  font-size: 14px;
+}
+
+/* Countdown bar */
+#vianza-studio-root .vs-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  margin-bottom: 18px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--vs-accent-text);
+}
+
+#vianza-studio-root .vs-countdown-nums {
+  direction: ltr;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--vs-text);
+  letter-spacing: 1px;
+}
+
+/* Category cards */
+#vianza-studio-root .vs-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+#vianza-studio-root .vs-cat-card {
+  text-align: right;
+  padding: 18px 16px;
+  border-radius: 20px;
+  background: var(--vs-card-bg);
+  border: 1px solid var(--vs-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+#vianza-studio-root .vs-cat-card:hover {
+  transform: translateY(-3px);
+  background: var(--vs-card-hover);
+  border-color: var(--vs-accent-border);
+}
+
+#vianza-studio-root .vs-cat-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--vs-text);
+}
+
+#vianza-studio-root .vs-cat-desc {
+  font-size: 12px;
+  color: var(--vs-muted);
+}
+
+#vianza-studio-root .vs-cat-count {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--vs-accent-soft);
+  color: var(--vs-accent-text);
+}
+
+/* Step 2 filter pills & size matrix */
+#vianza-studio-root .vs-screen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+#vianza-studio-root .vs-screen-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--vs-text);
+}
+
+#vianza-studio-root .vs-link-btn {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--vs-muted);
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--vs-card-bg);
+  border: 1px solid var(--vs-border);
+}
+
+#vianza-studio-root .vs-link-btn:hover {
+  color: var(--vs-text);
+}
+
+#vianza-studio-root .vs-gender-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+#vianza-studio-root .vs-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--vs-border);
+  background: var(--vs-card-bg);
+  color: var(--vs-text-soft);
+  transition: all 0.18s ease;
+}
+
+#vianza-studio-root .vs-chip.is-active {
+  background: var(--vs-cta-bg);
+  color: var(--vs-cta-text);
+  border-color: transparent;
+}
+
+#vianza-studio-root .vs-size-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 9px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 2px 2px 6px;
+  margin-bottom: 16px;
+}
+
+#vianza-studio-root .vs-size-btn {
+  position: relative;
+  padding: 10px 6px;
+  border-radius: 14px;
+  border: 1px solid var(--vs-border);
+  background: var(--vs-card-bg);
+  color: var(--vs-text);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#vianza-studio-root .vs-size-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--vs-accent-border);
+}
+
+#vianza-studio-root .vs-size-btn.is-active,
+#vianza-studio-root .vs-size-btn.is-selected {
+  background: var(--vs-cta-bg);
+  color: var(--vs-cta-text);
+  border-color: var(--vs-accent);
+  box-shadow: 0 0 0 2px var(--vs-accent-soft);
+}
+
+#vianza-studio-root .vs-size-btn.is-active::after,
+#vianza-studio-root .vs-size-btn.is-selected::after {
+  content: '✓';
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 10px;
+  font-weight: 900;
+  opacity: 0.9;
+}
+
+#vianza-studio-root .vs-size-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+#vianza-studio-root .vs-size-num {
+  font-size: 15px;
+  font-weight: 900;
+}
+
+#vianza-studio-root .vs-size-sub {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+#vianza-studio-root .vs-occasion-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+#vianza-studio-root .vs-occasion-card {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--vs-card-bg);
+  border: 1px solid var(--vs-border);
+  color: var(--vs-text);
+  text-align: right;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+#vianza-studio-root .vs-occasion-card:hover:not(:disabled) {
+  border-color: var(--vs-accent-border);
+  background: var(--vs-card-hover);
+}
+
+#vianza-studio-root .vs-occasion-card:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* CTAs */
+#vianza-studio-root .vs-cta-primary {
+  width: 100%;
+  padding: 13px 18px;
+  border-radius: 16px;
+  background: var(--vs-cta-bg);
+  color: var(--vs-cta-text);
+  font-size: 14px;
+  font-weight: 900;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+#vianza-studio-root .vs-cta-primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+#vianza-studio-root .vs-cta-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+#vianza-studio-root .vs-cta-secondary {
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: 16px;
+  background: var(--vs-card-bg);
+  border: 1px solid var(--vs-border-strong);
+  color: var(--vs-text);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+#vianza-studio-root .vs-cta-secondary:hover {
+  background: var(--vs-card-hover);
+}
+
+/* Step 3 product showcase */
+#vianza-studio-root .vs-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--vs-border);
+}
+
+#vianza-studio-root .vs-tabs-group {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--vs-card-bg);
+  border: 1px solid var(--vs-border);
+}
+
+#vianza-studio-root .vs-tab-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--vs-muted);
+}
+
+#vianza-studio-root .vs-tab-btn.is-active {
+  background: var(--vs-pill-active-bg);
+  color: var(--vs-pill-active-text);
+}
+
+#vianza-studio-root .vs-prod-layout {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+#vianza-studio-root .vs-prod-media-col {
+  grid-column: span 5 / span 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#vianza-studio-root .vs-prod-media {
+  position: relative;
+  border-radius: 18px;
+  background: var(--vs-card-bg);
+  border: 1px solid var(--vs-border);
+  height: 245px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+#vianza-studio-root .vs-prod-media img {
+  max-height: 100%;
+  width: auto;
+  object-fit: contain;
+  border-radius: 12px;
+  cursor: zoom-in;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+#vianza-studio-root .vs-gal-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+#vianza-studio-root .vs-gal-arrow:hover {
+  background: rgba(15, 23, 42, 0.92);
+}
+
+#vianza-studio-root .vs-gal-prev { right: 8px; }
+#vianza-studio-root .vs-gal-next { left: 8px; }
+
+#vianza-studio-root .vs-gal-counter {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 4;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+#vianza-studio-root .vs-gal-zoom-btn {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  z-index: 4;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#vianza-studio-root .vs-gal-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+#vianza-studio-root .vs-gal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--vs-border-strong);
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+#vianza-studio-root .vs-gal-dot.is-active {
+  width: 18px;
+  background: var(--vs-accent);
+}
+
+#vianza-studio-root .vs-gal-thumbs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px;
+  justify-content: center;
+}
+
+#vianza-studio-root .vs-gal-thumb {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 2px solid var(--vs-border);
+  background: var(--vs-card-bg);
+  overflow: hidden;
+  padding: 2px;
+  opacity: 0.7;
+  transition: border-color 0.18s ease, opacity 0.18s ease;
+}
+
+#vianza-studio-root .vs-gal-thumb.is-active {
+  border-color: var(--vs-accent);
+  opacity: 1;
+}
+
+#vianza-studio-root .vs-gal-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+/* Lightbox Modal */
+#vianza-studio-root .vs-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(5, 7, 12, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+#vianza-studio-root .vs-lb-toolbar {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 3;
+  color: #f8fafc;
+}
+
+#vianza-studio-root .vs-lb-btn {
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#vianza-studio-root .vs-lb-stage {
+  position: relative;
+  width: 100%;
+  max-width: 960px;
+  max-height: 78vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  touch-action: pan-y;
+}
+
+#vianza-studio-root .vs-lb-img {
+  max-width: 100%;
+  max-height: 76vh;
+  border-radius: 14px;
+  object-fit: contain;
+  cursor: zoom-in;
+  transition: transform 0.22s ease;
+}
+
+#vianza-studio-root .vs-lb-img.is-zoomed {
+  transform: scale(1.8);
+  cursor: zoom-out;
+}
+
+#vianza-studio-root .vs-lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+}
+
+#vianza-studio-root .vs-lb-prev { right: 14px; }
+#vianza-studio-root .vs-lb-next { left: 14px; }
+
+#vianza-studio-root .vs-discount-pill {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: #f43f5e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+#vianza-studio-root .vs-stock-pill {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: var(--vs-stock-bg);
+  border: 1px solid var(--vs-accent-border);
+  color: var(--vs-stock-text);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+#vianza-studio-root .vs-prod-info {
+  grid-column: span 7 / span 7;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#vianza-studio-root .vs-sku {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 11px;
+  color: var(--vs-muted);
+  direction: ltr;
+  text-align: right;
+}
+
+#vianza-studio-root .vs-prod-name {
+  margin: 2px 0 8px;
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--vs-text);
+  line-height: 1.4;
+}
+
+#vianza-studio-root .vs-fab-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--vs-text-soft);
+}
+
+#vianza-studio-root .vs-color-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+#vianza-studio-root .vs-price-box {
+  border-radius: 16px;
+  background: var(--vs-card-bg);
+  border: 1px solid var(--vs-border);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#vianza-studio-root .vs-price-old {
+  font-size: 11.5px;
+  color: #e11d48;
+  text-decoration: line-through;
+}
+
+#vianza-studio-root .vs-price-now {
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--vs-accent-text);
+}
+
+#vianza-studio-root .vs-guarantee-badge {
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--vs-guarantee-bg);
+  border: 1px solid var(--vs-guarantee-border);
+  color: var(--vs-guarantee-text);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+#vianza-studio-root .vs-actions-row {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: 10px;
+}
+
+/* Step 4 checkout & kiosk summary */
+#vianza-studio-root .vs-summary-card {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--vs-card-bg);
+  border: 1px solid var(--vs-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+#vianza-studio-root .vs-cross-sell {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--vs-card-bg);
+  border: 1px dashed var(--vs-accent-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+#vianza-studio-root .vs-gift-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--vs-guarantee-text);
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+
+#vianza-studio-root .vs-empty-box {
+  padding: 26px 20px;
+  border-radius: 18px;
+  background: var(--vs-card-bg);
+  border: 1px solid var(--vs-border);
+  color: var(--vs-text-soft);
+  text-align: center;
+}
+
+#vianza-studio-root .vs-text-main {
+  color: var(--vs-text);
+}
+
+#vianza-studio-root .vs-text-muted {
+  color: var(--vs-muted);
+}
+
+/* Bottom cinematic HUD */
+#vianza-studio-root .vs-bottom-hud {
+  position: relative;
+  z-index: 20;
+  padding: 8px 28px 18px;
+  background: var(--vs-hud-bg);
+}
+
+#vianza-studio-root .vs-subtitle-wrap {
+  max-width: 960px;
+  margin: 0 auto 12px;
+}
+
+#vianza-studio-root .vs-subtitle-box {
+  background: var(--vs-subtitle-bg);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--vs-border);
+  box-shadow: var(--vs-subtitle-shadow);
+  border-radius: 16px;
+  padding: 11px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#vianza-studio-root .vs-speaker {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 900;
+  background: var(--vs-accent-soft);
+  border: 1px solid var(--vs-accent-border);
+  color: var(--vs-accent-text);
+}
+
+#vianza-studio-root .vs-subtitle-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--vs-text);
+  line-height: 1.6;
+}
+
+#vianza-studio-root .vs-timeline {
+  max-width: 960px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+#vianza-studio-root .vs-step-tab {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+#vianza-studio-root .vs-step-bar {
+  display: block;
+  height: 5px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--vs-bar-track);
+  overflow: hidden;
+}
+
+#vianza-studio-root .vs-step-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--vs-accent);
+  transition: width 0.35s ease;
+}
+
+#vianza-studio-root .vs-step-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--vs-text-soft);
+}
+
+/* Responsive Tablet & Mobile UX */
+@media (max-width: 1024px) {
+  #vianza-studio-root .vs-main {
+    padding: 10px 10px 14px;
+    align-items: stretch;
+  }
+  #vianza-studio-root .vs-frame {
+    min-height: auto;
+    border-radius: 22px;
+  }
+  #vianza-studio-root .vs-stage {
+    padding: 12px 12px 10px;
+    align-items: flex-start;
+  }
+  #vianza-studio-root .vs-grid {
+    gap: 12px;
+  }
+  #vianza-studio-root .vs-presenter-col,
+  #vianza-studio-root .vs-screen-col,
+  #vianza-studio-root .vs-prod-media-col,
+  #vianza-studio-root .vs-prod-info {
+    grid-column: span 12 / span 12;
+  }
+  #vianza-studio-root .vs-step2-cta-wrap {
+    position: sticky;
+    bottom: 8px;
+    z-index: 15;
+    padding-top: 8px;
+  }
+  #vianza-studio-root .vs-step2-cta-wrap .vs-cta-primary {
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+  }
+  #vianza-studio-root .vs-gal-arrow {
+    display: none;
+  }
+  #vianza-studio-root .vs-grid.is-flipped .vs-presenter-col,
+  #vianza-studio-root .vs-grid.is-flipped .vs-screen-col {
+    order: initial;
+  }
+  #vianza-studio-root .vs-presenter-col {
+    min-height: 0;
+    padding: 2px 0;
+  }
+  #vianza-studio-root .vs-presenter-cutout {
+    max-height: 180px;
+  }
+  /* Hand-on-Table / Ledge Sync (mobile & tablet <= 1024px only) */
+  #vianza-studio-root .vs-grid.vs-has-ledge-pose {
+    gap: 0;
+  }
+  #vianza-studio-root .vs-grid.vs-has-ledge-pose .vs-presenter-col {
+    position: relative;
+    z-index: 3;
+    margin-bottom: -18px;
+    padding: 0;
+    pointer-events: none;
+  }
+  #vianza-studio-root .vs-grid.vs-has-ledge-pose .vs-presenter-cutout {
+    filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.34));
+  }
+  #vianza-studio-root.vs-mode-light .vs-grid.vs-has-ledge-pose .vs-presenter-cutout {
+    filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.16));
+  }
+  #vianza-studio-root .vs-grid.vs-has-ledge-pose .vs-screen-col {
+    position: relative;
+    z-index: 2;
+  }
+  #vianza-studio-root .vs-grid.vs-has-ledge-pose .vs-screen {
+    padding-top: 26px;
+  }
+  #vianza-studio-root .vs-presenter-fallback {
+    width: 100%;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: right;
+  }
+  #vianza-studio-root .vs-avatar-circle {
+    width: 46px;
+    height: 46px;
+    margin: 0;
+    font-size: 19px;
+    flex-shrink: 0;
+  }
+  #vianza-studio-root .vs-screen {
+    padding: 16px 14px;
+    border-radius: 20px;
+  }
+  #vianza-studio-root .vs-hero-title {
+    font-size: 20px;
+    margin-bottom: 6px;
+  }
+  #vianza-studio-root .vs-hero-sub {
+    font-size: 12.5px;
+    margin-bottom: 12px;
+  }
+  #vianza-studio-root .vs-cat-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  #vianza-studio-root .vs-cat-card {
+    padding: 13px 14px;
+    flex-direction: row;
+    align-items: center;
+  }
+  #vianza-studio-root .vs-actions-row {
+    grid-template-columns: 1fr;
+  }
+  #vianza-studio-root .vs-timeline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #vianza-studio-root .vs-bottom-hud {
+    padding: 8px 12px 14px;
+  }
+  #vianza-studio-root .vs-subtitle-box {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 10px 12px;
+  }
+  #vianza-studio-root .vs-prod-media {
+    height: 195px;
+  }
+}
+
+@media (max-width: 480px) {
+  #vianza-studio-root .vs-presenter-cutout {
+    max-height: 150px;
+  }
+  #vianza-studio-root .vs-grid.vs-has-ledge-pose .vs-presenter-col {
+    margin-bottom: -14px;
+  }
+  #vianza-studio-root .vs-grid.vs-has-ledge-pose .vs-screen {
+    padding-top: 22px;
+  }
+  #vianza-studio-root .vs-topbar {
+    padding: 8px 12px;
+  }
+  #vianza-studio-root .vs-pill-btn {
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+}

@@ -201,8 +201,8 @@ function inject_critical_digikala_styles() {
             border-color: #d13045 !important;
             color: #fff !important;
         }
-    ?>
-<?php
+    </style>
+    <?php
 }
 
 // 8. Digikala-style Incredible Deals Shortcode [digikala_incredible_deals]
