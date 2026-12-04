@@ -1311,6 +1311,12 @@ jQuery(document).ready(function ($) {
                <div style="font-size:11px; margin-top:2px;">سود خالص فعلی: ${formatProfitHtml(item.profit_at_current)}</div>`
             : '<div style="color:#b45309; font-size:12px;">قیمت خرید در دافیر ثبت نشده</div>';
 
+        const isLocked = !!item.auto_reprice_locked;
+        const lockBtnHtml = `<button type="button" class="button button-small wsc-bb-toggle-lock-btn" data-snapp-id="${escapeHtml(item.snapp_id)}" data-locked="${isLocked ? 1 : 0}" style="${isLocked ? 'background:#fee2e2;color:#991b1b;border-color:#fca5a5;' : ''}">${isLocked ? '🔒 قفل‌شده (رفع قفل)' : '🔓 معاف از رپرایس خودکار'}</button>`;
+        const lastRepriceHtml = item.last_reprice_note
+            ? `<div style="font-size:10px; color:#475569; margin-top:4px;">آخرین پله خودکار: ${escapeHtml(item.last_reprice_note)}</div>`
+            : '';
+
         let suggestionHtml = '';
         if (item.can_compete && item.suggested_price > 0) {
             const canQuickDiscount = item.expected_base_price > 0 && item.suggested_price < item.expected_base_price;
@@ -1322,7 +1328,9 @@ jQuery(document).ready(function ($) {
                 <div class="wsc-row-actions">
                     ${canQuickDiscount ? `<button type="button" class="button button-primary button-small wsc-bb-apply-suggested-btn" data-snapp-id="${escapeHtml(item.snapp_id)}" data-sku="${escapeHtml(item.sku)}" data-suggested="${item.suggested_price}" data-stock="${item.wc_stock > 0 ? item.wc_stock : item.snapp_stock}">⚡ اعمال تخفیف ۷روزه (${formatNumber(item.suggested_price)})</button>` : ''}
                     <button type="button" class="button button-small wsc-bb-goto-apply-btn" data-sku="${escapeHtml(item.sku)}" data-suggested="${item.suggested_price}">🔍 تنظیم در تب تخفیف</button>
+                    ${lockBtnHtml}
                 </div>
+                ${lastRepriceHtml}
             `;
         } else if (item.bb_status === 'losing_clear' && !item.can_compete) {
             suggestionHtml = `
@@ -1332,13 +1340,17 @@ jQuery(document).ready(function ($) {
                 </div>
                 <div class="wsc-row-actions">
                     <button type="button" class="button button-small wsc-bb-goto-apply-btn" data-sku="${escapeHtml(item.sku)}">🔍 مشاهده در تب تخفیف</button>
+                    ${lockBtnHtml}
                 </div>
+                ${lastRepriceHtml}
             `;
         } else {
             suggestionHtml = `
                 <div class="wsc-row-actions">
                     <button type="button" class="button button-small wsc-bb-goto-apply-btn" data-sku="${escapeHtml(item.sku)}">🔍 مدیریت تخفیف SKU</button>
+                    ${lockBtnHtml}
                 </div>
+                ${lastRepriceHtml}
             `;
         }
 
@@ -1396,6 +1408,12 @@ jQuery(document).ready(function ($) {
             const data = response.data;
             syncCounters(data);
             updateBuyBoxStats(data.stats);
+            if (data.policy) {
+                syncAutoRepriceUi(data.policy, data.next_cron_at);
+            }
+            if (data.last_reprice_report) {
+                renderRepriceReport(data.last_reprice_report);
+            }
 
             const items = data.items || [];
             const $tbody = $('#wsc-bb-tbody');
@@ -1564,6 +1582,176 @@ jQuery(document).ready(function ($) {
             showNotice('خطا در ارتباط با سرور هنگام ارسال تخفیف پیشنهادی.', 'error');
         }).always(function () {
             $btn.prop('disabled', false).text(origText);
+        });
+    });
+
+    function syncAutoRepriceUi(policy, nextCronAt) {
+        if (!policy) return;
+        const enabled = !!policy.enabled;
+        const mode = policy.mode === 'live' ? 'live' : 'dry_run';
+        $('#wsc-bb-auto-enabled').prop('checked', enabled);
+        $('#wsc-bb-auto-mode').val(mode);
+
+        const $badge = $('#wsc-bb-auto-status-badge');
+        const $card = $('#wsc-bb-auto-card');
+        $badge.removeClass('wsc-status-active wsc-status-scheduled wsc-status-expired');
+        if (!enabled) {
+            $badge.addClass('wsc-status-expired').text('🔴 غیرفعال (حالت امن)');
+            $card.css('border-right-color', '#dc2626');
+        } else if (mode === 'live') {
+            $badge.addClass('wsc-status-active').text('🟢 فعال — حالت زنده (Live)');
+            $card.css('border-right-color', '#16a34a');
+        } else {
+            $badge.addClass('wsc-status-scheduled').text('🟡 فعال — فقط شبیه‌سازی (Dry Run)');
+            $card.css('border-right-color', '#d97706');
+        }
+
+        $('#wsc-bb-live-run-btn').prop('disabled', !(enabled && mode === 'live'));
+        $('#wsc-bb-next-cron').text(nextCronAt ? ('اجرای بعدی کرون: ' + nextCronAt) : (enabled ? 'زمان‌بندی در حال تنظیم' : 'کرون متوقف است'));
+    }
+
+    function renderRepriceReport(report) {
+        if (!report || !report.ran_at) {
+            $('#wsc-bb-reprice-report-box').hide();
+            return;
+        }
+        const modeLabel = report.mode === 'live' ? '🟢 زنده (Live)' : '🟡 شبیه‌سازی (Dry Run)';
+        $('#wsc-bb-reprice-report-summary').text(
+            `گزارش ${modeLabel} در ${report.ran_at} — بررسی: ${report.evaluated || 0} | آماده پله: ${report.planned || 0} | اعمال‌شده: ${report.applied || 0} | ناموفق: ${report.failed || 0} | ردشده: ${report.skipped || 0}`
+        );
+
+        const $tbody = $('#wsc-bb-reprice-report-tbody');
+        $tbody.empty();
+        const items = report.items || [];
+        if (items.length === 0) {
+            $tbody.append('<tr><td colspan="7" style="text-align:center; color:#64748b;">هیچ موردی واجد شرایط کاهش پله‌ای نبود.</td></tr>');
+        } else {
+            items.forEach(function (it) {
+                $tbody.append(`
+                    <tr>
+                        <td class="ltr">${escapeHtml(it.sku || it.snapp_id)}</td>
+                        <td class="ltr">${formatNumber(it.current_price)}</td>
+                        <td class="ltr">${formatNumber(it.buy_box_price)}</td>
+                        <td class="ltr">${formatNumber(it.hard_floor || it.min_safe_price)}</td>
+                        <td class="ltr"><strong>${formatNumber(it.stepped_price)}</strong></td>
+                        <td>${formatProfitHtml(it.profit_after)}</td>
+                        <td>${escapeHtml(it.reason_label || '')} (${escapeHtml(it.exec_message || it.exec_status || '')})</td>
+                    </tr>
+                `);
+            });
+        }
+        $('#wsc-bb-reprice-report-box').show();
+    }
+
+    $('#wsc-bb-save-auto-btn').on('click', function () {
+        const enabled = $('#wsc-bb-auto-enabled').is(':checked') ? 1 : 0;
+        const mode = $('#wsc-bb-auto-mode').val() || 'dry_run';
+        if (enabled && mode === 'live') {
+            if (!confirm('⚠️ آیا مطمئن هستید که کاهش قیمت خودکار در حالت زنده (Live) فعال شود؟ قیمت‌های دارای حاشیه سود به‌صورت دوره‌ای در اسنپ‌شاپ تغییر خواهند کرد.')) {
+                return;
+            }
+        }
+        const $btn = $(this);
+        $btn.prop('disabled', true);
+        $('#wsc-bb-auto-spinner').addClass('is-active');
+
+        $.post(ajaxUrl, {
+            action: 'wsc_buybox_toggle_auto_reprice',
+            nonce: nonce,
+            enabled: enabled,
+            mode: mode
+        }, function (response) {
+            if (response && response.success && response.data) {
+                syncAutoRepriceUi(response.data.policy, response.data.next_cron_at);
+                showNotice(response.data.message, 'success');
+            } else {
+                showNotice(response?.data?.message || 'خطا در ذخیره وضعیت خودکار.', 'error');
+            }
+        }).fail(function () {
+            showNotice('خطا در ارتباط با سرور هنگام ذخیره وضعیت خودکار.', 'error');
+        }).always(function () {
+            $btn.prop('disabled', false);
+            $('#wsc-bb-auto-spinner').removeClass('is-active');
+        });
+    });
+
+    function runManualRepriceCycle(dryRun) {
+        if (!dryRun && !confirm('⚠️ یک نوبت کامل کاهش قیمت پله‌ای روی اسنپ‌شاپ زنده اجرا شود؟')) {
+            return;
+        }
+        hideNotice();
+        $('#wsc-bb-dry-run-btn, #wsc-bb-live-run-btn').prop('disabled', true);
+        $('#wsc-bb-auto-spinner').addClass('is-active');
+
+        $.post(ajaxUrl, {
+            action: 'wsc_buybox_run_reprice',
+            nonce: nonce,
+            dry_run: dryRun ? 1 : 0
+        }, function (response) {
+            if (response && response.success && response.data) {
+                if (response.data.policy) {
+                    syncAutoRepriceUi(response.data.policy, '');
+                }
+                if (response.data.report) {
+                    renderRepriceReport(response.data.report);
+                }
+                if (response.data.payload_sent) {
+                    showPayloadDebug(response.data.payload_sent);
+                }
+                showNotice(response.data.message, 'success');
+                if (!dryRun) {
+                    loadBuyBoxMonitor();
+                }
+            } else {
+                showNotice(response?.data?.message || 'خطا در اجرای رپرایس خودکار.', 'error');
+            }
+        }).fail(function () {
+            showNotice('خطا در ارتباط با سرور هنگام اجرای رپرایس.', 'error');
+        }).always(function () {
+            $('#wsc-bb-dry-run-btn').prop('disabled', false);
+            const liveAllowed = $('#wsc-bb-auto-enabled').is(':checked') && $('#wsc-bb-auto-mode').val() === 'live';
+            $('#wsc-bb-live-run-btn').prop('disabled', !liveAllowed);
+            $('#wsc-bb-auto-spinner').removeClass('is-active');
+        });
+    }
+
+    $('#wsc-bb-dry-run-btn').on('click', function () {
+        runManualRepriceCycle(true);
+    });
+
+    $('#wsc-bb-live-run-btn').on('click', function () {
+        runManualRepriceCycle(false);
+    });
+
+    $(document).on('click', '.wsc-bb-toggle-lock-btn', function () {
+        const $btn = $(this);
+        const sid = String($btn.data('snapp-id') || '');
+        const currentlyLocked = parseInt($btn.data('locked'), 10) === 1;
+        const newLocked = currentlyLocked ? 0 : 1;
+        if (!sid) return;
+
+        $btn.prop('disabled', true);
+        $.post(ajaxUrl, {
+            action: 'wsc_buybox_toggle_lock',
+            nonce: nonce,
+            snapp_id: sid,
+            locked: newLocked
+        }, function (response) {
+            if (response && response.success) {
+                $btn.data('locked', newLocked).attr('data-locked', newLocked);
+                if (newLocked) {
+                    $btn.text('🔒 قفل‌شده (رفع قفل)').css({ background: '#fee2e2', color: '#991b1b', borderColor: '#fca5a5' });
+                } else {
+                    $btn.text('🔓 معاف از رپرایس خودکار').css({ background: '', color: '', borderColor: '' });
+                }
+                showNotice(response.data.message, 'success');
+            } else {
+                showNotice(response?.data?.message || 'خطا در تغییر قفل محصول.', 'error');
+            }
+        }).fail(function () {
+            showNotice('خطا در ارتباط با سرور.', 'error');
+        }).always(function () {
+            $btn.prop('disabled', false);
         });
     });
 

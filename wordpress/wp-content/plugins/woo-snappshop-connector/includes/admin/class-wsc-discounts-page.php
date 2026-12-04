@@ -33,8 +33,13 @@ class WSC_Discounts_Page {
         $initial_sku       = isset( $_GET['sku'] ) ? sanitize_text_field( wp_unslash( $_GET['sku'] ) ) : '';
         $allowed_tabs      = array( 'apply', 'review', 'buybox' );
         $initial_tab       = ( isset( $_GET['tab'] ) && in_array( $_GET['tab'], $allowed_tabs, true ) ) ? sanitize_key( $_GET['tab'] ) : 'apply';
-        $min_profit_pct    = (float) WSC_Settings::get( 'min_net_profit_percent', 0 );
-        $undercut_step     = (int) WSC_Settings::get( 'buybox_undercut_step', 1000 );
+        $min_profit_pct       = (float) WSC_Settings::get( 'min_net_profit_percent', 0 );
+        $undercut_step        = (int) WSC_Settings::get( 'buybox_undercut_step', 1000 );
+        $auto_reprice_enabled = (bool) WSC_Settings::get( 'enable_auto_reprice', 0 );
+        $auto_reprice_mode    = WSC_Settings::get( 'auto_reprice_mode', 'dry_run' ) === 'live' ? 'live' : 'dry_run';
+        $max_step_pct         = (float) WSC_Settings::get( 'reprice_max_step_percent', 5 );
+        $max_disc_cap         = (float) WSC_Settings::get( 'reprice_max_total_discount_percent', 20 );
+        $reprice_batch_limit  = (int) WSC_Settings::get( 'reprice_batch_limit', 20 );
         ?>
         <div class="wrap wsc-discounts-wrap">
             <h1 class="wp-heading-inline">
@@ -322,6 +327,74 @@ class WSC_Discounts_Page {
                     <div class="wsc-bb-kpi-card is-bl">
                         <span class="wsc-bb-kpi-label"><?php _e( 'بلک‌لیست ⛔', 'woo-snappshop-connector' ); ?></span>
                         <strong class="wsc-bb-kpi-val" id="wsc-bb-stat-blacklist">-</strong>
+                    </div>
+                </div>
+
+                <div class="wsc-card" id="wsc-bb-auto-card" style="border-right:4px solid <?php echo $auto_reprice_enabled ? ( $auto_reprice_mode === 'live' ? '#16a34a' : '#d97706' ) : '#dc2626'; ?>;">
+                    <div class="wsc-bb-scan-row" style="justify-content:space-between;">
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <strong style="font-size:14px;"><?php _e( '🎛️ کنترل کاهش قیمت خودکار (پله‌ای ضدضرر):', 'woo-snappshop-connector' ); ?></strong>
+                            <span id="wsc-bb-auto-status-badge" class="wsc-status-badge <?php echo $auto_reprice_enabled ? ( $auto_reprice_mode === 'live' ? 'wsc-status-active' : 'wsc-status-scheduled' ) : 'wsc-status-expired'; ?>" style="margin-bottom:0;">
+                                <?php
+                                if ( ! $auto_reprice_enabled ) {
+                                    _e( '🔴 غیرفعال (حالت امن)', 'woo-snappshop-connector' );
+                                } elseif ( $auto_reprice_mode === 'live' ) {
+                                    _e( '🟢 فعال — حالت زنده (Live)', 'woo-snappshop-connector' );
+                                } else {
+                                    _e( '🟡 فعال — فقط شبیه‌سازی (Dry Run)', 'woo-snappshop-connector' );
+                                }
+                                ?>
+                            </span>
+                            <span id="wsc-bb-next-cron" style="font-size:12px; color:#64748b;"></span>
+                        </div>
+                        <a href="<?php echo esc_url( admin_url( 'admin.php?page=wsc-settings-page#enable_auto_reprice' ) ); ?>" class="button button-small">
+                            <?php printf( __( '⚙️ پله: %s٪ | سقف تخفیف: %s٪ | سقف اجرا: %d', 'woo-snappshop-connector' ), esc_html( $max_step_pct ), esc_html( $max_disc_cap ), $reprice_batch_limit ); ?>
+                        </a>
+                    </div>
+
+                    <div class="wsc-bb-scan-row" style="margin-top:12px; padding-top:10px; border-top:1px solid #e2e8f0;">
+                        <label style="display:inline-flex; align-items:center; gap:6px; font-weight:600; font-size:13px; cursor:pointer;">
+                            <input type="checkbox" id="wsc-bb-auto-enabled" value="1" <?php checked( $auto_reprice_enabled, true ); ?> />
+                            <span><?php _e( 'فعال‌سازی رپرایس خودکار دوره‌ای', 'woo-snappshop-connector' ); ?></span>
+                        </label>
+
+                        <select id="wsc-bb-auto-mode" style="min-width:260px;">
+                            <option value="dry_run" <?php selected( $auto_reprice_mode, 'dry_run' ); ?>><?php _e( '🟡 حالت شبیه‌سازی (فقط گزارش - بدون تغییر قیمت)', 'woo-snappshop-connector' ); ?></option>
+                            <option value="live" <?php selected( $auto_reprice_mode, 'live' ); ?>><?php _e( '🟢 حالت زنده (ارسال واقعی تخفیف به اسنپ)', 'woo-snappshop-connector' ); ?></option>
+                        </select>
+
+                        <button type="button" id="wsc-bb-save-auto-btn" class="button button-secondary">
+                            <?php _e( '💾 ذخیره وضعیت خودکار', 'woo-snappshop-connector' ); ?>
+                        </button>
+
+                        <button type="button" id="wsc-bb-dry-run-btn" class="button">
+                            <?php _e( '🔍 پیش‌نمایش شبیه‌سازی (بدون تغییر قیمت)', 'woo-snappshop-connector' ); ?>
+                        </button>
+
+                        <button type="button" id="wsc-bb-live-run-btn" class="button button-primary" <?php echo ( $auto_reprice_enabled && $auto_reprice_mode === 'live' ) ? '' : 'disabled'; ?>>
+                            <?php _e( '⚡ اجرای یک نوبت خودکار اکنون (Live)', 'woo-snappshop-connector' ); ?>
+                        </button>
+                        <span id="wsc-bb-auto-spinner" class="spinner" style="float:none; margin:0 4px;"></span>
+                    </div>
+
+                    <div id="wsc-bb-reprice-report-box" style="display:none; margin-top:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px;">
+                        <div id="wsc-bb-reprice-report-summary" style="font-size:12px; font-weight:600; color:#1e293b; margin-bottom:8px;"></div>
+                        <div style="max-height:240px; overflow:auto;">
+                            <table class="wp-list-table widefat fixed striped" style="font-size:12px;">
+                                <thead>
+                                    <tr>
+                                        <th>SKU</th>
+                                        <th><?php _e( 'فعلی اسنپ', 'woo-snappshop-connector' ); ?></th>
+                                        <th><?php _e( 'بای باکس', 'woo-snappshop-connector' ); ?></th>
+                                        <th><?php _e( 'کف سخت', 'woo-snappshop-connector' ); ?></th>
+                                        <th><?php _e( 'قیمت پله جدید', 'woo-snappshop-connector' ); ?></th>
+                                        <th><?php _e( 'سود پس از پله', 'woo-snappshop-connector' ); ?></th>
+                                        <th><?php _e( 'نوع / وضعیت', 'woo-snappshop-connector' ); ?></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="wsc-bb-reprice-report-tbody"></tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 

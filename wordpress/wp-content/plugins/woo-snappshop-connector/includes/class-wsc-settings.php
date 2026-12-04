@@ -45,6 +45,23 @@ class WSC_Settings {
     }
 
     /**
+     * بروزرسانی امن چند کلید تنظیمات بدون پاک شدن سایر تنظیمات ذخیره‌شده
+     *
+     * @param array $updates
+     * @return bool
+     */
+    public static function update_keys( array $updates ) {
+        $options = get_option( 'wsc_settings', array() );
+        if ( ! is_array( $options ) ) {
+            $options = array();
+        }
+        foreach ( $updates as $k => $v ) {
+            $options[ $k ] = $v;
+        }
+        return update_option( 'wsc_settings', $options );
+    }
+
+    /**
      * ثبت تنظیمات، بخش‌ها و فیلدها
      */
     public function register_settings() {
@@ -292,6 +309,112 @@ class WSC_Settings {
                 'desc'    => __( 'مدت زمان انتظار پس از هر تغییر قیمت تا بروزرسانی کش بای باکس اسنپ برای جلوگیری از رقابت با کش قیمت قبلی خودتان (پیش‌فرض: 30 دقیقه).', 'woo-snappshop-connector' ),
             )
         );
+
+        add_settings_field(
+            'enable_auto_reprice',
+            __( 'فعال‌سازی کاهش قیمت خودکار بای باکس (Auto Reprice)', 'woo-snappshop-connector' ),
+            array( $this, 'render_checkbox_field' ),
+            'wsc-settings-page',
+            'wsc_buybox_section',
+            array(
+                'id'   => 'enable_auto_reprice',
+                'desc' => __( '⚠️ کلید اصلی سیستم زنده: تنها زمانی که تیک این گزینه زده شود، کرون‌جاب خودکار کاهش قیمت پلکانی فعال می‌شود. پیش‌فرض: غیرفعال.', 'woo-snappshop-connector' ),
+            )
+        );
+
+        add_settings_field(
+            'auto_reprice_mode',
+            __( 'حالت اجرای رپرایس خودکار', 'woo-snappshop-connector' ),
+            array( $this, 'render_select_field' ),
+            'wsc-settings-page',
+            'wsc_buybox_section',
+            array(
+                'id'      => 'auto_reprice_mode',
+                'desc'    => __( 'در حالت شبیه‌سازی فقط محاسبه و گزارش ذخیره می‌شود و هیچ تغییری در اسنپ‌شاپ اعمال نمی‌گردد.', 'woo-snappshop-connector' ),
+                'options' => array(
+                    'dry_run' => __( '🟡 شبیه‌سازی امن (فقط پیش‌نمایش و لاگ - بدون تغییر قیمت)', 'woo-snappshop-connector' ),
+                    'live'    => __( '🟢 حالت زنده (ارسال واقعی تخفیف در اسنپ‌شاپ)', 'woo-snappshop-connector' ),
+                ),
+            )
+        );
+
+        add_settings_field(
+            'auto_reprice_interval',
+            __( 'بازه زمانی اجرای خودکار رپرایس بای باکس', 'woo-snappshop-connector' ),
+            array( $this, 'render_select_field' ),
+            'wsc-settings-page',
+            'wsc_buybox_section',
+            array(
+                'id'      => 'auto_reprice_interval',
+                'desc'    => __( 'بازه زمانی اجرای کرون‌جاب بررسی و کاهش قیمت خودکار.', 'woo-snappshop-connector' ),
+                'options' => array(
+                    'every_thirty_minutes' => __( 'هر ۳۰ دقیقه', 'woo-snappshop-connector' ),
+                    'every_hour'           => __( 'هر ۱ ساعت (پیش‌فرض)', 'woo-snappshop-connector' ),
+                    'every_two_hours'      => __( 'هر ۲ ساعت', 'woo-snappshop-connector' ),
+                    'every_six_hours'      => __( 'هر ۶ ساعت', 'woo-snappshop-connector' ),
+                ),
+            )
+        );
+
+        add_settings_field(
+            'reprice_max_step_percent',
+            __( 'حداکثر کاهش قیمت در هر پله/اجرا (٪)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_buybox_section',
+            array(
+                'id'      => 'reprice_max_step_percent',
+                'default' => 5,
+                'max'     => 50,
+                'step'    => 0.5,
+                'desc'    => __( 'اگر فاصله تا رقیب بیشتر از این درصد باشد، قیمت به‌جای سقوط یکجا، در هر اجرا حداکثر به اندازه این درصد پایین می‌آید (۰ = بدون محدودیت پله).', 'woo-snappshop-connector' ),
+            )
+        );
+
+        add_settings_field(
+            'reprice_max_total_discount_percent',
+            __( 'سقف مجاز تخفیف خودکار نسبت به قیمت پایه ووکامرس (٪)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_buybox_section',
+            array(
+                'id'      => 'reprice_max_total_discount_percent',
+                'default' => 20,
+                'max'     => 80,
+                'step'    => 1,
+                'desc'    => __( 'قفل ایمنی مضاعف علاوه بر کف سود: رپرایس خودکار هرگز قیمت را بیش از این درصد پایین‌تر از قیمت پایه ووکامرس نمی‌آورد (پیش‌فرض: 20٪).', 'woo-snappshop-connector' ),
+            )
+        );
+
+        add_settings_field(
+            'reprice_discount_days',
+            __( 'مدت اعتبار تخفیف ارسالی رپرایس خودکار (روز)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_buybox_section',
+            array(
+                'id'      => 'reprice_discount_days',
+                'default' => 7,
+                'max'     => 60,
+                'step'    => 1,
+                'desc'    => __( 'رپرایس خودکار کاهش قیمت را در قالب تخفیف مدت‌دار ثبت می‌کند تا پس از انقضا، در نبود رقیب قیمت اصلی برگردد (پیش‌فرض: 7 روز).', 'woo-snappshop-connector' ),
+            )
+        );
+
+        add_settings_field(
+            'reprice_batch_limit',
+            __( 'حداکثر تعداد تغییر قیمت در هر نوبت اجرا', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_buybox_section',
+            array(
+                'id'      => 'reprice_batch_limit',
+                'default' => 20,
+                'max'     => 50,
+                'step'    => 1,
+                'desc'    => __( 'برای حفظ محدودیت درخواست API اسنپ و کنترل ریسک، در هر اجرای خودکار حداکثر این تعداد متغیر پردازش می‌شوند (پیش‌فرض: 20).', 'woo-snappshop-connector' ),
+            )
+        );
     }
 
     // ========== توابع رندر فیلدها ==========
@@ -472,6 +595,32 @@ class WSC_Settings {
             $sanitized_input['reprice_cooldown_minutes'] = max( 5, (int) $input['reprice_cooldown_minutes'] );
         } else {
             $sanitized_input['reprice_cooldown_minutes'] = 30;
+        }
+        $sanitized_input['enable_auto_reprice'] = ! empty( $input['enable_auto_reprice'] ) ? 1 : 0;
+        $sanitized_input['auto_reprice_mode']   = ( isset( $input['auto_reprice_mode'] ) && $input['auto_reprice_mode'] === 'live' ) ? 'live' : 'dry_run';
+        $allowed_intervals = array( 'every_thirty_minutes', 'every_hour', 'every_two_hours', 'every_six_hours' );
+        $sanitized_input['auto_reprice_interval'] = ( isset( $input['auto_reprice_interval'] ) && in_array( $input['auto_reprice_interval'], $allowed_intervals, true ) )
+            ? $input['auto_reprice_interval']
+            : 'every_hour';
+        if ( isset( $input['reprice_max_step_percent'] ) && $input['reprice_max_step_percent'] !== '' ) {
+            $sanitized_input['reprice_max_step_percent'] = max( 0.0, min( 50.0, (float) $input['reprice_max_step_percent'] ) );
+        } else {
+            $sanitized_input['reprice_max_step_percent'] = 5.0;
+        }
+        if ( isset( $input['reprice_max_total_discount_percent'] ) && $input['reprice_max_total_discount_percent'] !== '' ) {
+            $sanitized_input['reprice_max_total_discount_percent'] = max( 1.0, min( 80.0, (float) $input['reprice_max_total_discount_percent'] ) );
+        } else {
+            $sanitized_input['reprice_max_total_discount_percent'] = 20.0;
+        }
+        if ( isset( $input['reprice_discount_days'] ) && $input['reprice_discount_days'] !== '' ) {
+            $sanitized_input['reprice_discount_days'] = max( 1, min( 60, (int) $input['reprice_discount_days'] ) );
+        } else {
+            $sanitized_input['reprice_discount_days'] = 7;
+        }
+        if ( isset( $input['reprice_batch_limit'] ) && $input['reprice_batch_limit'] !== '' ) {
+            $sanitized_input['reprice_batch_limit'] = max( 1, min( 50, (int) $input['reprice_batch_limit'] ) );
+        } else {
+            $sanitized_input['reprice_batch_limit'] = 20;
         }
 
         return $sanitized_input;

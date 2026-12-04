@@ -30,6 +30,7 @@ final class WSC_Plugin {
         $this->get_product_hooks();
         $this->init_order_cron();
         $this->init_reconciliation_cron();
+        $this->init_buybox_repricer_cron();
         
         add_action( 'init', array( $this, 'init' ) );
         $this->load_jobs();
@@ -122,6 +123,12 @@ final class WSC_Plugin {
     private function init_reconciliation_cron() {
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-reconciliation-cron.php';
         new WSC_Reconciliation_Cron();
+    }
+
+    private function init_buybox_repricer_cron() {
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-mapping-repository.php';
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-buybox-repricer.php';
+        new WSC_BuyBox_Repricer();
     }
 
     // --- سایر متدها ---

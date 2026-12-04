@@ -40,8 +40,8 @@ class WSC_Mapping_Repository {
      */
     private function ensure_columns() {
         global $wpdb;
-        $cache_key = 'wsc_columns_checked_v8';
-        if ( wp_cache_get( $cache_key ) || get_option( 'wsc_mapping_discount_cols_v5' ) === '1' ) {
+        $cache_key = 'wsc_columns_checked_v9';
+        if ( wp_cache_get( $cache_key ) || get_option( 'wsc_mapping_discount_cols_v6' ) === '1' ) {
             return;
         }
         // بررسی وجود ستون snapp_product_name
@@ -84,6 +84,10 @@ class WSC_Mapping_Repository {
             'reference_price'               => "ALTER TABLE {$this->table_name} ADD COLUMN reference_price bigint(20) unsigned DEFAULT 0 AFTER is_blacklist",
             'snapp_active'                  => "ALTER TABLE {$this->table_name} ADD COLUMN snapp_active tinyint(1) DEFAULT 1 AFTER reference_price",
             'buy_box_updated_at'            => "ALTER TABLE {$this->table_name} ADD COLUMN buy_box_updated_at datetime DEFAULT NULL AFTER snapp_active",
+            'auto_reprice_locked'           => "ALTER TABLE {$this->table_name} ADD COLUMN auto_reprice_locked tinyint(1) DEFAULT 0 AFTER buy_box_updated_at",
+            'last_reprice_at'               => "ALTER TABLE {$this->table_name} ADD COLUMN last_reprice_at datetime DEFAULT NULL AFTER auto_reprice_locked",
+            'last_reprice_price'            => "ALTER TABLE {$this->table_name} ADD COLUMN last_reprice_price bigint(20) unsigned DEFAULT 0 AFTER last_reprice_at",
+            'last_reprice_note'             => "ALTER TABLE {$this->table_name} ADD COLUMN last_reprice_note varchar(255) DEFAULT '' AFTER last_reprice_price",
         );
 
         foreach ( $discount_cols as $col_name => $alter_sql ) {
@@ -99,7 +103,7 @@ class WSC_Mapping_Repository {
         }
 
         wp_cache_set( $cache_key, true );
-        update_option( 'wsc_mapping_discount_cols_v5', '1', true );
+        update_option( 'wsc_mapping_discount_cols_v6', '1', true );
     }
 
     // ======================== متدهای اصلی (Upsert) ========================
@@ -1629,6 +1633,12 @@ class WSC_Mapping_Repository {
                 'profit_at_current'    => $profit_at_curr,
                 'profit_at_suggested'  => $profit_at_sugg,
                 'buy_box_updated_at'   => (string) ( $r->buy_box_updated_at ?? '' ),
+                'snapp_active'         => isset( $r->snapp_active ) ? (bool) $r->snapp_active : true,
+                'auto_reprice_locked'  => ! empty( $r->auto_reprice_locked ),
+                'last_reprice_at'      => (string) ( $r->last_reprice_at ?? '' ),
+                'last_reprice_price'   => isset( $r->last_reprice_price ) ? (int) $r->last_reprice_price : 0,
+                'last_reprice_note'    => (string) ( $r->last_reprice_note ?? '' ),
+                'markup_percent'       => isset( $r->discount_price_markup_percent ) ? (float) $r->discount_price_markup_percent : 0.0,
             );
         }
 
@@ -1695,5 +1705,64 @@ class WSC_Mapping_Repository {
             'price'         => $live_price,
             'stock'         => $live_stock,
         );
+    }
+
+    /**
+     * قفل کردن یا آزادسازی یک یا چند محصول از کاهش قیمت خودکار (Auto Reprice)
+     *
+     * @param array|string $snapp_ids
+     * @param bool         $locked
+     * @return int تعداد رکوردهای بروزشده
+     */
+    public function set_auto_reprice_lock( $snapp_ids, $locked = true ) {
+        global $wpdb;
+
+        if ( ! is_array( $snapp_ids ) ) {
+            $snapp_ids = array( $snapp_ids );
+        }
+        $snapp_ids = array_values( array_unique( array_filter( array_map( 'trim', $snapp_ids ) ) ) );
+        if ( empty( $snapp_ids ) ) {
+            return 0;
+        }
+
+        $placeholders = implode( ',', array_fill( 0, count( $snapp_ids ), '%s' ) );
+        $params       = array_merge( array( $locked ? 1 : 0 ), $snapp_ids );
+        $updated      = $wpdb->query(
+            $wpdb->prepare(
+                "UPDATE {$this->table_name} SET auto_reprice_locked = %d WHERE snapp_shop_id IN ({$placeholders})",
+                $params
+            )
+        );
+        return $updated === false ? 0 : (int) $updated;
+    }
+
+    /**
+     * ثبت زمان و نتیجه آخرین اقدام کاهش قیمت خودکار روی محصول (جهت کنترل فاصله انتظار/Cooldown)
+     *
+     * @param string $snapp_id
+     * @param int    $new_price
+     * @param string $note
+     * @return bool
+     */
+    public function record_reprice_attempt( $snapp_id, $new_price, $note = '' ) {
+        global $wpdb;
+
+        $snapp_id = trim( (string) $snapp_id );
+        if ( $snapp_id === '' ) {
+            return false;
+        }
+
+        $res = $wpdb->update(
+            $this->table_name,
+            array(
+                'last_reprice_at'    => current_time( 'mysql' ),
+                'last_reprice_price' => max( 0, (int) $new_price ),
+                'last_reprice_note'  => mb_substr( sanitize_text_field( (string) $note ), 0, 250 ),
+            ),
+            array( 'snapp_shop_id' => $snapp_id ),
+            array( '%s', '%d', '%s' ),
+            array( '%s' )
+        );
+        return $res !== false;
     }
 }

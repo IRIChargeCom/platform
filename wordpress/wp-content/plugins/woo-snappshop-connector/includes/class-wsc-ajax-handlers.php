@@ -59,9 +59,12 @@ class WSC_Ajax_Handlers {
         add_action( 'wp_ajax_wsc_discount_get_excessive', array( $this, 'handle_discount_get_excessive' ) );
         add_action( 'wp_ajax_wsc_discount_approve_exception', array( $this, 'handle_discount_approve_exception' ) );
 
-        // BuyBox Competitor Monitor
+        // BuyBox Competitor Monitor & Auto Repricer
         add_action( 'wp_ajax_wsc_buybox_get_monitor', array( $this, 'handle_buybox_get_monitor' ) );
         add_action( 'wp_ajax_wsc_buybox_scan_page', array( $this, 'handle_buybox_scan_page' ) );
+        add_action( 'wp_ajax_wsc_buybox_toggle_auto_reprice', array( $this, 'handle_buybox_toggle_auto_reprice' ) );
+        add_action( 'wp_ajax_wsc_buybox_run_reprice', array( $this, 'handle_buybox_run_reprice' ) );
+        add_action( 'wp_ajax_wsc_buybox_toggle_lock', array( $this, 'handle_buybox_toggle_lock' ) );
     }
 
     /**
@@ -1243,6 +1246,9 @@ class WSC_Ajax_Handlers {
             'limit'         => $limit,
         ) );
 
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-buybox-repricer.php';
+        $next_cron_ts = wp_next_scheduled( WSC_BuyBox_Repricer::HOOK_NAME );
+
         wp_send_json_success( array(
             'items'                    => $data['items'],
             'total'                    => $data['total'],
@@ -1250,6 +1256,9 @@ class WSC_Ajax_Handlers {
             'undercut_step'            => (int) WSC_Settings::get( 'buybox_undercut_step', 1000 ),
             'min_net_profit_percent'   => (float) WSC_Settings::get( 'min_net_profit_percent', 0 ),
             'reprice_cooldown_minutes' => (int) WSC_Settings::get( 'reprice_cooldown_minutes', 30 ),
+            'policy'                   => WSC_BuyBox_Repricer::get_policy_config(),
+            'last_reprice_report'      => get_option( WSC_BuyBox_Repricer::REPORT_OPTION, null ),
+            'next_cron_at'             => $next_cron_ts ? wp_date( 'Y-m-d H:i:s', $next_cron_ts ) : '',
             'active_count'             => $mapping_repo->count_active_discounts(),
             'expired_count'            => $mapping_repo->count_expired_discounts(),
         ) );
@@ -1300,6 +1309,107 @@ class WSC_Ajax_Handlers {
             'total_items'  => $total_items,
             'page_count'   => $processed,
             'buybox_count' => $with_buybox,
+        ) );
+    }
+
+    /**
+     * فعال یا غیرفعال‌سازی سریع کاهش قیمت خودکار بای باکس و تغییر حالت شبیه‌سازی/زنده
+     */
+    public function handle_buybox_toggle_auto_reprice() {
+        $this->check_permission_and_nonce();
+
+        $enabled = ! empty( $_POST['enabled'] ) ? 1 : 0;
+        $mode    = ( isset( $_POST['mode'] ) && $_POST['mode'] === 'live' ) ? 'live' : 'dry_run';
+
+        WSC_Settings::update_keys( array(
+            'enable_auto_reprice' => $enabled,
+            'auto_reprice_mode'   => $mode,
+        ) );
+
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-buybox-repricer.php';
+        $repricer = new WSC_BuyBox_Repricer();
+        $repricer->sync_cron_schedule();
+        $next_ts = wp_next_scheduled( WSC_BuyBox_Repricer::HOOK_NAME );
+
+        $msg = ! $enabled
+            ? __( 'کاهش قیمت خودکار بای باکس غیرفعال شد (حالت امن).', 'woo-snappshop-connector' )
+            : ( $mode === 'live'
+                ? __( 'کاهش قیمت خودکار بای باکس در حالت زنده (Live) فعال شد.', 'woo-snappshop-connector' )
+                : __( 'کاهش قیمت خودکار بای باکس در حالت شبیه‌سازی امن (Dry Run) فعال شد.', 'woo-snappshop-connector' ) );
+
+        wp_send_json_success( array(
+            'message'      => $msg,
+            'policy'       => WSC_BuyBox_Repricer::get_policy_config(),
+            'next_cron_at' => $next_ts ? wp_date( 'Y-m-d H:i:s', $next_ts ) : '',
+        ) );
+    }
+
+    /**
+     * اجرای دستی یک دور شبیه‌سازی یا اجرای زنده موتور کاهش قیمت پله‌ای
+     */
+    public function handle_buybox_run_reprice() {
+        $this->check_permission_and_nonce();
+
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-buybox-repricer.php';
+        $dry_run  = ! isset( $_POST['dry_run'] ) || ! empty( $_POST['dry_run'] );
+        $repricer = new WSC_BuyBox_Repricer();
+        $report   = $repricer->execute_reprice_cycle( array(
+            'dry_run'     => $dry_run,
+            'verify_live' => true,
+        ) );
+
+        if ( is_wp_error( $report ) ) {
+            wp_send_json_error( array(
+                'message' => $report->get_error_message(),
+            ) );
+        }
+
+        $msg = $dry_run
+            ? sprintf(
+                __( 'شبیه‌سازی انجام شد: %d مورد بررسی، %d مورد آماده کاهش قیمت پله‌ای، %d مورد رد/قفل‌شده.', 'woo-snappshop-connector' ),
+                $report['evaluated'],
+                $report['planned'],
+                $report['skipped']
+            )
+            : sprintf(
+                __( 'رپرایس زنده اجرا شد: %d تخفیف با موفقیت اعمال شد، %d ناموفق، %d مورد ردشده.', 'woo-snappshop-connector' ),
+                $report['applied'],
+                $report['failed'],
+                $report['skipped']
+            );
+
+        wp_send_json_success( array(
+            'message'      => $msg,
+            'report'       => $report,
+            'policy'       => WSC_BuyBox_Repricer::get_policy_config(),
+            'payload_sent' => ! empty( $report['payload_sent'] ) ? $report['payload_sent'] : null,
+        ) );
+    }
+
+    /**
+     * قفل یا آزادسازی یک متغیر از کاهش قیمت خودکار
+     */
+    public function handle_buybox_toggle_lock() {
+        $this->check_permission_and_nonce();
+
+        $snapp_id = isset( $_POST['snapp_id'] ) ? sanitize_text_field( wp_unslash( $_POST['snapp_id'] ) ) : '';
+        $locked   = ! empty( $_POST['locked'] );
+
+        if ( $snapp_id === '' ) {
+            wp_send_json_error( array(
+                'message' => __( 'شناسه اسنپ معتبر نیست.', 'woo-snappshop-connector' ),
+            ) );
+        }
+
+        $mapping_repo = new WSC_Mapping_Repository();
+        $updated      = $mapping_repo->set_auto_reprice_lock( array( $snapp_id ), $locked );
+
+        wp_send_json_success( array(
+            'message' => $locked
+                ? __( 'محصول از کاهش قیمت خودکار مستثنی (قفل) شد.', 'woo-snappshop-connector' )
+                : __( 'قفل کاهش قیمت خودکار محصول برداشته شد.', 'woo-snappshop-connector' ),
+            'locked'  => $locked,
+            'updated' => $updated,
         ) );
     }
 

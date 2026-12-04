@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WSC_Activator {
 
-    const DB_SCHEMA_VERSION = '3.4.0';
+    const DB_SCHEMA_VERSION = '3.5.0';
 
     /**
      * فعال‌سازی افزونه — سریع و امن
@@ -80,6 +80,10 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
             reference_price bigint(20) unsigned DEFAULT 0,
             snapp_active tinyint(1) DEFAULT 1,
             buy_box_updated_at datetime DEFAULT NULL,
+            auto_reprice_locked tinyint(1) DEFAULT 0,
+            last_reprice_at datetime DEFAULT NULL,
+            last_reprice_price bigint(20) unsigned DEFAULT 0,
+            last_reprice_note varchar(255) DEFAULT '',
             last_synced timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             UNIQUE KEY unique_mapping (wc_variation_sku, snapp_shop_id),
