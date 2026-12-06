@@ -63,6 +63,16 @@ class WSC_Order_List_Page {
         ?>
         <div class="wrap">
             <h1 class="wp-heading-inline"><?php _e( 'سفارشات اسنپ شاپ', 'woo-snappshop-connector' ); ?></h1>
+            <?php if ( ! empty( $vendors ) ) : ?>
+                <select id="wsc-fetch-vendor-select" style="vertical-align:middle; margin:0 6px;">
+                    <option value="0"><?php _e( 'دریافت از همه پنل‌های فعال', 'woo-snappshop-connector' ); ?></option>
+                    <?php foreach ( $vendors as $v ) : ?>
+                        <option value="<?php echo (int) $v['id']; ?>" <?php selected( isset( $_GET['vendor_id'] ) ? (int) $_GET['vendor_id'] : 0, (int) $v['id'] ); ?>>
+                            <?php echo esc_html( $v['label'] . ' (' . $v['vendor_code'] . ')' ); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
             <button type="button" id="wsc-fetch-orders-btn" class="page-title-action"><?php _e( 'دریافت فوری سفارشات', 'woo-snappshop-connector' ); ?></button>
             <span id="wsc-fetch-orders-progress" style="display:none; margin-right:10px; vertical-align: middle;">
                 <span class="spinner is-active" style="float:none; margin-top:-3px; display: inline-block; visibility: visible;"></span>
@@ -381,7 +391,8 @@ class WSC_Order_List_Page {
                 
                 $.post(wsc_order_ajax.ajax_url, {
                     action: 'wsc_fetch_order_events_immediate',
-                    nonce: wsc_order_ajax.nonce
+                    nonce: wsc_order_ajax.nonce,
+                    vendor_account_id: $('#wsc-fetch-vendor-select').length ? $('#wsc-fetch-vendor-select').val() : 0
                 }, function(res) {
                     btn.prop('disabled', false);
                     progress.hide();
@@ -431,7 +442,8 @@ class WSC_Order_List_Page {
                 
                 $.post(wsc_order_ajax.ajax_url, {
                     action: 'wsc_debug_orders_api',
-                    nonce: wsc_order_ajax.nonce
+                    nonce: wsc_order_ajax.nonce,
+                    vendor_account_id: $('#wsc-fetch-vendor-select').length ? $('#wsc-fetch-vendor-select').val() : 0
                 }, function(res) {
                     btn.prop('disabled', false).text('تست و عیب‌یابی مستقیم ارتباط و واکشی خام API');
                     if (res.success) {

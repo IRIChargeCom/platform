@@ -20,6 +20,11 @@ class WSC_Sync_Logs_List_Table extends WP_List_Table {
     private $log_repo;
 
     /**
+     * @var array
+     */
+    private $vendor_map = array();
+
+    /**
      * Constructor
      */
     public function __construct() {
@@ -30,6 +35,12 @@ class WSC_Sync_Logs_List_Table extends WP_List_Table {
         ) );
 
         $this->log_repo = new WSC_Sync_Log_Repository();
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo = new WSC_Vendor_Repository();
+            foreach ( $v_repo->get_all( false ) as $v ) {
+                $this->vendor_map[ (int) $v['id'] ] = $v;
+            }
+        }
     }
 
     /**
@@ -39,6 +50,7 @@ class WSC_Sync_Logs_List_Table extends WP_List_Table {
         return array(
             'cb'            => '<input type="checkbox" />',
             'id'            => __( 'ID', 'woo-snappshop-connector' ),
+            'vendor'        => __( 'پنل فروش', 'woo-snappshop-connector' ),
             'product'       => __( 'محصول', 'woo-snappshop-connector' ),
             'sku'           => __( 'SKU', 'woo-snappshop-connector' ),
             'snapp_id'      => __( 'Snapp ID', 'woo-snappshop-connector' ),
@@ -68,6 +80,17 @@ class WSC_Sync_Logs_List_Table extends WP_List_Table {
      */
     protected function column_cb( $item ) {
         return sprintf( '<input type="checkbox" name="log_ids[]" value="%d" />', $item->id );
+    }
+
+    /**
+     * ستون پنل فروش
+     */
+    protected function column_vendor( $item ) {
+        $vid = isset( $item->vendor_account_id ) ? (int) $item->vendor_account_id : 1;
+        if ( isset( $this->vendor_map[ $vid ] ) ) {
+            return '<span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; padding:2px 6px; font-size:11px; font-weight:600;">' . esc_html( $this->vendor_map[ $vid ]['label'] ) . '</span>';
+        }
+        return '<span style="color:#64748b; font-size:11px;">#' . $vid . '</span>';
     }
 
     /**
@@ -183,12 +206,23 @@ class WSC_Sync_Logs_List_Table extends WP_List_Table {
         if ( $which !== 'top' ) {
             return;
         }
-        $status_filter = isset( $_REQUEST['status_filter'] ) ? $_REQUEST['status_filter'] : '';
+        $vendor_filter     = isset( $_REQUEST['vendor_id'] ) ? intval( $_REQUEST['vendor_id'] ) : 0;
+        $status_filter     = isset( $_REQUEST['status_filter'] ) ? $_REQUEST['status_filter'] : '';
         $product_id_filter = isset( $_REQUEST['product_id_filter'] ) ? intval( $_REQUEST['product_id_filter'] ) : '';
-        $date_from = isset( $_REQUEST['date_from'] ) ? sanitize_text_field( $_REQUEST['date_from'] ) : '';
-        $date_to   = isset( $_REQUEST['date_to'] ) ? sanitize_text_field( $_REQUEST['date_to'] ) : '';
+        $date_from         = isset( $_REQUEST['date_from'] ) ? sanitize_text_field( $_REQUEST['date_from'] ) : '';
+        $date_to           = isset( $_REQUEST['date_to'] ) ? sanitize_text_field( $_REQUEST['date_to'] ) : '';
         ?>
         <div class="alignleft actions">
+            <?php if ( ! empty( $this->vendor_map ) ) : ?>
+                <select name="vendor_id">
+                    <option value="0"><?php _e( 'همه پنل‌ها', 'woo-snappshop-connector' ); ?></option>
+                    <?php foreach ( $this->vendor_map as $vid => $v ) : ?>
+                        <option value="<?php echo (int) $vid; ?>" <?php selected( $vendor_filter, (int) $vid ); ?>>
+                            <?php echo esc_html( $v['label'] . ' (' . $v['vendor_code'] . ')' ); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
             <select name="status_filter">
                 <option value=""><?php _e( 'همه وضعیت‌ها', 'woo-snappshop-connector' ); ?></option>
                 <option value="success" <?php selected( $status_filter, 'success' ); ?>><?php _e( 'موفق', 'woo-snappshop-connector' ); ?></option>
@@ -202,7 +236,7 @@ class WSC_Sync_Logs_List_Table extends WP_List_Table {
             <input type="text" name="date_to" placeholder="<?php esc_attr_e( 'تا تاریخ (YYYY-MM-DD)', 'woo-snappshop-connector' ); ?>" value="<?php echo esc_attr( $date_to ); ?>" style="width:150px;" />
 
             <?php submit_button( __( 'فیلتر', 'woo-snappshop-connector' ), 'button', 'filter_action', false ); ?>
-            <a href="<?php echo esc_url( remove_query_arg( array( 'status_filter', 'product_id_filter', 'date_from', 'date_to', 'paged' ) ) ); ?>" class="button"><?php _e( 'پاک کردن فیلترها', 'woo-snappshop-connector' ); ?></a>
+            <a href="<?php echo esc_url( remove_query_arg( array( 'vendor_id', 'status_filter', 'product_id_filter', 'date_from', 'date_to', 'paged' ) ) ); ?>" class="button"><?php _e( 'پاک کردن فیلترها', 'woo-snappshop-connector' ); ?></a>
         </div>
         <?php
     }
@@ -217,6 +251,9 @@ class WSC_Sync_Logs_List_Table extends WP_List_Table {
         // دریافت فیلترها از REQUEST
         $filters = array();
 
+        if ( isset( $_REQUEST['vendor_id'] ) && intval( $_REQUEST['vendor_id'] ) > 0 ) {
+            $filters['vendor_account_id'] = intval( $_REQUEST['vendor_id'] );
+        }
         if ( isset( $_REQUEST['status_filter'] ) && ! empty( $_REQUEST['status_filter'] ) ) {
             $filters['status'] = sanitize_text_field( $_REQUEST['status_filter'] );
         }

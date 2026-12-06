@@ -49,12 +49,21 @@ class WSC_Manual_Sync_Page {
             wp_die( __( 'شما دسترسی کافی ندارید.', 'woo-snappshop-connector' ) );
         }
 
+        $vendor_id = isset( $_REQUEST['vendor_id'] ) ? (int) $_REQUEST['vendor_id'] : 0;
+        $active_vendor = ( $vendor_id > 0 && class_exists( 'WSC_Vendor_Repository' ) ) ? ( new WSC_Vendor_Repository() )->get_by_id( $vendor_id ) : null;
         $this->table = new WSC_Products_List_Table();
         $this->table->prepare_items();
 
         ?>
         <div class="wrap">
-            <h1><?php _e( 'همگام‌سازی دستی محصولات با اسنپ شاپ', 'woo-snappshop-connector' ); ?></h1>
+            <h1>
+                <?php _e( 'همگام‌سازی دستی محصولات با اسنپ شاپ', 'woo-snappshop-connector' ); ?>
+                <?php if ( $active_vendor ) : ?>
+                    <span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:600; vertical-align:middle;">
+                        <?php echo esc_html( $active_vendor['label'] . ' (' . $active_vendor['vendor_code'] . ')' ); ?>
+                    </span>
+                <?php endif; ?>
+            </h1>
             
             <div class="tablenav top">
                 <div class="alignleft actions">

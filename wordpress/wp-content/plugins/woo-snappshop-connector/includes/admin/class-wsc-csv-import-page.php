@@ -38,6 +38,24 @@ class WSC_CSV_Import_Page {
 				<?php wp_nonce_field( 'wsc_csv_import' ); ?>
 				
 				<table class="form-table">
+					<?php
+						$v_repo  = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+						$vendors = $v_repo ? $v_repo->get_all( false ) : array();
+					?>
+					<?php if ( ! empty( $vendors ) ) : ?>
+					<tr class="form-field">
+						<th scope="row"><label for="wsc_csv_vendor_id"><?php _e( 'پنل فروش مقصد', 'woo-snappshop-connector' ); ?></label></th>
+						<td>
+							<select name="vendor_account_id" id="wsc_csv_vendor_id">
+								<?php foreach ( $vendors as $v ) : ?>
+									<option value="<?php echo (int) $v['id']; ?>">
+										<?php echo esc_html( $v['label'] . ' (' . $v['vendor_code'] . ')' ); ?>
+									</option>
+								<?php endforeach; ?>
+							</select>
+						</td>
+					</tr>
+					<?php endif; ?>
 					<tr class="form-field">
 						<th scope="row"><label for="competitor_csv"><?php _e( 'فایل CSV', 'woo-snappshop-connector' ); ?></label></th>
 						<td><input type="file" name="competitor_csv" id="competitor_csv" accept=".csv" required /></td>
@@ -92,6 +110,11 @@ class WSC_CSV_Import_Page {
 			return new WP_Error( 'csv_column_error', __( 'ستون‌های مورد نیاز ("کد فروشنده" یا "قیمت بای باکس" / "قیمت مرجع") در فایل CSV یافت نشد.', 'woo-snappshop-connector' ) );
 		}
 
+		$target_vid   = isset( $_POST['vendor_account_id'] ) ? max( 1, (int) $_POST['vendor_account_id'] ) : 1;
+		$now_mysql    = current_time( 'mysql' );
+		global $wpdb;
+		$map_table    = $wpdb->prefix . ( defined( 'WSC_MAPPING_TABLE' ) ? WSC_MAPPING_TABLE : 'wsc_snappshop_mapping' );
+
 		// خواندن ردیف به ردیف
 		while ( ( $row = fgetcsv( $handle ) ) !== false ) {
 			$sku = isset( $row[ $sku_index ] ) ? trim( $row[ $sku_index ] ) : '';
@@ -101,12 +124,28 @@ class WSC_CSV_Import_Page {
 				continue; // رد کردن ردیف‌های نامعتبر
 			}
 
+			// به‌روزرسانی قیمت بای باکس در جدول نگاشت مخصوص پنل انتخابی
+			$wpdb->update(
+				$map_table,
+				array(
+					'buy_box_price'      => (int) $lowest_price,
+					'buy_box_updated_at' => $now_mysql,
+				),
+				array(
+					'vendor_account_id' => $target_vid,
+					'wc_variation_sku'  => $sku,
+				),
+				array( '%d', '%s' ),
+				array( '%d', '%s' )
+			);
+
 			// پیدا کردن محصول یا متغیر بر اساس SKU
 			$product_id = wc_get_product_id_by_sku( $sku );
 			
 			if ( $product_id > 0 ) {
-				// ذخیره قیمت بای باکس به عنوان متادیتا
-				update_post_meta( $product_id, '_competitor_lowest_price', (int) $lowest_price );
+				// ذخیره قیمت بای باکس به عنوان متادیتا (با تفکیک پنل برای پنل‌های فرعی)
+				$meta_key = ( $target_vid === 1 ) ? '_competitor_lowest_price' : '_competitor_lowest_price_' . $target_vid;
+				update_post_meta( $product_id, $meta_key, (int) $lowest_price );
 				$updated_rows++;
 			} else {
 				// لاگ: 'CSV Import: SKU not found in WooCommerce: ' . $sku

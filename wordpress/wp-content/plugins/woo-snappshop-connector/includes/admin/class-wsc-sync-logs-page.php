@@ -49,13 +49,14 @@ class WSC_Sync_Logs_Page {
             wp_die( __( 'شما دسترسی کافی ندارید.', 'woo-snappshop-connector' ) );
         }
 
+        $vendor_id = isset( $_REQUEST['vendor_id'] ) ? intval( $_REQUEST['vendor_id'] ) : 0;
         $this->table = new WSC_Sync_Logs_List_Table();
         $this->table->prepare_items();
 
         ?>
         <div class="wrap">
             <h1><?php _e( 'گزارش همگام‌سازی با اسنپ شاپ', 'woo-snappshop-connector' ); ?></h1>
-            <?php $this->render_stats(); ?>
+            <?php $this->render_stats( $vendor_id ); ?>
             <form method="get">
                 <input type="hidden" name="page" value="wsc-sync-logs" />
                 <?php
@@ -67,12 +68,12 @@ class WSC_Sync_Logs_Page {
         <?php
     }
 
-    private function render_stats() {
+    private function render_stats( $vendor_id = 0 ) {
         $log_repo = new WSC_Sync_Log_Repository();
-        $stats = $log_repo->get_stats();
+        $stats = $log_repo->get_stats( $vendor_id );
         ?>
         <div class="wsc-stats" style="margin: 20px 0; padding: 10px; background: #f5f5f5; border-radius: 5px;">
-            <strong><?php _e( 'آمار کلی:', 'woo-snappshop-connector' ); ?></strong>
+            <strong><?php echo $vendor_id > 0 ? sprintf( __( 'آمار پنل #%d:', 'woo-snappshop-connector' ), $vendor_id ) : __( 'آمار کلی (همه پنل‌ها):', 'woo-snappshop-connector' ); ?></strong>
             <?php echo sprintf(
                 __( 'کل: %d | موفق: %d | خطا: %d | خطای دائمی: %d', 'woo-snappshop-connector' ),
                 $stats['total'],

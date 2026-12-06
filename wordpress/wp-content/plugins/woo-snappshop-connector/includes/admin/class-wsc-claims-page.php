@@ -26,7 +26,15 @@ class WSC_Claims_Page {
         global $wpdb;
         $table_name = $wpdb->prefix . 'wsc_snapp_orders';
 
+        $v_repo     = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        $vendors    = $v_repo ? $v_repo->get_all( false ) : array();
+        $vendor_map = array();
+        foreach ( $vendors as $v ) {
+            $vendor_map[ (int) $v['id'] ] = $v;
+        }
+
         // دریافت فیلترها
+        $vendor_id     = isset( $_GET['vendor_id'] ) ? (int) $_GET['vendor_id'] : 0;
         $status_filter = isset( $_GET['claim_status'] ) ? sanitize_text_field( $_GET['claim_status'] ) : '';
         $search = isset( $_GET['s'] ) ? sanitize_text_field( trim( $_GET['s'] ) ) : '';
         $page = isset( $_GET['paged'] ) ? max( 1, intval( $_GET['paged'] ) ) : 1;
@@ -36,6 +44,11 @@ class WSC_Claims_Page {
         // ساخت کوئری
         $where = " WHERE is_damaged = 1 ";
         $params = array();
+
+        if ( $vendor_id > 0 ) {
+            $where .= " AND vendor_account_id = %d ";
+            $params[] = $vendor_id;
+        }
 
         if ( ! empty( $status_filter ) ) {
             $where .= " AND claim_status = %s ";
@@ -61,6 +74,10 @@ class WSC_Claims_Page {
         $items = $wpdb->get_results( $wpdb->prepare( $query_sql, $fetch_params ) );
 
         // آمار کارت‌های بالای صفحه
+        $stats_where = "WHERE is_damaged = 1";
+        if ( $vendor_id > 0 ) {
+            $stats_where .= $wpdb->prepare( " AND vendor_account_id = %d", $vendor_id );
+        }
         $stats = $wpdb->get_row( "
             SELECT 
                 COUNT(*) AS total_claims,
@@ -71,7 +88,7 @@ class WSC_Claims_Page {
                 SUM(CASE WHEN claim_status IN ('pending_snapp', 'needs_followup') THEN claim_amount ELSE 0 END) AS pending_amount,
                 SUM(CASE WHEN claim_status = 'settled' THEN claim_amount ELSE 0 END) AS settled_amount
             FROM {$table_name}
-            WHERE is_damaged = 1
+            {$stats_where}
         " );
 
         $total_claims       = (int) ( $stats->total_claims ?? 0 );
@@ -124,6 +141,16 @@ class WSC_Claims_Page {
                 <input type="hidden" name="page" value="wsc-claims" />
                 <div class="tablenav top" style="display: flex; justify-content: space-between; align-items: center; margin: 15px 0;">
                     <div class="alignleft actions">
+                        <?php if ( ! empty( $vendors ) ) : ?>
+                            <select name="vendor_id">
+                                <option value="0"><?php _e( 'همه پنل‌ها', 'woo-snappshop-connector' ); ?></option>
+                                <?php foreach ( $vendors as $v ) : ?>
+                                    <option value="<?php echo (int) $v['id']; ?>" <?php selected( $vendor_id, (int) $v['id'] ); ?>>
+                                        <?php echo esc_html( $v['label'] . ' (' . $v['vendor_code'] . ')' ); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        <?php endif; ?>
                         <select name="claim_status">
                             <option value=""><?php _e( 'همه وضعیت‌های خسارت', 'woo-snappshop-connector' ); ?></option>
                             <option value="pending_snapp" <?php selected( $status_filter, 'pending_snapp' ); ?>><?php _e( 'در انتظار بررسی اسنپ', 'woo-snappshop-connector' ); ?></option>
@@ -134,7 +161,7 @@ class WSC_Claims_Page {
                         </select>
                         <input type="search" name="s" value="<?php echo esc_attr( $search ); ?>" placeholder="<?php _e( 'جستجوی شماره سفارش، تیکت یا SKU...', 'woo-snappshop-connector' ); ?>" style="width:220px;" />
                         <?php submit_button( __( 'فیلتر و جستجو', 'woo-snappshop-connector' ), 'button', false, false ); ?>
-                        <?php if ( ! empty( $status_filter ) || ! empty( $search ) ) : ?>
+                        <?php if ( $vendor_id > 0 || ! empty( $status_filter ) || ! empty( $search ) ) : ?>
                             <a href="<?php echo admin_url( 'admin.php?page=wsc-claims' ); ?>" class="button"><?php _e( 'پاکسازی فیلترها', 'woo-snappshop-connector' ); ?></a>
                         <?php endif; ?>
                     </div>
@@ -146,6 +173,7 @@ class WSC_Claims_Page {
                 <thead>
                     <tr>
                         <th style="width: 110px;"><?php _e( 'شماره سفارش', 'woo-snappshop-connector' ); ?></th>
+                        <th style="width: 100px;"><?php _e( 'پنل فروش', 'woo-snappshop-connector' ); ?></th>
                         <th style="width: 140px;"><?php _e( 'کالا و SKU', 'woo-snappshop-connector' ); ?></th>
                         <th><?php _e( 'علت خرابی / توضیحات', 'woo-snappshop-connector' ); ?></th>
                         <th style="width: 110px;"><?php _e( 'شماره تیکت اسنپ', 'woo-snappshop-connector' ); ?></th>
@@ -157,7 +185,7 @@ class WSC_Claims_Page {
                 <tbody>
                     <?php if ( empty( $items ) ) : ?>
                         <tr>
-                            <td colspan="7" style="text-align: center; padding: 25px;">
+                            <td colspan="8" style="text-align: center; padding: 25px;">
                                 <?php _e( 'هیچ پرونده خسارت یا کالای معیوبی با این مشخصات یافت نشد.', 'woo-snappshop-connector' ); ?>
                             </td>
                         </tr>
@@ -195,12 +223,21 @@ class WSC_Claims_Page {
                                     break;
                             }
                         ?>
+                        <?php
+                            $row_vid = isset( $row->vendor_account_id ) ? (int) $row->vendor_account_id : 1;
+                            $row_v   = isset( $vendor_map[ $row_vid ] ) ? $vendor_map[ $row_vid ] : null;
+                        ?>
                         <tr id="wsc-claim-row-<?php echo $row->id; ?>">
                             <td>
                                 <strong>#<?php echo esc_html( $row->order_number ); ?></strong><br>
                                 <?php if ( $row->wc_order_id ) : ?>
                                     <a href="<?php echo get_edit_post_link( $row->wc_order_id ); ?>" target="_blank" style="font-size:12px;">ووکامرس #<?php echo $row->wc_order_id; ?></a>
                                 <?php endif; ?>
+                            </td>
+                            <td>
+                                <span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; padding:2px 6px; font-size:11px; font-weight:600;">
+                                    <?php echo $row_v ? esc_html( $row_v['label'] ) : '#' . $row_vid; ?>
+                                </span>
                             </td>
                             <td>
                                 <code><?php echo esc_html( $items_display ); ?></code>
@@ -271,6 +308,7 @@ class WSC_Claims_Page {
                         'current'  => $page,
                         'format'   => '&paged=%#%',
                         'add_args' => array(
+                            'vendor_id'    => $vendor_id > 0 ? $vendor_id : '',
                             'claim_status' => $status_filter,
                             's'            => $search,
                         )

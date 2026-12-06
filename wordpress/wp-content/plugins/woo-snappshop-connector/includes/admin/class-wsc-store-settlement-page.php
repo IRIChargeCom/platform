@@ -95,6 +95,10 @@ class WSC_Store_Settlement_Page {
 
         $v_repo         = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
         $vendors        = $v_repo ? $v_repo->get_all( false ) : array();
+        $vendor_map     = array();
+        foreach ( $vendors as $v ) {
+            $vendor_map[ (int) $v['id'] ] = $v;
+        }
         $vendor_id      = isset( $_GET['vendor_id'] ) ? (int) $_GET['vendor_id'] : 0;
         $active_tab     = isset( $_GET['tab'] ) ? sanitize_text_field( $_GET['tab'] ) : 'pezhvak';
         $settled_filter = isset( $_GET['settled_status'] ) ? sanitize_text_field( $_GET['settled_status'] ) : '';
@@ -245,8 +249,9 @@ class WSC_Store_Settlement_Page {
                     if ( $settled_filter === 'unsettled' && $is_settled ) continue;
 
                     $pezhvak_rows[] = array(
-                        'order_id'       => $ord->id,
-                        'order_number'   => $ord->order_number,
+                        'order_id'          => $ord->id,
+                        'vendor_account_id' => isset( $ord->vendor_account_id ) ? (int) $ord->vendor_account_id : 1,
+                        'order_number'      => $ord->order_number,
                         'wc_order_id'    => $ord->wc_order_id,
                         'order_date'     => $ord->order_date,
                         'sku'            => $sku,
@@ -277,6 +282,7 @@ class WSC_Store_Settlement_Page {
                     $other_total_profit    += $gross_profit;
 
                     $other_rows[] = array(
+                        'vendor_account_id' => isset( $ord->vendor_account_id ) ? (int) $ord->vendor_account_id : 1,
                         'order_number'    => $ord->order_number,
                         'wc_order_id'     => $ord->wc_order_id,
                         'order_date'      => $ord->order_date,
@@ -457,6 +463,11 @@ class WSC_Store_Settlement_Page {
                             <tr id="wsc-settle-row-<?php echo $row['order_id']; ?>">
                                 <td>
                                     <strong>#<?php echo esc_html( $row['order_number'] ); ?></strong>
+                                    <?php
+                                        $rv_id = isset( $row['vendor_account_id'] ) ? (int) $row['vendor_account_id'] : 1;
+                                        $rv    = isset( $vendor_map[ $rv_id ] ) ? $vendor_map[ $rv_id ] : null;
+                                    ?>
+                                    <br><span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; padding:1px 5px; font-size:10px; margin-top:2px;"><?php echo $rv ? esc_html( $rv['label'] ) : '#' . $rv_id; ?></span>
                                     <?php if ( $row['wc_order_id'] ) : ?>
                                         <br><a href="<?php echo get_edit_post_link( $row['wc_order_id'] ); ?>" target="_blank" style="font-size:11px;">ووکامرس #<?php echo $row['wc_order_id']; ?></a>
                                     <?php endif; ?>
@@ -555,6 +566,11 @@ class WSC_Store_Settlement_Page {
                             <tr>
                                 <td>
                                     <strong>#<?php echo esc_html( $row['order_number'] ); ?></strong>
+                                    <?php
+                                        $rv_id = isset( $row['vendor_account_id'] ) ? (int) $row['vendor_account_id'] : 1;
+                                        $rv    = isset( $vendor_map[ $rv_id ] ) ? $vendor_map[ $rv_id ] : null;
+                                    ?>
+                                    <br><span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; padding:1px 5px; font-size:10px; margin-top:2px;"><?php echo $rv ? esc_html( $rv['label'] ) : '#' . $rv_id; ?></span>
                                     <?php if ( $row['wc_order_id'] ) : ?>
                                         <br><a href="<?php echo get_edit_post_link( $row['wc_order_id'] ); ?>" target="_blank" style="font-size:11px;">ووکامرس #<?php echo $row['wc_order_id']; ?></a>
                                     <?php endif; ?>

@@ -17,6 +17,7 @@ if ( ! class_exists( 'WP_List_Table' ) ) {
 class WSC_Orphaned_List_Table extends WP_List_Table {
 
     private $mapping_repo;
+    private $vendor_map = array();
 
     public function __construct() {
         parent::__construct( array(
@@ -26,11 +27,18 @@ class WSC_Orphaned_List_Table extends WP_List_Table {
         ) );
 
         $this->mapping_repo = new WSC_Mapping_Repository();
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo = new WSC_Vendor_Repository();
+            foreach ( $v_repo->get_all( false ) as $v ) {
+                $this->vendor_map[ (int) $v['id'] ] = $v;
+            }
+        }
     }
 
     public function get_columns() {
         return array(
             'cb'                 => '<input type="checkbox" />',
+            'vendor'             => __( 'پنل فروش', 'woo-snappshop-connector' ),
             'snapp_product_name' => __( 'نام محصول (اسنپ)', 'woo-snappshop-connector' ),
             'snapp_shop_id'      => __( 'Snapp ID', 'woo-snappshop-connector' ),
             'wc_variation_sku'   => __( 'SKU', 'woo-snappshop-connector' ),
@@ -49,6 +57,14 @@ class WSC_Orphaned_List_Table extends WP_List_Table {
 
     protected function column_cb( $item ) {
         return sprintf( '<input type="checkbox" name="mapping_ids[]" value="%d" />', $item->id );
+    }
+
+    protected function column_vendor( $item ) {
+        $vid = isset( $item->vendor_account_id ) ? (int) $item->vendor_account_id : 1;
+        if ( isset( $this->vendor_map[ $vid ] ) ) {
+            return '<span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; padding:2px 6px; font-size:11px; font-weight:600;">' . esc_html( $this->vendor_map[ $vid ]['label'] ) . '</span>';
+        }
+        return '<span style="color:#64748b; font-size:11px;">#' . $vid . '</span>';
     }
 
     protected function column_snapp_product_name( $item ) {
@@ -122,8 +138,9 @@ class WSC_Orphaned_List_Table extends WP_List_Table {
 
         $show_ignored = isset( $_REQUEST['show_ignored'] ) && $_REQUEST['show_ignored'] === '1';
         $search       = isset( $_REQUEST['s'] ) ? trim( $_REQUEST['s'] ) : '';
+        $vendor_id    = isset( $_REQUEST['vendor_id'] ) ? (int) $_REQUEST['vendor_id'] : 0;
 
-        $result = $this->mapping_repo->get_orphaned_mappings( $show_ignored, $per_page, $offset, $search );
+        $result = $this->mapping_repo->get_orphaned_mappings( $show_ignored, $per_page, $offset, $search, $vendor_id );
 
         $this->items = array();
         foreach ( $result['items'] as $row ) {
@@ -147,8 +164,19 @@ class WSC_Orphaned_List_Table extends WP_List_Table {
             return;
         }
         $show_ignored = isset( $_REQUEST['show_ignored'] ) && $_REQUEST['show_ignored'] === '1';
+        $vendor_id    = isset( $_REQUEST['vendor_id'] ) ? (int) $_REQUEST['vendor_id'] : 0;
         ?>
-        <div class="alignleft actions wsc-orphaned-filters">
+        <div class="alignleft actions wsc-orphaned-filters" style="display:flex; gap:10px; align-items:center;">
+            <?php if ( ! empty( $this->vendor_map ) ) : ?>
+                <select name="vendor_id" onchange="this.form.submit();">
+                    <option value="0"><?php _e( 'همه پنل‌ها', 'woo-snappshop-connector' ); ?></option>
+                    <?php foreach ( $this->vendor_map as $vid => $v ) : ?>
+                        <option value="<?php echo (int) $vid; ?>" <?php selected( $vendor_id, (int) $vid ); ?>>
+                            <?php echo esc_html( $v['label'] . ' (' . $v['vendor_code'] . ')' ); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
             <label class="wsc-toggle-label">
                 <input type="checkbox" name="show_ignored" value="1"
                     <?php checked( $show_ignored ); ?>

@@ -3,6 +3,11 @@ jQuery(document).ready(function($) {
     const nonce = wsc_ajax.nonce;
     const ajaxUrl = wsc_ajax.ajax_url;
 
+    function getSelectedVendorId() {
+        const $sel = $('#wsc-manual-vendor-select');
+        return $sel.length ? (parseInt($sel.val(), 10) || 0) : 0;
+    }
+
     // تابع کمکی برای استخراج خطاها از پاسخ
     function getErrorsFromResponse(response, maxErrors = 5) {
         let errors = [];
@@ -32,6 +37,7 @@ jQuery(document).ready(function($) {
         e.preventDefault();
         const $btn = $(this);
         const productId = $btn.data('product-id');
+        const vendorId = $btn.data('vendor-id') || getSelectedVendorId();
         if (!productId) return;
 
         $btn.prop('disabled', true).text('در حال همگام‌سازی...');
@@ -39,6 +45,7 @@ jQuery(document).ready(function($) {
         $.post(ajaxUrl, {
             action: 'wsc_sync_single',
             product_id: productId,
+            vendor_account_id: vendorId,
             nonce: nonce
         }, function(response) {
             if (typeof response === 'string') {
@@ -83,6 +90,7 @@ jQuery(document).ready(function($) {
                 $.post(ajaxUrl, {
                     action: 'wsc_sync_batch',
                     product_ids: productIds,
+                    vendor_account_id: getSelectedVendorId(),
                     nonce: nonce
                 }, function(response) {
                     if (typeof response === 'string') {
@@ -136,6 +144,7 @@ jQuery(document).ready(function($) {
                 $.post(ajaxUrl, {
                     action: 'wsc_live_check_batch',
                     product_ids: productIds,
+                    vendor_account_id: getSelectedVendorId(),
                     nonce: nonce
                 }, function(response) {
                     if (typeof response === 'string') {
@@ -205,6 +214,7 @@ jQuery(document).ready(function($) {
 
         $.post(ajaxUrl, {
             action: 'wsc_get_all_mapped_products',
+            vendor_account_id: getSelectedVendorId(),
             nonce: nonce
         }, function(response) {
             if (typeof response === 'string') {
@@ -244,6 +254,7 @@ jQuery(document).ready(function($) {
                     $.post(ajaxUrl, {
                         action: 'wsc_sync_batch',
                         product_ids: chunk,
+                        vendor_account_id: getSelectedVendorId(),
                         nonce: nonce
                     }, function(chunkResponse) {
                         if (typeof chunkResponse === 'string') {
@@ -327,6 +338,7 @@ jQuery(document).ready(function($) {
         e.preventDefault();
         const $btn = $(this);
         const productId = $btn.data('product-id');
+        const vendorId = $btn.data('vendor-id') || getSelectedVendorId();
         if (!productId) return;
 
         $btn.prop('disabled', true).text('در حال بررسی...');
@@ -334,6 +346,7 @@ jQuery(document).ready(function($) {
         $.post(ajaxUrl, {
             action: 'wsc_live_check_single',
             product_id: productId,
+            vendor_account_id: vendorId,
             nonce: nonce
         }, function(response) {
             if (typeof response === 'string') {
@@ -373,6 +386,7 @@ jQuery(document).ready(function($) {
 
         $.post(ajaxUrl, {
             action: 'wsc_get_all_mapped_products',
+            vendor_account_id: getSelectedVendorId(),
             nonce: nonce
         }, function(response) {
             if (typeof response === 'string') {
@@ -407,6 +421,7 @@ jQuery(document).ready(function($) {
                     $.post(ajaxUrl, {
                         action: 'wsc_live_check_batch',
                         product_ids: chunk,
+                        vendor_account_id: getSelectedVendorId(),
                         nonce: nonce
                     }, function(chunkResponse) {
                         if (typeof chunkResponse === 'string') {
@@ -470,6 +485,7 @@ jQuery(document).ready(function($) {
 
         $.post(ajaxUrl, {
             action: 'wsc_get_all_mismatched_products',
+            vendor_account_id: getSelectedVendorId(),
             nonce: nonce
         }, function(response) {
             if (typeof response === 'string') {
@@ -509,6 +525,7 @@ jQuery(document).ready(function($) {
                     $.post(ajaxUrl, {
                         action: 'wsc_sync_batch',
                         product_ids: chunk,
+                        vendor_account_id: getSelectedVendorId(),
                         nonce: nonce
                     }, function(chunkResponse) {
                         if (typeof chunkResponse === 'string') {

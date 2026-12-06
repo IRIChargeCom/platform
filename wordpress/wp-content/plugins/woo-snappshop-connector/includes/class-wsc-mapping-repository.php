@@ -466,10 +466,13 @@ class WSC_Mapping_Repository {
      * @param string $search عبارت جستجو
      * @return array ['items' => [...], 'total' => int]
      */
-    public function get_orphaned_mappings( $show_ignored = false, $per_page = 20, $offset = 0, $search = '' ) {
+    public function get_orphaned_mappings( $show_ignored = false, $per_page = 20, $offset = 0, $search = '', $vendor_account_id = 0 ) {
         global $wpdb;
 
         $where = "WHERE wc_product_id = 0";
+        if ( (int) $vendor_account_id > 0 ) {
+            $where .= $wpdb->prepare( " AND vendor_account_id = %d", (int) $vendor_account_id );
+        }
         if ( ! $show_ignored ) {
             $where .= " AND is_ignored = 0";
         }
@@ -520,10 +523,13 @@ class WSC_Mapping_Repository {
      *
      * @return int
      */
-    public function count_orphaned() {
+    public function count_orphaned( $vendor_account_id = 0 ) {
         global $wpdb;
+        $v_sql = (int) $vendor_account_id > 0
+            ? $wpdb->prepare( " AND vendor_account_id = %d", (int) $vendor_account_id )
+            : '';
         return (int) $wpdb->get_var(
-            "SELECT COUNT(*) FROM {$this->table_name} WHERE wc_product_id = 0 AND is_ignored = 0"
+            "SELECT COUNT(*) FROM {$this->table_name} WHERE wc_product_id = 0 AND is_ignored = 0{$v_sql}"
         );
     }
 

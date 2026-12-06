@@ -145,8 +145,9 @@ class WSC_Ajax_Handlers {
         ) );
     }
 
-    error_log('[WSC-AJAX] Before sync_products_bulk | product_count=' . count($product_ids) . ' | mem=' . round(memory_get_usage(true)/1048576, 1) . 'MB');
-    $result = $this->sync_coordinator->sync_products_bulk( $product_ids );
+    $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+    error_log('[WSC-AJAX] Before sync_products_bulk | product_count=' . count($product_ids) . ' | vendor=' . $vendor_id . ' | mem=' . round(memory_get_usage(true)/1048576, 1) . 'MB');
+    $result = $this->sync_coordinator->sync_products_bulk( $product_ids, false, $vendor_id > 0 ? $vendor_id : null );
     error_log('[WSC-AJAX] After sync_products_bulk | mem=' . round(memory_get_usage(true)/1048576, 1) . 'MB');
 
     if ( ! empty( $result['success'] ) ) {
@@ -178,6 +179,7 @@ class WSC_Ajax_Handlers {
         }
 
         $product_id = isset( $_POST['product_id'] ) ? intval( $_POST['product_id'] ) : 0;
+        $vendor_id  = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
 
         if ( ! $product_id ) {
             wp_send_json_error( array(
@@ -185,7 +187,7 @@ class WSC_Ajax_Handlers {
             ) );
         }
 
-        $result = $this->sync_coordinator->sync_product( $product_id );
+        $result = $this->sync_coordinator->sync_products_bulk( array( $product_id ), false, $vendor_id > 0 ? $vendor_id : null );
 
         if ( ! empty( $result['success'] ) ) {
             wp_send_json_success( array(
@@ -205,9 +207,16 @@ class WSC_Ajax_Handlers {
         $this->check_permission_and_nonce();
 
         global $wpdb;
-        $table = $wpdb->prefix . WSC_MAPPING_TABLE;
-
-        $product_ids = $wpdb->get_col( "SELECT DISTINCT wc_product_id FROM {$table} WHERE wc_product_id > 0" );
+        $table     = $wpdb->prefix . WSC_MAPPING_TABLE;
+        $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        if ( $vendor_id > 0 ) {
+            $product_ids = $wpdb->get_col( $wpdb->prepare(
+                "SELECT DISTINCT wc_product_id FROM {$table} WHERE wc_product_id > 0 AND vendor_account_id = %d",
+                $vendor_id
+            ) );
+        } else {
+            $product_ids = $wpdb->get_col( "SELECT DISTINCT wc_product_id FROM {$table} WHERE wc_product_id > 0" );
+        }
 
         if ( empty( $product_ids ) ) {
             wp_send_json_error( array(
@@ -228,14 +237,22 @@ class WSC_Ajax_Handlers {
         $this->check_permission_and_nonce();
 
         global $wpdb;
-        $table = $wpdb->prefix . WSC_MAPPING_TABLE;
+        $table     = $wpdb->prefix . WSC_MAPPING_TABLE;
+        $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        $target_vid = $vendor_id > 0 ? $vendor_id : 1;
+        $v_row     = ( $vendor_id > 0 && class_exists( 'WSC_Vendor_Repository' ) ) ? ( new WSC_Vendor_Repository() )->get_by_id( $vendor_id ) : null;
+        $manual_key = $target_vid === 1 ? '_snappshop_manual_price' : '_snappshop_manual_price_' . $target_vid;
 
         $stock_subquery = "COALESCE((SELECT CAST(meta_value AS SIGNED) FROM {$wpdb->postmeta} WHERE post_id = p.ID AND meta_key = '_stock' LIMIT 1), 0)";
         $price_subquery = "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = p.ID AND meta_key = '_price' LIMIT 1), 0)";
-        $manual_price_subquery = "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = p.ID AND meta_key = '_snappshop_manual_price' LIMIT 1), 0)";
+        $manual_price_subquery = $wpdb->prepare(
+            "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = p.ID AND meta_key = %s LIMIT 1), 0)",
+            $manual_key
+        );
         
-        $default_percent = (float) WSC_Settings::get( 'default_price_percent', 0 );
+        $default_percent = $v_row ? (float) $v_row['default_price_percent'] : (float) WSC_Settings::get( 'default_price_percent', 0 );
         $today           = current_time( 'Y-m-d' );
+        $vendor_filter   = $vendor_id > 0 ? $wpdb->prepare( ' AND wsc_map.vendor_account_id = %d', $vendor_id ) : '';
         
         $base_price_formula = "IF({$manual_price_subquery} > 0, ROUND({$manual_price_subquery}, -2), IF({$default_percent} > 0, ROUND({$price_subquery} * (1 + ({$default_percent} / 100)), -2), ROUND({$price_subquery}, -2)))";
         $expected_price_formula = $wpdb->prepare(
@@ -251,6 +268,7 @@ class WSC_Ajax_Handlers {
               AND p.post_status = 'publish'
               AND wsc_map.snapp_shop_id IS NOT NULL 
               AND wsc_map.snapp_shop_id != ''
+              {$vendor_filter}
               AND (
                   wsc_map.snapp_stock != {$stock_subquery}
                   OR (
@@ -309,7 +327,8 @@ class WSC_Ajax_Handlers {
 
         $this->check_permission_and_nonce();
 
-        $stats = $this->log_repo->get_stats();
+        $vendor_id = isset( $_REQUEST['vendor_account_id'] ) ? (int) $_REQUEST['vendor_account_id'] : 0;
+        $stats     = $this->log_repo->get_stats( $vendor_id );
 
         wp_send_json_success( $stats );
     }
@@ -408,13 +427,14 @@ class WSC_Ajax_Handlers {
         $this->check_permission_and_nonce();
 
         $product_id = isset( $_POST['product_id'] ) ? intval( $_POST['product_id'] ) : 0;
+        $vendor_id  = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
         if ( ! $product_id ) {
             wp_send_json_error( array(
                 'message' => __( 'شناسه محصول معتبر نیست.', 'woo-snappshop-connector' )
             ) );
         }
 
-        $result = $this->live_check_and_update_products( array( $product_id ) );
+        $result = $this->live_check_and_update_products( array( $product_id ), $vendor_id );
 
         if ( $result['success'] ) {
             wp_send_json_success( array(
@@ -436,6 +456,7 @@ class WSC_Ajax_Handlers {
         $product_ids = isset( $_POST['product_ids'] )
             ? array_map( 'intval', (array) $_POST['product_ids'] )
             : array();
+        $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
 
         if ( empty( $product_ids ) ) {
             wp_send_json_error( array(
@@ -443,7 +464,7 @@ class WSC_Ajax_Handlers {
             ) );
         }
 
-        $result = $this->live_check_and_update_products( $product_ids );
+        $result = $this->live_check_and_update_products( $product_ids, $vendor_id );
 
         if ( $result['success'] ) {
             wp_send_json_success( array(
@@ -464,45 +485,51 @@ class WSC_Ajax_Handlers {
      * @param array $product_ids
      * @return array
      */
-    private function live_check_and_update_products( $product_ids ) {
-        $plugin = WSC_Plugin::get_instance();
-        $api_service = $plugin->get_api_service();
+    private function live_check_and_update_products( $product_ids, $target_vendor_id = 0 ) {
+        $plugin       = WSC_Plugin::get_instance();
         $mapping_repo = new WSC_Mapping_Repository();
-        
+        $v_repo       = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        $target_vid   = (int) $target_vendor_id;
+
         $success_count = 0;
-        $failed_count = 0;
-        
+        $failed_count  = 0;
+
         foreach ( $product_ids as $product_id ) {
             $product = wc_get_product( $product_id );
             if ( ! $product ) {
                 $failed_count++;
                 continue;
             }
-            
+
             $sku = $product->get_sku();
             if ( empty( $sku ) ) {
                 $failed_count++;
                 continue;
             }
-            
-            // دریافت Snapp IDهای مربوط به این SKU
-            $snapp_ids = $mapping_repo->get_snapp_ids_for_sku( $sku );
-            if ( empty( $snapp_ids ) ) {
+
+            // دریافت Snapp IDهای مربوط به این SKU (با فیلتر پنل در صورت انتخاب)
+            $by_sku   = $mapping_repo->get_mappings_for_skus( array( $sku ), $target_vid > 0 ? $target_vid : null );
+            $mappings = isset( $by_sku[ $sku ] ) ? $by_sku[ $sku ] : array();
+            if ( empty( $mappings ) ) {
                 $failed_count++;
                 continue;
             }
-            
-            $item_success = false;
-            $live_stock = 0;
-            $live_price = 0;
-            
-            foreach ( $snapp_ids as $snapp_id ) {
-                // دریافت جزئیات محصول از API اسنپ‌شاپ
-                $api_res = $api_service->get_product_details( $snapp_id );
+
+            $item_success    = false;
+            $primary_stock   = null;
+            $primary_price   = null;
+            $primary_map_row = null;
+            $primary_vid     = 1;
+
+            foreach ( $mappings as $m ) {
+                $snapp_id    = $m['snapp_shop_id'];
+                $map_vid     = isset( $m['vendor_account_id'] ) ? max( 1, (int) $m['vendor_account_id'] ) : 1;
+                $api_service = $plugin->get_api_service( $map_vid );
+                $api_res     = $api_service->get_product_details( $snapp_id );
                 if ( is_wp_error( $api_res ) ) {
                     continue;
                 }
-                
+
                 $data = isset( $api_res['data'] ) && is_array( $api_res['data'] ) ? $api_res['data'] : null;
                 if ( ! $data ) {
                     continue;
@@ -511,45 +538,42 @@ class WSC_Ajax_Handlers {
                 if ( empty( $data['id'] ) ) {
                     $data['id'] = $snapp_id;
                 }
-                $ingested = $mapping_repo->ingest_api_product_item( $data, false );
+                $ingested = $mapping_repo->ingest_api_product_item( $data, false, $map_vid );
                 if ( $ingested ) {
-                    $live_stock   = $ingested['stock'];
-                    $live_price   = $ingested['price'];
                     $item_success = true;
+                    if ( $primary_stock === null || $map_vid === $target_vid || $map_vid === 1 ) {
+                        $primary_stock   = $ingested['stock'];
+                        $primary_price   = $ingested['price'];
+                        $primary_map_row = $mapping_repo->get_by_snapp_id( $snapp_id );
+                        $primary_vid     = $map_vid;
+                    }
                 }
             }
-            
-            if ( $item_success ) {
-                // بروزرسانی موجودی و قیمت ووکامرس بر اساس مقادیر لایو اسنپ (منبع حقیقت)
-                // توجه: قیمت ووکامرس باید معکوس درصد افزایش سراسری (و در صورت فعال بودن، افزایش قیمت تخفیف) باشد تا قیمت اصلی حفظ شود
-                $base_live_price = $live_price;
-                $map_row = ! empty( $snapp_ids ) ? $mapping_repo->get_by_snapp_id( $snapp_ids[0] ) : null;
-                if ( $map_row && ! empty( $map_row->discount_enabled ) && ! empty( $map_row->discount_price_markup_percent ) && (float) $map_row->discount_price_markup_percent > 0 ) {
-                    $base_live_price = round( $base_live_price / ( 1 + ( (float) $map_row->discount_price_markup_percent / 100 ) ) );
+
+            if ( $item_success && $primary_stock !== null ) {
+                // بروزرسانی موجودی و قیمت ووکامرس از پنل اصلی (یا پنل انتخابی)
+                $base_live_price = $primary_price;
+                if ( $primary_map_row && ! empty( $primary_map_row->discount_enabled ) && ! empty( $primary_map_row->discount_price_markup_percent ) && (float) $primary_map_row->discount_price_markup_percent > 0 ) {
+                    $base_live_price = round( $base_live_price / ( 1 + ( (float) $primary_map_row->discount_price_markup_percent / 100 ) ) );
                 }
-                $default_percent = (float) WSC_Settings::get( 'default_price_percent', 0 );
+                $v_cfg           = $v_repo ? $v_repo->get_by_id( $primary_vid ) : null;
+                $default_percent = $v_cfg ? (float) $v_cfg['default_price_percent'] : (float) WSC_Settings::get( 'default_price_percent', 0 );
                 if ( $default_percent > 0 ) {
                     $woo_price = round( $base_live_price / ( 1 + ( $default_percent / 100 ) ) );
                 } else {
                     $woo_price = $base_live_price;
                 }
-                
-                // غیرفعال کردن موقت هوک‌های محصول برای جلوگیری از همگام‌سازی بیهوده در زمان بروزرسانی دستی از اسنپ
+
                 if ( ! defined( 'DOING_WSC_SYNC' ) ) {
                     define( 'DOING_WSC_SYNC', true );
                 }
-                
-                // بروزرسانی موجودی
-                $product->set_stock_quantity( $live_stock );
-                
-                // بروزرسانی قیمت
-                if ( $woo_price > 0 ) {
+
+                $product->set_stock_quantity( $primary_stock );
+                if ( $woo_price > 0 && ( $target_vid === 0 || $primary_vid === 1 ) ) {
                     $product->set_regular_price( $woo_price );
                     $product->set_price( $woo_price );
                 }
-                
                 $product->save();
-                
                 $success_count++;
             } else {
                 $failed_count++;
@@ -759,8 +783,9 @@ class WSC_Ajax_Handlers {
             wp_send_json_error( array( 'message' => __( 'خطای امنیتی. لطفاً صفحه را مجدداً بارگذاری کنید.', 'woo-snappshop-connector' ) ) );
         }
 
-        $plugin = WSC_Plugin::get_instance();
-        $api_service = $plugin->get_api_service();
+        $plugin      = WSC_Plugin::get_instance();
+        $req_vid     = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        $api_service = $plugin->get_api_service( $req_vid > 0 ? $req_vid : null );
 
         if ( ! method_exists( $api_service, 'get_orders_list' ) ) {
             wp_send_json_error( array( 'message' => __( 'خطا: متد get_orders_list در کلاس API یافت نشد. لطفاً مطمئن شوید فایل includes/class-wsc-api-service.php را به درستی آپلود کرده‌اید.', 'woo-snappshop-connector' ) ) );

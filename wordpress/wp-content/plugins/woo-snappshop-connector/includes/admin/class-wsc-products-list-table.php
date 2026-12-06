@@ -37,6 +37,16 @@ class WSC_Products_List_Table extends WP_List_Table {
     private $fbs_inventory = array();
 
     /**
+     * @var int پنل فیلترشده (0 = همه پنل‌ها)
+     */
+    private $vendor_id = 0;
+
+    /**
+     * @var array اطلاعات پنل‌ها بر اساس ID
+     */
+    private $vendor_map = array();
+
+    /**
      * Constructor
      */
     public function __construct() {
@@ -49,14 +59,33 @@ class WSC_Products_List_Table extends WP_List_Table {
         $plugin = WSC_Plugin::get_instance();
         $this->mapping_repo   = new WSC_Mapping_Repository();
         $this->product_manager = $plugin->get_product_manager();
+        $this->vendor_id      = isset( $_REQUEST['vendor_id'] ) ? (int) $_REQUEST['vendor_id'] : 0;
+
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo = new WSC_Vendor_Repository();
+            foreach ( $v_repo->get_all( false ) as $v ) {
+                $this->vendor_map[ (int) $v['id'] ] = $v;
+            }
+        }
     }
 
     /**
-     * دریافت Snapp ID با کش (جلوگیری از query تکراری)
+     * دریافت Snapp ID با کش (بر اساس پنل فیلترشده)
      */
     private function get_cached_snapp_ids( $sku ) {
         if ( ! isset( $this->snapp_ids_cache[ $sku ] ) ) {
-            $this->snapp_ids_cache[ $sku ] = $this->mapping_repo->get_snapp_ids_for_sku( $sku );
+            if ( $this->vendor_id > 0 ) {
+                $by_sku = $this->mapping_repo->get_mappings_for_skus( array( $sku ), $this->vendor_id );
+                $ids    = array();
+                if ( ! empty( $by_sku[ $sku ] ) ) {
+                    foreach ( $by_sku[ $sku ] as $m ) {
+                        $ids[] = $m['snapp_shop_id'];
+                    }
+                }
+                $this->snapp_ids_cache[ $sku ] = $ids;
+            } else {
+                $this->snapp_ids_cache[ $sku ] = $this->mapping_repo->get_snapp_ids_for_sku( $sku );
+            }
         }
         return $this->snapp_ids_cache[ $sku ];
     }
@@ -119,9 +148,21 @@ class WSC_Products_List_Table extends WP_List_Table {
     }
 
     /**
-     * ستون Snapp ID (با کش)
+     * ستون Snapp ID (با برچسب پنل)
      */
     protected function column_snapp_ids( $item ) {
+        if ( ! empty( $item['mappings'] ) ) {
+            $parts = array();
+            foreach ( $item['mappings'] as $map ) {
+                $vid   = isset( $map['vendor_account_id'] ) ? (int) $map['vendor_account_id'] : 1;
+                $v_lbl = isset( $this->vendor_map[ $vid ] ) ? $this->vendor_map[ $vid ]['label'] : '#' . $vid;
+                $prefix = ( count( $this->vendor_map ) > 1 && $this->vendor_id === 0 )
+                    ? '<span style="font-size:10px; color:#1d4ed8; font-weight:600;">[' . esc_html( $v_lbl ) . ']</span> '
+                    : '';
+                $parts[] = $prefix . '<code>' . esc_html( $map['snapp_shop_id'] ) . '</code>';
+            }
+            return implode( '<br>', $parts );
+        }
         $snapp_ids = $this->get_cached_snapp_ids( $item['sku'] );
         if ( empty( $snapp_ids ) ) {
             return '<span style="color:orange;">' . __( 'بدون Snapp ID', 'woo-snappshop-connector' ) . '</span>';
@@ -130,31 +171,58 @@ class WSC_Products_List_Table extends WP_List_Table {
     }
 
     /**
+     * محاسبه قیمت پایه مورد انتظار یک پنل برای مقایسه
+     */
+    private function get_expected_vendor_base_price( $item, $vid ) {
+        $vid        = max( 1, (int) $vid );
+        $manual_val = get_post_meta( $item['ID'], '_snappshop_manual_price_' . $vid, true );
+        if ( ( empty( $manual_val ) || ! is_numeric( $manual_val ) || $manual_val <= 0 ) && $vid === 1 ) {
+            $manual_val = get_post_meta( $item['ID'], '_snappshop_manual_price', true );
+        }
+        if ( ! empty( $manual_val ) && is_numeric( $manual_val ) && $manual_val > 0 ) {
+            return (int) round( floatval( $manual_val ), -2 );
+        }
+        $pct = isset( $this->vendor_map[ $vid ] )
+            ? (float) $this->vendor_map[ $vid ]['default_price_percent']
+            : (float) WSC_Settings::get( 'default_price_percent', 0 );
+        $raw_price = isset( $item['raw_price'] ) ? (float) $item['raw_price'] : (float) $item['price'];
+        if ( $pct > 0 ) {
+            return (int) round( $raw_price * ( 1 + ( $pct / 100 ) ), -2 );
+        }
+        return (int) round( $raw_price, -2 );
+    }
+
+    /**
      * ستون قیمت
      */
     protected function column_price( $item ) {
         $woo_price = $item['price'];
-        $output = '<div><strong>' . __( 'ووکامرس:', 'woo-snappshop-connector' ) . '</strong> ' . wc_price( $woo_price ) . '</div>';
+        $output = '<div><strong>' . __( 'ووکامرس (پنل اصلی):', 'woo-snappshop-connector' ) . '</strong> ' . wc_price( $woo_price ) . '</div>';
         
         if ( ! empty( $item['mappings'] ) ) {
             $snapp_prices = array();
             $today = current_time( 'Y-m-d' );
             foreach ( $item['mappings'] as $map ) {
-                $snapp_price = $map['snapp_price'];
-                $expected_price = (int) $woo_price;
+                $vid            = isset( $map['vendor_account_id'] ) ? (int) $map['vendor_account_id'] : 1;
+                $v_lbl          = isset( $this->vendor_map[ $vid ] ) ? $this->vendor_map[ $vid ]['label'] : '#' . $vid;
+                $snapp_price    = $map['snapp_price'];
+                $expected_price = $this->get_expected_vendor_base_price( $item, $vid );
                 $has_active_discount = ! empty( $map['discount_enabled'] ) && ! empty( $map['special_price'] ) && ( empty( $map['special_price_end_at'] ) || $map['special_price_end_at'] >= $today );
                 if ( $has_active_discount && ! empty( $map['discount_price_markup_percent'] ) && (float) $map['discount_price_markup_percent'] > 0 ) {
-                    $expected_price = (int) round( $woo_price * ( 1 + ( (float) $map['discount_price_markup_percent'] / 100 ) ) );
+                    $expected_price = (int) round( $expected_price * ( 1 + ( (float) $map['discount_price_markup_percent'] / 100 ) ) );
                 }
                 $has_mismatch = ( (int) $snapp_price !== $expected_price );
                 $style = $has_mismatch ? 'color: #d63638; font-weight: bold; background-color: #fcf0f1; padding: 2px 6px; border-radius: 4px; display: inline-block;' : '';
-                $price_html = '<span style="' . $style . '">' . wc_price( $snapp_price ) . '</span>';
+                $v_tag = ( count( $this->vendor_map ) > 1 && $this->vendor_id === 0 )
+                    ? '<span style="color:#1d4ed8; font-weight:600;">[' . esc_html( $v_lbl ) . ']</span> '
+                    : '';
+                $price_html = $v_tag . '<span style="' . $style . '" title="' . esc_attr( 'مورد انتظار: ' . number_format_i18n( $expected_price ) ) . '">' . wc_price( $snapp_price ) . '</span>';
                 if ( $has_active_discount ) {
                     $price_html .= ' <span style="color:#047857; background:#ecfdf5; border:1px solid #a7f3d0; padding:1px 5px; border-radius:3px; font-size:10px; display:inline-block;">' . sprintf( __( 'تخفیف: %s', 'woo-snappshop-connector' ), wc_price( $map['special_price'] ) ) . '</span>';
                 }
                 $snapp_prices[] = $price_html;
             }
-            $output .= '<div style="margin-top: 4px; font-size: 11px; color: #666;"><strong>' . __( 'اسنپ:', 'woo-snappshop-connector' ) . '</strong> ' . implode( ', ', $snapp_prices ) . '</div>';
+            $output .= '<div style="margin-top: 4px; font-size: 11px; color: #666;"><strong>' . __( 'اسنپ:', 'woo-snappshop-connector' ) . '</strong><br>' . implode( '<br>', $snapp_prices ) . '</div>';
         }
         return $output;
     }
@@ -182,6 +250,8 @@ class WSC_Products_List_Table extends WP_List_Table {
         if ( ! empty( $item['mappings'] ) ) {
             $snapp_stocks = array();
             foreach ( $item['mappings'] as $map ) {
+                $vid         = isset( $map['vendor_account_id'] ) ? (int) $map['vendor_account_id'] : 1;
+                $v_lbl       = isset( $this->vendor_map[ $vid ] ) ? $this->vendor_map[ $vid ]['label'] : '#' . $vid;
                 $snapp_stock = $map['snapp_stock'];
                 
                 if ( $has_fbs ) {
@@ -191,9 +261,12 @@ class WSC_Products_List_Table extends WP_List_Table {
                     $style = $has_mismatch ? 'color: #d63638; font-weight: bold; background-color: #fcf0f1; padding: 2px 6px; border-radius: 4px; display: inline-block;' : '';
                 }
                 
-                $snapp_stocks[] = '<span style="' . $style . '">' . (int) $snapp_stock . '</span>';
+                $v_tag = ( count( $this->vendor_map ) > 1 && $this->vendor_id === 0 )
+                    ? '<span style="color:#1d4ed8; font-weight:600;">[' . esc_html( $v_lbl ) . ']</span> '
+                    : '';
+                $snapp_stocks[] = $v_tag . '<span style="' . $style . '">' . (int) $snapp_stock . '</span>';
             }
-            $output .= '<div style="margin-top: 4px; font-size: 11px; color: #666;"><strong>' . __( 'اسنپ:', 'woo-snappshop-connector' ) . '</strong> ' . implode( ', ', $snapp_stocks ) . '</div>';
+            $output .= '<div style="margin-top: 4px; font-size: 11px; color: #666;"><strong>' . __( 'اسنپ:', 'woo-snappshop-connector' ) . '</strong><br>' . implode( '<br>', $snapp_stocks ) . '</div>';
         }
         return $output;
     }
@@ -216,13 +289,14 @@ class WSC_Products_List_Table extends WP_List_Table {
      * دکمه همگام‌سازی تکی
      */
     protected function column_sync_button( $item ) {
-        $snapp_ids = $this->get_cached_snapp_ids( $item['sku'] );
-        $disabled = empty( $snapp_ids ) ? 'disabled' : '';
+        $snapp_ids   = $this->get_cached_snapp_ids( $item['sku'] );
+        $disabled    = empty( $snapp_ids ) ? 'disabled' : '';
         $button_text = empty( $snapp_ids ) ? __( 'بدون Snapp ID', 'woo-snappshop-connector' ) : __( 'همگام‌سازی با اسنپ', 'woo-snappshop-connector' );
         
         $sync_btn = sprintf(
-            '<button type="button" class="button button-primary wsc-sync-single" data-product-id="%d" %s>%s</button>',
+            '<button type="button" class="button button-primary wsc-sync-single" data-product-id="%d" data-vendor-id="%d" %s>%s</button>',
             esc_attr( $item['ID'] ),
+            (int) $this->vendor_id,
             $disabled,
             esc_html( $button_text )
         );
@@ -230,8 +304,9 @@ class WSC_Products_List_Table extends WP_List_Table {
         $live_check_btn = '';
         if ( ! empty( $snapp_ids ) ) {
             $live_check_btn = sprintf(
-                '<button type="button" class="button wsc-live-check-single" data-product-id="%d" style="margin-right: 4px; background: #e0f2fe; color: #0369a1; border-color: #bae6fd;">%s</button>',
+                '<button type="button" class="button wsc-live-check-single" data-product-id="%d" data-vendor-id="%d" style="margin-right: 4px; background: #e0f2fe; color: #0369a1; border-color: #bae6fd;">%s</button>',
                 esc_attr( $item['ID'] ),
+                (int) $this->vendor_id,
                 __( 'بررسی لایو اسنپ', 'woo-snappshop-connector' )
             );
         }
@@ -266,6 +341,16 @@ class WSC_Products_List_Table extends WP_List_Table {
         $filter_status = isset( $_REQUEST['filter_status'] ) ? $_REQUEST['filter_status'] : 'has_snapp';
         ?>
         <div class="alignleft actions">
+            <?php if ( ! empty( $this->vendor_map ) ) : ?>
+                <select name="vendor_id" id="wsc-manual-vendor-select" onchange="this.form.submit();" style="font-weight:600; color:#1e3a8a;">
+                    <option value="0"><?php _e( 'همه پنل‌های فعال', 'woo-snappshop-connector' ); ?></option>
+                    <?php foreach ( $this->vendor_map as $vid => $v ) : ?>
+                        <option value="<?php echo (int) $vid; ?>" <?php selected( $this->vendor_id, (int) $vid ); ?>>
+                            <?php echo esc_html( $v['label'] . ' (' . $v['vendor_code'] . ')' ); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
             <select name="filter_status">
                 <option value="all" <?php selected( $filter_status, 'all' ); ?>><?php _e( 'همه محصولات', 'woo-snappshop-connector' ); ?></option>
                 <option value="has_snapp" <?php selected( $filter_status, 'has_snapp' ); ?>><?php _e( 'دارای Snapp ID', 'woo-snappshop-connector' ); ?></option>
@@ -285,7 +370,14 @@ class WSC_Products_List_Table extends WP_List_Table {
 
     public function filter_join_mappings( $join ) {
         global $wpdb;
-        $join .= " LEFT JOIN {$wpdb->prefix}wsc_snappshop_mapping AS wsc_map ON {$wpdb->posts}.ID = wsc_map.wc_product_id";
+        if ( $this->vendor_id > 0 ) {
+            $join .= $wpdb->prepare(
+                " LEFT JOIN {$wpdb->prefix}wsc_snappshop_mapping AS wsc_map ON {$wpdb->posts}.ID = wsc_map.wc_product_id AND wsc_map.vendor_account_id = %d",
+                $this->vendor_id
+            );
+        } else {
+            $join .= " LEFT JOIN {$wpdb->prefix}wsc_snappshop_mapping AS wsc_map ON {$wpdb->posts}.ID = wsc_map.wc_product_id";
+        }
         return $join;
     }
 
@@ -305,9 +397,16 @@ class WSC_Products_List_Table extends WP_List_Table {
         
         $stock_subquery = "COALESCE((SELECT CAST(meta_value AS SIGNED) FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = '_stock' LIMIT 1), 0)";
         $price_subquery = "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = '_price' LIMIT 1), 0)";
-        $manual_price_subquery = "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = '_snappshop_manual_price' LIMIT 1), 0)";
+        $target_vid = $this->vendor_id > 0 ? $this->vendor_id : 1;
+        $manual_key = $target_vid === 1 ? '_snappshop_manual_price' : '_snappshop_manual_price_' . $target_vid;
+        $manual_price_subquery = $wpdb->prepare(
+            "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s LIMIT 1), 0)",
+            $manual_key
+        );
         
-        $default_percent = (float) WSC_Settings::get( 'default_price_percent', 0 );
+        $default_percent = isset( $this->vendor_map[ $target_vid ] )
+            ? (float) $this->vendor_map[ $target_vid ]['default_price_percent']
+            : (float) WSC_Settings::get( 'default_price_percent', 0 );
         $today           = current_time( 'Y-m-d' );
         
         // فرمول محاسبه قیمت مورد انتظار با احتساب قیمت دستی، درصد سراسری و گرد کردن به نزدیک‌ترین ۱۰۰
@@ -456,18 +555,19 @@ class WSC_Products_List_Table extends WP_List_Table {
             }
 
             $items[] = array(
-                'ID'      => $post->ID,
-                'name'    => $product->get_name(),
-                'sku'     => $sku,
-                'price'   => $this->product_manager->calculate_final_price( $product ),
-                'stock'   => $product->get_stock_quantity(),
+                'ID'        => $post->ID,
+                'name'      => $product->get_name(),
+                'sku'       => $sku,
+                'raw_price' => (float) $product->get_price(),
+                'price'     => $this->product_manager->calculate_final_price( $product ),
+                'stock'     => $product->get_stock_quantity(),
             );
         }
 
         // واکشی دسته‌جمعی نگاشت‌ها و الصاق به آیتم‌ها
         if ( ! empty( $items ) ) {
             $skus = wp_list_pluck( $items, 'sku' );
-            $mappings = $this->mapping_repo->get_mappings_for_skus( $skus );
+            $mappings = $this->mapping_repo->get_mappings_for_skus( $skus, $this->vendor_id > 0 ? $this->vendor_id : null );
             foreach ( $items as &$item ) {
                 $sku = $item['sku'];
                 $item['mappings'] = isset( $mappings[ $sku ] ) ? $mappings[ $sku ] : array();

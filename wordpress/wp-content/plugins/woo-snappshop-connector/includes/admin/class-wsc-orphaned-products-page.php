@@ -19,11 +19,12 @@ class WSC_Orphaned_Products_Page {
         // پردازش Bulk Actions
         $this->process_bulk_actions();
 
+        $vendor_id = isset( $_REQUEST['vendor_id'] ) ? (int) $_REQUEST['vendor_id'] : 0;
         $table = new WSC_Orphaned_List_Table();
         $table->prepare_items();
 
         $mapping_repo = new WSC_Mapping_Repository();
-        $orphaned_count = $mapping_repo->count_orphaned();
+        $orphaned_count = $mapping_repo->count_orphaned( $vendor_id );
 
         ?>
         <div class="wrap wsc-orphaned-wrap">

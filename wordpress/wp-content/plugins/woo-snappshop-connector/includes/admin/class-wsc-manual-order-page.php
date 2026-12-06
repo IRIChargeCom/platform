@@ -53,7 +53,25 @@ class WSC_Manual_Order_Page {
 				</table>
 
 				<h2><?php _e( 'اطلاعات سفارش', 'woo-snappshop-connector' ); ?></h2>
+				<?php
+					$v_repo  = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+					$vendors = $v_repo ? $v_repo->get_all( true ) : array();
+				?>
 				<table class="form-table">
+					<?php if ( ! empty( $vendors ) ) : ?>
+					<tr class="form-field">
+						<th scope="row"><label for="wsc_manual_vendor_id"><?php _e( 'پنل فروش اسنپ‌شاپ', 'woo-snappshop-connector' ); ?></label></th>
+						<td>
+							<select name="vendor_account_id" id="wsc_manual_vendor_id">
+								<?php foreach ( $vendors as $v ) : ?>
+									<option value="<?php echo (int) $v['id']; ?>">
+										<?php echo esc_html( $v['label'] . ' (' . $v['vendor_code'] . ')' ); ?>
+									</option>
+								<?php endforeach; ?>
+							</select>
+						</td>
+					</tr>
+					<?php endif; ?>
 					<tr class="form-field">
 						<th scope="row"><label for="snapp_order_id"><?php _e( 'شناسه سفارش اسنپ شاپ', 'woo-snappshop-connector' ); ?></label></th>
 						<td><input type="text" name="snapp_order_id" id="snapp_order_id" />
@@ -124,6 +142,17 @@ class WSC_Manual_Order_Page {
 			
 			$order->update_meta_data( '_sales_channel', 'snappshop' ); // برای فیلتر کردن
 			$order->update_meta_data( '_snappshop_shipping_method', $shipping_method ); // برای فیلتر نوع ارسال
+			if ( ! empty( $_POST['vendor_account_id'] ) ) {
+				$vid = max( 1, (int) $_POST['vendor_account_id'] );
+				$order->update_meta_data( '_wsc_vendor_account_id', $vid );
+				if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+					$vr = ( new WSC_Vendor_Repository() )->get_by_id( $vid );
+					if ( $vr ) {
+						$order->update_meta_data( '_wsc_vendor_code', $vr['vendor_code'] );
+						$order->update_meta_data( '_wsc_vendor_label', $vr['label'] );
+					}
+				}
+			}
 			if ( ! empty( $snapp_order_id ) ) {
 				$order->update_meta_data( '_snappshop_order_id', $snapp_order_id );
 			}

@@ -154,6 +154,11 @@ class WSC_Sync_Log_Repository {
         $where = array( '1=1' );
         $params = array();
 
+        if ( ! empty( $filters['vendor_account_id'] ) && (int) $filters['vendor_account_id'] > 0 ) {
+            $where[] = 'vendor_account_id = %d';
+            $params[] = (int) $filters['vendor_account_id'];
+        }
+
         if ( ! empty( $filters['product_id'] ) ) {
             $where[] = 'product_id = %d';
             $params[] = intval( $filters['product_id'] );
@@ -258,13 +263,19 @@ class WSC_Sync_Log_Repository {
 
     /**
      * آمار سریع لاگ‌ها (برای نمایش در صفحه)
+     *
+     * @param int $vendor_account_id 0 برای همه پنل‌ها
      */
-    public function get_stats() {
+    public function get_stats( $vendor_account_id = 0 ) {
         global $wpdb;
-        $total = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name}" );
-        $success = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name} WHERE status = 'success'" );
-        $failed = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name} WHERE status = 'failed'" );
-        $permanent = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name} WHERE status = 'permanent_failed'" );
+        $vid = (int) $vendor_account_id;
+        $v_where = $vid > 0 ? $wpdb->prepare( ' WHERE vendor_account_id = %d', $vid ) : '';
+        $v_and   = $vid > 0 ? $wpdb->prepare( ' AND vendor_account_id = %d', $vid ) : '';
+
+        $total     = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name}{$v_where}" );
+        $success   = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name} WHERE status = 'success'{$v_and}" );
+        $failed    = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name} WHERE status = 'failed'{$v_and}" );
+        $permanent = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name} WHERE status = 'permanent_failed'{$v_and}" );
 
         return array(
             'total'    => (int) $total,

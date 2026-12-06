@@ -261,8 +261,9 @@ class WSC_Admin_Menus {
 		// منطق شروع جاب دریافت محصولات
 		if ( isset( $_POST['wsc_action'] ) && $_POST['wsc_action'] === 'fetch_ids' ) {
 			if ( check_admin_referer( 'wsc_fetch_ids_action' ) ) {
+				$req_vid = isset( $_POST['vendor_id'] ) ? (int) $_POST['vendor_id'] : 0;
 				$queue = new WSC_Queue_Manager();
-				$queue->schedule_id_fetch_job( 1 );
+				$queue->schedule_id_fetch_job( 1, $req_vid > 0 ? $req_vid : null );
 				echo '<div class="notice notice-success is-dismissible"><p>' . __( 'عملیات دریافت محصولات در پس‌زمینه آغاز شد.', 'woo-snappshop-connector' ) . '</p></div>';
 			}
 		}
@@ -310,11 +311,67 @@ class WSC_Admin_Menus {
 		$dash_mapping_repo  = new WSC_Mapping_Repository();
 		$dash_threshold     = (float) WSC_Settings::get( 'max_discount_alert_percent', 10 );
 		$excessive_count    = $dash_mapping_repo->count_excessive_discounts( $dash_threshold, 'pending' );
-		
+		$dash_v_repo        = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+		$dash_vendors       = $dash_v_repo ? $dash_v_repo->get_all( false ) : array();
+		global $wpdb;
+		$map_tbl_dash       = $wpdb->prefix . WSC_MAPPING_TABLE;
+		$vendor_map_counts  = array();
+		$cnt_rows = $wpdb->get_results( "SELECT IFNULL(vendor_account_id, 1) AS vid, COUNT(*) AS cnt FROM {$map_tbl_dash} WHERE snapp_shop_id != '' GROUP BY vid" );
+		if ( is_array( $cnt_rows ) ) {
+			foreach ( $cnt_rows as $cr ) {
+				$vendor_map_counts[ (int) $cr->vid ] = (int) $cr->cnt;
+			}
+		}
 		?>
 		<div class="wrap">
 			<h1><?php _e( 'داشبورد اتصال به اسنپ شاپ', 'woo-snappshop-connector' ); ?></h1>
 			<p><?php _e( 'به افزونه اتصال ووکامرس به اسنپ شاپ خوش آمدید.', 'woo-snappshop-connector' ); ?></p>
+
+			<?php if ( ! empty( $dash_vendors ) ) : ?>
+			<h2><?php _e( 'وضعیت پنل‌های متصل اسنپ‌شاپ', 'woo-snappshop-connector' ); ?></h2>
+			<div class="card" style="max-width: 960px; padding: 12px 16px;">
+				<table class="wp-list-table widefat fixed striped">
+					<thead>
+						<tr>
+							<th><?php _e( 'پنل فروش', 'woo-snappshop-connector' ); ?></th>
+							<th>Vendor ID</th>
+							<th><?php _e( 'کالاهای مپ‌شده', 'woo-snappshop-connector' ); ?></th>
+							<th><?php _e( 'درصد افزایش / کف سود', 'woo-snappshop-connector' ); ?></th>
+							<th><?php _e( 'رپرایس خودکار', 'woo-snappshop-connector' ); ?></th>
+							<th><?php _e( 'عملیات سریع', 'woo-snappshop-connector' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $dash_vendors as $dv ) :
+							$dvid = (int) $dv['id'];
+							$dcnt = isset( $vendor_map_counts[ $dvid ] ) ? $vendor_map_counts[ $dvid ] : 0;
+						?>
+						<tr>
+							<td>
+								<strong><?php echo esc_html( $dv['label'] ); ?></strong>
+								<?php echo ! empty( $dv['is_active'] ) ? '<span style="color:#059669; font-size:11px;">● فعال</span>' : '<span style="color:#dc2626; font-size:11px;">○ غیرفعال</span>'; ?>
+							</td>
+							<td><code><?php echo esc_html( $dv['vendor_code'] ); ?></code></td>
+							<td><strong><?php echo number_format_i18n( $dcnt ); ?></strong></td>
+							<td><?php printf( '%s٪ / %s٪', esc_html( $dv['default_price_percent'] ), esc_html( $dv['min_net_profit_percent'] ) ); ?></td>
+							<td>
+								<?php if ( ! empty( $dv['enable_auto_reprice'] ) ) : ?>
+									<?php echo $dv['auto_reprice_mode'] === 'live' ? '<span style="color:#059669; font-weight:bold;">🟢 زنده</span>' : '<span style="color:#d97706;">🟡 شبیه‌سازی</span>'; ?>
+								<?php else : ?>
+									<span style="color:#64748b;">🔴 غیرفعال</span>
+								<?php endif; ?>
+							</td>
+							<td>
+								<a href="<?php echo esc_url( admin_url( 'admin.php?page=wsc-discounts&tab=buybox&vendor_id=' . $dvid ) ); ?>" class="button button-small"><?php _e( 'بای باکس', 'woo-snappshop-connector' ); ?></a>
+								<a href="<?php echo esc_url( admin_url( 'admin.php?page=wsc-manual-sync&vendor_id=' . $dvid ) ); ?>" class="button button-small"><?php _e( 'محصولات', 'woo-snappshop-connector' ); ?></a>
+								<a href="<?php echo esc_url( admin_url( 'admin.php?page=wsc-order-list&vendor_id=' . $dvid ) ); ?>" class="button button-small"><?php _e( 'سفارش‌ها', 'woo-snappshop-connector' ); ?></a>
+							</td>
+						</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
+			<?php endif; ?>
 			
 			<h2><?php _e( 'همگام‌سازی خودکار و مغایرت‌گیری (Reconciliation)', 'woo-snappshop-connector' ); ?></h2>
 			<div class="card" style="max-width: 800px; border-right: 4px solid #2271b1;">
@@ -371,6 +428,14 @@ class WSC_Admin_Menus {
 				
 				<form method="post" action="">
 					<?php wp_nonce_field( 'wsc_fetch_ids_action' ); ?>
+					<?php if ( ! empty( $dash_vendors ) ) : ?>
+						<select name="vendor_id" style="vertical-align:middle; margin-left:6px;">
+							<option value="0"><?php _e( 'همه پنل‌های فعال', 'woo-snappshop-connector' ); ?></option>
+							<?php foreach ( $dash_vendors as $dv ) : ?>
+								<option value="<?php echo (int) $dv['id']; ?>"><?php echo esc_html( $dv['label'] . ' (' . $dv['vendor_code'] . ')' ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					<?php endif; ?>
 					<button type="submit" name="wsc_action" value="fetch_ids" class="button button-secondary"><?php _e( 'شروع دریافت و ساخت نگاشت محصولات', 'woo-snappshop-connector' ); ?></button>
 					<p class="description"><?php _e( 'این عملیات ممکن است بسته به تعداد محصولات شما طول بکشد و در پس‌زمینه اجرا می‌شود. پس از هر تغییر دستی در پنل اسنپ شاپ، این دکمه را بزنید تا قیمت‌های جدید خوانده و بررسی شوند.', 'woo-snappshop-connector' ); ?></p>
 				</form>

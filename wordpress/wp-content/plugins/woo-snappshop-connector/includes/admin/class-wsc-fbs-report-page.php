@@ -63,11 +63,20 @@ class WSC_FBS_Report_Page {
         global $wpdb;
         $table_orders = $wpdb->prefix . 'wsc_snapp_orders';
 
+        $v_repo     = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        $vendors    = $v_repo ? $v_repo->get_all( false ) : array();
+        $vendor_map = array();
+        foreach ( $vendors as $v ) {
+            $vendor_map[ (int) $v['id'] ] = $v;
+        }
+        $vendor_id = isset( $_GET['vendor_id'] ) ? (int) $_GET['vendor_id'] : 0;
+
         // ۱. دریافت تمامی سفارشات لغو شده یا مرجوع شده اسنپ که فاکتور ووکامرسی داشتند
+        $v_sql = $vendor_id > 0 ? $wpdb->prepare( ' AND vendor_account_id = %d', $vendor_id ) : '';
         $cancelled_orders = $wpdb->get_results(
-            "SELECT id, order_number, local_status, order_date, cancel_date, return_confirmed_date, return_received_date, items_json, total_amount, is_damaged, claim_status, claim_ticket_no, claim_amount 
+            "SELECT id, IFNULL(vendor_account_id, 1) AS vendor_account_id, order_number, local_status, order_date, cancel_date, return_confirmed_date, return_received_date, items_json, total_amount, is_damaged, claim_status, claim_ticket_no, claim_amount 
              FROM {$table_orders} 
-             WHERE local_status IN ('cancelled', 'returned') AND wc_order_created = 1
+             WHERE local_status IN ('cancelled', 'returned') AND wc_order_created = 1{$v_sql}
              ORDER BY order_date DESC"
         );
 
@@ -79,7 +88,18 @@ class WSC_FBS_Report_Page {
             // وضعیت‌های سفارشات ووکامرس که از انبار اسنپ فروخته شده‌اند (شامل وضعیت‌های اختصاصی اسنپ)
             'status' => array( 'wc-processing', 'wc-completed', 'wc-on-hold', 'wc-pending', 'wc-snapp-pending', 'wc-snapp-shipped' ),
         );
-        $fbs_sales = wc_get_orders( $fbs_sales_args );
+        $fbs_sales_all = wc_get_orders( $fbs_sales_args );
+        $fbs_sales     = array();
+        foreach ( $fbs_sales_all as $wc_ord ) {
+            $o_vid = (int) $wc_ord->get_meta( '_wsc_vendor_account_id' );
+            if ( $o_vid <= 0 ) {
+                $o_vid = 1;
+            }
+            if ( $vendor_id > 0 && $o_vid !== $vendor_id ) {
+                continue;
+            }
+            $fbs_sales[] = $wc_ord;
+        }
 
         // ۳. پردازش و محاسبه لایو موجودی امانی انبار اسنپ
         $inventory = array();
@@ -135,6 +155,7 @@ class WSC_FBS_Report_Page {
                 // ثبت تراکنش
                 $transactions[] = array(
                     'order_id'          => $ord->id,
+                    'vendor_account_id' => isset( $ord->vendor_account_id ) ? (int) $ord->vendor_account_id : 1,
                     'date'              => $date,
                     'sku'               => $sku,
                     'name'              => $inventory[ $sku ]['name'],
@@ -156,6 +177,7 @@ class WSC_FBS_Report_Page {
         // ب) پردازش کالاهای فروخته شده از انبار اسنپ
         foreach ( $fbs_sales as $wc_order ) {
             $order_number = $wc_order->get_meta( '_snapp_order_number' );
+            $o_vid        = max( 1, (int) $wc_order->get_meta( '_wsc_vendor_account_id' ) );
             $order_date = $wc_order->get_date_created() ? $wc_order->get_date_created()->date( 'Y-m-d H:i:s' ) : '';
 
             foreach ( $wc_order->get_items() as $item ) {
@@ -183,6 +205,7 @@ class WSC_FBS_Report_Page {
                 // ثبت تراکنش
                 $transactions[] = array(
                     'order_id'          => 0,
+                    'vendor_account_id' => $o_vid,
                     'date'              => $order_date,
                     'sku'               => $sku,
                     'name'              => $inventory[ $sku ]['name'],
@@ -263,8 +286,23 @@ class WSC_FBS_Report_Page {
         </style>
 
         <div class="wrap wsc-fbs-wrap">
-            <div class="wsc-fbs-header">
+            <div class="wsc-fbs-header" style="flex-wrap:wrap; gap:12px;">
                 <h1 class="wsc-fbs-title">📋 مدیریت و کاردکس کالاهای امانی در انبار اسنپ (FBS)</h1>
+                <?php if ( ! empty( $vendors ) ) : ?>
+                    <form method="get" style="display:flex; gap:8px; align-items:center;">
+                        <input type="hidden" name="page" value="wsc-fbs-report" />
+                        <label for="wsc_fbs_vendor_id" style="font-weight:600;"><?php _e( 'پنل فروش:', 'woo-snappshop-connector' ); ?></label>
+                        <select name="vendor_id" id="wsc_fbs_vendor_id" onchange="this.form.submit();">
+                            <option value="0"><?php _e( 'همه پنل‌ها', 'woo-snappshop-connector' ); ?></option>
+                            <?php foreach ( $vendors as $v ) : ?>
+                                <option value="<?php echo (int) $v['id']; ?>" <?php selected( $vendor_id, (int) $v['id'] ); ?>>
+                                    <?php echo esc_html( $v['label'] . ' (' . $v['vendor_code'] . ')' ); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php submit_button( __( 'اعمال', 'woo-snappshop-connector' ), 'secondary', '', false ); ?>
+                    </form>
+                <?php endif; ?>
             </div>
 
             <!-- بخش آمار کلی -->
@@ -354,6 +392,7 @@ class WSC_FBS_Report_Page {
                         <thead>
                             <tr>
                                 <th style="width: 120px;"><?php _e( 'تاریخ رویداد', 'woo-snappshop-connector' ); ?></th>
+                                <th style="width: 110px;"><?php _e( 'پنل فروش', 'woo-snappshop-connector' ); ?></th>
                                 <th style="width: 130px;"><?php _e( 'کد محصول (SKU)', 'woo-snappshop-connector' ); ?></th>
                                 <th><?php _e( 'نام محصول', 'woo-snappshop-connector' ); ?></th>
                                 <th style="width: 130px;"><?php _e( 'شماره سفارش اسنپ', 'woo-snappshop-connector' ); ?></th>
@@ -365,16 +404,24 @@ class WSC_FBS_Report_Page {
                         <tbody>
                             <?php if ( empty( $transactions ) ) : ?>
                                 <tr>
-                                    <td colspan="7" class="wsc-text-center"><?php _e( 'هیچ تراکنشی یافت نشد.', 'woo-snappshop-connector' ); ?></td>
+                                    <td colspan="8" class="wsc-text-center"><?php _e( 'هیچ تراکنشی یافت نشد.', 'woo-snappshop-connector' ); ?></td>
                                 </tr>
                             <?php else : ?>
-                                <?php foreach ( $transactions as $tx ) : ?>
+                                <?php foreach ( $transactions as $tx ) :
+                                    $tx_vid = isset( $tx['vendor_account_id'] ) ? (int) $tx['vendor_account_id'] : 1;
+                                    $tx_v   = isset( $vendor_map[ $tx_vid ] ) ? $vendor_map[ $tx_vid ] : null;
+                                ?>
                                 <tr>
                                     <td><?php echo esc_html( $tx['date'] ); ?></td>
+                                    <td>
+                                        <span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; padding:2px 6px; font-size:11px; font-weight:600;">
+                                            <?php echo $tx_v ? esc_html( $tx_v['label'] ) : '#' . $tx_vid; ?>
+                                        </span>
+                                    </td>
                                     <td><strong><?php echo esc_html( $tx['sku'] ); ?></strong></td>
                                     <td><?php echo esc_html( $tx['name'] ); ?></td>
                                     <td>
-                                        <a href="<?php echo admin_url( 'admin.php?page=wsc-orders&order_number=' . urlencode( $tx['order_number'] ) ); ?>">
+                                        <a href="<?php echo admin_url( 'admin.php?page=wsc-order-list&order_number=' . urlencode( $tx['order_number'] ) ); ?>">
                                             #<?php echo esc_html( $tx['order_number'] ); ?>
                                         </a>
                                     </td>
