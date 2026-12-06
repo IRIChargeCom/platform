@@ -155,6 +155,11 @@ function wsc_run_id_fetch_job( $page = 1, $vendor_account_id = null ) {
     
     if ( is_wp_error( $result ) ) {
         WSC_Logger::error( "خطا در دریافت لیست محصولات [vendor={$vendor_id}] (صفحه {$page}): " . $result->get_error_message() );
+        WSC_Queue_Manager::update_fetch_progress( $vendor_id, array(
+            'status'        => 'error',
+            'updated_at'    => current_time( 'mysql' ),
+            'error_message' => $result->get_error_message(),
+        ) );
         return;
     }
 
@@ -162,10 +167,19 @@ function wsc_run_id_fetch_job( $page = 1, $vendor_account_id = null ) {
     
     if ( empty( $products ) ) {
         WSC_Logger::info( "پایان دریافت محصولات [vendor={$vendor_id}]. آخرین صفحه: {$page}" );
+        WSC_Queue_Manager::update_fetch_progress( $vendor_id, array(
+            'status'      => 'completed',
+            'percent'     => 100,
+            'updated_at'  => current_time( 'mysql' ),
+            'finished_at' => current_time( 'mysql' ),
+        ) );
         return;
     }
 
     $mapping_repo = new WSC_Mapping_Repository();
+    $page_processed = 0;
+    $page_mapped    = 0;
+    $page_orphaned  = 0;
     
     foreach ( $products as $product ) {
         try {
@@ -173,11 +187,15 @@ function wsc_run_id_fetch_job( $page = 1, $vendor_account_id = null ) {
             if ( ! $ingested ) {
                 continue;
             }
+            $page_processed++;
             if ( empty( $ingested['sku'] ) ) {
+                $page_orphaned++;
                 WSC_Logger::warning( "محصول بدون SKU در اسنپ [vendor={$vendor_id}]: {$ingested['snapp_name']} (Snapp ID: {$ingested['snapp_id']})" );
             } elseif ( empty( $ingested['wc_product_id'] ) ) {
+                $page_orphaned++;
                 WSC_Logger::warning( "SKU ناموجود در ووکامرس [vendor={$vendor_id}]: {$ingested['sku']} / {$ingested['snapp_name']} (Snapp ID: {$ingested['snapp_id']})" );
             } else {
+                $page_mapped++;
                 WSC_Logger::info( "Mapped SKU {$ingested['sku']} [vendor={$vendor_id}] to Snapp ID {$ingested['snapp_id']} (product ID: {$ingested['wc_product_id']})" );
             }
         } catch ( Exception $e ) {
@@ -186,9 +204,33 @@ function wsc_run_id_fetch_job( $page = 1, $vendor_account_id = null ) {
         }
     }
 
-    $meta = isset( $result['meta']['pagination'] ) ? $result['meta']['pagination'] : array();
-    if ( isset( $meta['current_page'] ) && isset( $meta['total_pages'] ) && $meta['current_page'] < $meta['total_pages'] ) {
-        $next_page = $meta['current_page'] + 1;
+    $meta         = isset( $result['meta']['pagination'] ) ? $result['meta']['pagination'] : array();
+    $cur_page     = isset( $meta['current_page'] ) ? (int) $meta['current_page'] : (int) $page;
+    $tot_pages    = isset( $meta['total_pages'] ) ? max( 1, (int) $meta['total_pages'] ) : (int) $page;
+    $tot_products = isset( $meta['total'] ) ? (int) $meta['total'] : 0;
+    $prev_prog    = WSC_Queue_Manager::get_fetch_progress( $vendor_id );
+    $acc_proc     = (int) $prev_prog['processed_items'] + $page_processed;
+    $acc_mapped   = (int) $prev_prog['mapped_items'] + $page_mapped;
+    $acc_orph     = (int) $prev_prog['orphaned_items'] + $page_orphaned;
+    $has_more     = ( isset( $meta['current_page'] ) && isset( $meta['total_pages'] ) && $cur_page < $tot_pages );
+    $pct          = $has_more ? min( 99, (int) round( ( $cur_page / $tot_pages ) * 100 ) ) : 100;
+
+    WSC_Queue_Manager::update_fetch_progress( $vendor_id, array(
+        'status'          => $has_more ? 'running' : 'completed',
+        'updated_at'      => current_time( 'mysql' ),
+        'finished_at'     => $has_more ? '' : current_time( 'mysql' ),
+        'current_page'    => $cur_page,
+        'total_pages'     => $tot_pages,
+        'total_products'  => $tot_products,
+        'processed_items' => $acc_proc,
+        'mapped_items'    => $acc_mapped,
+        'orphaned_items'  => $acc_orph,
+        'percent'         => $pct,
+        'error_message'   => '',
+    ) );
+
+    if ( $has_more ) {
+        $next_page = $cur_page + 1;
         $plugin->get_queue_manager()->schedule_id_fetch_job( $next_page, $vendor_id );
         WSC_Logger::info( "Queued next page [vendor={$vendor_id}]: {$next_page}" );
     } else {

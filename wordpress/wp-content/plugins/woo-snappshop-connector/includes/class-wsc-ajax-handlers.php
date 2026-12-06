@@ -73,6 +73,7 @@ class WSC_Ajax_Handlers {
         add_action( 'wp_ajax_wsc_vendor_set_primary', array( $this, 'handle_vendor_set_primary' ) );
         add_action( 'wp_ajax_wsc_vendor_test', array( $this, 'handle_vendor_test' ) );
         add_action( 'wp_ajax_wsc_vendor_fetch_ids', array( $this, 'handle_vendor_fetch_ids' ) );
+        add_action( 'wp_ajax_wsc_vendor_fetch_progress', array( $this, 'handle_vendor_fetch_progress' ) );
         add_action( 'wp_ajax_wsc_run_order_list_fallback_now', array( $this, 'handle_run_order_list_fallback_now' ) );
 
         // On-demand Cross-Panel SKU Migrator (loaded only when invoked from UI box)
@@ -1718,7 +1719,40 @@ class WSC_Ajax_Handlers {
         }
 
         wp_send_json_success( array(
-            'message' => __( 'دریافت محصولات این پنل (۵۰تایی) در پس‌زمینه شروع شد.', 'woo-snappshop-connector' ),
+            'message'  => __( 'دریافت محصولات این پنل (۵۰تایی) در پس‌زمینه شروع شد.', 'woo-snappshop-connector' ),
+            'progress' => WSC_Queue_Manager::get_fetch_progress( $vendor_id ),
+        ) );
+    }
+
+    /**
+     * دریافت وضعیت زنده پیشرفت جاب دریافت محصولات برای تمام پنل‌ها یا یک پنل خاص
+     */
+    public function handle_vendor_fetch_progress() {
+        $this->check_permission_and_nonce();
+
+        $req_vid = isset( $_REQUEST['vendor_account_id'] ) ? (int) $_REQUEST['vendor_account_id'] : 0;
+        $v_repo  = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        $vendors = $v_repo ? $v_repo->get_all( true ) : array( array( 'id' => 1, 'label' => 'پنل اصلی', 'vendor_code' => '' ) );
+
+        $items      = array();
+        $has_active = false;
+        foreach ( $vendors as $v ) {
+            $vid = (int) $v['id'];
+            if ( $req_vid > 0 && $vid !== $req_vid ) {
+                continue;
+            }
+            $prog               = WSC_Queue_Manager::get_fetch_progress( $vid );
+            $prog['label']      = (string) ( $v['label'] ?? ( '#' . $vid ) );
+            $prog['vendor_code'] = (string) ( $v['vendor_code'] ?? '' );
+            if ( in_array( $prog['status'], array( 'queued', 'running' ), true ) ) {
+                $has_active = true;
+            }
+            $items[ $vid ] = $prog;
+        }
+
+        wp_send_json_success( array(
+            'items'      => $items,
+            'has_active' => $has_active,
         ) );
     }
 

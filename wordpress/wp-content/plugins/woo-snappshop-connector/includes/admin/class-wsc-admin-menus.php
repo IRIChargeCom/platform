@@ -439,6 +439,7 @@ class WSC_Admin_Menus {
 					<button type="submit" name="wsc_action" value="fetch_ids" class="button button-secondary"><?php _e( 'شروع دریافت و ساخت نگاشت محصولات', 'woo-snappshop-connector' ); ?></button>
 					<p class="description"><?php _e( 'این عملیات ممکن است بسته به تعداد محصولات شما طول بکشد و در پس‌زمینه اجرا می‌شود. پس از هر تغییر دستی در پنل اسنپ شاپ، این دکمه را بزنید تا قیمت‌های جدید خوانده و بررسی شوند.', 'woo-snappshop-connector' ); ?></p>
 				</form>
+				<?php $this->render_fetch_progress_widget( $dash_vendors, wp_create_nonce( 'wsc_sync_nonce' ) ); ?>
 				<?php if ( $excessive_count > 0 ) : ?>
 					<div style="margin-top:12px; padding:10px 12px; background:#fef2f2; border:1px solid #fecaca; border-right:4px solid #dc2626; border-radius:4px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
 						<span style="color:#991b1b; font-weight:600;">
@@ -566,6 +567,7 @@ class WSC_Admin_Menus {
 				</table>
 
 				<div id="wsc-vendor-msg" style="margin-top:10px;font-weight:600;"></div>
+				<?php $this->render_fetch_progress_widget( $vendors, $settings_nonce ); ?>
 
 				<h3 id="wsc-vendor-form-title" style="margin-top:18px;"><?php _e( '➕ افزودن پنل اسنپ‌شاپ جدید', 'woo-snappshop-connector' ); ?></h3>
 				<form id="wsc-vendor-form" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; background:#f8fafc; padding:14px; border:1px solid #e2e8f0; border-radius:6px;">
@@ -693,6 +695,9 @@ class WSC_Admin_Menus {
 				$msg.css('color', '#334155').text('در حال ثبت صف دریافت محصولات پنل #' + id + '...');
 				$.post(ajaxUrl, { action: 'wsc_vendor_fetch_ids', nonce: nonce, vendor_account_id: id }, function(r){
 					$msg.css('color', r && r.success ? '#15803d' : '#b91c1c').text(r && r.data ? r.data.message : 'خطا');
+					if (r && r.success && typeof window.wscStartFetchProgressPoll === 'function') {
+						window.wscStartFetchProgressPoll();
+					}
 				});
 			});
 
@@ -713,6 +718,126 @@ class WSC_Admin_Menus {
 					if (r && r.success) { setTimeout(function(){ location.reload(); }, 800); }
 				});
 			});
+		});
+		</script>
+		<?php
+	}
+
+	/**
+	 * ویجت مشترک نوار پیشرفت زنده برای جاب دریافت محصولات (در داشبورد و صفحه تنظیمات)
+	 */
+	private function render_fetch_progress_widget( $vendors, $nonce ) {
+		if ( ! class_exists( 'WSC_Queue_Manager' ) || empty( $vendors ) ) {
+			return;
+		}
+		$initial_items = array();
+		$has_active    = false;
+		foreach ( $vendors as $v ) {
+			$vid                = (int) $v['id'];
+			$prog               = WSC_Queue_Manager::get_fetch_progress( $vid );
+			$prog['label']      = (string) ( $v['label'] ?? ( '#' . $vid ) );
+			$prog['vendor_code'] = (string) ( $v['vendor_code'] ?? '' );
+			if ( $prog['status'] !== 'idle' ) {
+				$initial_items[ $vid ] = $prog;
+			}
+			if ( in_array( $prog['status'], array( 'queued', 'running' ), true ) ) {
+				$has_active = true;
+			}
+		}
+		?>
+		<div id="wsc-fetch-progress-box" style="margin-top:14px;<?php echo empty( $initial_items ) ? 'display:none;' : ''; ?>">
+			<div style="font-size:12px; font-weight:700; color:#1e293b; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
+				<span><?php _e( '📊 وضعیت و پیشرفت دریافت لیست محصولات از اسنپ‌شاپ:', 'woo-snappshop-connector' ); ?></span>
+				<button type="button" id="wsc-refresh-fetch-progress-btn" class="button button-small"><?php _e( 'بروزرسانی لحظه‌ای', 'woo-snappshop-connector' ); ?></button>
+			</div>
+			<div id="wsc-fetch-progress-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+		</div>
+		<script>
+		jQuery(function($){
+			var fpAjaxUrl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
+			var fpNonce   = <?php echo wp_json_encode( $nonce ); ?>;
+			var fpTimer   = null;
+
+			function fpEsc(s) {
+				return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+			}
+
+			function renderFetchBars(items) {
+				var $box = $('#wsc-fetch-progress-box');
+				var $list = $('#wsc-fetch-progress-list');
+				var html = '';
+				var active = false;
+
+				$.each(items || {}, function(_, p) {
+					if (!p || p.status === 'idle') return;
+					if (p.status === 'queued' || p.status === 'running') active = true;
+
+					var pct = Math.max(0, Math.min(100, parseInt(p.percent || 0, 10)));
+					var barColor = '#2563eb';
+					var statusTxt = '⏳ در صف شروع...';
+					if (p.status === 'running') {
+						barColor = '#2563eb';
+						statusTxt = '🔄 در حال دریافت... (' + pct + '٪)';
+					} else if (p.status === 'completed') {
+						barColor = '#16a34a';
+						pct = 100;
+						statusTxt = '✅ تکمیل شد (100٪)';
+					} else if (p.status === 'error') {
+						barColor = '#dc2626';
+						statusTxt = '❌ خطا: ' + fpEsc(p.error_message || 'نامشخص');
+					}
+
+					var pageInfo = (p.total_pages > 0)
+						? ('صفحه ' + p.current_page + ' از ' + p.total_pages)
+						: 'منتظر دریافت صفحه ۱...';
+					var countInfo = (p.total_products > 0)
+						? (p.processed_items + ' از ' + p.total_products + ' کالا (متصل به ووکامرس: ' + p.mapped_items + ' | ناموجود: ' + p.orphaned_items + ')')
+						: '';
+					var timeInfo = p.finished_at
+						? ('پایان: ' + fpEsc(p.finished_at))
+						: (p.started_at ? ('شروع: ' + fpEsc(p.started_at)) : '');
+
+					html += '<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:8px 12px;">' +
+						'<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:12px;margin-bottom:5px;">' +
+							'<strong>' + fpEsc(p.label) + ' <code>' + fpEsc(p.vendor_code) + '</code></strong>' +
+							'<span style="font-weight:600;color:' + barColor + ';">' + statusTxt + '</span>' +
+						'</div>' +
+						'<div style="height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden;">' +
+							'<div style="height:100%;width:' + pct + '%;background:' + barColor + ';transition:width 0.3s;"></div>' +
+						'</div>' +
+						'<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11px;color:#475569;margin-top:5px;">' +
+							'<span>' + pageInfo + (countInfo ? ' — ' + countInfo : '') + '</span>' +
+							'<span>' + timeInfo + '</span>' +
+						'</div>' +
+					'</div>';
+				});
+
+				if (html) {
+					$list.html(html);
+					$box.show();
+				}
+				return active;
+			}
+
+			function pollFetchProgress() {
+				clearTimeout(fpTimer);
+				$.post(fpAjaxUrl, { action: 'wsc_vendor_fetch_progress', nonce: fpNonce }, function(r) {
+					if (r && r.success && r.data) {
+						var stillActive = renderFetchBars(r.data.items);
+						if (stillActive || r.data.has_active) {
+							fpTimer = setTimeout(pollFetchProgress, 3000);
+						}
+					}
+				});
+			}
+
+			window.wscStartFetchProgressPoll = pollFetchProgress;
+			$('#wsc-refresh-fetch-progress-btn').on('click', pollFetchProgress);
+
+			var initialActive = renderFetchBars(<?php echo wp_json_encode( $initial_items ); ?>);
+			if (initialActive || <?php echo $has_active ? 'true' : 'false'; ?>) {
+				fpTimer = setTimeout(pollFetchProgress, 3000);
+			}
 		});
 		</script>
 		<?php
