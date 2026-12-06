@@ -35,13 +35,14 @@ class WSC_Order_Sync_Repository {
         $items_with_cost = self::snapshot_items_purchase_price( isset( $event_data['items'] ) && is_array( $event_data['items'] ) ? $event_data['items'] : array() );
 
         $data = array(
-            'order_number'    => $order_number,
-            'snapp_order_id'  => isset( $event_data['snapp_order_id'] ) ? $event_data['snapp_order_id'] : null,
-            'snapp_status'    => $event_data['event_type'],
-            'order_date'      => $event_data['event_at'],
-            'items_json'      => wp_json_encode( $items_with_cost ),
-            'total_amount'    => isset( $event_data['total_amount'] ) ? $event_data['total_amount'] : 0,
-            'updated_at'      => current_time( 'mysql' ),
+            'vendor_account_id' => isset( $event_data['vendor_account_id'] ) ? max( 1, (int) $event_data['vendor_account_id'] ) : 1,
+            'order_number'      => $order_number,
+            'snapp_order_id'    => isset( $event_data['snapp_order_id'] ) ? $event_data['snapp_order_id'] : null,
+            'snapp_status'      => $event_data['event_type'],
+            'order_date'        => $event_data['event_at'],
+            'items_json'        => wp_json_encode( $items_with_cost ),
+            'total_amount'      => isset( $event_data['total_amount'] ) ? $event_data['total_amount'] : 0,
+            'updated_at'        => current_time( 'mysql' ),
         );
 
         if ( $existing ) {
@@ -108,15 +109,33 @@ class WSC_Order_Sync_Repository {
                 'wc_order_id'      => $wc_order_id,
                 'wc_order_created' => 1,
                 'local_status'     => 'created',
+                'sync_errors'      => null,
             ),
             array( 'order_number' => $order_number ),
-            array( '%d', '%d', '%s' ),
+            array( '%d', '%d', '%s', '%s' ),
             array( '%s' )
         ) !== false;
     }
 
     /**
-     * ثبت خطای sync (مثلاً SKU یافت نشد)
+     * بررسی وجود یک پیام خطای مشخص برای سفارش
+     *
+     * @param string $order_number
+     * @param string $error_message
+     * @return bool
+     */
+    public function has_sync_error( $order_number, $error_message ) {
+        global $wpdb;
+        $existing = $wpdb->get_var( $wpdb->prepare( "SELECT sync_errors FROM {$this->table_name} WHERE order_number = %s", $order_number ) );
+        if ( empty( $existing ) ) {
+            return false;
+        }
+        $lines = array_map( 'trim', explode( "\n", $existing ) );
+        return in_array( trim( $error_message ), $lines, true );
+    }
+
+    /**
+     * ثبت خطای sync (مثلاً SKU یافت نشد) با حذف خطوط تکراری و محدودسازی حجم
      *
      * @param string $order_number
      * @param string $error_message
@@ -124,9 +143,71 @@ class WSC_Order_Sync_Repository {
      */
     public function add_sync_error( $order_number, $error_message ) {
         global $wpdb;
-        $existing = $wpdb->get_var( $wpdb->prepare( "SELECT sync_errors FROM {$this->table_name} WHERE order_number = %s", $order_number ) );
-        $new_errors = $existing ? $existing . "\n" . $error_message : $error_message;
-        return $wpdb->update( $this->table_name, array( 'sync_errors' => $new_errors ), array( 'order_number' => $order_number ) );
+        $existing    = $wpdb->get_var( $wpdb->prepare( "SELECT sync_errors FROM {$this->table_name} WHERE order_number = %s", $order_number ) );
+        $clean_error = trim( (string) $error_message );
+
+        $lines = array();
+        if ( ! empty( $existing ) ) {
+            $raw_lines = array_values( array_filter( array_map( 'trim', explode( "\n", $existing ) ), 'strlen' ) );
+            // اگر متن قبلی به سقف ۶۵ کیلوبایت TEXT رسیده و خط آخر بریده شده، خط آخر ناقص را حذف کن
+            if ( strlen( $existing ) >= 65000 && count( $raw_lines ) > 1 ) {
+                array_pop( $raw_lines );
+            }
+            $lines = array_values( array_unique( $raw_lines ) );
+        }
+
+        if ( $clean_error !== '' && ! in_array( $clean_error, $lines, true ) ) {
+            $lines[] = $clean_error;
+        }
+
+        // نگهداری حداکثر ۱۰ خط یکتا برای جلوگیری از حجیم‌شدن دیتابیس
+        $lines      = array_slice( $lines, -10 );
+        $new_errors = implode( "\n", $lines );
+
+        if ( $existing !== null && $new_errors === trim( (string) $existing ) ) {
+            return true;
+        }
+
+        return $wpdb->update( $this->table_name, array( 'sync_errors' => $new_errors ), array( 'order_number' => $order_number ) ) !== false;
+    }
+
+    /**
+     * اطمینان از وجود ستون item_origin در جدول سفارشات
+     */
+    private function ensure_item_origin_column() {
+        static $checked = false;
+        if ( $checked ) {
+            return;
+        }
+        $checked = true;
+        global $wpdb;
+        $col = $wpdb->get_results( $wpdb->prepare( "SHOW COLUMNS FROM {$this->table_name} LIKE %s", 'item_origin' ) );
+        if ( empty( $col ) ) {
+            $wpdb->query( "ALTER TABLE {$this->table_name} ADD COLUMN item_origin varchar(50) DEFAULT NULL AFTER local_status" );
+        }
+    }
+
+    /**
+     * ذخیره مبدأ ارسال سفارش (VENDOR یا انبار اسنپ / FBS) در جدول محلی
+     *
+     * @param string $order_number
+     * @param string $item_origin
+     * @return bool
+     */
+    public function update_item_origin( $order_number, $item_origin ) {
+        global $wpdb;
+        $this->ensure_item_origin_column();
+        $clean = strtoupper( trim( (string) $item_origin ) );
+        if ( $clean === '' ) {
+            return false;
+        }
+        return $wpdb->update(
+            $this->table_name,
+            array( 'item_origin' => $clean ),
+            array( 'order_number' => $order_number ),
+            array( '%s' ),
+            array( '%s' )
+        ) !== false;
     }
 
     /**
@@ -158,6 +239,10 @@ class WSC_Order_Sync_Repository {
             $where[] = 'local_status = %s';
             $params[] = $filters['local_status'];
         }
+        if ( ! empty( $filters['vendor_account_id'] ) && (int) $filters['vendor_account_id'] > 0 ) {
+            $where[] = 'vendor_account_id = %d';
+            $params[] = (int) $filters['vendor_account_id'];
+        }
         if ( ! empty( $filters['order_number'] ) ) {
             $where[] = 'order_number LIKE %s';
             $params[] = '%' . $wpdb->esc_like( $filters['order_number'] ) . '%';
@@ -171,13 +256,33 @@ class WSC_Order_Sync_Repository {
         $where_sql = implode( ' AND ', $where );
         $offset = ( $page - 1 ) * $per_page;
 
-        $total = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name} WHERE {$where_sql}" );
-        $items = $wpdb->get_results( $wpdb->prepare(
-            "SELECT * FROM {$this->table_name} WHERE {$where_sql} ORDER BY order_date DESC LIMIT %d OFFSET %d",
-            $per_page, $offset
-        ) );
+        if ( ! empty( $params ) ) {
+            $total = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$this->table_name} WHERE {$where_sql}", $params ) );
+            $query_params = array_merge( $params, array( $per_page, $offset ) );
+            $items = $wpdb->get_results( $wpdb->prepare(
+                "SELECT * FROM {$this->table_name} WHERE {$where_sql} ORDER BY order_date DESC LIMIT %d OFFSET %d",
+                $query_params
+            ) );
+        } else {
+            $total = $wpdb->get_var( "SELECT COUNT(*) FROM {$this->table_name} WHERE {$where_sql}" );
+            $items = $wpdb->get_results( $wpdb->prepare(
+                "SELECT * FROM {$this->table_name} WHERE {$where_sql} ORDER BY order_date DESC LIMIT %d OFFSET %d",
+                $per_page, $offset
+            ) );
+        }
 
         return array( 'items' => $items, 'total' => $total );
+    }
+
+    /**
+     * دریافت یک سفارش با شماره سفارش اسنپ
+     *
+     * @param string $order_number
+     * @return object|null
+     */
+    public function get_order_by_number( $order_number ) {
+        global $wpdb;
+        return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$this->table_name} WHERE order_number = %s LIMIT 1", $order_number ) );
     }
 
     /**

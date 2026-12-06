@@ -46,17 +46,60 @@ class WSC_Sync_Coordinator {
         );
     }
 
-    /**
-     * همگام‌سازی چندین محصول به صورت دسته‌ای (Bulk)
-     *
-     * @param array $product_ids
-     * @return array
-     */
-    public function sync_products_bulk( $product_ids, $is_chunk_call = false ) {
-		error_log('[WSC Memory] sync_products_bulk START: ' . round(memory_get_usage(true)/1024/1024, 2) . ' MB');
+    private function get_api_for_vendor( $vendor_account_id ) {
+        $vid = max( 1, (int) $vendor_account_id );
+        if ( class_exists( 'WSC_Vendor_Repository' ) && class_exists( 'WSC_Plugin' ) ) {
+            return WSC_Plugin::get_instance()->get_api_service( $vid );
+        }
+        return $this->api_service;
+    }
 
+    private function get_active_vendors_map() {
+        $default_pct = class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'default_price_percent', 0 ) : 0.0;
+        if ( ! class_exists( 'WSC_Vendor_Repository' ) ) {
+            return array(
+                1 => array(
+                    'id'                    => 1,
+                    'default_price_percent' => $default_pct,
+                    'is_active'             => true,
+                ),
+            );
+        }
+        $repo    = new WSC_Vendor_Repository();
+        $vendors = $repo->get_all( true );
+        if ( empty( $vendors ) ) {
+            return array(
+                1 => array(
+                    'id'                    => 1,
+                    'default_price_percent' => $default_pct,
+                    'is_active'             => true,
+                ),
+            );
+        }
+        if ( count( $vendors ) > 1 && class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'multi_vendor' ) ) {
+            $vendors = array( $vendors[0] );
+        }
+        $map = array();
+        foreach ( $vendors as $v ) {
+            $map[ (int) $v['id'] ] = $v;
+        }
+        return $map;
+    }
+
+    public function sync_products_bulk( $product_ids, $is_chunk_call = false, $target_vendor_id = null ) {
+        // جلوگیری از اجرای همزمان در صورت همگام‌سازی خودکار
         if ( ! defined( 'DOING_WSC_SYNC' ) ) {
             define( 'DOING_WSC_SYNC', true );
+        }
+
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'core_sync' ) ) {
+            $err = WSC_License_Manager::locked_error( 'core_sync' );
+            return array(
+                'success' => false,
+                'message' => $err->get_error_message(),
+                'details' => array(),
+                'stats'   => array( 'total' => 0, 'success' => 0, 'failed' => 0 ),
+            );
         }
 
         $sync_time = current_time( 'mysql' );
@@ -103,8 +146,8 @@ class WSC_Sync_Coordinator {
         // Wrap با try-finally برای اطمینان از پاک شدن قفل‌ها
         try {
 
-        // 1. آماده‌سازی داده‌های محصولات
-        $products_data = $this->prepare_products_data( $product_ids );
+        // 1. آماده‌سازی داده‌های محصولات (تفکیک‌شده بر اساس پنل)
+        $products_data = $this->prepare_products_data( $product_ids, $target_vendor_id );
 		error_log('[WSC Memory] After prepare_products_data: ' . round(memory_get_usage(true)/1024/1024, 2) . ' MB | products count: ' . count($products_data));
         if ( empty( $products_data ) ) {
             return array(
@@ -116,9 +159,11 @@ class WSC_Sync_Coordinator {
         }
 error_log('[WSC Memory] Before payload build: ' . round(memory_get_usage(true)/1024/1024, 2) . ' MB');
 
-        // 2. ساخت payload برای API
-        $payload = array();
+        // 2. ساخت payload برای هر پنل به‌صورت مجزا
+        $payload_by_vendor = array();
+        $total_payload_cnt = 0;
         foreach ( $products_data as $data ) {
+            $vid = isset( $data['vendor_account_id'] ) ? max( 1, (int) $data['vendor_account_id'] ) : 1;
             foreach ( $data['snapp_ids'] as $snapp_id ) {
                 $item_price = ! empty( $data['discounts'][ $snapp_id ]['effective_price'] )
                     ? (int) $data['discounts'][ $snapp_id ]['effective_price']
@@ -131,24 +176,23 @@ error_log('[WSC Memory] Before payload build: ' . round(memory_get_usage(true)/1
                 if ( empty( $data['is_fbs'] ) ) {
                     $item_payload['stock'] = $data['stock'];
                 }
-                // اگر قیمت پایه در ووکامرس تغییر کرده باشد، تخفیف فعلی باید حذف شود تا نیاز به تایید مجدد داشته باشد
                 if ( ! empty( $data['clear_discounts'][ $snapp_id ] ) ) {
                     if ( ! empty( $data['clear_discounts'][ $snapp_id ]['send_null_special_price'] ) ) {
                         $item_payload['special_price'] = null;
                     }
                 } elseif ( ! empty( $data['discounts'][ $snapp_id ] ) ) {
-                    // اگر این محصول دارای تخفیف فعال است، پارامترهای تخفیف را هم در پیلود ارسال کن
                     $discount = $data['discounts'][ $snapp_id ];
                     $item_payload['special_price']          = (int) $discount['special_price'];
                     $item_payload['special_price_start_at'] = $discount['special_price_start_at'];
                     $item_payload['special_price_end_at']   = $discount['special_price_end_at'];
                     $item_payload['special_price_stock']    = (int) $discount['special_price_stock'];
                 }
-                $payload[] = $item_payload;
+                $payload_by_vendor[ $vid ][] = $item_payload;
+                $total_payload_cnt++;
             }
         }
 
-        if ( empty( $payload ) ) {
+        if ( $total_payload_cnt === 0 ) {
             return array(
                 'success' => false,
                 'message' => __( 'هیچ Snapp ID معتبری برای محصولات وجود ندارد.', 'woo-snappshop-connector' ),
@@ -157,42 +201,45 @@ error_log('[WSC Memory] Before payload build: ' . round(memory_get_usage(true)/1
             );
         }
 error_log('[WSC Memory] Before API call: ' . round(memory_get_usage(true)/1024/1024, 2) . ' MB');
-        // 3. ارسال به API (تقسیم به بسته‌های ۵۰تایی شناسه اسنپ جهت رعایت محدودیت API)
-        $payload_chunks = array_chunk( $payload, 50 );
-        $merged_api_data = array();
+        // 3. ارسال به API هر پنل در بسته‌های ۵۰تایی
+        $merged_api_data    = array();
         $is_overall_success = false;
-        $overall_error = null;
+        $overall_error      = null;
 
-        foreach ( $payload_chunks as $p_chunk ) {
-            $api_result = $this->api_service->patch_products( $p_chunk );
-            
-            if ( is_wp_error( $api_result ) ) {
-                // اگر بسته چند آیتمی با خطا مواجه شد، اقلام را به صورت تکی امتحان کن تا اقلام سالم همگام شوند
-                if ( count( $p_chunk ) > 1 ) {
-                    WSC_Logger::warning( sprintf( 'WSC Sync: Batch of %d items failed (%s). Retrying items individually...', count( $p_chunk ), $api_result->get_error_message() ) );
-                    foreach ( $p_chunk as $single_item ) {
-                        $single_res = $this->api_service->patch_products( array( $single_item ) );
-                        if ( ! is_wp_error( $single_res ) && isset( $single_res['data'] ) && is_array( $single_res['data'] ) ) {
-                            $merged_api_data = array_merge( $merged_api_data, $single_res['data'] );
-                            $is_overall_success = true;
-                        } else {
-                            $single_err = is_wp_error( $single_res ) ? $single_res->get_error_message() : __( 'خطای اعتبارسنجی آیتم', 'woo-snappshop-connector' );
-                            $merged_api_data[] = array(
-                                'id'       => $single_item['id'],
-                                'status'   => false,
-                                'messages' => array( $single_err ),
-                            );
+        foreach ( $payload_by_vendor as $vid => $v_payload ) {
+            $v_api          = $this->get_api_for_vendor( $vid );
+            $payload_chunks = array_chunk( $v_payload, 50 );
+
+            foreach ( $payload_chunks as $p_chunk ) {
+                $api_result = $v_api->patch_products( $p_chunk );
+
+                if ( is_wp_error( $api_result ) ) {
+                    if ( count( $p_chunk ) > 1 ) {
+                        WSC_Logger::warning( sprintf( 'WSC Sync [vendor=%d]: Batch of %d items failed (%s). Retrying items individually...', $vid, count( $p_chunk ), $api_result->get_error_message() ) );
+                        foreach ( $p_chunk as $single_item ) {
+                            $single_res = $v_api->patch_products( array( $single_item ) );
+                            if ( ! is_wp_error( $single_res ) && isset( $single_res['data'] ) && is_array( $single_res['data'] ) ) {
+                                $merged_api_data    = array_merge( $merged_api_data, $single_res['data'] );
+                                $is_overall_success = true;
+                            } else {
+                                $single_err        = is_wp_error( $single_res ) ? $single_res->get_error_message() : __( 'خطای اعتبارسنجی آیتم', 'woo-snappshop-connector' );
+                                $merged_api_data[] = array(
+                                    'id'       => $single_item['id'],
+                                    'status'   => false,
+                                    'messages' => array( $single_err ),
+                                );
+                            }
                         }
+                    } else {
+                        $overall_error = $api_result;
                     }
-                } else {
-                    $overall_error = $api_result;
+                    continue;
                 }
-                continue;
-            }
-            
-            if ( isset( $api_result['data'] ) && is_array( $api_result['data'] ) ) {
-                $merged_api_data = array_merge( $merged_api_data, $api_result['data'] );
-                $is_overall_success = true;
+
+                if ( isset( $api_result['data'] ) && is_array( $api_result['data'] ) ) {
+                    $merged_api_data    = array_merge( $merged_api_data, $api_result['data'] );
+                    $is_overall_success = true;
+                }
             }
         }
 
@@ -219,7 +266,7 @@ error_log('[WSC Memory] Before API call: ' . round(memory_get_usage(true)/1024/1
                 'success' => false,
                 'message' => $detailed_msg,
                 'details' => array(),
-                'stats'   => array( 'total' => count( $payload ), 'success' => 0, 'failed' => count( $payload ) ),
+                'stats'   => array( 'total' => $total_payload_cnt, 'success' => 0, 'failed' => $total_payload_cnt ),
             );
         }
 
@@ -327,7 +374,7 @@ error_log('[WSC Memory] Before API call: ' . round(memory_get_usage(true)/1024/1
      * @param array $product_ids
      * @return array
      */
-protected function prepare_products_data( $product_ids ) {
+protected function prepare_products_data( $product_ids, $target_vendor_id = null ) {
     global $wpdb;
 
     if ( empty( $product_ids ) ) {
@@ -362,7 +409,7 @@ protected function prepare_products_data( $product_ids ) {
     }
 
     // ۲) فیلتر محصولات بدون SKU و جمع‌آوری SKU ها
-    $skus = array();
+    $skus       = array();
     $valid_rows = array();
 
     foreach ( $results as $row ) {
@@ -378,16 +425,33 @@ protected function prepare_products_data( $product_ids ) {
         return array();
     }
 
-    // ۳) دریافت mapping و اطلاعات تخفیف از ریپازیتوری
-    $skus      = array_unique( $skus );
-    error_log('[WSC] Before get_mappings_for_skus | skus=' . count($skus) . ' | mem=' . round(memory_get_usage(true)/1048576, 1) . 'MB');
-    $snapp_map = $this->mapping_repo->get_mappings_for_skus( $skus );
-    error_log('[WSC] After get_mappings_for_skus | mapped=' . count($snapp_map) . ' | mem=' . round(memory_get_usage(true)/1048576, 1) . 'MB');
+    // ۳) دریافت mapping و اطلاعات پنل‌ها
+    $skus           = array_unique( $skus );
+    $snapp_map      = $this->mapping_repo->get_mappings_for_skus( $skus, $target_vendor_id );
+    $active_vendors = $this->get_active_vendors_map();
+    if ( $target_vendor_id !== null && isset( $active_vendors[ (int) $target_vendor_id ] ) ) {
+        $active_vendors = array( (int) $target_vendor_id => $active_vendors[ (int) $target_vendor_id ] );
+    }
 
-    // ۴) ساخت خروجی نهایی
-    $default_percent = (float) WSC_Settings::get( 'default_price_percent', 0 );
-    $today           = current_time( 'Y-m-d' );
-    $products_data   = array();
+    // بارگذاری قیمت دستی اختصاصی هر پنل (فقط در صورت داشتن بیش از ۱ پنل)
+    $vendor_manual_prices = array();
+    if ( count( $active_vendors ) > 1 || $target_vendor_id !== null ) {
+        $vm_rows = $wpdb->get_results(
+            "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta}
+             WHERE post_id IN ({$ids_placeholder})
+               AND meta_key LIKE '\\_snappshop\\_manual\\_price\\_%'",
+            ARRAY_A
+        );
+        if ( is_array( $vm_rows ) ) {
+            foreach ( $vm_rows as $vm ) {
+                $vendor_manual_prices[ (int) $vm['post_id'] ][ (string) $vm['meta_key'] ] = (float) $vm['meta_value'];
+            }
+        }
+    }
+
+    // ۴) ساخت خروجی نهایی به تفکیک هر پنل
+    $today         = current_time( 'Y-m-d' );
+    $products_data = array();
 
     require_once WSC_PLUGIN_DIR . 'includes/class-wsc-fbs-helper.php';
     $fbs_inventory = WSC_FBS_Helper::get_fbs_inventory();
@@ -395,26 +459,33 @@ protected function prepare_products_data( $product_ids ) {
     foreach ( $valid_rows as $row ) {
         $sku          = trim( $row['sku'] );
         $mapping_rows = $snapp_map[ $sku ] ?? array();
+        if ( empty( $mapping_rows ) ) {
+            continue;
+        }
 
-        $snapp_ids     = array();
-        $mapping_by_id = array();
+        // گروه‌بندی نگاشت‌های این SKU بر اساس vendor_account_id
+        $rows_by_vendor = array();
         foreach ( $mapping_rows as $m_row ) {
+            $vid = isset( $m_row['vendor_account_id'] ) ? max( 1, (int) $m_row['vendor_account_id'] ) : 1;
+            if ( ! isset( $active_vendors[ $vid ] ) ) {
+                continue;
+            }
             $sid = isset( $m_row['snapp_shop_id'] ) ? trim( (string) $m_row['snapp_shop_id'] ) : '';
             if ( $sid === '' ) {
                 continue;
             }
-            $snapp_ids[]          = $sid;
-            $mapping_by_id[ $sid ] = $m_row;
+            $rows_by_vendor[ $vid ][ $sid ] = $m_row;
         }
 
-        if ( empty( $snapp_ids ) ) {
+        if ( empty( $rows_by_vendor ) ) {
             continue;
         }
 
-        $parent_id = (int) $row['parent_id'];
-        $raw_price = (float) ( $row['price'] ?? 0 );
+        $wc_pid       = (int) $row['product_id'];
+        $parent_id    = (int) $row['parent_id'];
+        $raw_price    = (float) ( $row['price'] ?? 0 );
         $manual_price = isset( $row['manual_price'] ) ? (float) $row['manual_price'] : 0;
-        
+
         $is_fbs = isset( $fbs_inventory[ $sku ] ) && $fbs_inventory[ $sku ] > 0;
         if ( $is_fbs ) {
             $stock = (int) $fbs_inventory[ $sku ];
@@ -422,96 +493,102 @@ protected function prepare_products_data( $product_ids ) {
             $stock = max( 0, (int) ( $row['stock'] ?? 0 ) );
         }
 
-        // محاسبه قیمت نهایی (همان منطق calculate_final_price با گرد کردن)
-        if ( $manual_price > 0 ) {
-            $price = (int) round( $manual_price, -2 );
-        } elseif ( $default_percent > 0 ) {
-            $price = (int) round( $raw_price * ( 1 + ( $default_percent / 100 ) ), -2 );
-        } else {
-            $price = (int) round( $raw_price, -2 );
-        }
+        foreach ( $rows_by_vendor as $vid => $mapping_by_id ) {
+            $v_pct        = isset( $active_vendors[ $vid ]['default_price_percent'] ) ? (float) $active_vendors[ $vid ]['default_price_percent'] : 0.0;
+            $v_manual_key = '_snappshop_manual_price_' . $vid;
+            $v_manual     = isset( $vendor_manual_prices[ $wc_pid ][ $v_manual_key ] ) ? (float) $vendor_manual_prices[ $wc_pid ][ $v_manual_key ] : 0.0;
 
-        // بررسی اینکه قیمت حتماً بزرگتر از صفر باشد (قیمت 0 در اسنپ خطای فرم می‌دهد)
-        if ( $price <= 0 ) {
-            WSC_Logger::log( "Product ID {$row['product_id']} (SKU: {$sku}) has invalid price: {$price}. Skipping sync.", 'warning' );
-            continue;
-        }
+            if ( $v_manual > 0 ) {
+                $price = (int) round( $v_manual, -2 );
+            } elseif ( $manual_price > 0 ) {
+                $price = (int) round( $manual_price, -2 );
+            } elseif ( $v_pct > 0 ) {
+                $price = (int) round( $raw_price * ( 1 + ( $v_pct / 100 ) ), -2 );
+            } else {
+                $price = (int) round( $raw_price, -2 );
+            }
 
-        // آماده‌سازی تخفیف فعال برای هر Snapp ID (و حذف تخفیف/استثنا در صورت تغییر قیمت ووکامرس)
-        $discounts       = array();
-        $clear_discounts = array();
-        foreach ( $mapping_by_id as $sid => $m_row ) {
-            $has_discount_record  = ! empty( $m_row['discount_enabled'] );
-            $has_exception_record = ! empty( $m_row['discount_exception_approved'] );
+            if ( $price <= 0 ) {
+                WSC_Logger::log( "Product ID {$wc_pid} (SKU: {$sku}, vendor={$vid}) has invalid price: {$price}. Skipping sync.", 'warning' );
+                continue;
+            }
 
-            if ( $has_discount_record || $has_exception_record ) {
-                $baseline_base_price = 0;
-                if ( ! empty( $m_row['discount_base_price'] ) && (int) $m_row['discount_base_price'] > 0 ) {
-                    $baseline_base_price = (int) $m_row['discount_base_price'];
-                } elseif ( ! empty( $m_row['snapp_price'] ) && (int) $m_row['snapp_price'] > 0 ) {
-                    if ( ! empty( $m_row['discount_enabled'] ) && ! empty( $m_row['discount_price_markup_percent'] ) && (float) $m_row['discount_price_markup_percent'] > 0 ) {
-                        $baseline_base_price = (int) round( (int) $m_row['snapp_price'] / ( 1 + ( (float) $m_row['discount_price_markup_percent'] / 100 ) ), -2 );
-                    } else {
-                        $baseline_base_price = (int) $m_row['snapp_price'];
+            $snapp_ids       = array_keys( $mapping_by_id );
+            $discounts       = array();
+            $clear_discounts = array();
+            foreach ( $mapping_by_id as $sid => $m_row ) {
+                $has_discount_record  = ! empty( $m_row['discount_enabled'] );
+                $has_exception_record = ! empty( $m_row['discount_exception_approved'] );
+
+                if ( $has_discount_record || $has_exception_record ) {
+                    $baseline_base_price = 0;
+                    if ( ! empty( $m_row['discount_base_price'] ) && (int) $m_row['discount_base_price'] > 0 ) {
+                        $baseline_base_price = (int) $m_row['discount_base_price'];
+                    } elseif ( ! empty( $m_row['snapp_price'] ) && (int) $m_row['snapp_price'] > 0 ) {
+                        if ( ! empty( $m_row['discount_enabled'] ) && ! empty( $m_row['discount_price_markup_percent'] ) && (float) $m_row['discount_price_markup_percent'] > 0 ) {
+                            $baseline_base_price = (int) round( (int) $m_row['snapp_price'] / ( 1 + ( (float) $m_row['discount_price_markup_percent'] / 100 ) ), -2 );
+                        } else {
+                            $baseline_base_price = (int) $m_row['snapp_price'];
+                        }
+                    }
+
+                    if ( $baseline_base_price > 0 && $price !== $baseline_base_price ) {
+                        WSC_Logger::log( "SKU {$sku} (Snapp ID {$sid}, vendor={$vid}) base price changed ({$baseline_base_price} -> {$price}). Removing Snapp discount & resetting exception approval.", 'info' );
+                        $clear_discounts[ $sid ] = array(
+                            'send_null_special_price' => $has_discount_record,
+                        );
+                        continue;
                     }
                 }
 
-                if ( $baseline_base_price > 0 && $price !== $baseline_base_price ) {
-                    WSC_Logger::log( "SKU {$sku} (Snapp ID {$sid}) base price changed ({$baseline_base_price} -> {$price}). Removing Snapp discount & resetting exception approval.", 'info' );
-                    $clear_discounts[ $sid ] = array(
-                        'send_null_special_price' => $has_discount_record,
-                    );
+                if ( empty( $m_row['discount_enabled'] ) ) {
                     continue;
                 }
+                $sp         = isset( $m_row['special_price'] ) ? (int) $m_row['special_price'] : 0;
+                $markup_pct = isset( $m_row['discount_price_markup_percent'] ) ? (float) $m_row['discount_price_markup_percent'] : 0.0;
+                $eff_price  = self::apply_markup_to_price( $price, $markup_pct );
+                $end_at     = ! empty( $m_row['special_price_end_at'] ) ? trim( (string) $m_row['special_price_end_at'] ) : '';
+                $start_at   = ! empty( $m_row['special_price_start_at'] ) ? trim( (string) $m_row['special_price_start_at'] ) : $today;
+
+                if ( $sp <= 0 || $sp >= $eff_price || $stock <= 0 ) {
+                    continue;
+                }
+                if ( ! empty( $end_at ) && $end_at < $today ) {
+                    continue;
+                }
+                if ( empty( $end_at ) ) {
+                    $end_at = $today;
+                }
+
+                $sp_stock = isset( $m_row['special_price_stock'] ) ? (int) $m_row['special_price_stock'] : 0;
+                if ( $sp_stock <= 0 ) {
+                    $sp_stock = $stock;
+                } else {
+                    $sp_stock = min( $sp_stock, $stock );
+                }
+
+                $discounts[ $sid ] = array(
+                    'effective_price'        => $eff_price,
+                    'special_price'          => $sp,
+                    'special_price_start_at' => $start_at,
+                    'special_price_end_at'   => $end_at,
+                    'special_price_stock'    => $sp_stock,
+                );
             }
 
-            if ( empty( $m_row['discount_enabled'] ) ) {
-                continue;
-            }
-            $sp         = isset( $m_row['special_price'] ) ? (int) $m_row['special_price'] : 0;
-            $markup_pct = isset( $m_row['discount_price_markup_percent'] ) ? (float) $m_row['discount_price_markup_percent'] : 0.0;
-            $eff_price  = self::apply_markup_to_price( $price, $markup_pct );
-            $end_at     = ! empty( $m_row['special_price_end_at'] ) ? trim( (string) $m_row['special_price_end_at'] ) : '';
-            $start_at   = ! empty( $m_row['special_price_start_at'] ) ? trim( (string) $m_row['special_price_start_at'] ) : $today;
-
-            // اگر تخفیف منقضی شده یا قیمت تخفیف نامعتبر است یا موجودی صفر است، در پیلود ارسال نشود
-            if ( $sp <= 0 || $sp >= $eff_price || $stock <= 0 ) {
-                continue;
-            }
-            if ( ! empty( $end_at ) && $end_at < $today ) {
-                continue;
-            }
-            if ( empty( $end_at ) ) {
-                $end_at = $today;
-            }
-
-            $sp_stock = isset( $m_row['special_price_stock'] ) ? (int) $m_row['special_price_stock'] : 0;
-            if ( $sp_stock <= 0 ) {
-                $sp_stock = $stock;
-            } else {
-                $sp_stock = min( $sp_stock, $stock );
-            }
-
-            $discounts[ $sid ] = array(
-                'effective_price'        => $eff_price,
-                'special_price'          => $sp,
-                'special_price_start_at' => $start_at,
-                'special_price_end_at'   => $end_at,
-                'special_price_stock'    => $sp_stock,
+            $products_data[] = array(
+                'vendor_account_id' => $vid,
+                'product_id'        => $wc_pid,
+                'parent_id'         => $parent_id,
+                'sku'               => $sku,
+                'snapp_ids'         => $snapp_ids,
+                'price'             => $price,
+                'stock'             => $stock,
+                'is_fbs'            => $is_fbs,
+                'discounts'         => $discounts,
+                'clear_discounts'   => $clear_discounts,
             );
         }
-
-        $products_data[] = array(
-            'product_id'      => (int) $row['product_id'],
-            'parent_id'       => $parent_id,
-            'sku'             => $sku,
-            'snapp_ids'       => $snapp_ids,
-            'price'           => $price,
-            'stock'           => $stock,
-            'is_fbs'          => $is_fbs,
-            'discounts'       => $discounts,
-            'clear_discounts' => $clear_discounts,
-        );
     }
 
     error_log('[WSC] prepare_products_data END | output=' . count($products_data) . ' | mem=' . round(memory_get_usage(true)/1048576, 1) . 'MB');
@@ -536,15 +613,16 @@ protected function prepare_products_data( $product_ids ) {
             foreach ( $products_data as $data ) {
                 foreach ( $data['snapp_ids'] as $snapp_id ) {
                     $details[] = array(
-                        'product_id'    => $data['product_id'],
-                        'parent_id'     => $data['parent_id'],
-                        'sku'           => $data['sku'],
-                        'snapp_id'      => $snapp_id,
-                        'price_sent'    => $data['price'],
-                        'stock_sent'    => $data['stock'],
-                        'status'        => 'failed',
-                        'error_message' => __( 'پاسخ API فاقد اطلاعات جزئی است.', 'woo-snappshop-connector' ),
-                        'created_at'    => $sync_time,
+                        'vendor_account_id' => isset( $data['vendor_account_id'] ) ? (int) $data['vendor_account_id'] : 1,
+                        'product_id'        => $data['product_id'],
+                        'parent_id'         => $data['parent_id'],
+                        'sku'               => $data['sku'],
+                        'snapp_id'          => $snapp_id,
+                        'price_sent'        => $data['price'],
+                        'stock_sent'        => $data['stock'],
+                        'status'            => 'failed',
+                        'error_message'     => __( 'پاسخ API فاقد اطلاعات جزئی است.', 'woo-snappshop-connector' ),
+                        'created_at'        => $sync_time,
                     );
                 }
             }
@@ -576,15 +654,16 @@ protected function prepare_products_data( $product_ids ) {
                     $this->mapping_repo->update_snapp_price_stock( $snapp_id, $sent_price, $data['stock'] );
                 }
                 $details[] = array(
-                    'product_id'    => $data['product_id'],
-                    'parent_id'     => $data['parent_id'],
-                    'sku'           => $data['sku'],
-                    'snapp_id'      => $snapp_id,
-                    'price_sent'    => $sent_price,
-                    'stock_sent'    => $data['stock'],
-                    'status'        => $is_success ? 'success' : 'failed',
-                    'error_message' => $error_msg,
-                    'created_at'    => $sync_time,
+                    'vendor_account_id' => isset( $data['vendor_account_id'] ) ? (int) $data['vendor_account_id'] : 1,
+                    'product_id'        => $data['product_id'],
+                    'parent_id'         => $data['parent_id'],
+                    'sku'               => $data['sku'],
+                    'snapp_id'          => $snapp_id,
+                    'price_sent'        => $sent_price,
+                    'stock_sent'        => $data['stock'],
+                    'status'            => $is_success ? 'success' : 'failed',
+                    'error_message'     => $error_msg,
+                    'created_at'        => $sync_time,
                 );
             }
         }
@@ -627,16 +706,17 @@ protected function prepare_products_data( $product_ids ) {
     foreach ($batches as $batch_num => $batch) {
         foreach ($batch as $item) {
             $this->log_repo->insert_log( array(
-                'product_id'    => $item['product_id'],
-                'parent_id'     => $item['parent_id'],
-                'sku'           => $item['sku'],
-                'snapp_id'      => $item['snapp_id'],
-                'price_sent'    => $item['price_sent'],
-                'stock_sent'    => $item['stock_sent'],
-                'status'        => $item['status'],
-                'attempt'       => $item['attempt'],
-                'error_message' => $item['error_message'],
-                'created_at'    => $sync_time,
+                'vendor_account_id' => isset( $item['vendor_account_id'] ) ? (int) $item['vendor_account_id'] : 1,
+                'product_id'        => $item['product_id'],
+                'parent_id'         => $item['parent_id'],
+                'sku'               => $item['sku'],
+                'snapp_id'          => $item['snapp_id'],
+                'price_sent'        => $item['price_sent'],
+                'stock_sent'        => $item['stock_sent'],
+                'status'            => $item['status'],
+                'attempt'           => $item['attempt'],
+                'error_message'     => $item['error_message'],
+                'created_at'        => $sync_time,
             ) );
         }
 
@@ -713,16 +793,17 @@ protected function prepare_products_data( $product_ids ) {
         foreach ( $products_data as $data ) {
             foreach ( $data['snapp_ids'] as $snapp_id ) {
                 $this->log_repo->insert_log( array(
-                    'product_id'    => $data['product_id'],
-                    'parent_id'     => $data['parent_id'],
-                    'sku'           => $data['sku'],
-                    'snapp_id'      => $snapp_id,
-                    'price_sent'    => $data['price'],
-                    'stock_sent'    => $data['stock'],
-                    'status'        => 'failed',
-                    'attempt'       => 1,
-                    'error_message' => $error_message,
-                    'created_at'    => $sync_time,
+                    'vendor_account_id' => isset( $data['vendor_account_id'] ) ? (int) $data['vendor_account_id'] : 1,
+                    'product_id'        => $data['product_id'],
+                    'parent_id'         => $data['parent_id'],
+                    'sku'               => $data['sku'],
+                    'snapp_id'          => $snapp_id,
+                    'price_sent'        => $data['price'],
+                    'stock_sent'        => $data['stock'],
+                    'status'            => 'failed',
+                    'attempt'           => 1,
+                    'error_message'     => $error_message,
+                    'created_at'        => $sync_time,
                 ) );
             }
         }
@@ -744,6 +825,7 @@ protected function prepare_products_data( $product_ids ) {
 
         $sku       = isset( $mapping_row->wc_variation_sku ) ? trim( (string) $mapping_row->wc_variation_sku ) : '';
         $wc_id     = isset( $mapping_row->wc_product_id ) ? (int) $mapping_row->wc_product_id : 0;
+        $vid       = isset( $mapping_row->vendor_account_id ) ? max( 1, (int) $mapping_row->vendor_account_id ) : 1;
         $parent_id = 0;
 
         $is_fbs            = ( $sku !== '' && isset( $fbs_inventory[ $sku ] ) && $fbs_inventory[ $sku ] > 0 );
@@ -755,7 +837,20 @@ protected function prepare_products_data( $product_ids ) {
             $product = wc_get_product( $wc_id );
             if ( $product ) {
                 $parent_id = (int) $product->get_parent_id();
-                $price     = (int) $this->product_manager->calculate_final_price( $product );
+                $vendors   = $this->get_active_vendors_map();
+                $v_manual  = (float) $product->get_meta( '_snappshop_manual_price_' . $vid );
+                $g_manual  = (float) $product->get_meta( '_snappshop_manual_price' );
+                if ( $v_manual > 0 ) {
+                    $price = (int) round( $v_manual, -2 );
+                } elseif ( $g_manual > 0 ) {
+                    $price = (int) round( $g_manual, -2 );
+                } elseif ( $vid > 1 && isset( $vendors[ $vid ] ) ) {
+                    $raw_wc_price = (float) $product->get_price();
+                    $v_pct        = (float) $vendors[ $vid ]['default_price_percent'];
+                    $price        = $v_pct > 0 ? (int) round( $raw_wc_price * ( 1 + ( $v_pct / 100 ) ), -2 ) : (int) round( $raw_wc_price, -2 );
+                } else {
+                    $price = (int) $this->product_manager->calculate_final_price( $product );
+                }
 
                 $wc_stock = $product->get_stock_quantity();
                 if ( $wc_stock !== null ) {
@@ -795,41 +890,52 @@ protected function prepare_products_data( $product_ids ) {
      * @param array $payload
      * @return array ['success' => bool, 'data' => array, 'error' => WP_Error|null]
      */
-    private function dispatch_patch_chunks( $payload ) {
-        $payload_chunks     = array_chunk( $payload, self::MAX_BULK_SIZE );
+    private function dispatch_patch_chunks( $payload, $vendor_by_snapp_id = array() ) {
+        $payload_by_vendor = array();
+        foreach ( $payload as $item ) {
+            $sid = isset( $item['id'] ) ? (string) $item['id'] : '';
+            $vid = isset( $vendor_by_snapp_id[ $sid ] ) ? max( 1, (int) $vendor_by_snapp_id[ $sid ] ) : 1;
+            $payload_by_vendor[ $vid ][] = $item;
+        }
+
         $merged_api_data    = array();
         $is_overall_success = false;
         $overall_error      = null;
 
-        foreach ( $payload_chunks as $p_chunk ) {
-            $api_result = $this->api_service->patch_products( $p_chunk );
+        foreach ( $payload_by_vendor as $vid => $v_payload ) {
+            $v_api          = $this->get_api_for_vendor( $vid );
+            $payload_chunks = array_chunk( $v_payload, self::MAX_BULK_SIZE );
 
-            if ( is_wp_error( $api_result ) ) {
-                if ( count( $p_chunk ) > 1 ) {
-                    WSC_Logger::warning( sprintf( 'WSC Discount Sync: Batch of %d items failed (%s). Retrying individually...', count( $p_chunk ), $api_result->get_error_message() ) );
-                    foreach ( $p_chunk as $single_item ) {
-                        $single_res = $this->api_service->patch_products( array( $single_item ) );
-                        if ( ! is_wp_error( $single_res ) && isset( $single_res['data'] ) && is_array( $single_res['data'] ) ) {
-                            $merged_api_data    = array_merge( $merged_api_data, $single_res['data'] );
-                            $is_overall_success = true;
-                        } else {
-                            $single_err        = is_wp_error( $single_res ) ? $single_res->get_error_message() : __( 'خطای اعتبارسنجی آیتم', 'woo-snappshop-connector' );
-                            $merged_api_data[] = array(
-                                'id'       => $single_item['id'],
-                                'status'   => false,
-                                'messages' => array( $single_err ),
-                            );
+            foreach ( $payload_chunks as $p_chunk ) {
+                $api_result = $v_api->patch_products( $p_chunk );
+
+                if ( is_wp_error( $api_result ) ) {
+                    if ( count( $p_chunk ) > 1 ) {
+                        WSC_Logger::warning( sprintf( 'WSC Discount Sync [vendor=%d]: Batch of %d items failed (%s). Retrying individually...', $vid, count( $p_chunk ), $api_result->get_error_message() ) );
+                        foreach ( $p_chunk as $single_item ) {
+                            $single_res = $v_api->patch_products( array( $single_item ) );
+                            if ( ! is_wp_error( $single_res ) && isset( $single_res['data'] ) && is_array( $single_res['data'] ) ) {
+                                $merged_api_data    = array_merge( $merged_api_data, $single_res['data'] );
+                                $is_overall_success = true;
+                            } else {
+                                $single_err        = is_wp_error( $single_res ) ? $single_res->get_error_message() : __( 'خطای اعتبارسنجی آیتم', 'woo-snappshop-connector' );
+                                $merged_api_data[] = array(
+                                    'id'       => $single_item['id'],
+                                    'status'   => false,
+                                    'messages' => array( $single_err ),
+                                );
+                            }
                         }
+                    } else {
+                        $overall_error = $api_result;
                     }
-                } else {
-                    $overall_error = $api_result;
+                    continue;
                 }
-                continue;
-            }
 
-            if ( isset( $api_result['data'] ) && is_array( $api_result['data'] ) ) {
-                $merged_api_data    = array_merge( $merged_api_data, $api_result['data'] );
-                $is_overall_success = true;
+                if ( isset( $api_result['data'] ) && is_array( $api_result['data'] ) ) {
+                    $merged_api_data    = array_merge( $merged_api_data, $api_result['data'] );
+                    $is_overall_success = true;
+                }
             }
         }
 
@@ -970,7 +1076,11 @@ protected function prepare_products_data( $product_ids ) {
         $failed_count  = count( $pre_errors );
 
         if ( ! empty( $payload ) ) {
-            $dispatch = $this->dispatch_patch_chunks( $payload );
+            $vendor_by_sid = array();
+            foreach ( $items_meta as $sid => $meta ) {
+                $vendor_by_sid[ $sid ] = isset( $meta['mapping']->vendor_account_id ) ? (int) $meta['mapping']->vendor_account_id : 1;
+            }
+            $dispatch = $this->dispatch_patch_chunks( $payload, $vendor_by_sid );
 
             if ( ! $dispatch['success'] && $dispatch['error'] ) {
                 $err_msg = $dispatch['error']->get_error_message();
@@ -1123,7 +1233,11 @@ protected function prepare_products_data( $product_ids ) {
             );
         }
 
-        $dispatch      = $this->dispatch_patch_chunks( $payload );
+        $vendor_by_sid = array();
+        foreach ( $items_meta as $sid => $meta ) {
+            $vendor_by_sid[ $sid ] = isset( $meta['mapping']->vendor_account_id ) ? (int) $meta['mapping']->vendor_account_id : 1;
+        }
+        $dispatch      = $this->dispatch_patch_chunks( $payload, $vendor_by_sid );
         $results       = array();
         $success_count = 0;
         $failed_count  = 0;

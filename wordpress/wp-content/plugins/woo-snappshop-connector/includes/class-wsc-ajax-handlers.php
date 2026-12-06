@@ -66,6 +66,38 @@ class WSC_Ajax_Handlers {
         add_action( 'wp_ajax_wsc_buybox_run_reprice', array( $this, 'handle_buybox_run_reprice' ) );
         add_action( 'wp_ajax_wsc_buybox_toggle_lock', array( $this, 'handle_buybox_toggle_lock' ) );
         add_action( 'wp_ajax_wsc_buybox_set_min_profit', array( $this, 'handle_buybox_set_min_profit' ) );
+
+        // Multi-Vendor Panels & Manual Fallback
+        add_action( 'wp_ajax_wsc_vendor_save', array( $this, 'handle_vendor_save' ) );
+        add_action( 'wp_ajax_wsc_vendor_delete', array( $this, 'handle_vendor_delete' ) );
+        add_action( 'wp_ajax_wsc_vendor_test', array( $this, 'handle_vendor_test' ) );
+        add_action( 'wp_ajax_wsc_vendor_fetch_ids', array( $this, 'handle_vendor_fetch_ids' ) );
+        add_action( 'wp_ajax_wsc_run_order_list_fallback_now', array( $this, 'handle_run_order_list_fallback_now' ) );
+    }
+
+    /**
+     * دریافت شناسه پنل ارسالی در درخواست AJAX (یا پنل اصلی)
+     */
+    private function get_requested_vendor_id() {
+        $vid = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        if ( $vid <= 0 && class_exists( 'WSC_Vendor_Repository' ) ) {
+            $vid = ( new WSC_Vendor_Repository() )->get_default_vendor_id();
+        }
+        $vid = max( 1, $vid );
+        if ( $vid > 1 && class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'multi_vendor' ) ) {
+            return ( new WSC_Vendor_Repository() )->get_default_vendor_id();
+        }
+        return $vid;
+    }
+
+    /**
+     * بررسی فعال بودن ماژول در سیستم مجوز
+     */
+    private function require_feature( $slug ) {
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( $slug ) ) {
+            $err = WSC_License_Manager::locked_error( $slug );
+            wp_send_json_error( array( 'message' => $err->get_error_message() ) );
+        }
     }
 
     /**
@@ -548,6 +580,7 @@ class WSC_Ajax_Handlers {
         if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( $_POST['nonce'], 'wsc_order_nonce' ) ) {
             wp_send_json_error( array( 'message' => __( 'خطای امنیتی. لطفاً صفحه را مجدداً بارگذاری کنید.', 'woo-snappshop-connector' ) ) );
         }
+        $this->require_feature( 'order_sync' );
 
         global $wpdb;
         $table_name = $wpdb->prefix . 'wsc_snapp_orders';
@@ -569,29 +602,84 @@ class WSC_Ajax_Handlers {
         }
 
         $plugin = WSC_Plugin::get_instance();
-        $order_sync = $plugin->get_order_sync();
-        $result = $order_sync->sync_events( true );
-
-        if ( is_wp_error( $result ) ) {
-            wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+        $req_vid = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        $v_repo  = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        if ( $req_vid > 0 ) {
+            $vendors_to_sync = array( array( 'id' => $req_vid, 'label' => '#' . $req_vid ) );
+        } elseif ( $v_repo ) {
+            $vendors_to_sync = $v_repo->get_all( true );
+            if ( empty( $vendors_to_sync ) ) {
+                $vendors_to_sync = array( array( 'id' => null, 'label' => 'پیش‌فرض' ) );
+            }
+        } else {
+            $vendors_to_sync = array( array( 'id' => null, 'label' => 'پیش‌فرض' ) );
         }
 
+        $result = array(
+            'total_processed_events' => 0,
+            'pages_fetched'          => 0,
+            'last_cursor'            => '',
+            'saved_count'            => 0,
+            'skipped_count'          => 0,
+            'failed_count'           => 0,
+            'failures'               => array(),
+            'sample_events'          => array(),
+            'panel_notes'            => array(),
+        );
         $using_fallback = false;
-        // اگر هیچ رویدادی از طریق کانال دریافت نشد، به صورت مستقیم از لیست سفارشات ۳ روز اخیر دریافت می‌کنیم
-        if ( ! is_wp_error( $result ) && $result['total_processed_events'] == 0 ) {
-            WSC_Logger::info( "Events sync returned 0 events. Running fallback sync from orders list (last 3 days)." );
-            $list_result = $order_sync->sync_orders_from_list( 3 );
-            if ( is_wp_error( $list_result ) ) {
-                wp_send_json_error( array( 'message' => $list_result->get_error_message() ) );
+        $fallback_days  = max( 1, (int) WSC_Settings::get( 'order_list_fallback_days', 3 ) );
+
+        foreach ( $vendors_to_sync as $vendor ) {
+            $vid        = ! empty( $vendor['id'] ) ? (int) $vendor['id'] : null;
+            $label      = isset( $vendor['label'] ) ? $vendor['label'] : '#' . (int) $vid;
+            $order_sync = $plugin->get_order_sync( $vid );
+            $ev_res     = $order_sync->sync_events( true );
+
+            if ( is_wp_error( $ev_res ) ) {
+                $result['failures'][] = $label . ': ' . $ev_res->get_error_message();
+                continue;
             }
-            $result['total_processed_events'] = $list_result['total_processed_events'];
-            $result['pages_fetched']          = $list_result['pages_fetched'];
-            $result['last_cursor']            = $list_result['last_cursor'];
-            $result['saved_count']            = $list_result['saved_count'];
-            $result['skipped_count']          = $list_result['skipped_count'];
-            $result['failed_count']           = $list_result['failed_count'];
-            $result['failures']               = $list_result['failures'];
-            $using_fallback = true;
+
+            if ( (int) $ev_res['total_processed_events'] === 0 ) {
+                WSC_Logger::info( "Manual events sync returned 0 events for vendor {$label}. Running fallback sync from orders list ({$fallback_days} days)." );
+                $list_res = $order_sync->sync_orders_from_list( $fallback_days );
+                if ( is_wp_error( $list_res ) ) {
+                    $result['failures'][] = $label . ' (fallback): ' . $list_res->get_error_message();
+                } else {
+                    $ev_res['total_processed_events'] = $list_res['total_processed_events'];
+                    $ev_res['pages_fetched']          = $list_res['pages_fetched'];
+                    $ev_res['last_cursor']            = $list_res['last_cursor'];
+                    $ev_res['saved_count']            = $list_res['saved_count'];
+                    $ev_res['skipped_count']          = $list_res['skipped_count'];
+                    $ev_res['failed_count']           = $list_res['failed_count'];
+                    $ev_res['failures']               = $list_res['failures'];
+                    $using_fallback = true;
+                }
+            }
+
+            $result['total_processed_events'] += (int) ( $ev_res['total_processed_events'] ?? 0 );
+            $result['pages_fetched']          += (int) ( $ev_res['pages_fetched'] ?? 0 );
+            if ( ! empty( $ev_res['last_cursor'] ) ) {
+                $result['last_cursor'] = $ev_res['last_cursor'];
+            }
+            $result['saved_count']   += (int) ( $ev_res['saved_count'] ?? 0 );
+            $result['skipped_count'] += (int) ( $ev_res['skipped_count'] ?? 0 );
+            $result['failed_count']  += (int) ( $ev_res['failed_count'] ?? 0 );
+            if ( ! empty( $ev_res['failures'] ) ) {
+                $result['failures'] = array_merge( $result['failures'], $ev_res['failures'] );
+            }
+            if ( ! empty( $ev_res['sample_events'] ) ) {
+                $result['sample_events'] = array_merge( $result['sample_events'], $ev_res['sample_events'] );
+            }
+            $result['panel_notes'][] = sprintf( '%s: %d رویداد / %d ذخیره', $label, (int) ( $ev_res['total_processed_events'] ?? 0 ), (int) ( $ev_res['saved_count'] ?? 0 ) );
+        }
+
+        if ( ! empty( $result['failures'] ) && $result['total_processed_events'] === 0 && count( $vendors_to_sync ) === 1 ) {
+            wp_send_json_error( array( 'message' => implode( ' | ', $result['failures'] ) ) );
+        }
+
+        if ( ! empty( $result['panel_notes'] ) ) {
+            WSC_Logger::info( 'Manual multi-panel order sync summary: ' . implode( ' ; ', $result['panel_notes'] ) );
         }
 
         // بررسی و بازگرداندن اطلاعات دقیق آماری جهت دیباگ کاربر
@@ -947,7 +1035,9 @@ class WSC_Ajax_Handlers {
      */
     public function handle_discount_search_sku() {
         $this->check_permission_and_nonce();
+        $this->require_feature( 'discounts_manager' );
 
+        $vendor_id       = $this->get_requested_vendor_id();
         $sku_query       = isset( $_POST['sku'] ) ? sanitize_text_field( wp_unslash( $_POST['sku'] ) ) : '';
         $filter_mode     = isset( $_POST['filter_mode'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_mode'] ) ) : '';
         $only_discounted = ! empty( $_POST['only_discounted'] );
@@ -963,16 +1053,17 @@ class WSC_Ajax_Handlers {
         }
 
         $mapping_repo = new WSC_Mapping_Repository();
-        $rows         = $mapping_repo->search_mappings_by_sku( $sku_query, $filter_mode, 200 );
+        $rows         = $mapping_repo->search_mappings_by_sku( $sku_query, $filter_mode, 200, $vendor_id );
         $items        = $this->format_discount_rows( $rows );
 
         wp_send_json_success( array(
-            'items'         => $items,
-            'total'         => count( $items ),
-            'active_count'  => $mapping_repo->count_active_discounts(),
-            'expired_count' => $mapping_repo->count_expired_discounts(),
-            'filter_mode'   => $filter_mode,
-            'today'         => current_time( 'Y-m-d' ),
+            'vendor_account_id' => $vendor_id,
+            'items'             => $items,
+            'total'             => count( $items ),
+            'active_count'      => $mapping_repo->count_active_discounts( $vendor_id ),
+            'expired_count'     => $mapping_repo->count_expired_discounts( $vendor_id ),
+            'filter_mode'       => $filter_mode,
+            'today'             => current_time( 'Y-m-d' ),
         ) );
     }
 
@@ -1109,17 +1200,20 @@ class WSC_Ajax_Handlers {
      */
     public function handle_discount_get_excessive() {
         $this->check_permission_and_nonce();
+        $this->require_feature( 'discounts_manager' );
 
-        $status = isset( $_POST['status'] ) ? sanitize_text_field( wp_unslash( $_POST['status'] ) ) : 'pending';
+        $vendor_id = $this->get_requested_vendor_id();
+        $v_cfg     = class_exists( 'WSC_Vendor_Repository' ) ? ( new WSC_Vendor_Repository() )->get_by_id( $vendor_id ) : null;
+        $status    = isset( $_POST['status'] ) ? sanitize_text_field( wp_unslash( $_POST['status'] ) ) : 'pending';
         if ( ! in_array( $status, array( 'pending', 'approved', 'all' ), true ) ) {
             $status = 'pending';
         }
         $search               = isset( $_POST['search'] ) ? sanitize_text_field( wp_unslash( $_POST['search'] ) ) : '';
         $include_out_of_stock = ! empty( $_POST['include_out_of_stock'] );
-        $threshold            = (float) WSC_Settings::get( 'max_discount_alert_percent', 10 );
+        $threshold            = $v_cfg ? (float) $v_cfg['max_discount_alert_percent'] : (float) WSC_Settings::get( 'max_discount_alert_percent', 10 );
 
         $mapping_repo = new WSC_Mapping_Repository();
-        $rows         = $mapping_repo->get_excessive_discounts( $threshold, $status, $search, 200, $include_out_of_stock );
+        $rows         = $mapping_repo->get_excessive_discounts( $threshold, $status, $search, 200, $include_out_of_stock, $vendor_id );
         $today        = current_time( 'Y-m-d' );
         $items        = array();
 
@@ -1174,19 +1268,21 @@ class WSC_Ajax_Handlers {
             );
         }
 
-        $pending_in_stock = $mapping_repo->count_excessive_discounts( $threshold, 'pending', false );
-        $pending_total    = $mapping_repo->count_excessive_discounts( $threshold, 'pending', true );
-        $approved_count   = $mapping_repo->count_excessive_discounts( $threshold, 'approved', $include_out_of_stock );
+        $pending_in_stock = $mapping_repo->count_excessive_discounts( $threshold, 'pending', false, $vendor_id );
+        $pending_total    = $mapping_repo->count_excessive_discounts( $threshold, 'pending', true, $vendor_id );
+        $approved_count   = $mapping_repo->count_excessive_discounts( $threshold, 'approved', $include_out_of_stock, $vendor_id );
 
         wp_send_json_success( array(
+            'vendor_account_id'    => $vendor_id,
             'items'                => $items,
             'total'                => count( $items ),
             'threshold_percent'    => $threshold,
-            'default_percent'      => (float) WSC_Settings::get( 'default_price_percent', 0 ),
+            'default_percent'      => $v_cfg ? (float) $v_cfg['default_price_percent'] : (float) WSC_Settings::get( 'default_price_percent', 0 ),
             'pending_count'        => $pending_in_stock,
             'pending_oos_count'    => max( 0, $pending_total - $pending_in_stock ),
             'approved_count'       => $approved_count,
-            'active_count'         => $mapping_repo->count_active_discounts(),
+            'active_count'         => $mapping_repo->count_active_discounts( $vendor_id ),
+            'expired_count'        => $mapping_repo->count_expired_discounts( $vendor_id ),
             'include_out_of_stock' => $include_out_of_stock,
         ) );
     }
@@ -1228,8 +1324,11 @@ class WSC_Ajax_Handlers {
      */
     public function handle_buybox_get_monitor() {
         $this->check_permission_and_nonce();
+        $this->require_feature( 'buybox_monitor' );
 
-        $allowed_filters = array( 'losing_profitable', 'losing_unprofitable', 'losing_all', 'tied', 'winners', 'blacklist', 'all' );
+        $vendor_id       = $this->get_requested_vendor_id();
+        $v_cfg           = class_exists( 'WSC_Vendor_Repository' ) ? ( new WSC_Vendor_Repository() )->get_by_id( $vendor_id ) : null;
+        $allowed_filters = array( 'losing_profitable', 'losing_unprofitable', 'losing_all', 'tied', 'winners', 'self_won', 'blacklist', 'all' );
         $filter          = isset( $_POST['filter'] ) ? sanitize_text_field( wp_unslash( $_POST['filter'] ) ) : 'losing_profitable';
         if ( ! in_array( $filter, $allowed_filters, true ) ) {
             $filter = 'losing_profitable';
@@ -1241,41 +1340,47 @@ class WSC_Ajax_Handlers {
 
         $mapping_repo = new WSC_Mapping_Repository();
         $data         = $mapping_repo->get_buybox_monitor_data( array(
-            'filter'        => $filter,
-            'search'        => $search,
-            'only_in_stock' => $only_in_stock,
-            'limit'         => $limit,
+            'vendor_account_id' => $vendor_id,
+            'filter'            => $filter,
+            'search'            => $search,
+            'only_in_stock'     => $only_in_stock,
+            'limit'             => $limit,
         ) );
 
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-buybox-repricer.php';
         $next_cron_ts = wp_next_scheduled( WSC_BuyBox_Repricer::HOOK_NAME );
+        $policy       = WSC_BuyBox_Repricer::get_policy_config( $vendor_id );
 
         wp_send_json_success( array(
+            'vendor_account_id'        => $vendor_id,
+            'vendor_label'             => $v_cfg ? $v_cfg['label'] : '',
             'items'                    => $data['items'],
             'total'                    => $data['total'],
             'stats'                    => $data['stats'],
             'profit_ladder'            => isset( $data['profit_ladder'] ) ? $data['profit_ladder'] : array(),
-            'undercut_step'            => (int) WSC_Settings::get( 'buybox_undercut_step', 1000 ),
-            'min_net_profit_percent'   => (float) WSC_Settings::get( 'min_net_profit_percent', 0 ),
-            'reprice_cooldown_minutes' => (int) WSC_Settings::get( 'reprice_cooldown_minutes', 30 ),
-            'policy'                   => WSC_BuyBox_Repricer::get_policy_config(),
-            'last_reprice_report'      => get_option( WSC_BuyBox_Repricer::REPORT_OPTION, null ),
+            'undercut_step'            => $policy['undercut_step'],
+            'min_net_profit_percent'   => $v_cfg ? (float) $v_cfg['min_net_profit_percent'] : (float) WSC_Settings::get( 'min_net_profit_percent', 0 ),
+            'reprice_cooldown_minutes' => $policy['cooldown_minutes'],
+            'policy'                   => $policy,
+            'last_reprice_report'      => $v_cfg && ! empty( $v_cfg['last_reprice_report'] ) ? $v_cfg['last_reprice_report'] : get_option( WSC_BuyBox_Repricer::REPORT_OPTION, null ),
             'next_cron_at'             => $next_cron_ts ? wp_date( 'Y-m-d H:i:s', $next_cron_ts ) : '',
-            'active_count'             => $mapping_repo->count_active_discounts(),
-            'expired_count'            => $mapping_repo->count_expired_discounts(),
+            'active_count'             => $mapping_repo->count_active_discounts( $vendor_id ),
+            'expired_count'            => $mapping_repo->count_expired_discounts( $vendor_id ),
         ) );
     }
 
     /**
-     * اسکن صفحه‌به‌صفحه محصولات از API اسنپ شاپ (۵۰ تایی) برای بروزرسانی بای باکس
+     * اسکن صفحه‌به‌صفحه محصولات از API اسنپ شاپ (۵۰ تایی) برای بروزرسانی بای باکس یک پنل
      */
     public function handle_buybox_scan_page() {
         $this->check_permission_and_nonce();
+        $this->require_feature( 'buybox_monitor' );
 
-        $page = isset( $_POST['page'] ) ? max( 1, (int) $_POST['page'] ) : 1;
+        $vendor_id    = $this->get_requested_vendor_id();
+        $page         = isset( $_POST['page'] ) ? max( 1, (int) $_POST['page'] ) : 1;
 
         $plugin       = WSC_Plugin::get_instance();
-        $api_service  = $plugin->get_api_service();
+        $api_service  = $plugin->get_api_service( $vendor_id );
         $mapping_repo = new WSC_Mapping_Repository();
 
         $res = $api_service->get_products_page( $page, 1, 50 );
@@ -1292,7 +1397,7 @@ class WSC_Ajax_Handlers {
 
         foreach ( $products as $product ) {
             $product_arr = (array) $product;
-            if ( $mapping_repo->ingest_api_product_item( $product_arr, true ) ) {
+            if ( $mapping_repo->ingest_api_product_item( $product_arr, true, $vendor_id ) ) {
                 $processed++;
                 if ( isset( $product_arr['buy_box'] ) && $product_arr['buy_box'] !== null && (int) $product_arr['buy_box'] > 0 ) {
                     $with_buybox++;
@@ -1306,27 +1411,38 @@ class WSC_Ajax_Handlers {
         $total_items  = isset( $pagination['total'] ) ? (int) $pagination['total'] : $processed;
 
         wp_send_json_success( array(
-            'current_page' => $current_page,
-            'total_pages'  => max( 1, $total_pages ),
-            'total_items'  => $total_items,
-            'page_count'   => $processed,
-            'buybox_count' => $with_buybox,
+            'vendor_account_id' => $vendor_id,
+            'current_page'      => $current_page,
+            'total_pages'       => max( 1, $total_pages ),
+            'total_items'       => $total_items,
+            'page_count'        => $processed,
+            'buybox_count'      => $with_buybox,
         ) );
     }
 
     /**
-     * فعال یا غیرفعال‌سازی سریع کاهش قیمت خودکار بای باکس و تغییر حالت شبیه‌سازی/زنده
+     * فعال یا غیرفعال‌سازی سریع کاهش قیمت خودکار بای باکس و تغییر حالت شبیه‌سازی/زنده برای هر پنل
      */
     public function handle_buybox_toggle_auto_reprice() {
         $this->check_permission_and_nonce();
+        $this->require_feature( 'auto_reprice' );
 
-        $enabled = ! empty( $_POST['enabled'] ) ? 1 : 0;
-        $mode    = ( isset( $_POST['mode'] ) && $_POST['mode'] === 'live' ) ? 'live' : 'dry_run';
+        $vendor_id = $this->get_requested_vendor_id();
+        $enabled   = ! empty( $_POST['enabled'] ) ? 1 : 0;
+        $mode      = ( isset( $_POST['mode'] ) && $_POST['mode'] === 'live' ) ? 'live' : 'dry_run';
 
-        WSC_Settings::update_keys( array(
-            'enable_auto_reprice' => $enabled,
-            'auto_reprice_mode'   => $mode,
-        ) );
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo = new WSC_Vendor_Repository();
+            $v_repo->update_vendor( $vendor_id, array(
+                'enable_auto_reprice' => $enabled,
+                'auto_reprice_mode'   => $mode,
+            ) );
+        } else {
+            WSC_Settings::update_keys( array(
+                'enable_auto_reprice' => $enabled,
+                'auto_reprice_mode'   => $mode,
+            ) );
+        }
 
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-buybox-repricer.php';
         $repricer = new WSC_BuyBox_Repricer();
@@ -1334,15 +1450,15 @@ class WSC_Ajax_Handlers {
         $next_ts = wp_next_scheduled( WSC_BuyBox_Repricer::HOOK_NAME );
 
         $msg = ! $enabled
-            ? __( 'کاهش قیمت خودکار بای باکس غیرفعال شد (حالت امن).', 'woo-snappshop-connector' )
+            ? __( 'کاهش قیمت خودکار بای باکس برای این پنل غیرفعال شد (حالت امن).', 'woo-snappshop-connector' )
             : ( $mode === 'live'
-                ? __( 'کاهش قیمت خودکار بای باکس در حالت زنده (Live) فعال شد.', 'woo-snappshop-connector' )
-                : __( 'کاهش قیمت خودکار بای باکس در حالت شبیه‌سازی امن (Dry Run) فعال شد.', 'woo-snappshop-connector' ) );
+                ? __( 'کاهش قیمت خودکار بای باکس برای این پنل در حالت زنده (Live) فعال شد.', 'woo-snappshop-connector' )
+                : __( 'کاهش قیمت خودکار بای باکس برای این پنل در حالت شبیه‌سازی امن (Dry Run) فعال شد.', 'woo-snappshop-connector' ) );
 
         wp_send_json_success( array(
             'message'      => $msg,
-            'policy'       => WSC_BuyBox_Repricer::get_policy_config(),
-            'next_cron_at' => $next_ts ? wp_date( 'Y-m-d H:i:s', $next_ts ) : '',
+            'policy'       => WSC_BuyBox_Repricer::get_policy_config( $vendor_id ),
+            'next_cron_at' => $next_ts ? wp_date( 'Y-m-d H:i:s', $next_cron_ts = $next_ts ) : '',
         ) );
     }
 
@@ -1351,13 +1467,16 @@ class WSC_Ajax_Handlers {
      */
     public function handle_buybox_run_reprice() {
         $this->check_permission_and_nonce();
+        $this->require_feature( 'auto_reprice' );
 
+        $vendor_id = $this->get_requested_vendor_id();
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-buybox-repricer.php';
         $dry_run  = ! isset( $_POST['dry_run'] ) || ! empty( $_POST['dry_run'] );
         $repricer = new WSC_BuyBox_Repricer();
         $report   = $repricer->execute_reprice_cycle( array(
-            'dry_run'     => $dry_run,
-            'verify_live' => true,
+            'vendor_account_id' => $vendor_id,
+            'dry_run'           => $dry_run,
+            'verify_live'       => true,
         ) );
 
         if ( is_wp_error( $report ) ) {
@@ -1383,7 +1502,7 @@ class WSC_Ajax_Handlers {
         wp_send_json_success( array(
             'message'      => $msg,
             'report'       => $report,
-            'policy'       => WSC_BuyBox_Repricer::get_policy_config(),
+            'policy'       => WSC_BuyBox_Repricer::get_policy_config( $vendor_id ),
             'payload_sent' => ! empty( $report['payload_sent'] ) ? $report['payload_sent'] : null,
         ) );
     }
@@ -1416,10 +1535,11 @@ class WSC_Ajax_Handlers {
     }
 
     /**
-     * تنظیم سریع حداقل حاشیه سود خالص مجاز از جدول تحلیل حساسیت در تب بای باکس
+     * تنظیم سریع حداقل حاشیه سود خالص مجاز از جدول تحلیل حساسیت برای پنل انتخاب‌شده
      */
     public function handle_buybox_set_min_profit() {
         $this->check_permission_and_nonce();
+        $this->require_feature( 'buybox_monitor' );
 
         if ( ! isset( $_POST['profit_percent'] ) ) {
             wp_send_json_error( array(
@@ -1427,14 +1547,168 @@ class WSC_Ajax_Handlers {
             ) );
         }
 
-        $pct = round( max( 0.0, min( 200.0, (float) wp_unslash( $_POST['profit_percent'] ) ) ), 1 );
-        WSC_Settings::update_keys( array(
-            'min_net_profit_percent' => $pct,
-        ) );
+        $vendor_id = $this->get_requested_vendor_id();
+        $pct       = round( max( 0.0, min( 200.0, (float) wp_unslash( $_POST['profit_percent'] ) ) ), 1 );
+
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            ( new WSC_Vendor_Repository() )->update_vendor( $vendor_id, array( 'min_net_profit_percent' => $pct ) );
+        } else {
+            WSC_Settings::update_keys( array( 'min_net_profit_percent' => $pct ) );
+        }
 
         wp_send_json_success( array(
             'message'                => sprintf( __( 'حداقل حاشیه سود خالص به %s٪ تغییر یافت و لیست بروزرسانی شد.', 'woo-snappshop-connector' ), $pct ),
             'min_net_profit_percent' => $pct,
+        ) );
+    }
+
+    /**
+     * افزودن یا ویرایش یک پنل اسنپ‌شاپ (بدون نیاز به ساخت دستی جدول)
+     */
+    public function handle_vendor_save() {
+        $this->check_permission_and_nonce();
+
+        $repo      = new WSC_Vendor_Repository();
+        $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+
+        $payload = array(
+            'label'                              => isset( $_POST['label'] ) ? wp_unslash( $_POST['label'] ) : '',
+            'vendor_code'                        => isset( $_POST['vendor_code'] ) ? wp_unslash( $_POST['vendor_code'] ) : '',
+            'api_user_agent'                     => isset( $_POST['api_user_agent'] ) ? wp_unslash( $_POST['api_user_agent'] ) : '',
+            'api_token'                          => isset( $_POST['api_token'] ) ? wp_unslash( $_POST['api_token'] ) : '',
+            'is_active'                          => ! empty( $_POST['is_active'] ) ? 1 : 0,
+            'default_price_percent'              => isset( $_POST['default_price_percent'] ) ? (float) $_POST['default_price_percent'] : 0,
+            'min_net_profit_percent'             => isset( $_POST['min_net_profit_percent'] ) ? (float) $_POST['min_net_profit_percent'] : 0,
+            'store_commission_percent'           => isset( $_POST['store_commission_percent'] ) ? (float) $_POST['store_commission_percent'] : 14,
+            'buybox_undercut_step'               => isset( $_POST['buybox_undercut_step'] ) ? (int) $_POST['buybox_undercut_step'] : 1000,
+            'anti_self_compete'                  => isset( $_POST['anti_self_compete'] ) ? ( ! empty( $_POST['anti_self_compete'] ) ? 1 : 0 ) : 1,
+        );
+
+        if ( $vendor_id > 0 ) {
+            $res = $repo->update_vendor( $vendor_id, $payload );
+            if ( is_wp_error( $res ) ) {
+                wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+            }
+            wp_send_json_success( array(
+                'message'           => __( 'مشخصات پنل با موفقیت بروزرسانی شد.', 'woo-snappshop-connector' ),
+                'vendor_account_id' => $vendor_id,
+                'vendor'            => $repo->get_by_id( $vendor_id ),
+            ) );
+        }
+
+        $res = $repo->create_vendor( $payload );
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        wp_send_json_success( array(
+            'message'           => __( 'پنل جدید با موفقیت اضافه شد. اکنون می‌توانید محصولات آن را دریافت کنید.', 'woo-snappshop-connector' ),
+            'vendor_account_id' => (int) $res,
+            'vendor'            => $repo->get_by_id( (int) $res ),
+        ) );
+    }
+
+    /**
+     * حذف یک پنل غیراصلی
+     */
+    public function handle_vendor_delete() {
+        $this->check_permission_and_nonce();
+
+        $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        $repo      = new WSC_Vendor_Repository();
+        $res       = $repo->delete_vendor( $vendor_id );
+
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        wp_send_json_success( array(
+            'message' => __( 'پنل و نگاشت‌های مرتبط با آن با موفقیت حذف شدند.', 'woo-snappshop-connector' ),
+        ) );
+    }
+
+    /**
+     * تست اتصال API برای یک پنل مشخص
+     */
+    public function handle_vendor_test() {
+        $this->check_permission_and_nonce();
+
+        $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        $api       = WSC_Plugin::get_instance()->get_api_service( $vendor_id );
+        $res       = $api->get_products_page( 1, 0, 2 );
+
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        $total = isset( $res['meta']['pagination']['total'] ) ? (int) $res['meta']['pagination']['total'] : count( $res['data'] ?? array() );
+        wp_send_json_success( array(
+            'message' => sprintf( __( '✅ اتصال برقرار است! تعداد محصولات در این پنل اسنپ: %s عدد.', 'woo-snappshop-connector' ), number_format_i18n( $total ) ),
+            'total'   => $total,
+        ) );
+    }
+
+    /**
+     * شروع دریافت ID محصولات در پس‌زمینه برای یک پنل مشخص
+     */
+    public function handle_vendor_fetch_ids() {
+        $this->check_permission_and_nonce();
+
+        $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        if ( $vendor_id <= 0 ) {
+            wp_send_json_error( array( 'message' => __( 'شناسه پنل معتبر نیست.', 'woo-snappshop-connector' ) ) );
+        }
+
+        $queue = WSC_Plugin::get_instance()->get_queue_manager();
+        $ok    = $queue->schedule_id_fetch_job( 1, $vendor_id );
+
+        if ( ! $ok ) {
+            wp_send_json_error( array( 'message' => __( 'خطا در ثبت صف دریافت محصولات.', 'woo-snappshop-connector' ) ) );
+        }
+
+        wp_send_json_success( array(
+            'message' => __( 'دریافت محصولات این پنل (۵۰تایی) در پس‌زمینه شروع شد.', 'woo-snappshop-connector' ),
+        ) );
+    }
+
+    /**
+     * اجرای یک‌باره دستی لیست کامل سفارش‌ها (Fallback) برای همه پنل‌های فعال
+     */
+    public function handle_run_order_list_fallback_now() {
+        $this->check_permission_and_nonce();
+        $this->require_feature( 'order_sync' );
+
+        $days = isset( $_POST['days'] ) ? max( 1, min( 30, (int) $_POST['days'] ) ) : max( 1, (int) WSC_Settings::get( 'order_list_fallback_days', 3 ) );
+
+        $v_repo     = new WSC_Vendor_Repository();
+        $vendors    = $v_repo->get_all( true );
+        $vendor_ids = ! empty( $vendors ) ? wp_list_pluck( $vendors, 'id' ) : array( 1 );
+        if ( count( $vendor_ids ) > 1 && class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'multi_vendor' ) ) {
+            $vendor_ids = array( $vendor_ids[0] );
+        }
+
+        $total_processed = 0;
+        $total_saved     = 0;
+        $errors          = array();
+
+        foreach ( $vendor_ids as $vid ) {
+            $res = WSC_Plugin::get_instance()->get_order_sync( $vid )->sync_orders_from_list( $days );
+            if ( is_wp_error( $res ) ) {
+                $errors[] = "Panel #{$vid}: " . $res->get_error_message();
+            } else {
+                $total_processed += (int) ( $res['total_processed_events'] ?? 0 );
+                $total_saved     += (int) ( $res['saved_count'] ?? 0 );
+            }
+        }
+
+        update_option( WSC_Order_Cron::FALLBACK_OPT, time() );
+
+        if ( ! empty( $errors ) && $total_processed === 0 ) {
+            wp_send_json_error( array( 'message' => implode( ' | ', $errors ) ) );
+        }
+
+        wp_send_json_success( array(
+            'message' => sprintf( __( 'بررسی لیست %d روز اخیر انجام شد: %d سفارش بررسی و %d مورد جدید/بروزرسانی ثبت شد.', 'woo-snappshop-connector' ), $days, $total_processed, $total_saved ),
         ) );
     }
 

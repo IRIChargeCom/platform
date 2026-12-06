@@ -7,6 +7,7 @@ jQuery(document).ready(function ($) {
 
     let currentItemsBySnappId = {};
     let lastSearchMode = 'sku'; // 'sku' | 'active'
+    let currentVendorId = parseInt($('#wsc-active-vendor-select').val() || wsc_discounts_vars.initial_vendor_id || 1, 10) || 1;
 
     // ======================== توابع کمکی تاریخ و فرمت ========================
 
@@ -541,6 +542,7 @@ jQuery(document).ready(function ($) {
         $.post(ajaxUrl, {
             action: 'wsc_discount_search_sku',
             nonce: nonce,
+            vendor_account_id: currentVendorId,
             sku: sku,
             filter_mode: mode
         }, function (response) {
@@ -1036,6 +1038,7 @@ jQuery(document).ready(function ($) {
         $.post(ajaxUrl, {
             action: 'wsc_discount_get_excessive',
             nonce: nonce,
+            vendor_account_id: currentVendorId,
             status: currentReviewStatus,
             search: search,
             include_out_of_stock: includeOos
@@ -1244,6 +1247,8 @@ jQuery(document).ready(function ($) {
                 ? '<div style="font-size:10px; color:#15803d;">(برنده از طریق سایز هم‌گروه)</div>'
                 : '';
             html += '<span class="wsc-status-badge wsc-status-active">✅ برنده بای باکس</span>' + sibNote;
+        } else if (item.bb_status === 'self_panel_won') {
+            html += '<span class="wsc-status-badge wsc-status-active">🏪 برنده در پنل دیگر شما (بدون رقابت)</span>';
         } else if (item.bb_status === 'tied_losing') {
             html += '<span class="wsc-status-badge wsc-status-scheduled">🤝 هم‌قیمت با رقیب</span>';
         } else if (item.bb_status === 'losing_clear' && item.can_compete) {
@@ -1264,6 +1269,7 @@ jQuery(document).ready(function ($) {
         if (!stats) return;
         $('#wsc-bb-stat-scanned').text(formatNumber(stats.scanned_total || 0));
         $('#wsc-bb-stat-winners').text(formatNumber(stats.winners || 0));
+        $('#wsc-bb-stat-self-won').text(formatNumber(stats.self_panel_won || 0));
         $('#wsc-bb-stat-losing-prof').text(formatNumber(stats.losing_profitable || 0));
         $('#wsc-bb-stat-losing-unprof').text(formatNumber(stats.losing_unprofitable || 0));
         $('#wsc-bb-stat-tied').text(formatNumber(stats.tied || 0));
@@ -1396,6 +1402,7 @@ jQuery(document).ready(function ($) {
         $.post(ajaxUrl, {
             action: 'wsc_buybox_get_monitor',
             nonce: nonce,
+            vendor_account_id: currentVendorId,
             filter: filter,
             search: search,
             only_in_stock: onlyInStock,
@@ -1458,6 +1465,7 @@ jQuery(document).ready(function ($) {
         $.post(ajaxUrl, {
             action: 'wsc_buybox_scan_page',
             nonce: nonce,
+            vendor_account_id: currentVendorId,
             page: page
         }, function (response) {
             if (!response || !response.success || !response.data) {
@@ -1662,6 +1670,7 @@ jQuery(document).ready(function ($) {
         $.post(ajaxUrl, {
             action: 'wsc_buybox_toggle_auto_reprice',
             nonce: nonce,
+            vendor_account_id: currentVendorId,
             enabled: enabled,
             mode: mode
         }, function (response) {
@@ -1690,6 +1699,7 @@ jQuery(document).ready(function ($) {
         $.post(ajaxUrl, {
             action: 'wsc_buybox_run_reprice',
             nonce: nonce,
+            vendor_account_id: currentVendorId,
             dry_run: dryRun ? 1 : 0
         }, function (response) {
             if (response && response.success && response.data) {
@@ -1828,6 +1838,7 @@ jQuery(document).ready(function ($) {
         $.post(ajaxUrl, {
             action: 'wsc_buybox_set_min_profit',
             nonce: nonce,
+            vendor_account_id: currentVendorId,
             profit_percent: pct
         }, function (response) {
             if (response && response.success && response.data) {
@@ -1841,6 +1852,31 @@ jQuery(document).ready(function ($) {
         }).always(function () {
             $btn.prop('disabled', false).text(orig);
         });
+    });
+
+    $('#wsc-active-vendor-select').on('change', function () {
+        currentVendorId = parseInt($(this).val(), 10) || 1;
+        reviewLoadedOnce = false;
+        buyboxLoadedOnce = false;
+        if (window.history && window.history.replaceState) {
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.set('vendor_id', currentVendorId);
+                window.history.replaceState({}, '', url.toString());
+            } catch (err) {
+                // ignore
+            }
+        }
+        const activeTab = $('.wsc-discounts-tabs .nav-tab-active').data('tab') || 'apply';
+        if (activeTab === 'review') {
+            loadExcessiveList();
+        } else if (activeTab === 'buybox') {
+            loadBuyBoxMonitor();
+        } else if (lastSearchMode === 'active' || lastSearchMode === 'expired' || $.trim($('#wsc-discount-sku-input').val()) !== '') {
+            runSearch(lastSearchMode === 'sku' ? 'all' : lastSearchMode);
+        } else {
+            $('#wsc-discount-results-card, #wsc-discount-bulk-card').hide();
+        }
     });
 
     if (wsc_discounts_vars.initial_tab === 'review') {

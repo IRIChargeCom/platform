@@ -12,6 +12,7 @@ final class WSC_Plugin {
     private $order_manager;
     private $product_hooks;
     public $api_service;
+    private $api_services = array();
     public $product_manager;
 
     public static function get_instance() {
@@ -33,6 +34,7 @@ final class WSC_Plugin {
         $this->init_buybox_repricer_cron();
         
         add_action( 'init', array( $this, 'init' ) );
+        add_action( 'update_option_wsc_settings', array( $this, 'on_settings_updated' ), 10, 0 );
         $this->load_jobs();
         
         if ( is_admin() || wp_doing_ajax() ) {
@@ -43,6 +45,8 @@ final class WSC_Plugin {
     private function load_dependencies() {
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-settings.php';
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-logger.php';
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-license-manager.php';
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-vendor-repository.php';
     }
 
     // --- سیستم Lazy Loading ---
@@ -78,12 +82,31 @@ final class WSC_Plugin {
         return $this->product_hooks;
     }
 
-    public function get_api_service() {
-        if ( $this->api_service === null ) { 
-            require_once WSC_PLUGIN_DIR . 'includes/class-wsc-api-service.php';
-            $this->api_service = new WSC_API_Service( $this->get_settings() ); 
+    public function get_api_service( $vendor_account_id = null ) {
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-api-service.php';
+        if ( $vendor_account_id !== null ) {
+            $vid = (int) $vendor_account_id;
+            if ( ! isset( $this->api_services[ $vid ] ) ) {
+                $this->api_services[ $vid ] = WSC_API_Service::for_vendor( $vid );
+            }
+            return $this->api_services[ $vid ];
+        }
+        if ( $this->api_service === null ) {
+            $this->api_service = WSC_API_Service::for_vendor( null );
         }
         return $this->api_service;
+    }
+
+    /**
+     * همگام‌سازی خودکار تنظیمات ذخیره شده به رکورد پنل اصلی و پاکسازی کش سرویس‌های API
+     */
+    public function on_settings_updated() {
+        $this->api_service  = null;
+        $this->api_services = array();
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $repo = new WSC_Vendor_Repository();
+            $repo->sync_legacy_settings_to_primary();
+        }
     }
     
     public function get_product_manager() {
@@ -104,13 +127,22 @@ final class WSC_Plugin {
         return $this->sync_coordinator;
     }
 
-    public function get_order_sync() {
+    private $order_syncs = array();
+
+    public function get_order_sync( $vendor_account_id = null ) {
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-mapping-repository.php';
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-notification-manager.php';
+        require_once WSC_PLUGIN_DIR . 'includes/orders/class-wsc-order-sync-repository.php';
+        require_once WSC_PLUGIN_DIR . 'includes/orders/class-wsc-order-sync.php';
+        if ( $vendor_account_id !== null ) {
+            $vid = (int) $vendor_account_id;
+            if ( ! isset( $this->order_syncs[ $vid ] ) ) {
+                $this->order_syncs[ $vid ] = WSC_Order_Sync::for_vendor( $vid );
+            }
+            return $this->order_syncs[ $vid ];
+        }
         if ( $this->order_sync === null ) {
-            require_once WSC_PLUGIN_DIR . 'includes/class-wsc-mapping-repository.php';
-            require_once WSC_PLUGIN_DIR . 'includes/class-wsc-notification-manager.php';
-            require_once WSC_PLUGIN_DIR . 'includes/orders/class-wsc-order-sync-repository.php';
-            require_once WSC_PLUGIN_DIR . 'includes/orders/class-wsc-order-sync.php';
-            $this->order_sync = new WSC_Order_Sync();
+            $this->order_sync = WSC_Order_Sync::for_vendor( null );
         }
         return $this->order_sync;
     }

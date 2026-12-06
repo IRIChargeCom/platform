@@ -33,11 +33,23 @@ class WSC_Product_Admin {
 	public function add_manual_price_field_simple() {
 		woocommerce_wp_text_input( array(
 			'id'          => '_snappshop_manual_price',
-			'label'       => __( 'قیمت دستی اسنپ شاپ (تومان)', 'woo-snappshop-connector' ),
+			'label'       => __( 'قیمت دستی اسنپ شاپ (پنل اصلی - تومان)', 'woo-snappshop-connector' ),
 			'description' => __( 'این قیمت، درصد افزایش سراسری را لغو (Override) می‌کند. خالی بگذارید تا از تنظیمات سراسری استفاده شود.', 'woo-snappshop-connector' ),
 			'desc_tip'    => true,
 			'data_type'   => 'price',
 		) );
+
+		foreach ( $this->get_extra_vendors() as $v ) {
+			$vid   = (int) $v['id'];
+			$label = $v['label'] . ' (' . $v['vendor_code'] . ')';
+			woocommerce_wp_text_input( array(
+				'id'          => '_snappshop_manual_price_' . $vid,
+				'label'       => sprintf( __( 'قیمت دستی اسنپ شاپ [%s] (تومان)', 'woo-snappshop-connector' ), $label ),
+				'description' => __( 'اختصاصی برای این پنل فروش. در صورت خالی بودن از درصد سود/افزایش همین پنل محاسبه می‌شود.', 'woo-snappshop-connector' ),
+				'desc_tip'    => true,
+				'data_type'   => 'price',
+			) );
+		}
 	}
 
 	/**
@@ -47,13 +59,31 @@ class WSC_Product_Admin {
 		woocommerce_wp_text_input( array(
 			'id'          => "_snappshop_manual_price[{$loop}]",
 			'name'        => "_snappshop_manual_price[{$loop}]",
-			'label'       => __( 'قیمت دستی اسنپ شاپ (تومان)', 'woo-snappshop-connector' ),
+			'label'       => __( 'قیمت دستی اسنپ شاپ (پنل اصلی - تومان)', 'woo-snappshop-connector' ),
 			'wrapper_class' => 'form-row form-row-first',
 			'value'       => get_post_meta( $variation->ID, '_snappshop_manual_price', true ),
 			'data_type'   => 'price',
 			'desc_tip'    => true,
 			'description' => __( 'این قیمت، درصد افزایش سراسری را لغو (Override) می‌کند.', 'woo-snappshop-connector' ),
 		) );
+
+		$idx = 0;
+		foreach ( $this->get_extra_vendors() as $v ) {
+			$vid       = (int) $v['id'];
+			$meta_key  = '_snappshop_manual_price_' . $vid;
+			$row_class = ( $idx % 2 === 0 ) ? 'form-row form-row-last' : 'form-row form-row-first';
+			woocommerce_wp_text_input( array(
+				'id'            => "{$meta_key}[{$loop}]",
+				'name'          => "{$meta_key}[{$loop}]",
+				'label'         => sprintf( __( 'قیمت دستی [%s] (تومان)', 'woo-snappshop-connector' ), $v['label'] ),
+				'wrapper_class' => $row_class,
+				'value'         => get_post_meta( $variation->ID, $meta_key, true ),
+				'data_type'     => 'price',
+				'desc_tip'      => true,
+				'description'   => __( 'اختصاصی برای این پنل فروش.', 'woo-snappshop-connector' ),
+			) );
+			$idx++;
+		}
 	}
 
 	/**
@@ -62,6 +92,12 @@ class WSC_Product_Admin {
 	public function save_manual_price_field_simple( $post_id ) {
 		$price = isset( $_POST['_snappshop_manual_price'] ) ? wc_clean( $_POST['_snappshop_manual_price'] ) : '';
 		update_post_meta( $post_id, '_snappshop_manual_price', $price );
+
+		foreach ( $this->get_extra_vendors() as $v ) {
+			$meta_key = '_snappshop_manual_price_' . (int) $v['id'];
+			$v_price  = isset( $_POST[ $meta_key ] ) ? wc_clean( $_POST[ $meta_key ] ) : '';
+			update_post_meta( $post_id, $meta_key, $v_price );
+		}
 	}
 
 	/**
@@ -70,6 +106,30 @@ class WSC_Product_Admin {
 	public function save_manual_price_field_variable( $variation_id, $i ) {
 		$price = isset( $_POST['_snappshop_manual_price'][ $i ] ) ? wc_clean( $_POST['_snappshop_manual_price'][ $i ] ) : '';
 		update_post_meta( $variation_id, '_snappshop_manual_price', $price );
+
+		foreach ( $this->get_extra_vendors() as $v ) {
+			$meta_key = '_snappshop_manual_price_' . (int) $v['id'];
+			$v_price  = isset( $_POST[ $meta_key ][ $i ] ) ? wc_clean( $_POST[ $meta_key ][ $i ] ) : '';
+			update_post_meta( $variation_id, $meta_key, $v_price );
+		}
+	}
+
+	/**
+	 * دریافت لیست پنل‌های فرعی/اضافی (به جز پنل #1 پیش‌فرض)
+	 */
+	private function get_extra_vendors() {
+		if ( ! class_exists( 'WSC_Vendor_Repository' ) ) {
+			return array();
+		}
+		$repo    = new WSC_Vendor_Repository();
+		$vendors = $repo->get_all( true );
+		$extra   = array();
+		foreach ( $vendors as $v ) {
+			if ( (int) $v['id'] !== 1 ) {
+				$extra[] = $v;
+			}
+		}
+		return $extra;
 	}
 	
 	/**

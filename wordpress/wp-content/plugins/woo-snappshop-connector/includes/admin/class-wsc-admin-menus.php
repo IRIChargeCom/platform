@@ -38,12 +38,17 @@ class WSC_Admin_Menus {
             wp_enqueue_script( 'wsc-discounts', WSC_PLUGIN_URL . 'assets/js/wsc-discounts.js', array( 'jquery' ), WSC_VERSION, true );
             $allowed_tabs = array( 'apply', 'review', 'buybox' );
             $initial_tab  = ( isset( $_GET['tab'] ) && in_array( $_GET['tab'], $allowed_tabs, true ) ) ? sanitize_key( $_GET['tab'] ) : 'apply';
+            $v_repo       = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+            $vendors      = $v_repo ? $v_repo->get_all( false ) : array();
+            $req_vid      = isset( $_GET['vendor_id'] ) ? (int) $_GET['vendor_id'] : ( $v_repo ? $v_repo->get_default_vendor_id() : 1 );
             wp_localize_script( 'wsc-discounts', 'wsc_discounts_vars', array(
                 'ajax_url'          => admin_url( 'admin-ajax.php' ),
                 'nonce'             => wp_create_nonce( 'wsc_sync_nonce' ),
                 'today'             => current_time( 'Y-m-d' ),
                 'default_days'      => 7,
                 'initial_tab'       => $initial_tab,
+                'initial_vendor_id' => $req_vid,
+                'vendors'           => $vendors,
                 'threshold_percent' => (float) WSC_Settings::get( 'max_discount_alert_percent', 10 ),
             ) );
         }
@@ -398,6 +403,11 @@ class WSC_Admin_Menus {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( __( 'شما دسترسی کافی برای تغییر تنظیمات ندارید.', 'woo-snappshop-connector' ) );
 		}
+		$v_repo          = new WSC_Vendor_Repository();
+		$vendors         = $v_repo->get_all( false );
+		$mv_unlocked     = WSC_License_Manager::is_feature_enabled( 'multi_vendor' );
+		$fallback_days   = max( 1, (int) WSC_Settings::get( 'order_list_fallback_days', 3 ) );
+		$settings_nonce  = wp_create_nonce( 'wsc_sync_nonce' );
 		?>
 		<div class="wrap">
 			<h1><?php _e( 'تنظیمات اتصال به اسنپ شاپ', 'woo-snappshop-connector' ); ?></h1>
@@ -408,7 +418,228 @@ class WSC_Admin_Menus {
 				submit_button();
 				?>
 			</form>
+
+			<hr style="margin:24px 0;">
+
+			<div class="card" style="max-width:960px; padding:16px 20px;">
+				<h2 style="margin-top:0;"><?php _e( '🔄 دریافت دستی لیست کامل سفارش‌ها (یک‌باره)', 'woo-snappshop-connector' ); ?></h2>
+				<p class="description">
+					<?php _e( 'اگر در روزهای خلوت بررسی دوره‌ای لیست سفارش‌ها را خاموش کرده‌اید یا می‌خواهید هم‌اکنون لیست کامل چند روز اخیر برای تمام پنل‌های فعال چک شود، از این دکمه استفاده کنید.', 'woo-snappshop-connector' ); ?>
+				</p>
+				<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px;">
+					<label><?php _e( 'تعداد روز اخیر:', 'woo-snappshop-connector' ); ?>
+						<input type="number" id="wsc-manual-fallback-days" value="<?php echo esc_attr( $fallback_days ); ?>" min="1" max="30" style="width:70px;" />
+					</label>
+					<button type="button" id="wsc-run-fallback-now-btn" class="button button-secondary">
+						<?php _e( '🔄 یکبار اجرای دریافت لیست کامل سفارش‌ها اکنون', 'woo-snappshop-connector' ); ?>
+					</button>
+					<span id="wsc-fallback-now-result" style="font-weight:600;"></span>
+				</div>
+			</div>
+
+			<div class="card" style="max-width:1100px; padding:16px 20px; margin-top:20px;">
+				<h2 style="margin-top:0;"><?php _e( '🏪 مدیریت پنل‌های اسنپ‌شاپ (Multi-Vendor)', 'woo-snappshop-connector' ); ?></h2>
+				<?php if ( ! $mv_unlocked ) : ?>
+					<?php echo WSC_License_Manager::get_locked_notice_html( 'multi_vendor' ); ?>
+				<?php endif; ?>
+				<p class="description">
+					<?php _e( 'با یک کلیک می‌توانید پنل جدید (فروشگاه دوم، سوم و ...) اضافه کنید. موجودی انبار بین همه پنل‌ها مشترک است، اما درصد قیمت، کف سود و رپرایس خودکار هر پنل کاملاً مجزا محاسبه می‌شود.', 'woo-snappshop-connector' ); ?>
+				</p>
+
+				<table class="wp-list-table widefat fixed striped" style="margin-top:12px;">
+					<thead>
+						<tr>
+							<th style="width:55px;">ID</th>
+							<th><?php _e( 'نام پنل', 'woo-snappshop-connector' ); ?></th>
+							<th>Vendor ID</th>
+							<th><?php _e( 'افزایش قیمت (٪)', 'woo-snappshop-connector' ); ?></th>
+							<th><?php _e( 'حداقل سود (٪)', 'woo-snappshop-connector' ); ?></th>
+							<th><?php _e( 'ضد خودرقابتی', 'woo-snappshop-connector' ); ?></th>
+							<th><?php _e( 'وضعیت', 'woo-snappshop-connector' ); ?></th>
+							<th style="width:300px;"><?php _e( 'عملیات', 'woo-snappshop-connector' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $vendors as $v ) : ?>
+							<tr>
+								<td><strong>#<?php echo (int) $v['id']; ?></strong></td>
+								<td>
+									<strong><?php echo esc_html( $v['label'] ); ?></strong>
+									<?php if ( ! empty( $v['is_primary'] ) ) : ?>
+										<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:4px;font-size:11px;margin-right:4px;"><?php _e( 'اصلی', 'woo-snappshop-connector' ); ?></span>
+									<?php endif; ?>
+								</td>
+								<td class="ltr"><code><?php echo esc_html( $v['vendor_code'] ); ?></code></td>
+								<td><?php echo esc_html( $v['default_price_percent'] ); ?>٪</td>
+								<td><?php echo esc_html( $v['min_net_profit_percent'] ); ?>٪</td>
+								<td><?php echo ! empty( $v['anti_self_compete'] ) ? '✅ فعال' : '❌ خاموش'; ?></td>
+								<td><?php echo ! empty( $v['is_active'] ) ? '<span style="color:#15803d;font-weight:600;">فعال</span>' : '<span style="color:#b91c1c;">غیرفعال</span>'; ?></td>
+								<td>
+									<button type="button" class="button button-small wsc-v-test-btn" data-id="<?php echo (int) $v['id']; ?>"><?php _e( '🧪 تست', 'woo-snappshop-connector' ); ?></button>
+									<button type="button" class="button button-small wsc-v-fetch-btn" data-id="<?php echo (int) $v['id']; ?>"><?php _e( '🔄 دریافت محصولات', 'woo-snappshop-connector' ); ?></button>
+									<button type="button" class="button button-small wsc-v-edit-btn"
+										data-vendor="<?php echo esc_attr( wp_json_encode( array(
+											'id'                       => $v['id'],
+											'label'                    => $v['label'],
+											'vendor_code'              => $v['vendor_code'],
+											'api_user_agent'           => $v['api_user_agent'],
+											'is_active'                => $v['is_active'] ? 1 : 0,
+											'default_price_percent'    => $v['default_price_percent'],
+											'min_net_profit_percent'   => $v['min_net_profit_percent'],
+											'store_commission_percent' => $v['store_commission_percent'],
+											'buybox_undercut_step'     => $v['buybox_undercut_step'],
+											'anti_self_compete'        => $v['anti_self_compete'] ? 1 : 0,
+										) ) ); ?>"><?php _e( '✏️ ویرایش', 'woo-snappshop-connector' ); ?></button>
+									<?php if ( empty( $v['is_primary'] ) ) : ?>
+										<button type="button" class="button button-small wsc-v-delete-btn" data-id="<?php echo (int) $v['id']; ?>" style="color:#b91c1c;border-color:#fca5a5;"><?php _e( '🗑️ حذف', 'woo-snappshop-connector' ); ?></button>
+									<?php endif; ?>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+
+				<div id="wsc-vendor-msg" style="margin-top:10px;font-weight:600;"></div>
+
+				<h3 id="wsc-vendor-form-title" style="margin-top:18px;"><?php _e( '➕ افزودن پنل اسنپ‌شاپ جدید', 'woo-snappshop-connector' ); ?></h3>
+				<form id="wsc-vendor-form" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; background:#f8fafc; padding:14px; border:1px solid #e2e8f0; border-radius:6px;">
+					<input type="hidden" id="wsc-v-id" value="0" />
+					<div>
+						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'نام نمایشی پنل:', 'woo-snappshop-connector' ); ?></label>
+						<input type="text" id="wsc-v-label" class="regular-text" style="width:100%;" placeholder="مثلاً پنل دوم (لنگر)" />
+					</div>
+					<div>
+						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'شناسه فروشگاه (Vendor ID):', 'woo-snappshop-connector' ); ?></label>
+						<input type="text" id="wsc-v-code" class="regular-text ltr" style="width:100%;" placeholder="مثلاً xYz123" />
+					</div>
+					<div>
+						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'User-Agent:', 'woo-snappshop-connector' ); ?></label>
+						<input type="text" id="wsc-v-ua" class="regular-text ltr" style="width:100%;" placeholder="SNV_..." />
+					</div>
+					<div>
+						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'توکن دسترسی (Bearer Token):', 'woo-snappshop-connector' ); ?></label>
+						<input type="password" id="wsc-v-token" class="regular-text ltr" style="width:100%;" placeholder="<?php esc_attr_e( 'در حالت ویرایش اگر تغییر نمی‌کند خالی بگذارید', 'woo-snappshop-connector' ); ?>" />
+					</div>
+					<div>
+						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'درصد افزایش قیمت (٪):', 'woo-snappshop-connector' ); ?></label>
+						<input type="number" id="wsc-v-price-pct" class="ltr" step="0.5" value="45" style="width:100%;" />
+					</div>
+					<div>
+						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'حداقل سود خالص مجاز (٪):', 'woo-snappshop-connector' ); ?></label>
+						<input type="number" id="wsc-v-min-profit" class="ltr" step="0.5" min="0" max="200" value="50" style="width:100%;" />
+					</div>
+					<div>
+						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'کارمزد فروشگاه/پژواک (٪):', 'woo-snappshop-connector' ); ?></label>
+						<input type="number" id="wsc-v-store-comm" class="ltr" step="0.5" min="0" value="14" style="width:100%;" />
+					</div>
+					<div>
+						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'پله کاهش بای باکس (تومان):', 'woo-snappshop-connector' ); ?></label>
+						<input type="number" id="wsc-v-step" class="ltr" step="100" min="100" value="1000" style="width:100%;" />
+					</div>
+					<div style="display:flex; align-items:center; gap:14px; grid-column:1 / -1; flex-wrap:wrap;">
+						<label><input type="checkbox" id="wsc-v-anti-self" value="1" checked /> <?php _e( 'ضد خودرقابتی (اگر پنل دیگر ما برنده است رقابت نکن)', 'woo-snappshop-connector' ); ?></label>
+						<label><input type="checkbox" id="wsc-v-active" value="1" checked /> <?php _e( 'پنل فعال باشد', 'woo-snappshop-connector' ); ?></label>
+						<button type="submit" id="wsc-v-save-btn" class="button button-primary"><?php _e( '➕ افزودن / ذخیره پنل', 'woo-snappshop-connector' ); ?></button>
+						<button type="button" id="wsc-v-reset-btn" class="button" style="display:none;"><?php _e( 'انصراف از ویرایش', 'woo-snappshop-connector' ); ?></button>
+					</div>
+				</form>
+			</div>
 		</div>
+		<script>
+		jQuery(function($){
+			var ajaxUrl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
+			var nonce = <?php echo wp_json_encode( $settings_nonce ); ?>;
+
+			$('#wsc-run-fallback-now-btn').on('click', function(){
+				var $btn = $(this), $res = $('#wsc-fallback-now-result');
+				$btn.prop('disabled', true);
+				$res.css('color', '#334155').text('در حال بررسی...');
+				$.post(ajaxUrl, {
+					action: 'wsc_run_order_list_fallback_now',
+					nonce: nonce,
+					days: $('#wsc-manual-fallback-days').val() || 3
+				}, function(r){
+					$res.css('color', r && r.success ? '#15803d' : '#b91c1c').text(r && r.data ? r.data.message : 'خطا');
+				}).always(function(){ $btn.prop('disabled', false); });
+			});
+
+			$('.wsc-v-edit-btn').on('click', function(){
+				var v = JSON.parse($(this).attr('data-vendor'));
+				$('#wsc-v-id').val(v.id);
+				$('#wsc-v-label').val(v.label);
+				$('#wsc-v-code').val(v.vendor_code);
+				$('#wsc-v-ua').val(v.api_user_agent);
+				$('#wsc-v-token').val('');
+				$('#wsc-v-price-pct').val(v.default_price_percent);
+				$('#wsc-v-min-profit').val(v.min_net_profit_percent);
+				$('#wsc-v-store-comm').val(v.store_commission_percent);
+				$('#wsc-v-step').val(v.buybox_undercut_step);
+				$('#wsc-v-anti-self').prop('checked', !!v.anti_self_compete);
+				$('#wsc-v-active').prop('checked', !!v.is_active);
+				$('#wsc-vendor-form-title').text('✏️ ویرایش پنل #' + v.id + ' (' + v.vendor_code + ')');
+				$('#wsc-v-save-btn').text('💾 ذخیره تغییرات پنل');
+				$('#wsc-v-reset-btn').show();
+			});
+
+			$('#wsc-v-reset-btn').on('click', function(){
+				$('#wsc-v-id').val(0);
+				$('#wsc-vendor-form')[0].reset();
+				$('#wsc-vendor-form-title').text('➕ افزودن پنل اسنپ‌شاپ جدید');
+				$('#wsc-v-save-btn').text('➕ افزودن / ذخیره پنل');
+				$(this).hide();
+			});
+
+			$('#wsc-vendor-form').on('submit', function(e){
+				e.preventDefault();
+				var $btn = $('#wsc-v-save-btn'), $msg = $('#wsc-vendor-msg');
+				$btn.prop('disabled', true);
+				$msg.css('color', '#334155').text('در حال ذخیره...');
+				$.post(ajaxUrl, {
+					action: 'wsc_vendor_save',
+					nonce: nonce,
+					vendor_account_id: $('#wsc-v-id').val(),
+					label: $('#wsc-v-label').val(),
+					vendor_code: $('#wsc-v-code').val(),
+					api_user_agent: $('#wsc-v-ua').val(),
+					api_token: $('#wsc-v-token').val(),
+					default_price_percent: $('#wsc-v-price-pct').val(),
+					min_net_profit_percent: $('#wsc-v-min-profit').val(),
+					store_commission_percent: $('#wsc-v-store-comm').val(),
+					buybox_undercut_step: $('#wsc-v-step').val(),
+					anti_self_compete: $('#wsc-v-anti-self').is(':checked') ? 1 : 0,
+					is_active: $('#wsc-v-active').is(':checked') ? 1 : 0
+				}, function(r){
+					$msg.css('color', r && r.success ? '#15803d' : '#b91c1c').text(r && r.data ? r.data.message : 'خطا');
+					if (r && r.success) { setTimeout(function(){ location.reload(); }, 900); }
+				}).always(function(){ $btn.prop('disabled', false); });
+			});
+
+			$('.wsc-v-test-btn').on('click', function(){
+				var id = $(this).data('id'), $msg = $('#wsc-vendor-msg');
+				$msg.css('color', '#334155').text('در حال تست اتصال پنل #' + id + '...');
+				$.post(ajaxUrl, { action: 'wsc_vendor_test', nonce: nonce, vendor_account_id: id }, function(r){
+					$msg.css('color', r && r.success ? '#15803d' : '#b91c1c').text(r && r.data ? r.data.message : 'خطا');
+				});
+			});
+
+			$('.wsc-v-fetch-btn').on('click', function(){
+				var id = $(this).data('id'), $msg = $('#wsc-vendor-msg');
+				$msg.css('color', '#334155').text('در حال ثبت صف دریافت محصولات پنل #' + id + '...');
+				$.post(ajaxUrl, { action: 'wsc_vendor_fetch_ids', nonce: nonce, vendor_account_id: id }, function(r){
+					$msg.css('color', r && r.success ? '#15803d' : '#b91c1c').text(r && r.data ? r.data.message : 'خطا');
+				});
+			});
+
+			$('.wsc-v-delete-btn').on('click', function(){
+				var id = $(this).data('id');
+				if (!confirm('این پنل و نگاشت‌های آن حذف شود؟')) return;
+				$.post(ajaxUrl, { action: 'wsc_vendor_delete', nonce: nonce, vendor_account_id: id }, function(r){
+					$('#wsc-vendor-msg').css('color', r && r.success ? '#15803d' : '#b91c1c').text(r && r.data ? r.data.message : 'خطا');
+					if (r && r.success) { setTimeout(function(){ location.reload(); }, 800); }
+				});
+			});
+		});
+		</script>
 		<?php
 	}
 }

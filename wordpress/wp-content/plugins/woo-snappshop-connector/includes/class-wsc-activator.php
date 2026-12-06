@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WSC_Activator {
 
-    const DB_SCHEMA_VERSION = '3.5.0';
+    const DB_SCHEMA_VERSION = '4.0.0';
 
     /**
      * فعال‌سازی افزونه — سریع و امن
@@ -49,12 +49,48 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
         global $wpdb;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
+        // ---- جدول پنل‌های اسنپ‌شاپ (Multi-Vendor)
+        $vendors_table = $wpdb->prefix . ( defined( 'WSC_VENDORS_TABLE' ) ? WSC_VENDORS_TABLE : 'wsc_vendors' );
+        $sql_vendors = "CREATE TABLE $vendors_table (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            vendor_code varchar(64) NOT NULL,
+            label varchar(120) NOT NULL DEFAULT '',
+            is_primary tinyint(1) DEFAULT 0,
+            is_active tinyint(1) DEFAULT 1,
+            api_user_agent varchar(255) DEFAULT '',
+            api_token text,
+            default_price_percent decimal(6,2) DEFAULT 0,
+            max_discount_alert_percent decimal(5,2) DEFAULT 5,
+            store_commission_percent decimal(5,2) DEFAULT 14,
+            min_net_profit_percent decimal(6,2) DEFAULT 0,
+            buybox_undercut_step int(11) DEFAULT 1000,
+            reprice_cooldown_minutes int(11) DEFAULT 30,
+            enable_auto_reprice tinyint(1) DEFAULT 0,
+            auto_reprice_mode varchar(20) DEFAULT 'dry_run',
+            auto_reprice_interval varchar(40) DEFAULT 'every_hour',
+            reprice_max_step_percent decimal(5,2) DEFAULT 5,
+            reprice_max_total_discount_percent decimal(5,2) DEFAULT 20,
+            reprice_discount_days int(11) DEFAULT 7,
+            reprice_batch_limit int(11) DEFAULT 20,
+            anti_self_compete tinyint(1) DEFAULT 1,
+            last_order_cursor varchar(100) DEFAULT '',
+            bb_cron_next_page int(11) DEFAULT 1,
+            last_reprice_report longtext,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            updated_at datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_vendor_code (vendor_code),
+            KEY idx_active (is_active)
+        ) $charset;";
+        dbDelta( $sql_vendors );
+
         // ---- جدول mapping
         $table = $wpdb->prefix . WSC_MAPPING_TABLE;
         $charset = $wpdb->get_charset_collate();
 
         $sql = "CREATE TABLE $table (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            vendor_account_id bigint(20) unsigned NOT NULL DEFAULT 1,
             wc_product_id bigint(20) unsigned NOT NULL DEFAULT 0,
             wc_variation_sku varchar(100) NOT NULL,
             snapp_shop_id varchar(100) NOT NULL,
@@ -86,8 +122,8 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
             last_reprice_note varchar(255) DEFAULT '',
             last_synced timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
-            UNIQUE KEY unique_mapping (wc_variation_sku, snapp_shop_id),
-            UNIQUE KEY unique_snapp_id (snapp_shop_id),
+            UNIQUE KEY unique_vendor_snapp (vendor_account_id, snapp_shop_id),
+            KEY idx_vendor_wc (vendor_account_id, wc_product_id),
             KEY idx_wc_product (wc_product_id),
             KEY idx_wc_sku (wc_variation_sku),
             KEY idx_parent_prod (parent_product_number),
@@ -99,6 +135,7 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
         $log_table = $wpdb->prefix . WSC_SYNC_LOG_TABLE;
         $sql2 = "CREATE TABLE $log_table (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            vendor_account_id bigint(20) unsigned NOT NULL DEFAULT 1,
             product_id bigint(20) unsigned NOT NULL,
             parent_id bigint(20) unsigned DEFAULT 0,
             sku varchar(100) NOT NULL,
@@ -123,6 +160,7 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
         $orders = $wpdb->prefix . 'wsc_snapp_orders';
         $sql3 = "CREATE TABLE $orders (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            vendor_account_id bigint(20) unsigned NOT NULL DEFAULT 1,
             order_number varchar(100) NOT NULL,
             snapp_order_id varchar(100) DEFAULT NULL,
             wc_order_id bigint(20) unsigned DEFAULT NULL,

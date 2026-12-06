@@ -57,11 +57,40 @@ class WSC_BuyBox_Repricer {
      * همگام‌سازی فوری زمان‌بندی کرون پس از تغییر تنظیمات یا تاگل ادمین
      */
     public function sync_cron_schedule() {
-        $enabled  = (bool) WSC_Settings::get( 'enable_auto_reprice', 0 );
-        $interval = (string) WSC_Settings::get( 'auto_reprice_interval', 'every_hour' );
-        $next     = wp_next_scheduled( self::HOOK_NAME );
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'auto_reprice' ) ) {
+            wp_clear_scheduled_hook( self::HOOK_NAME );
+            return;
+        }
 
-        if ( ! $enabled ) {
+        $any_enabled = false;
+        $interval    = (string) WSC_Settings::get( 'auto_reprice_interval', 'every_hour' );
+        $order_ranks = array( 'every_thirty_minutes' => 1, 'every_hour' => 2, 'every_two_hours' => 3, 'every_six_hours' => 4 );
+
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo  = new WSC_Vendor_Repository();
+            $vendors = $v_repo->get_all( true );
+            if ( ! empty( $vendors ) ) {
+                $best_rank = 99;
+                foreach ( $vendors as $v ) {
+                    if ( ! empty( $v['enable_auto_reprice'] ) ) {
+                        $any_enabled = true;
+                        $iv = isset( $v['auto_reprice_interval'] ) ? (string) $v['auto_reprice_interval'] : 'every_hour';
+                        $rk = isset( $order_ranks[ $iv ] ) ? $order_ranks[ $iv ] : 2;
+                        if ( $rk < $best_rank ) {
+                            $best_rank = $rk;
+                            $interval  = $iv;
+                        }
+                    }
+                }
+            } else {
+                $any_enabled = (bool) WSC_Settings::get( 'enable_auto_reprice', 0 );
+            }
+        } else {
+            $any_enabled = (bool) WSC_Settings::get( 'enable_auto_reprice', 0 );
+        }
+
+        $next = wp_next_scheduled( self::HOOK_NAME );
+        if ( ! $any_enabled ) {
             if ( $next ) {
                 wp_clear_scheduled_hook( self::HOOK_NAME );
             }
@@ -82,15 +111,13 @@ class WSC_BuyBox_Repricer {
     }
 
     /**
-     * اجرای خودکار توسط کرون‌جاب وردپرس
+     * اجرای خودکار توسط کرون‌جاب وردپرس (برای تمام پنل‌های فعال دارای رپرایس روشن)
      */
     public function run_cron() {
         if ( ! class_exists( 'WooCommerce' ) ) {
             return;
         }
-
-        $enabled = (bool) WSC_Settings::get( 'enable_auto_reprice', 0 );
-        if ( ! $enabled ) {
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'auto_reprice' ) ) {
             return;
         }
 
@@ -101,13 +128,40 @@ class WSC_BuyBox_Repricer {
         set_transient( self::LOCK_TRANSIENT, true, 600 );
 
         try {
-            $this->scan_catalog_chunk( 8 );
-            $mode    = WSC_Settings::get( 'auto_reprice_mode', 'dry_run' );
-            $dry_run = ( $mode !== 'live' );
-            $this->execute_reprice_cycle( array(
-                'dry_run'     => $dry_run,
-                'verify_live' => true,
-            ) );
+            $vendors = array();
+            if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+                $v_repo  = new WSC_Vendor_Repository();
+                $vendors = $v_repo->get_all( true );
+                if ( count( $vendors ) > 1 && class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'multi_vendor' ) ) {
+                    $vendors = array( $vendors[0] );
+                }
+            }
+
+            if ( ! empty( $vendors ) ) {
+                foreach ( $vendors as $v ) {
+                    if ( empty( $v['enable_auto_reprice'] ) ) {
+                        continue;
+                    }
+                    $vid     = (int) $v['id'];
+                    $dry_run = ( ( $v['auto_reprice_mode'] ?? 'dry_run' ) !== 'live' );
+                    $this->scan_catalog_chunk( 8, $vid );
+                    $this->execute_reprice_cycle( array(
+                        'vendor_account_id' => $vid,
+                        'dry_run'           => $dry_run,
+                        'verify_live'       => true,
+                    ) );
+                }
+            } else {
+                $enabled = (bool) WSC_Settings::get( 'enable_auto_reprice', 0 );
+                if ( $enabled ) {
+                    $this->scan_catalog_chunk( 8 );
+                    $mode = WSC_Settings::get( 'auto_reprice_mode', 'dry_run' );
+                    $this->execute_reprice_cycle( array(
+                        'dry_run'     => ( $mode !== 'live' ),
+                        'verify_live' => true,
+                    ) );
+                }
+            }
         } catch ( Exception $e ) {
             WSC_Logger::error( 'WSC BuyBox Repricer Cron Exception: ' . $e->getMessage() );
         }
@@ -118,26 +172,30 @@ class WSC_BuyBox_Repricer {
     /**
      * اسکن چرخشی بخشی از کاتالوگ (۵۰تایی) برای تازه نگه داشتن داده‌های بای باکس
      *
-     * @param int $max_pages
+     * @param int      $max_pages
+     * @param int|null $vendor_account_id
      * @return int تعداد محصولات بروزرسانی‌شده
      */
-    public function scan_catalog_chunk( $max_pages = 8 ) {
+    public function scan_catalog_chunk( $max_pages = 8, $vendor_account_id = null ) {
         $plugin       = WSC_Plugin::get_instance();
-        $api_service  = $plugin->get_api_service();
+        $v_repo       = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        $vid          = $vendor_account_id ? (int) $vendor_account_id : ( $v_repo ? $v_repo->get_default_vendor_id() : 1 );
+        $api_service  = $plugin->get_api_service( $vid );
         $mapping_repo = new WSC_Mapping_Repository();
-        $page         = max( 1, (int) get_option( self::SCAN_PAGE_OPT, 1 ) );
+        $v_row        = $v_repo ? $v_repo->get_by_id( $vid ) : null;
+        $page         = $v_row ? max( 1, (int) $v_row['bb_cron_next_page'] ) : max( 1, (int) get_option( self::SCAN_PAGE_OPT, 1 ) );
         $updated      = 0;
 
         for ( $i = 0; $i < $max_pages; $i++ ) {
             $res = $api_service->get_products_page( $page, 1, 50 );
             if ( is_wp_error( $res ) ) {
-                WSC_Logger::warning( "WSC Repricer Scan page {$page} failed: " . $res->get_error_message() );
+                WSC_Logger::warning( "WSC Repricer Scan [vendor={$vid}] page {$page} failed: " . $res->get_error_message() );
                 break;
             }
 
             $products = isset( $res['data'] ) && is_array( $res['data'] ) ? $res['data'] : array();
             foreach ( $products as $product ) {
-                if ( $mapping_repo->ingest_api_product_item( (array) $product, true ) ) {
+                if ( $mapping_repo->ingest_api_product_item( (array) $product, true, $vid ) ) {
                     $updated++;
                 }
             }
@@ -147,17 +205,45 @@ class WSC_BuyBox_Repricer {
             $page        = ( $page >= $total_pages ) ? 1 : ( $page + 1 );
         }
 
-        update_option( self::SCAN_PAGE_OPT, $page );
+        if ( $v_repo ) {
+            $v_repo->update_runtime_state( $vid, array( 'bb_cron_next_page' => $page ) );
+        } else {
+            update_option( self::SCAN_PAGE_OPT, $page );
+        }
         return $updated;
     }
 
     /**
-     * دریافت پارامترهای سیاستی رپرایس خودکار از تنظیمات
+     * دریافت پارامترهای سیاستی رپرایس خودکار برای یک پنل یا پیش‌فرض
      *
+     * @param int|null $vendor_account_id
      * @return array
      */
-    public static function get_policy_config() {
+    public static function get_policy_config( $vendor_account_id = null ) {
+        $v_row = null;
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo = new WSC_Vendor_Repository();
+            $v_row  = $vendor_account_id ? $v_repo->get_by_id( $vendor_account_id ) : $v_repo->get_primary();
+        }
+
+        if ( $v_row ) {
+            return array(
+                'vendor_account_id'          => (int) $v_row['id'],
+                'enabled'                    => ! empty( $v_row['enable_auto_reprice'] ),
+                'mode'                       => ( $v_row['auto_reprice_mode'] ?? 'dry_run' ) === 'live' ? 'live' : 'dry_run',
+                'undercut_step'              => max( 100, (int) $v_row['buybox_undercut_step'] ),
+                'cooldown_minutes'           => max( 5, (int) $v_row['reprice_cooldown_minutes'] ),
+                'max_step_percent'           => max( 0.0, min( 50.0, (float) $v_row['reprice_max_step_percent'] ) ),
+                'max_total_discount_percent' => max( 1.0, min( 80.0, (float) $v_row['reprice_max_total_discount_percent'] ) ),
+                'discount_days'              => max( 1, min( 60, (int) $v_row['reprice_discount_days'] ) ),
+                'batch_limit'                => max( 1, min( 50, (int) $v_row['reprice_batch_limit'] ) ),
+                'anti_self_compete'          => ! empty( $v_row['anti_self_compete'] ),
+                'now_ts'                     => (int) current_time( 'timestamp' ),
+            );
+        }
+
         return array(
+            'vendor_account_id'          => 1,
             'enabled'                    => (bool) WSC_Settings::get( 'enable_auto_reprice', 0 ),
             'mode'                       => WSC_Settings::get( 'auto_reprice_mode', 'dry_run' ) === 'live' ? 'live' : 'dry_run',
             'undercut_step'              => max( 100, (int) WSC_Settings::get( 'buybox_undercut_step', 1000 ) ),
@@ -166,6 +252,7 @@ class WSC_BuyBox_Repricer {
             'max_total_discount_percent' => max( 1.0, min( 80.0, (float) WSC_Settings::get( 'reprice_max_total_discount_percent', 20 ) ) ),
             'discount_days'              => max( 1, min( 60, (int) WSC_Settings::get( 'reprice_discount_days', 7 ) ) ),
             'batch_limit'                => max( 1, min( 50, (int) WSC_Settings::get( 'reprice_batch_limit', 20 ) ) ),
+            'anti_self_compete'          => true,
             'now_ts'                     => (int) current_time( 'timestamp' ),
         );
     }
@@ -310,7 +397,15 @@ class WSC_BuyBox_Repricer {
      * @return array|WP_Error
      */
     public function execute_reprice_cycle( array $args = array() ) {
-        $policy  = self::get_policy_config();
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'auto_reprice' ) ) {
+            return WSC_License_Manager::locked_error( 'auto_reprice' );
+        }
+
+        $vendor_id = isset( $args['vendor_account_id'] ) && (int) $args['vendor_account_id'] > 0
+            ? (int) $args['vendor_account_id']
+            : null;
+        $policy  = self::get_policy_config( $vendor_id );
+        $vid     = isset( $policy['vendor_account_id'] ) ? (int) $policy['vendor_account_id'] : 1;
         $dry_run = isset( $args['dry_run'] ) ? (bool) $args['dry_run'] : ( $policy['mode'] !== 'live' );
 
         if ( ! $dry_run && ! $policy['enabled'] ) {
@@ -325,9 +420,10 @@ class WSC_BuyBox_Repricer {
 
         $mapping_repo = new WSC_Mapping_Repository();
         $monitor      = $mapping_repo->get_buybox_monitor_data( array(
-            'filter'        => 'all',
-            'only_in_stock' => true,
-            'limit'         => 500,
+            'vendor_account_id' => $vid,
+            'filter'            => 'all',
+            'only_in_stock'     => true,
+            'limit'             => 500,
         ) );
 
         $evaluated     = 0;
@@ -353,7 +449,7 @@ class WSC_BuyBox_Repricer {
         }
 
         $plugin      = WSC_Plugin::get_instance();
-        $api_service = $plugin->get_api_service();
+        $api_service = $plugin->get_api_service( $vid );
         $final_plan  = array();
 
         foreach ( $pre_selected as $sid => $entry ) {
@@ -371,14 +467,15 @@ class WSC_BuyBox_Repricer {
                 if ( empty( $live_data['id'] ) ) {
                     $live_data['id'] = $sid;
                 }
-                $mapping_repo->ingest_api_product_item( $live_data, false );
+                $mapping_repo->ingest_api_product_item( $live_data, false, $vid );
 
                 // بازسازی اطلاعات لحظه‌ای آیتم پس از واکشی زنده
                 $fresh_mon = $mapping_repo->get_buybox_monitor_data( array(
-                    'filter'        => 'all',
-                    'search'        => $item['sku'],
-                    'only_in_stock' => true,
-                    'limit'         => 50,
+                    'vendor_account_id' => $vid,
+                    'filter'            => 'all',
+                    'search'            => $item['sku'],
+                    'only_in_stock'     => true,
+                    'limit'             => 50,
                 ) );
                 $fresh_item = null;
                 foreach ( $fresh_mon['items'] as $cand ) {
@@ -458,21 +555,28 @@ class WSC_BuyBox_Repricer {
         }
 
         $report = array(
-            'ran_at'       => current_time( 'mysql' ),
-            'mode'         => $dry_run ? 'dry_run' : 'live',
-            'evaluated'    => $evaluated,
-            'planned'      => count( $final_plan ),
-            'applied'      => $applied,
-            'failed'       => $failed,
-            'skipped'      => $skipped,
-            'skip_reasons' => $skip_reasons,
-            'items'        => array_slice( $report_items, 0, 50 ),
-            'payload_sent' => $payload_sent,
+            'vendor_account_id' => $vid,
+            'ran_at'            => current_time( 'mysql' ),
+            'mode'              => $dry_run ? 'dry_run' : 'live',
+            'evaluated'         => $evaluated,
+            'planned'           => count( $final_plan ),
+            'applied'           => $applied,
+            'failed'            => $failed,
+            'skipped'           => $skipped,
+            'skip_reasons'      => $skip_reasons,
+            'items'             => array_slice( $report_items, 0, 50 ),
+            'payload_sent'      => $payload_sent,
         );
 
-        update_option( self::REPORT_OPTION, $report );
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo = new WSC_Vendor_Repository();
+            $v_repo->update_runtime_state( $vid, array( 'last_reprice_report' => $report ) );
+        } else {
+            update_option( self::REPORT_OPTION, $report );
+        }
         WSC_Logger::info( sprintf(
-            'WSC BuyBox Repricer (%s): evaluated=%d planned=%d applied=%d failed=%d skipped=%d',
+            'WSC BuyBox Repricer [vendor=%d] (%s): evaluated=%d planned=%d applied=%d failed=%d skipped=%d',
+            $vid,
             $report['mode'],
             $report['evaluated'],
             $report['planned'],

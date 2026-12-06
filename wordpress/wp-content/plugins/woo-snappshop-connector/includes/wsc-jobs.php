@@ -136,28 +136,32 @@ add_action( 'wsc_run_single_product_sync_job', 'wsc_run_single_product_sync_job'
 
 
 /**
- * Job دریافت لیست محصولات از API اسنپ شاپ (بدون Retry در اینجا، چون API Service خودش Retry دارد)
+ * Job دریافت لیست محصولات از API اسنپ شاپ (با پشتیبانی از چند پنل)
  */
-function wsc_run_id_fetch_job( $page ) {
+function wsc_run_id_fetch_job( $page = 1, $vendor_account_id = null ) {
 	error_log('[WSC-MEM] ' . __METHOD__ . ' | ' . round(memory_get_usage(true)/1024/1024,2) . ' MB | peak: ' . round(memory_get_peak_usage(true)/1024/1024,2) . ' MB');
     if ( ! class_exists( 'WooCommerce' ) ) {
         return;
     }
 
-    $mem_start = memory_get_usage( true ) / 1024 / 1024;
+    if ( $vendor_account_id === null && class_exists( 'WSC_Vendor_Repository' ) ) {
+        $v_repo            = new WSC_Vendor_Repository();
+        $vendor_account_id = $v_repo->get_default_vendor_id();
+    }
+    $vendor_id = $vendor_account_id ? max( 1, (int) $vendor_account_id ) : 1;
+
     $plugin = WSC_Plugin::get_instance();
-    $result = $plugin->get_api_service()->get_products_page( $page, WSC_API_Service::MAX_RETRIES, 50 );
-    $mem_api = memory_get_usage( true ) / 1024 / 1024;
+    $result = $plugin->get_api_service( $vendor_id )->get_products_page( $page, WSC_API_Service::MAX_RETRIES, 50 );
     
     if ( is_wp_error( $result ) ) {
-        WSC_Logger::error( "خطا در دریافت لیست محصولات (صفحه {$page}): " . $result->get_error_message() );
+        WSC_Logger::error( "خطا در دریافت لیست محصولات [vendor={$vendor_id}] (صفحه {$page}): " . $result->get_error_message() );
         return;
     }
 
     $products = isset( $result['data'] ) ? $result['data'] : array();
     
     if ( empty( $products ) ) {
-        WSC_Logger::info( "پایان دریافت محصولات. آخرین صفحه: {$page}" );
+        WSC_Logger::info( "پایان دریافت محصولات [vendor={$vendor_id}]. آخرین صفحه: {$page}" );
         return;
     }
 
@@ -165,30 +169,30 @@ function wsc_run_id_fetch_job( $page ) {
     
     foreach ( $products as $product ) {
         try {
-            $ingested = $mapping_repo->ingest_api_product_item( (array) $product, true );
+            $ingested = $mapping_repo->ingest_api_product_item( (array) $product, true, $vendor_id );
             if ( ! $ingested ) {
                 continue;
             }
             if ( empty( $ingested['sku'] ) ) {
-                WSC_Logger::warning( "محصول بدون SKU در اسنپ: {$ingested['snapp_name']} (Snapp ID: {$ingested['snapp_id']})" );
+                WSC_Logger::warning( "محصول بدون SKU در اسنپ [vendor={$vendor_id}]: {$ingested['snapp_name']} (Snapp ID: {$ingested['snapp_id']})" );
             } elseif ( empty( $ingested['wc_product_id'] ) ) {
-                WSC_Logger::warning( "SKU ناموجود در ووکامرس: {$ingested['sku']} / {$ingested['snapp_name']} (Snapp ID: {$ingested['snapp_id']})" );
+                WSC_Logger::warning( "SKU ناموجود در ووکامرس [vendor={$vendor_id}]: {$ingested['sku']} / {$ingested['snapp_name']} (Snapp ID: {$ingested['snapp_id']})" );
             } else {
-                WSC_Logger::info( "Mapped SKU {$ingested['sku']} to Snapp ID {$ingested['snapp_id']} (product ID: {$ingested['wc_product_id']})" );
+                WSC_Logger::info( "Mapped SKU {$ingested['sku']} [vendor={$vendor_id}] to Snapp ID {$ingested['snapp_id']} (product ID: {$ingested['wc_product_id']})" );
             }
         } catch ( Exception $e ) {
             $err_sku = isset( $product['sku'] ) ? trim( (string) $product['sku'] ) : '';
-            WSC_Logger::error( "Mapping failed for SKU {$err_sku}: " . $e->getMessage() );
+            WSC_Logger::error( "Mapping failed for SKU {$err_sku} [vendor={$vendor_id}]: " . $e->getMessage() );
         }
     }
 
     $meta = isset( $result['meta']['pagination'] ) ? $result['meta']['pagination'] : array();
     if ( isset( $meta['current_page'] ) && isset( $meta['total_pages'] ) && $meta['current_page'] < $meta['total_pages'] ) {
         $next_page = $meta['current_page'] + 1;
-        $plugin->get_queue_manager()->schedule_id_fetch_job( $next_page );
-        WSC_Logger::info( "Queued next page: {$next_page}" );
+        $plugin->get_queue_manager()->schedule_id_fetch_job( $next_page, $vendor_id );
+        WSC_Logger::info( "Queued next page [vendor={$vendor_id}]: {$next_page}" );
     } else {
-        WSC_Logger::info( "ID fetch job finished. All pages processed." );
+        WSC_Logger::info( "ID fetch job finished [vendor={$vendor_id}]. All pages processed." );
     }
 }
-add_action( 'wsc_run_id_fetch_job', 'wsc_run_id_fetch_job', 10, 1 );
+add_action( 'wsc_run_id_fetch_job', 'wsc_run_id_fetch_job', 10, 2 );

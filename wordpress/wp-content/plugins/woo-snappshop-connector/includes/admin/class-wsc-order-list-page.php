@@ -24,8 +24,23 @@ class WSC_Order_List_Page {
             wp_die( __( 'شما دسترسی کافی ندارید.', 'woo-snappshop-connector' ) );
         }
 
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'order_sync' ) ) {
+            echo '<div class="wrap"><h1>' . __( 'سفارشات اسنپ شاپ', 'woo-snappshop-connector' ) . '</h1>' . WSC_License_Manager::get_locked_notice_html( 'order_sync' ) . '</div>';
+            return;
+        }
+
         $repo = new WSC_Order_Sync_Repository();
+        $v_repo = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        $vendors = $v_repo ? $v_repo->get_all( false ) : array();
+        $vendor_map = array();
+        foreach ( $vendors as $v ) {
+            $vendor_map[ (int) $v['id'] ] = $v;
+        }
+
         $filters = array();
+        if ( isset( $_GET['vendor_id'] ) && (int) $_GET['vendor_id'] > 0 ) {
+            $filters['vendor_account_id'] = (int) $_GET['vendor_id'];
+        }
         if ( isset( $_GET['local_status'] ) && $_GET['local_status'] ) {
             $filters['local_status'] = sanitize_text_field( $_GET['local_status'] );
         }
@@ -77,9 +92,19 @@ class WSC_Order_List_Page {
             <?php endif; ?>
 
             <form method="get">
-                <input type="hidden" name="page" value="wsc-orders" />
+                <input type="hidden" name="page" value="wsc-order-list" />
                 <div class="tablenav top">
                     <div class="alignleft actions">
+                        <?php if ( ! empty( $vendors ) ) : ?>
+                        <select name="vendor_id">
+                            <option value=""><?php _e( 'همه پنل‌ها', 'woo-snappshop-connector' ); ?></option>
+                            <?php foreach ( $vendors as $v ) : ?>
+                                <option value="<?php echo (int) $v['id']; ?>" <?php selected( isset( $_GET['vendor_id'] ) ? (int) $_GET['vendor_id'] : 0, (int) $v['id'] ); ?>>
+                                    <?php echo esc_html( $v['label'] . ' (' . $v['vendor_code'] . ')' ); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php endif; ?>
                         <select name="local_status">
                             <option value=""><?php _e( 'همه وضعیت‌ها', 'woo-snappshop-connector' ); ?></option>
                             <option value="pending" <?php selected( isset($_GET['local_status']) && $_GET['local_status'] == 'pending' ); ?>><?php _e( 'در انتظار', 'woo-snappshop-connector' ); ?></option>
@@ -102,6 +127,7 @@ class WSC_Order_List_Page {
                     <thead>
                         <tr>
                             <th style="width: 120px;"><?php _e( 'شماره سفارش', 'woo-snappshop-connector' ); ?></th>
+                            <th style="width: 110px;"><?php _e( 'پنل فروش', 'woo-snappshop-connector' ); ?></th>
                             <th style="width: 150px;"><?php _e( 'نام خریدار', 'woo-snappshop-connector' ); ?></th>
                             <th style="width: 135px;"><?php _e( 'تاریخ سفارش', 'woo-snappshop-connector' ); ?></th>
                             <th style="width: 110px;"><?php _e( 'وضعیت محلی', 'woo-snappshop-connector' ); ?></th>
@@ -157,8 +183,19 @@ class WSC_Order_List_Page {
                                 }
                             }
                         ?>
+                        <?php
+                            $row_vid = isset( $order->vendor_account_id ) ? (int) $order->vendor_account_id : 1;
+                            $row_vendor = isset( $vendor_map[ $row_vid ] ) ? $vendor_map[ $row_vid ] : null;
+                        ?>
                         <tr>
                             <td><strong>#<?php echo esc_html( $order->order_number ); ?></strong></td>
+                            <td>
+                                <?php if ( $row_vendor ) : ?>
+                                    <span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; padding:2px 6px; font-size:11px; font-weight:600;"><?php echo esc_html( $row_vendor['label'] ); ?></span>
+                                <?php else : ?>
+                                    <span style="color:#64748b; font-size:11px;">#<?php echo $row_vid; ?></span>
+                                <?php endif; ?>
+                            </td>
                             <td><strong style="color: #1e293b;"><?php echo esc_html( $customer_name ); ?></strong></td>
                             <td><?php echo esc_html( $order->order_date ); ?></td>
                             <td><?php echo esc_html( $order->local_status ); ?></td>
@@ -169,8 +206,11 @@ class WSC_Order_List_Page {
                                 <?php else : ?>
                                     <span class="error"><?php _e( 'ایجاد نشد', 'woo-snappshop-connector' ); ?></span>
                                 <?php endif; ?>
-                                <?php if ( $order->sync_errors ) : ?>
-                                    <span class="dashicons dashicons-warning" title="<?php echo esc_attr( $order->sync_errors ); ?>" style="color:#d97706; vertical-align:middle;"></span>
+                                <?php if ( $order->sync_errors ) :
+                                    $err_lines = array_values( array_unique( array_filter( array_map( 'trim', explode( "\n", $order->sync_errors ) ) ) ) );
+                                    $err_title = mb_substr( implode( ' | ', $err_lines ), 0, 300 );
+                                ?>
+                                    <span class="dashicons dashicons-warning" title="<?php echo esc_attr( $err_title ); ?>" style="color:#d97706; vertical-align:middle;"></span>
                                 <?php endif; ?>
                             </td>
                             <td>
@@ -186,6 +226,9 @@ class WSC_Order_List_Page {
                             </td>
                             <td>
                                 <a href="#" class="wsc-view-order-details button button-secondary button-small" data-order-id="<?php echo $order->id; ?>" data-ordernum="<?php echo esc_attr( $order->order_number ); ?>" data-customer="<?php echo esc_attr( $customer_name ); ?>" data-total="<?php echo esc_attr( $order->total_amount ); ?>" data-items="<?php echo esc_attr( wp_json_encode( $enriched_items ) ); ?>"><?php _e( 'مشاهده جزئیات', 'woo-snappshop-connector' ); ?></a>
+                                <?php if ( empty( $order->wc_order_id ) && $order->snapp_status === 'NEW_ORDER' ) : ?>
+                                    <br><button type="button" class="button button-primary button-small wsc-retry-wc-order" data-ordernum="<?php echo esc_attr( $order->order_number ); ?>" style="margin-top:4px;"><?php _e( 'ثبت مجدد در ووکامرس', 'woo-snappshop-connector' ); ?></button>
+                                <?php endif; ?>
                                 <?php if ( empty( $order->is_damaged ) && in_array( $order->local_status, array( 'cancelled', 'returned', 'return_requested' ), true ) ) : ?>
                                     <br><a href="<?php echo admin_url( 'admin.php?page=wsc-claims' ); ?>" style="color:#b91c1c; font-size:11px; margin-top:3px; display:inline-block;"><?php _e( '+ اعلام خرابی / خسارت', 'woo-snappshop-connector' ); ?></a>
                                 <?php endif; ?>
@@ -203,6 +246,7 @@ class WSC_Order_List_Page {
                             'current' => $page,
                             'format' => '&paged=%#%',
                             'add_args' => array(
+                                'vendor_id' => isset($_GET['vendor_id']) ? $_GET['vendor_id'] : '',
                                 'local_status' => isset($_GET['local_status']) ? $_GET['local_status'] : '',
                                 'order_number' => isset($_GET['order_number']) ? $_GET['order_number'] : '',
                                 'return_received' => isset($_GET['return_received']) ? $_GET['return_received'] : '',
@@ -351,6 +395,31 @@ class WSC_Order_List_Page {
                 }).fail(function() {
                     btn.prop('disabled', false);
                     progress.hide();
+                    alert('خطا در ارتباط با سرور.');
+                });
+            });
+
+            // ثبت مجدد سفارش معلق در ووکامرس
+            $('.wsc-retry-wc-order').on('click', function() {
+                var btn = $(this);
+                var orderNum = btn.data('ordernum');
+                btn.prop('disabled', true).text('در حال ثبت...');
+
+                $.post(wsc_order_ajax.ajax_url, {
+                    action: 'wsc_retry_wc_order',
+                    nonce: wsc_order_ajax.nonce,
+                    order_number: orderNum
+                }, function(res) {
+                    if (res.success) {
+                        alert(res.data.message || 'سفارش با موفقیت در ووکامرس ثبت شد.');
+                        location.reload();
+                    } else {
+                        btn.prop('disabled', false).text('ثبت مجدد در ووکامرس');
+                        var errMsg = (res.data && res.data.message) ? res.data.message : 'خطا در ثبت سفارش';
+                        alert('خطا: ' + errMsg);
+                    }
+                }).fail(function() {
+                    btn.prop('disabled', false).text('ثبت مجدد در ووکامرس');
                     alert('خطا در ارتباط با سرور.');
                 });
             });

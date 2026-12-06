@@ -28,16 +28,17 @@ class WSC_Sync_Log_Repository {
     global $wpdb;
 
     $defaults = array(
-        'product_id'    => 0,
-        'parent_id'     => 0,
-        'sku'           => '',
-        'snapp_id'      => '',          // ← نام ستون در جدول
-        'price_sent'    => 0,
-        'stock_sent'    => 0,
-        'status'        => 'failed',
-        'attempt'       => 1,
-        'error_message' => '',
-        'created_at'    => current_time( 'mysql' ),
+        'vendor_account_id' => 1,
+        'product_id'        => 0,
+        'parent_id'         => 0,
+        'sku'               => '',
+        'snapp_id'          => '',          // ← نام ستون در جدول
+        'price_sent'        => 0,
+        'stock_sent'        => 0,
+        'status'            => 'failed',
+        'attempt'           => 1,
+        'error_message'     => '',
+        'created_at'        => current_time( 'mysql' ),
     );
 
     $data = wp_parse_args( $data, $defaults );
@@ -51,18 +52,19 @@ class WSC_Sync_Log_Repository {
     return $wpdb->insert(
         $this->table_name,
         array(
-            'product_id'    => intval( $data['product_id'] ),
-            'parent_id'     => intval( $data['parent_id'] ),
-            'sku'           => sanitize_text_field( $data['sku'] ),
-            'snapp_id'      => sanitize_text_field( $data['snapp_id'] ),
-            'price_sent'    => intval( $data['price_sent'] ),
-            'stock_sent'    => intval( $data['stock_sent'] ),
-            'status'        => sanitize_text_field( $data['status'] ),
-            'attempt'       => intval( $data['attempt'] ),
-            'error_message' => sanitize_textarea_field( $data['error_message'] ),
-            'created_at'    => $data['created_at'],
+            'vendor_account_id' => max( 1, intval( $data['vendor_account_id'] ) ),
+            'product_id'        => intval( $data['product_id'] ),
+            'parent_id'         => intval( $data['parent_id'] ),
+            'sku'               => sanitize_text_field( $data['sku'] ),
+            'snapp_id'          => sanitize_text_field( $data['snapp_id'] ),
+            'price_sent'        => intval( $data['price_sent'] ),
+            'stock_sent'        => intval( $data['stock_sent'] ),
+            'status'            => sanitize_text_field( $data['status'] ),
+            'attempt'           => intval( $data['attempt'] ),
+            'error_message'     => sanitize_textarea_field( $data['error_message'] ),
+            'created_at'        => $data['created_at'],
         ),
-        array( '%d', '%d', '%s', '%s', '%d', '%d', '%s', '%d', '%s', '%s' )
+        array( '%d', '%d', '%d', '%s', '%s', '%d', '%d', '%s', '%d', '%s', '%s' )
     );
 }
 

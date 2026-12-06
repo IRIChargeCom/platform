@@ -18,6 +18,11 @@ class WSC_Claims_Page {
             wp_die( __( 'شما دسترسی کافی برای مشاهده این صفحه ندارید.', 'woo-snappshop-connector' ) );
         }
 
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'reports_accounting' ) ) {
+            echo '<div class="wrap"><h1>' . __( 'مطالبات و خسارت‌های اسنپ شاپ', 'woo-snappshop-connector' ) . '</h1>' . WSC_License_Manager::get_locked_notice_html( 'reports_accounting' ) . '</div>';
+            return;
+        }
+
         global $wpdb;
         $table_name = $wpdb->prefix . 'wsc_snapp_orders';
 

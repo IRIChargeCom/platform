@@ -86,19 +86,35 @@ class WSC_Queue_Manager {
     }
 
     /**
-     * زمان‌بندی دریافت محصولات از API
+     * زمان‌بندی دریافت محصولات از API (برای یک پنل مشخص یا همه پنل‌های فعال)
      */
-    public function schedule_id_fetch_job( $page = 1 ) {
-        // ... (بدون تغییر، همان نسخه قبلی)
+    public function schedule_id_fetch_job( $page = 1, $vendor_account_id = null ) {
         if ( ! function_exists( 'as_enqueue_async_action' ) ) {
             WSC_Logger::error( 'Action Scheduler is not available.' );
             return false;
         }
-        
-        $hook = 'wsc_run_id_fetch_job';
-        $args = array( 'page' => $page );
 
-        if ( $page === 1 && $this->is_job_scheduled( $hook, $args, 'wsc-api-fetch' ) ) {
+        if ( $vendor_account_id === null && (int) $page === 1 && class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo  = new WSC_Vendor_Repository();
+            $vendors = $v_repo->get_all( true );
+            if ( ! empty( $vendors ) ) {
+                if ( count( $vendors ) > 1 && class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'multi_vendor' ) ) {
+                    $vendors = array( $vendors[0] );
+                }
+                $ok = true;
+                foreach ( $vendors as $v ) {
+                    $ok = $this->schedule_id_fetch_job( 1, (int) $v['id'] ) && $ok;
+                }
+                return $ok;
+            }
+        }
+
+        $hook = 'wsc_run_id_fetch_job';
+        $args = $vendor_account_id !== null
+            ? array( 'page' => (int) $page, 'vendor_account_id' => (int) $vendor_account_id )
+            : array( 'page' => (int) $page );
+
+        if ( (int) $page === 1 && $this->is_job_scheduled( $hook, $args, 'wsc-api-fetch' ) ) {
             return true;
         }
 

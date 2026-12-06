@@ -27,13 +27,65 @@ class WSC_API_Service {
 
     private $base_url = 'https://apix.snappshop.ir/automation/v1';
     private $options;
+    private $vendor_account_id = 1;
 
     const MAX_RETRIES = 3;
     const BASE_DELAY = 2;
     const MAX_DELAY = 60;
 
-    public function __construct( WSC_Settings $settings ) {
-        $this->options = $settings->get_options();
+    /**
+     * @param WSC_Settings|array|null $config_source شیء تنظیمات یا آرایه مشخصات پنل
+     */
+    public function __construct( $config_source = null ) {
+        if ( $config_source instanceof WSC_Settings ) {
+            $this->options = $config_source->get_options();
+            if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+                $repo    = new WSC_Vendor_Repository();
+                $primary = $repo->get_primary();
+                if ( $primary ) {
+                    $this->vendor_account_id = (int) $primary['id'];
+                    $this->options           = $primary;
+                }
+            }
+        } elseif ( is_array( $config_source ) ) {
+            $this->options           = $config_source;
+            $this->vendor_account_id = isset( $config_source['id'] ) ? (int) $config_source['id'] : 1;
+        } else {
+            $this->options = function_exists( 'get_option' ) ? get_option( 'wsc_settings', array() ) : array();
+        }
+    }
+
+    /**
+     * دریافت نمونه سرویس API اختصاصی یک پنل (بر اساس vendor_account_id)
+     *
+     * @param int|null $vendor_account_id
+     * @return self
+     */
+    public static function for_vendor( $vendor_account_id = null ) {
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $repo   = new WSC_Vendor_Repository();
+            $vendor = $vendor_account_id ? $repo->get_by_id( $vendor_account_id ) : $repo->get_primary();
+            if ( $vendor ) {
+                return new self( $vendor );
+            }
+        }
+        return new self( null );
+    }
+
+    /**
+     * شناسه رکورد پنل جاری در جدول wp_wsc_vendors
+     */
+    public function get_vendor_account_id() {
+        return (int) $this->vendor_account_id;
+    }
+
+    /**
+     * کد فروشگاه اسنپ (Vendor ID) پنل جاری
+     */
+    public function get_vendor_code() {
+        return isset( $this->options['api_vendor_id'] )
+            ? (string) $this->options['api_vendor_id']
+            : ( isset( $this->options['vendor_code'] ) ? (string) $this->options['vendor_code'] : '' );
     }
 
     private function get_headers() {

@@ -85,9 +85,17 @@ class WSC_Store_Settlement_Page {
             wp_die( __( 'شما دسترسی کافی ندارید.', 'woo-snappshop-connector' ) );
         }
 
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'reports_accounting' ) ) {
+            echo '<div class="wrap"><h1>' . __( 'حسابداری و تسویه فروشگاه', 'woo-snappshop-connector' ) . '</h1>' . WSC_License_Manager::get_locked_notice_html( 'reports_accounting' ) . '</div>';
+            return;
+        }
+
         global $wpdb;
         $table_orders = $wpdb->prefix . 'wsc_snapp_orders';
 
+        $v_repo         = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        $vendors        = $v_repo ? $v_repo->get_all( false ) : array();
+        $vendor_id      = isset( $_GET['vendor_id'] ) ? (int) $_GET['vendor_id'] : 0;
         $active_tab     = isset( $_GET['tab'] ) ? sanitize_text_field( $_GET['tab'] ) : 'pezhvak';
         $settled_filter = isset( $_GET['settled_status'] ) ? sanitize_text_field( $_GET['settled_status'] ) : '';
         $start_date     = isset( $_GET['start_date'] ) ? sanitize_text_field( $_GET['start_date'] ) : '';
@@ -123,6 +131,9 @@ class WSC_Store_Settlement_Page {
 
         // دریافت تمام سفارشات تکمیل/ارسال شده اسنپ در بازه مشخص‌شده
         $where = " WHERE local_status IN ('created', 'completed') ";
+        if ( $vendor_id > 0 ) {
+            $where .= $wpdb->prepare( " AND vendor_account_id = %d", $vendor_id );
+        }
         if ( ! empty( $start_date ) ) {
             $where .= $wpdb->prepare( " AND order_date >= %s", $start_date . ' 00:00:00' );
         }
@@ -303,11 +314,12 @@ class WSC_Store_Settlement_Page {
             </p>
 
             <!-- تب‌های ناوبری -->
+            <?php $vendor_qs = $vendor_id > 0 ? '&vendor_id=' . $vendor_id : ''; ?>
             <h2 class="nav-tab-wrapper" style="margin-bottom: 15px;">
-                <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=pezhvak' . ( $start_date ? '&start_date=' . esc_attr( $start_date ) : '' ) . ( $end_date ? '&end_date=' . esc_attr( $end_date ) : '' ) ); ?>" class="nav-tab <?php echo $active_tab === 'pezhvak' ? 'nav-tab-active' : ''; ?>">
+                <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=pezhvak' . $vendor_qs . ( $start_date ? '&start_date=' . esc_attr( $start_date ) : '' ) . ( $end_date ? '&end_date=' . esc_attr( $end_date ) : '' ) ); ?>" class="nav-tab <?php echo $active_tab === 'pezhvak' ? 'nav-tab-active' : ''; ?>">
                     🏢 <?php printf( __( 'تسویه حساب انبار پژواک (کارمزد %s٪ از خرید)', 'woo-snappshop-connector' ), $store_comm_pct ); ?>
                 </a>
-                <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=other_warehouses' . ( $start_date ? '&start_date=' . esc_attr( $start_date ) : '' ) . ( $end_date ? '&end_date=' . esc_attr( $end_date ) : '' ) ); ?>" class="nav-tab <?php echo $active_tab === 'other_warehouses' ? 'nav-tab-active' : ''; ?>">
+                <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=other_warehouses' . $vendor_qs . ( $start_date ? '&start_date=' . esc_attr( $start_date ) : '' ) . ( $end_date ? '&end_date=' . esc_attr( $end_date ) : '' ) ); ?>" class="nav-tab <?php echo $active_tab === 'other_warehouses' ? 'nav-tab-active' : ''; ?>">
                     📊 <?php _e( 'گزارش سود و زیان سایر انبارها (پاندا، ویانزا و...)', 'woo-snappshop-connector' ); ?>
                 </a>
             </h2>
@@ -322,16 +334,29 @@ class WSC_Store_Settlement_Page {
                         <!-- دکمه‌های بازه سریع -->
                         <div class="wsc-preset-buttons">
                             <span class="wsc-preset-label">📅 بازه سریع:</span>
-                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab . '&start_date=' . $today . '&end_date=' . $today ); ?>" class="button button-small <?php echo ( $start_date === $today && $end_date === $today ) ? 'button-primary' : ''; ?>">امروز</a>
-                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab . '&start_date=' . date( 'Y-m-d', strtotime( '-1 day' ) ) . '&end_date=' . date( 'Y-m-d', strtotime( '-1 day' ) ) ); ?>" class="button button-small <?php echo ( $start_date === date( 'Y-m-d', strtotime( '-1 day' ) ) && $end_date === date( 'Y-m-d', strtotime( '-1 day' ) ) ) ? 'button-primary' : ''; ?>">دیروز</a>
-                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab . '&start_date=' . date( 'Y-m-d', strtotime( '-7 days' ) ) . '&end_date=' . $today ); ?>" class="button button-small <?php echo ( $start_date === date( 'Y-m-d', strtotime( '-7 days' ) ) && $end_date === $today ) ? 'button-primary' : ''; ?>">۷ روز گذشته</a>
-                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab . '&start_date=' . date( 'Y-m-d', strtotime( '-30 days' ) ) . '&end_date=' . $today ); ?>" class="button button-small <?php echo ( $start_date === date( 'Y-m-d', strtotime( '-30 days' ) ) && $end_date === $today ) ? 'button-primary' : ''; ?>">۳۰ روز گذشته</a>
-                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab . '&start_date=' . date( 'Y-m-01' ) . '&end_date=' . $today ); ?>" class="button button-small <?php echo ( $start_date === date( 'Y-m-01' ) && $end_date === $today ) ? 'button-primary' : ''; ?>">ماه جاری</a>
-                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab ); ?>" class="button button-small <?php echo ( ! $has_active_date_filter && empty( $settled_filter ) ) ? 'button-primary' : ''; ?>">کل تاریخچه</a>
+                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab . $vendor_qs . '&start_date=' . $today . '&end_date=' . $today ); ?>" class="button button-small <?php echo ( $start_date === $today && $end_date === $today ) ? 'button-primary' : ''; ?>">امروز</a>
+                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab . $vendor_qs . '&start_date=' . date( 'Y-m-d', strtotime( '-1 day' ) ) . '&end_date=' . date( 'Y-m-d', strtotime( '-1 day' ) ) ); ?>" class="button button-small <?php echo ( $start_date === date( 'Y-m-d', strtotime( '-1 day' ) ) && $end_date === date( 'Y-m-d', strtotime( '-1 day' ) ) ) ? 'button-primary' : ''; ?>">دیروز</a>
+                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab . $vendor_qs . '&start_date=' . date( 'Y-m-d', strtotime( '-7 days' ) ) . '&end_date=' . $today ); ?>" class="button button-small <?php echo ( $start_date === date( 'Y-m-d', strtotime( '-7 days' ) ) && $end_date === $today ) ? 'button-primary' : ''; ?>">۷ روز گذشته</a>
+                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab . $vendor_qs . '&start_date=' . date( 'Y-m-d', strtotime( '-30 days' ) ) . '&end_date=' . $today ); ?>" class="button button-small <?php echo ( $start_date === date( 'Y-m-d', strtotime( '-30 days' ) ) && $end_date === $today ) ? 'button-primary' : ''; ?>">۳۰ روز گذشته</a>
+                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab . $vendor_qs . '&start_date=' . date( 'Y-m-01' ) . '&end_date=' . $today ); ?>" class="button button-small <?php echo ( $start_date === date( 'Y-m-01' ) && $end_date === $today ) ? 'button-primary' : ''; ?>">ماه جاری</a>
+                            <a href="<?php echo admin_url( 'admin.php?page=wsc-store-settlement&tab=' . $active_tab ); ?>" class="button button-small <?php echo ( ! $has_active_date_filter && empty( $settled_filter ) && $vendor_id === 0 ) ? 'button-primary' : ''; ?>">کل تاریخچه</a>
                         </div>
 
                         <!-- انتخاب دستی تاریخ تقویمی -->
                         <div class="wsc-custom-dates">
+                            <?php if ( ! empty( $vendors ) ) : ?>
+                                <span class="wsc-field-group">
+                                    <label for="wsc_settlement_vendor_id">پنل فروش:</label>
+                                    <select id="wsc_settlement_vendor_id" name="vendor_id">
+                                        <option value="0"><?php _e( 'همه پنل‌ها', 'woo-snappshop-connector' ); ?></option>
+                                        <?php foreach ( $vendors as $v ) : ?>
+                                            <option value="<?php echo (int) $v['id']; ?>" <?php selected( $vendor_id, (int) $v['id'] ); ?>>
+                                                <?php echo esc_html( $v['label'] ); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </span>
+                            <?php endif; ?>
                             <span class="wsc-field-group">
                                 <label for="start_date">از تاریخ:</label>
                                 <input type="date" id="start_date" name="start_date" value="<?php echo esc_attr( $start_date ); ?>" />

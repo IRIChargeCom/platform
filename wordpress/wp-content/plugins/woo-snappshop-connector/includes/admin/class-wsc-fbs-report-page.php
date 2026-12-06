@@ -55,6 +55,11 @@ class WSC_FBS_Report_Page {
             wp_die( __( 'شما دسترسی کافی ندارید.', 'woo-snappshop-connector' ) );
         }
 
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'reports_accounting' ) ) {
+            echo '<div class="wrap"><h1>' . __( 'گزارش انبار اسنپ (FBS)', 'woo-snappshop-connector' ) . '</h1>' . WSC_License_Manager::get_locked_notice_html( 'reports_accounting' ) . '</div>';
+            return;
+        }
+
         global $wpdb;
         $table_orders = $wpdb->prefix . 'wsc_snapp_orders';
 
@@ -71,7 +76,8 @@ class WSC_FBS_Report_Page {
             'limit' => -1,
             'meta_key' => '_snapp_fulfilled_by_warehouse',
             'meta_value' => 'yes',
-            'status' => array( 'wc-processing', 'wc-completed', 'wc-on-hold', 'wc-pending' ),
+            // وضعیت‌های سفارشات ووکامرس که از انبار اسنپ فروخته شده‌اند (شامل وضعیت‌های اختصاصی اسنپ)
+            'status' => array( 'wc-processing', 'wc-completed', 'wc-on-hold', 'wc-pending', 'wc-snapp-pending', 'wc-snapp-shipped' ),
         );
         $fbs_sales = wc_get_orders( $fbs_sales_args );
 

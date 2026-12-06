@@ -66,6 +66,7 @@ class WSC_Mapping_Repository {
         }
 
         $discount_cols = array(
+            'vendor_account_id'             => "ALTER TABLE {$this->table_name} ADD COLUMN vendor_account_id bigint(20) unsigned NOT NULL DEFAULT 1 AFTER id",
             'discount_enabled'              => "ALTER TABLE {$this->table_name} ADD COLUMN discount_enabled tinyint(1) DEFAULT 0 AFTER snapp_stock",
             'special_price'                 => "ALTER TABLE {$this->table_name} ADD COLUMN special_price bigint(20) unsigned DEFAULT 0 AFTER discount_enabled",
             'special_price_stock'           => "ALTER TABLE {$this->table_name} ADD COLUMN special_price_stock int(11) DEFAULT 0 AFTER special_price",
@@ -126,13 +127,14 @@ class WSC_Mapping_Repository {
      * @param int    $snapp_stock موجودی محصول در اسنپ
      * @return bool              true در صورت موفقیت, false در صورت خطا
      */
-    public function insert_or_update_mapping( $product_id, $sku, $snapp_id, $snapp_product_name = '', $snapp_price = 0, $snapp_stock = 0 ) {
+    public function insert_or_update_mapping( $product_id, $sku, $snapp_id, $snapp_product_name = '', $snapp_price = 0, $snapp_stock = 0, $vendor_account_id = null ) {
         global $wpdb;
 
-        $product_id = (int) $product_id;
-        $sku        = trim( $sku );
-        $snapp_id   = trim( $snapp_id );
+        $product_id        = (int) $product_id;
+        $sku               = trim( $sku );
+        $snapp_id          = trim( $snapp_id );
         $snapp_product_name = trim( $snapp_product_name );
+        $vendor_account_id = $vendor_account_id ? max( 1, (int) $vendor_account_id ) : 1;
 
         if ( empty( $snapp_id ) ) {
             error_log( "WSC Mapping Error: snapp_id is empty (product_id={$product_id}, sku={$sku})" );
@@ -146,9 +148,10 @@ class WSC_Mapping_Repository {
 
         $sql = $wpdb->prepare(
             "INSERT INTO {$this->table_name} 
-            (wc_product_id, wc_variation_sku, snapp_shop_id, snapp_product_name, snapp_price, snapp_stock, last_synced)
-            VALUES (%d, %s, %s, %s, %d, %d, %s)
+            (vendor_account_id, wc_product_id, wc_variation_sku, snapp_shop_id, snapp_product_name, snapp_price, snapp_stock, last_synced)
+            VALUES (%d, %d, %s, %s, %s, %d, %d, %s)
             ON DUPLICATE KEY UPDATE
+            vendor_account_id = VALUES(vendor_account_id),
             wc_product_id = VALUES(wc_product_id),
             wc_variation_sku = VALUES(wc_variation_sku),
             snapp_shop_id = VALUES(snapp_shop_id),
@@ -156,6 +159,7 @@ class WSC_Mapping_Repository {
             snapp_price = VALUES(snapp_price),
             snapp_stock = VALUES(snapp_stock),
             last_synced = VALUES(last_synced)",
+            $vendor_account_id,
             $product_id,
             $sku,
             $snapp_id,
@@ -173,35 +177,11 @@ class WSC_Mapping_Repository {
         return true;
     }
 
-    /**
-     * به‌روزرسانی یا جایگزینی نگاشت (برای دریافت از API)
-     * 
-     * از آنجا که UNIQUE KEY روی snapp_shop_id وجود دارد, این متد تنها کافی است.
-     * نیازی به SELECT و DELETE جداگانه نیست. Race Condition حل شده است.
-     * 
-     * این متد برای استفاده در wsc_run_id_fetch_job طراحی شده است.
-     * 
-     * @param int    $product_id آیدی محصول در ووکامرس
-     * @param string $sku        SKU محصول
-     * @param string $snapp_id   شناسه اسنپ شاپ
-     * @param string $snapp_product_name نام محصول در اسنپ
-     * @param int    $snapp_price قیمت محصول در اسنپ
-     * @param int    $snapp_stock موجودی محصول در اسنپ
-     * @return bool
-     */
-    public function update_or_replace_mapping( $product_id, $sku, $snapp_id, $snapp_product_name = '', $snapp_price = 0, $snapp_stock = 0 ) {
-        return $this->insert_or_update_mapping( $product_id, $sku, $snapp_id, $snapp_product_name, $snapp_price, $snapp_stock );
+    public function update_or_replace_mapping( $product_id, $sku, $snapp_id, $snapp_product_name = '', $snapp_price = 0, $snapp_stock = 0, $vendor_account_id = null ) {
+        return $this->insert_or_update_mapping( $product_id, $sku, $snapp_id, $snapp_product_name, $snapp_price, $snapp_stock, $vendor_account_id );
     }
 
-    // ======================== عملیات خواندن (Lookup) ========================
-
-    /**
-     * دریافت نگاشت‌های کامل برای چندین SKU به صورت یکجا
-     * 
-     * @param array $skus لیست SKUها
-     * @return array
-     */
-    public function get_mappings_for_skus( $skus ) {
+    public function get_mappings_for_skus( $skus, $vendor_account_id = null ) {
         global $wpdb;
 
         if ( empty( $skus ) || ! is_array( $skus ) ) {
@@ -214,16 +194,23 @@ class WSC_Mapping_Repository {
         }
 
         $placeholders = implode( ',', array_fill( 0, count( $skus ), '%s' ) );
+        $params       = $skus;
+        $vendor_sql   = '';
+        if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 ) {
+            $vendor_sql = ' AND vendor_account_id = %d';
+            $params[]   = (int) $vendor_account_id;
+        }
+
         $query = $wpdb->prepare(
-            "SELECT wc_variation_sku, snapp_shop_id, snapp_price, snapp_stock,
+            "SELECT IFNULL(vendor_account_id, 1) AS vendor_account_id, wc_variation_sku, snapp_shop_id, snapp_price, snapp_stock,
                     discount_enabled, special_price, special_price_stock,
                     special_price_start_at, special_price_end_at, discount_price_markup_percent,
                     discount_exception_approved, approved_effective_price, discount_base_price
             FROM {$this->table_name} 
             WHERE wc_variation_sku IN ($placeholders)
               AND snapp_shop_id IS NOT NULL
-              AND snapp_shop_id != ''",
-            $skus
+              AND snapp_shop_id != ''{$vendor_sql}",
+            $params
         );
 
         $results = $wpdb->get_results( $query );
@@ -238,6 +225,7 @@ class WSC_Mapping_Repository {
                 $map[ $sku ] = array();
             }
             $map[ $sku ][] = array(
+                'vendor_account_id' => isset( $row->vendor_account_id ) ? (int) $row->vendor_account_id : 1,
                 'snapp_shop_id'                 => $row->snapp_shop_id,
                 'snapp_price'                   => (int) $row->snapp_price,
                 'snapp_stock'                   => (int) $row->snapp_stock,
@@ -571,11 +559,15 @@ class WSC_Mapping_Repository {
      * @param int         $limit       حداکثر تعداد نتایج
      * @return array
      */
-    public function search_mappings_by_sku( $sku_query = '', $filter_mode = false, $limit = 200 ) {
+    public function search_mappings_by_sku( $sku_query = '', $filter_mode = false, $limit = 200, $vendor_account_id = null ) {
         global $wpdb;
 
         $where  = array( "snapp_shop_id IS NOT NULL", "snapp_shop_id != ''", "is_ignored = 0", "wc_variation_sku NOT LIKE '\\_\\_no\\_sku\\_\\_%'" );
         $params = array();
+        if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 ) {
+            $where[]  = "vendor_account_id = %d";
+            $params[] = (int) $vendor_account_id;
+        }
         $order_by = "wc_variation_sku ASC, id ASC";
         $order_param = null;
 
@@ -763,41 +755,61 @@ class WSC_Mapping_Repository {
             return 0;
         }
 
-        $wc_id = isset( $row->wc_product_id ) ? (int) $row->wc_product_id : 0;
-        if ( $wc_id > 0 && function_exists( 'wc_get_product' ) ) {
-            $product = wc_get_product( $wc_id );
-            if ( $product && class_exists( 'WSC_Plugin' ) ) {
-                return (int) WSC_Plugin::get_instance()->get_product_manager()->calculate_final_price( $product );
+        $vid         = isset( $row->vendor_account_id ) ? max( 1, (int) $row->vendor_account_id ) : 1;
+        $vendor_pct  = null;
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo = new WSC_Vendor_Repository();
+            $v_row  = $v_repo->get_by_id( $vid );
+            if ( $v_row ) {
+                $vendor_pct = (float) $v_row['default_price_percent'];
             }
         }
+        if ( $vendor_pct === null ) {
+            $vendor_pct = class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'default_price_percent', 0 ) : 0.0;
+        }
 
+        $wc_id = isset( $row->wc_product_id ) ? (int) $row->wc_product_id : 0;
         if ( $wc_id > 0 ) {
             global $wpdb;
-            $metas = $wpdb->get_results(
+            $manual_key_v = '_snappshop_manual_price_' . $vid;
+            $metas        = $wpdb->get_results(
                 $wpdb->prepare(
-                    "SELECT meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key IN ('_price', '_snappshop_manual_price')",
-                    $wc_id
+                    "SELECT meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key IN ('_price', '_snappshop_manual_price', %s)",
+                    $wc_id,
+                    $manual_key_v
                 )
             );
-            $raw_price    = 0.0;
-            $manual_price = 0.0;
+            $raw_price      = 0.0;
+            $manual_price   = 0.0;
+            $manual_price_v = 0.0;
             if ( is_array( $metas ) ) {
                 foreach ( $metas as $meta ) {
-                    if ( $meta->meta_key === '_snappshop_manual_price' ) {
+                    if ( $meta->meta_key === $manual_key_v ) {
+                        $manual_price_v = (float) $meta->meta_value;
+                    } elseif ( $meta->meta_key === '_snappshop_manual_price' ) {
                         $manual_price = (float) $meta->meta_value;
                     } elseif ( $meta->meta_key === '_price' ) {
                         $raw_price = (float) $meta->meta_value;
                     }
                 }
             }
+            if ( $manual_price_v > 0 ) {
+                return (int) round( $manual_price_v, -2 );
+            }
             if ( $manual_price > 0 ) {
                 return (int) round( $manual_price, -2 );
             }
-            $default_percent = class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'default_price_percent', 0 ) : 0.0;
             if ( $raw_price > 0 ) {
-                return $default_percent > 0
-                    ? (int) round( $raw_price * ( 1 + ( $default_percent / 100 ) ), -2 )
+                return $vendor_pct > 0
+                    ? (int) round( $raw_price * ( 1 + ( $vendor_pct / 100 ) ), -2 )
                     : (int) round( $raw_price, -2 );
+            }
+        }
+
+        if ( $wc_id > 0 && function_exists( 'wc_get_product' ) ) {
+            $product = wc_get_product( $wc_id );
+            if ( $product && class_exists( 'WSC_Plugin' ) ) {
+                return (int) WSC_Plugin::get_instance()->get_product_manager()->calculate_final_price( $product );
             }
         }
 
@@ -807,18 +819,25 @@ class WSC_Mapping_Repository {
     /**
      * شمارش تعداد محصولات دارای تخفیف فعال
      *
+     * @param int|null $vendor_account_id
      * @return int
      */
-    public function count_active_discounts() {
+    public function count_active_discounts( $vendor_account_id = null ) {
         global $wpdb;
-        $today = current_time( 'Y-m-d' );
+        $today      = current_time( 'Y-m-d' );
+        $params     = array( $today );
+        $vendor_sql = '';
+        if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 ) {
+            $vendor_sql = ' AND vendor_account_id = %d';
+            $params[]   = (int) $vendor_account_id;
+        }
         return (int) $wpdb->get_var(
             $wpdb->prepare(
                 "SELECT COUNT(*) FROM {$this->table_name}
                  WHERE discount_enabled = 1
                    AND special_price > 0
-                   AND (special_price_end_at IS NULL OR special_price_end_at >= %s)",
-                $today
+                   AND (special_price_end_at IS NULL OR special_price_end_at >= %s){$vendor_sql}",
+                $params
             )
         );
     }
@@ -937,16 +956,26 @@ class WSC_Mapping_Repository {
      * @param bool       $include_out_of_stock شامل کالاهایی که هم در ووکامرس و هم در اسنپ موجودی صفر دارند
      * @return array ['inner_sql' => string, 'where_sql' => string, 'params' => array]
      */
-    private function build_excessive_discounts_query_parts( $threshold_percent = null, $status = 'pending', $search = '', $include_out_of_stock = false ) {
+    private function build_excessive_discounts_query_parts( $threshold_percent = null, $status = 'pending', $search = '', $include_out_of_stock = false, $vendor_account_id = null ) {
         global $wpdb;
 
+        $vendor_cfg = null;
+        if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 && class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo     = new WSC_Vendor_Repository();
+            $vendor_cfg = $v_repo->get_by_id( (int) $vendor_account_id );
+        }
+
         if ( $threshold_percent === null ) {
-            $threshold_percent = class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'max_discount_alert_percent', 10 ) : 10.0;
+            $threshold_percent = $vendor_cfg
+                ? (float) $vendor_cfg['max_discount_alert_percent']
+                : ( class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'max_discount_alert_percent', 10 ) : 10.0 );
         } else {
             $threshold_percent = max( 0.0, (float) $threshold_percent );
         }
 
-        $default_percent = class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'default_price_percent', 0 ) : 0.0;
+        $default_percent = $vendor_cfg
+            ? (float) $vendor_cfg['default_price_percent']
+            : ( class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'default_price_percent', 0 ) : 0.0 );
         $today           = current_time( 'Y-m-d' );
 
         $expected_base_sql = "
@@ -979,6 +1008,11 @@ class WSC_Mapping_Repository {
               AND m.wc_product_id > 0
         ";
         $params = array( $today );
+
+        if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 ) {
+            $inner_where .= " AND m.vendor_account_id = %d";
+            $params[]     = (int) $vendor_account_id;
+        }
 
         $search = trim( (string) $search );
         if ( $search !== '' ) {
@@ -1033,38 +1067,20 @@ class WSC_Mapping_Repository {
         );
     }
 
-    /**
-     * شمارش تعداد محصولات دارای تخفیف یا افت قیمت بیش از آستانه مجاز
-     *
-     * @param float|null $threshold_percent
-     * @param string     $status               'pending' | 'approved' | 'all'
-     * @param bool       $include_out_of_stock
-     * @return int
-     */
-    public function count_excessive_discounts( $threshold_percent = null, $status = 'pending', $include_out_of_stock = false ) {
+    public function count_excessive_discounts( $threshold_percent = null, $status = 'pending', $include_out_of_stock = false, $vendor_account_id = null ) {
         global $wpdb;
 
-        $parts = $this->build_excessive_discounts_query_parts( $threshold_percent, $status, '', $include_out_of_stock );
+        $parts = $this->build_excessive_discounts_query_parts( $threshold_percent, $status, '', $include_out_of_stock, $vendor_account_id );
         $sql   = "SELECT COUNT(*) FROM ({$parts['inner_sql']}) AS t {$parts['where_sql']}";
         $count = $wpdb->get_var( $wpdb->prepare( $sql, $parts['params'] ) );
 
         return (int) $count;
     }
 
-    /**
-     * دریافت لیست محصولات دارای تخفیف یا افت قیمت بیش از آستانه مجاز
-     *
-     * @param float|null $threshold_percent
-     * @param string     $status               'pending' | 'approved' | 'all'
-     * @param string     $search
-     * @param int        $limit
-     * @param bool       $include_out_of_stock
-     * @return array
-     */
-    public function get_excessive_discounts( $threshold_percent = null, $status = 'pending', $search = '', $limit = 200, $include_out_of_stock = false ) {
+    public function get_excessive_discounts( $threshold_percent = null, $status = 'pending', $search = '', $limit = 200, $include_out_of_stock = false, $vendor_account_id = null ) {
         global $wpdb;
 
-        $parts    = $this->build_excessive_discounts_query_parts( $threshold_percent, $status, $search, $include_out_of_stock );
+        $parts    = $this->build_excessive_discounts_query_parts( $threshold_percent, $status, $search, $include_out_of_stock, $vendor_account_id );
         $limit    = max( 1, min( 500, (int) $limit ) );
         $params   = $parts['params'];
         $params[] = $limit;
@@ -1231,15 +1247,21 @@ class WSC_Mapping_Repository {
      *
      * @return int
      */
-    public function count_expired_discounts() {
+    public function count_expired_discounts( $vendor_account_id = null ) {
         global $wpdb;
-        $today = current_time( 'Y-m-d' );
+        $today      = current_time( 'Y-m-d' );
+        $params     = array( $today );
+        $vendor_sql = '';
+        if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 ) {
+            $vendor_sql = ' AND vendor_account_id = %d';
+            $params[]   = (int) $vendor_account_id;
+        }
         return (int) $wpdb->get_var(
             $wpdb->prepare(
                 "SELECT COUNT(*) FROM {$this->table_name}
                  WHERE special_price > 0
-                   AND (discount_enabled = 0 OR (special_price_end_at IS NOT NULL AND special_price_end_at < %s))",
-                $today
+                   AND (discount_enabled = 0 OR (special_price_end_at IS NOT NULL AND special_price_end_at < %s)){$vendor_sql}",
+                $params
             )
         );
     }
@@ -1299,15 +1321,19 @@ class WSC_Mapping_Repository {
      * @param float|null $min_profit_percent
      * @return array ['effective_cost' => int, 'min_safe_price' => int]
      */
-    public static function calculate_min_safe_price( $purchase_price, $is_pezhvak = false, $min_profit_percent = null ) {
+    public static function calculate_min_safe_price( $purchase_price, $is_pezhvak = false, $min_profit_percent = null, $store_comm_override = null ) {
         $purchase_price = (float) $purchase_price;
         if ( $purchase_price <= 0 ) {
             return array( 'effective_cost' => 0, 'min_safe_price' => 0 );
         }
 
-        $store_comm_pct = $is_pezhvak && class_exists( 'WSC_Settings' )
-            ? (float) WSC_Settings::get( 'store_commission_percent', 14 ) / 100.0
-            : 0.0;
+        if ( $store_comm_override !== null ) {
+            $store_comm_pct = $is_pezhvak ? max( 0.0, (float) $store_comm_override ) / 100.0 : 0.0;
+        } else {
+            $store_comm_pct = $is_pezhvak && class_exists( 'WSC_Settings' )
+                ? (float) WSC_Settings::get( 'store_commission_percent', 14 ) / 100.0
+                : 0.0;
+        }
         $effective_cost = $purchase_price * ( 1.0 + $store_comm_pct );
 
         if ( $min_profit_percent === null ) {
@@ -1383,29 +1409,69 @@ class WSC_Mapping_Repository {
         $only_in_stock = ! isset( $args['only_in_stock'] ) || ! empty( $args['only_in_stock'] );
         $limit         = isset( $args['limit'] ) ? max( 1, min( 500, (int) $args['limit'] ) ) : 200;
 
-        $default_percent = class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'default_price_percent', 0 ) : 0.0;
-        $undercut_step   = class_exists( 'WSC_Settings' ) ? max( 100, (int) WSC_Settings::get( 'buybox_undercut_step', 1000 ) ) : 1000;
-        $min_profit_pct  = class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'min_net_profit_percent', 0 ) : 0.0;
-        $today           = current_time( 'Y-m-d' );
+        $vendor_id = isset( $args['vendor_account_id'] ) && (int) $args['vendor_account_id'] > 0
+            ? (int) $args['vendor_account_id']
+            : ( class_exists( 'WSC_Vendor_Repository' ) ? ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1 );
 
-        // استخراج تمام کدهای والدی که حداقل یک سایز برنده بای باکس دارند (در کل دیتابیس)
+        $vendor_cfg = null;
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo     = new WSC_Vendor_Repository();
+            $vendor_cfg = $v_repo->get_by_id( $vendor_id );
+        }
+
+        $default_percent   = $vendor_cfg ? (float) $vendor_cfg['default_price_percent'] : ( class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'default_price_percent', 0 ) : 0.0 );
+        $undercut_step     = $vendor_cfg ? max( 100, (int) $vendor_cfg['buybox_undercut_step'] ) : ( class_exists( 'WSC_Settings' ) ? max( 100, (int) WSC_Settings::get( 'buybox_undercut_step', 1000 ) ) : 1000 );
+        $min_profit_pct    = $vendor_cfg ? (float) $vendor_cfg['min_net_profit_percent'] : ( class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'min_net_profit_percent', 0 ) : 0.0 );
+        $store_comm_pct    = $vendor_cfg ? (float) $vendor_cfg['store_commission_percent'] : ( class_exists( 'WSC_Settings' ) ? (float) WSC_Settings::get( 'store_commission_percent', 14 ) : 14.0 );
+        $anti_self_compete = $vendor_cfg ? ! empty( $vendor_cfg['anti_self_compete'] ) : true;
+        $today             = current_time( 'Y-m-d' );
+
+        // استخراج کدهای والد برنده در همین پنل
         $winning_parents_col = $wpdb->get_col(
-            "SELECT DISTINCT parent_product_number
-             FROM {$this->table_name}
-             WHERE is_buy_box = 1
-               AND parent_product_number IS NOT NULL
-               AND parent_product_number != ''"
+            $wpdb->prepare(
+                "SELECT DISTINCT parent_product_number
+                 FROM {$this->table_name}
+                 WHERE vendor_account_id = %d
+                   AND is_buy_box = 1
+                   AND parent_product_number IS NOT NULL
+                   AND parent_product_number != ''",
+                $vendor_id
+            )
         );
         $winning_parents = is_array( $winning_parents_col ) ? array_flip( $winning_parents_col ) : array();
 
+        // استخراج موارد برنده در سایر پنل‌های خودمان (برای جلوگیری از خودرقابتی)
+        $other_win_skus    = array();
+        $other_win_parents = array();
+        $other_winners     = $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT wc_variation_sku, parent_product_number
+                 FROM {$this->table_name}
+                 WHERE vendor_account_id != %d
+                   AND is_buy_box = 1",
+                $vendor_id
+            )
+        );
+        if ( is_array( $other_winners ) ) {
+            foreach ( $other_winners as $ow ) {
+                if ( ! empty( $ow->wc_variation_sku ) ) {
+                    $other_win_skus[ (string) $ow->wc_variation_sku ] = true;
+                }
+                if ( ! empty( $ow->parent_product_number ) ) {
+                    $other_win_parents[ (string) $ow->parent_product_number ] = true;
+                }
+            }
+        }
+
         $where = "
-            WHERE m.snapp_shop_id IS NOT NULL
+            WHERE m.vendor_account_id = %d
+              AND m.snapp_shop_id IS NOT NULL
               AND m.snapp_shop_id != ''
               AND m.is_ignored = 0
               AND m.wc_product_id > 0
               AND m.wc_variation_sku NOT LIKE '\\_\\_no\\_sku\\_\\_%'
         ";
-        $params = array();
+        $params = array( $vendor_id );
 
         if ( $only_in_stock ) {
             $where .= " AND (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) > 0 OR m.snapp_stock > 0)";
@@ -1420,6 +1486,7 @@ class WSC_Mapping_Repository {
             $params[] = $like;
         }
 
+        $manual_meta_key = '_snappshop_manual_price_' . $vendor_id;
         $sql = "
             SELECT
                 m.*,
@@ -1427,19 +1494,18 @@ class WSC_Mapping_Repository {
                 p.post_parent AS wc_parent_id,
                 IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) AS wc_stock,
                 IFNULL(CAST(pm_price.meta_value AS DECIMAL(15,2)), 0) AS wc_raw_price,
-                IFNULL(CAST(pm_manual.meta_value AS DECIMAL(15,2)), 0) AS wc_manual_price
+                IFNULL(CAST(pm_manual_v.meta_value AS DECIMAL(15,2)), IFNULL(CAST(pm_manual.meta_value AS DECIMAL(15,2)), 0)) AS wc_manual_price
             FROM {$this->table_name} m
             INNER JOIN {$wpdb->posts} p ON (p.ID = m.wc_product_id AND p.post_type IN ('product', 'product_variation') AND p.post_status = 'publish')
             LEFT JOIN {$wpdb->postmeta} pm_stock ON (p.ID = pm_stock.post_id AND pm_stock.meta_key = '_stock')
             LEFT JOIN {$wpdb->postmeta} pm_price ON (p.ID = pm_price.post_id AND pm_price.meta_key = '_price')
             LEFT JOIN {$wpdb->postmeta} pm_manual ON (p.ID = pm_manual.post_id AND pm_manual.meta_key = '_snappshop_manual_price')
+            LEFT JOIN {$wpdb->postmeta} pm_manual_v ON (p.ID = pm_manual_v.post_id AND pm_manual_v.meta_key = '{$manual_meta_key}')
             {$where}
             ORDER BY m.parent_product_number ASC, m.wc_variation_sku ASC
         ";
 
-        $rows = empty( $params )
-            ? $wpdb->get_results( $sql )
-            : $wpdb->get_results( $wpdb->prepare( $sql, $params ) );
+        $rows = $wpdb->get_results( $wpdb->prepare( $sql, $params ) );
 
         if ( ! is_array( $rows ) ) {
             $rows = array();
@@ -1455,6 +1521,7 @@ class WSC_Mapping_Repository {
             'scanned_total'       => 0,
             'with_buybox'         => 0,
             'winners'             => 0,
+            'self_panel_won'      => 0,
             'losing_profitable'   => 0,
             'losing_unprofitable' => 0,
             'tied'                => 0,
@@ -1513,7 +1580,7 @@ class WSC_Mapping_Repository {
             $wh_name        = $cost_info ? (string) $cost_info['warehouse_name'] : '';
             $is_pezhvak     = ( $wh_id === 2 );
 
-            $safe_calc      = self::calculate_min_safe_price( $purchase_price, $is_pezhvak, $min_profit_pct );
+            $safe_calc      = self::calculate_min_safe_price( $purchase_price, $is_pezhvak, $min_profit_pct, $store_comm_pct );
             $effective_cost = $safe_calc['effective_cost'];
             $min_safe_price = $safe_calc['min_safe_price'];
 
@@ -1524,44 +1591,53 @@ class WSC_Mapping_Repository {
                 $stats['with_buybox']++;
             }
 
-            // دسته‌بندی وضعیت بای باکس
-            $bb_status       = 'no_buybox';
-            $can_compete     = false;
-            $suggested_price = 0;
+            // دسته‌بندی وضعیت بای باکس (همراه با بررسی برنده بودن در پنل دیگر خودمان)
+            $bb_status           = 'no_buybox';
+            $can_compete         = false;
+            $suggested_price     = 0;
+            $other_self_won      = isset( $other_win_skus[ $sku ] ) || ( $parent_no !== '' && isset( $other_win_parents[ $parent_no ] ) );
 
             if ( $buy_box > 0 ) {
                 if ( $effective_snapp > $buy_box ) {
-                    $bb_status = 'losing_clear';
-                    $target    = max( 1000, $buy_box - $undercut_step );
-                    if ( $purchase_price > 0 && $effective_cost > 0 ) {
-                        $losing_profit_cands[] = array(
-                            'purchase_price' => $purchase_price,
-                            'is_pezhvak'     => $is_pezhvak,
-                            'effective_cost' => $effective_cost,
-                            'target'         => $target,
-                        );
+                    if ( $anti_self_compete && $other_self_won ) {
+                        $bb_status = 'self_panel_won';
+                        $stats['self_panel_won']++;
                     } else {
-                        $losing_no_cost_count++;
-                    }
-                    if ( $min_safe_price > 0 ) {
-                        if ( $target >= $min_safe_price ) {
+                        $bb_status = 'losing_clear';
+                        $target    = max( 1000, $buy_box - $undercut_step );
+                        if ( $purchase_price > 0 && $effective_cost > 0 ) {
+                            $losing_profit_cands[] = array(
+                                'purchase_price' => $purchase_price,
+                                'is_pezhvak'     => $is_pezhvak,
+                                'effective_cost' => $effective_cost,
+                                'target'         => $target,
+                            );
+                        } else {
+                            $losing_no_cost_count++;
+                        }
+                        if ( $min_safe_price > 0 ) {
+                            if ( $target >= $min_safe_price ) {
+                                $can_compete     = true;
+                                $suggested_price = $target;
+                                $stats['losing_profitable']++;
+                            } else {
+                                $can_compete     = false;
+                                $suggested_price = $min_safe_price;
+                                $stats['losing_unprofitable']++;
+                            }
+                        } else {
+                            // بدون بهای خرید در دیتابیس مرکزی: فقط محاسبه بدون کف قفل‌شده
                             $can_compete     = true;
                             $suggested_price = $target;
                             $stats['losing_profitable']++;
-                        } else {
-                            $can_compete     = false;
-                            $suggested_price = $min_safe_price;
-                            $stats['losing_unprofitable']++;
                         }
-                    } else {
-                        // بدون بهای خرید در دیتابیس مرکزی: فقط محاسبه بدون کف قفل‌شده
-                        $can_compete     = true;
-                        $suggested_price = $target;
-                        $stats['losing_profitable']++;
                     }
                 } elseif ( $is_buy_box || $parent_won ) {
                     $bb_status = 'winner';
                     $stats['winners']++;
+                } elseif ( $anti_self_compete && $other_self_won ) {
+                    $bb_status = 'self_panel_won';
+                    $stats['self_panel_won']++;
                 } else {
                     $bb_status = 'tied_losing';
                     $target    = max( 1000, $buy_box - $undercut_step );
@@ -1594,7 +1670,10 @@ class WSC_Mapping_Repository {
                     $match = ( $bb_status === 'tied_losing' );
                     break;
                 case 'winners':
-                    $match = ( $bb_status === 'winner' );
+                    $match = ( $bb_status === 'winner' || $bb_status === 'self_panel_won' );
+                    break;
+                case 'self_won':
+                    $match = ( $bb_status === 'self_panel_won' );
                     break;
                 case 'blacklist':
                     $match = $is_bl;
@@ -1631,6 +1710,8 @@ class WSC_Mapping_Repository {
                 'buy_box_price'        => $buy_box,
                 'is_buy_box'           => $is_buy_box,
                 'parent_has_winner'    => $parent_won,
+                'other_self_won'       => $other_self_won,
+                'vendor_account_id'    => $vendor_id,
                 'is_blacklist'         => $is_bl,
                 'reference_price'      => $ref_price,
                 'diff_to_buybox'       => $buy_box > 0 ? ( $effective_snapp - $buy_box ) : 0,
@@ -1662,7 +1743,7 @@ class WSC_Mapping_Repository {
             return $b['diff_to_buybox'] <=> $a['diff_to_buybox'];
         } );
 
-        $profit_ladder = self::build_profit_sensitivity_ladder( $losing_profit_cands, $min_profit_pct, $losing_no_cost_count );
+        $profit_ladder = self::build_profit_sensitivity_ladder( $losing_profit_cands, $min_profit_pct, $losing_no_cost_count, $store_comm_pct );
 
         return array(
             'items'         => array_slice( $filtered_items, 0, $limit ),
@@ -1672,15 +1753,7 @@ class WSC_Mapping_Repository {
         );
     }
 
-    /**
-     * ساخت جدول هوشمند تحلیل حساسیت حداقل سود (با تشخیص خودکار پله‌های پرش تعداد کالا)
-     *
-     * @param array $losing_cands
-     * @param float $current_min_profit_pct
-     * @param int   $no_cost_count
-     * @return array
-     */
-    public static function build_profit_sensitivity_ladder( array $losing_cands, $current_min_profit_pct, $no_cost_count = 0 ) {
+    public static function build_profit_sensitivity_ladder( array $losing_cands, $current_min_profit_pct, $no_cost_count = 0, $store_comm_override = null ) {
         if ( empty( $losing_cands ) && $no_cost_count <= 0 ) {
             return array();
         }
@@ -1748,10 +1821,10 @@ class WSC_Mapping_Repository {
         }
         rsort( $unique_pcts, SORT_NUMERIC );
 
-        $count_exact_at = function( $pct ) use ( $losing_cands, $no_cost_count ) {
+        $count_exact_at = function( $pct ) use ( $losing_cands, $no_cost_count, $store_comm_override ) {
             $cnt = $no_cost_count;
             foreach ( $losing_cands as $c ) {
-                $calc = self::calculate_min_safe_price( $c['purchase_price'], $c['is_pezhvak'], $pct );
+                $calc = self::calculate_min_safe_price( $c['purchase_price'], $c['is_pezhvak'], $pct, $store_comm_override );
                 if ( $calc['min_safe_price'] > 0 && $c['target'] >= $calc['min_safe_price'] ) {
                     $cnt++;
                 }
@@ -1798,12 +1871,13 @@ class WSC_Mapping_Repository {
      * @param bool  $full_mapping اگر true باشد SKU در ووکامرس جستجو و نگاشت کامل ثبت/بروزرسانی می‌شود
      * @return array|false اطلاعات خلاصه محصول ثبت‌شده یا false در صورت نامعتبر بودن ورودی
      */
-    public function ingest_api_product_item( array $product, $full_mapping = true ) {
+    public function ingest_api_product_item( array $product, $full_mapping = true, $vendor_account_id = null ) {
         $snapp_id = isset( $product['id'] ) ? trim( (string) $product['id'] ) : '';
         if ( $snapp_id === '' ) {
             return false;
         }
 
+        $vendor_id    = $vendor_account_id ? max( 1, (int) $vendor_account_id ) : 1;
         $sku          = isset( $product['sku'] ) ? trim( (string) $product['sku'] ) : '';
         $snapp_name   = isset( $product['name'] ) ? trim( (string) $product['name'] ) : ( isset( $product['title'] ) ? trim( (string) $product['title'] ) : '' );
         $live_price   = isset( $product['price'] ) ? (int) $product['price'] : 0;
@@ -1815,7 +1889,7 @@ class WSC_Mapping_Repository {
             if ( $sku !== '' && function_exists( 'wc_get_product_id_by_sku' ) ) {
                 $wc_product_id = (int) wc_get_product_id_by_sku( $sku );
             }
-            $this->update_or_replace_mapping( $wc_product_id, $sku, $snapp_id, $snapp_name, $live_price, $live_stock );
+            $this->update_or_replace_mapping( $wc_product_id, $sku, $snapp_id, $snapp_name, $live_price, $live_stock, $vendor_id );
         } else {
             $this->update_snapp_price_stock( $snapp_id, $live_price, $live_stock );
             $existing = $this->get_by_snapp_id( $snapp_id );
@@ -1828,7 +1902,10 @@ class WSC_Mapping_Repository {
         $this->update_snapp_market_meta( $snapp_id, $product );
 
         if ( $wc_product_id > 0 && isset( $product['buy_box'] ) && $product['buy_box'] !== null && (int) $product['buy_box'] > 0 && function_exists( 'update_post_meta' ) ) {
-            update_post_meta( $wc_product_id, '_competitor_lowest_price', (int) $product['buy_box'] );
+            update_post_meta( $wc_product_id, '_competitor_lowest_price_' . $vendor_id, (int) $product['buy_box'] );
+            if ( $vendor_id === 1 ) {
+                update_post_meta( $wc_product_id, '_competitor_lowest_price', (int) $product['buy_box'] );
+            }
         }
 
         return array(

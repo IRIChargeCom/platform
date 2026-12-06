@@ -182,6 +182,83 @@ class WSC_Settings {
             )
         );
 
+        add_settings_field(
+            'order_sync_interval_minutes',
+            __( 'بازه بررسی رویداد سفارش‌های جدید (دقیقه)', 'woo-snappshop-connector' ),
+            array( $this, 'render_select_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array(
+                'id'      => 'order_sync_interval_minutes',
+                'default' => '1',
+                'desc'    => __( 'بازه اجرای کرون سبک دریافت رویداد سفارش‌ها برای تمام پنل‌ها (پیشنهادی برای چندپنلی با موجودی ۱: هر ۱ دقیقه).', 'woo-snappshop-connector' ),
+                'options' => array(
+                    '1'  => __( 'هر ۱ دقیقه (پیشنهادی / فوق‌سریع)', 'woo-snappshop-connector' ),
+                    '2'  => __( 'هر ۲ دقیقه', 'woo-snappshop-connector' ),
+                    '3'  => __( 'هر ۳ دقیقه', 'woo-snappshop-connector' ),
+                    '5'  => __( 'هر ۵ دقیقه', 'woo-snappshop-connector' ),
+                    '10' => __( 'هر ۱۰ دقیقه', 'woo-snappshop-connector' ),
+                    '15' => __( 'هر ۱۵ دقیقه', 'woo-snappshop-connector' ),
+                ),
+            )
+        );
+
+        add_settings_field(
+            'order_list_fallback_enabled',
+            __( 'فعال‌سازی بررسی دوره‌ای لیست کامل سفارش‌ها (Fallback)', 'woo-snappshop-connector' ),
+            array( $this, 'render_checkbox_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array(
+                'id'      => 'order_list_fallback_enabled',
+                'default' => 1,
+                'desc'    => __( 'در روزهای خلوت می‌توانید این گزینه را خاموش کنید تا فقط چک سریع رویدادها اجرا شود و در صورت نیاز دستی یا هنگام خطا لیست کامل گرفته شود.', 'woo-snappshop-connector' ),
+            )
+        );
+
+        add_settings_field(
+            'order_list_fallback_interval_minutes',
+            __( 'بازه تکرار لیست کامل سفارش‌ها (دقیقه)', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array(
+                'id'      => 'order_list_fallback_interval_minutes',
+                'default' => 30,
+                'step'    => 5,
+                'max'     => 1440,
+                'desc'    => __( 'در صورت فعال بودن Fallback، هر چند دقیقه یک‌بار لیست کامل سفارش‌ها چک شود (پیش‌فرض: 30 دقیقه).', 'woo-snappshop-connector' ),
+            )
+        );
+
+        add_settings_field(
+            'order_list_fallback_days',
+            __( 'تعداد روز بررسی در لیست کامل سفارش‌ها', 'woo-snappshop-connector' ),
+            array( $this, 'render_number_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array(
+                'id'      => 'order_list_fallback_days',
+                'default' => 3,
+                'step'    => 1,
+                'max'     => 30,
+                'desc'    => __( 'در بررسی لیست کامل، سفارش‌های چند روز اخیر واکشی شوند (پیش‌فرض: 3 روز).', 'woo-snappshop-connector' ),
+            )
+        );
+
+        add_settings_field(
+            'immediate_cross_panel_stock_sync',
+            __( 'همگام‌سازی فوری موجودی بین پنل‌ها پس از سفارش', 'woo-snappshop-connector' ),
+            array( $this, 'render_checkbox_field' ),
+            'wsc-settings-page',
+            'wsc_sync_section',
+            array(
+                'id'      => 'immediate_cross_panel_stock_sync',
+                'default' => 1,
+                'desc'    => __( 'به محض ثبت سفارش جدید از هر پنل، موجودی جدید همان لحظه برای سایر پنل‌ها ارسال شود تا موجودی ۱ فوراً صفر گردد.', 'woo-snappshop-connector' ),
+            )
+        );
+
         // فیلد تاریخ شروع همگام‌سازی سفارشات (جدید)
         add_settings_field(
             'accounting_sync_start_date',
@@ -477,7 +554,9 @@ class WSC_Settings {
      * رندر چک‌باکس برای تنظیمات باینری
      */
     public function render_checkbox_field( $args ) {
-        $checked = isset( $this->options[ $args['id'] ] ) && $this->options[ $args['id'] ] == 1;
+        $checked = isset( $this->options[ $args['id'] ] )
+            ? ( $this->options[ $args['id'] ] == 1 )
+            : ! empty( $args['default'] );
         printf(
             '<input type="checkbox" id="%s" name="wsc_settings[%s]" value="1" %s /> <label for="%s">%s</label>',
             esc_attr( $args['id'] ),
@@ -492,7 +571,9 @@ class WSC_Settings {
      * رندر فیلد کشویی (Select)
      */
     public function render_select_field( $args ) {
-        $value = isset( $this->options[ $args['id'] ] ) ? $this->options[ $args['id'] ] : '';
+        $value   = ( isset( $this->options[ $args['id'] ] ) && $this->options[ $args['id'] ] !== '' )
+            ? $this->options[ $args['id'] ]
+            : ( isset( $args['default'] ) ? $args['default'] : '' );
         $options = isset( $args['options'] ) ? $args['options'] : array();
 
         echo '<select id="' . esc_attr( $args['id'] ) . '" name="wsc_settings[' . esc_attr( $args['id'] ) . ']">';
@@ -558,6 +639,17 @@ class WSC_Settings {
         if ( isset( $input['auto_reconciliation_interval'] ) ) {
             $sanitized_input['auto_reconciliation_interval'] = sanitize_text_field( $input['auto_reconciliation_interval'] );
         }
+        $allowed_order_mins = array( 1, 2, 3, 5, 10, 15 );
+        $order_mins = isset( $input['order_sync_interval_minutes'] ) ? (int) $input['order_sync_interval_minutes'] : 1;
+        $sanitized_input['order_sync_interval_minutes']          = in_array( $order_mins, $allowed_order_mins, true ) ? (string) $order_mins : '1';
+        $sanitized_input['order_list_fallback_enabled']          = ! empty( $input['order_list_fallback_enabled'] ) ? 1 : 0;
+        $sanitized_input['order_list_fallback_interval_minutes'] = isset( $input['order_list_fallback_interval_minutes'] ) && $input['order_list_fallback_interval_minutes'] !== ''
+            ? max( 5, min( 1440, (int) $input['order_list_fallback_interval_minutes'] ) )
+            : 30;
+        $sanitized_input['order_list_fallback_days'] = isset( $input['order_list_fallback_days'] ) && $input['order_list_fallback_days'] !== ''
+            ? max( 1, min( 30, (int) $input['order_list_fallback_days'] ) )
+            : 3;
+        $sanitized_input['immediate_cross_panel_stock_sync'] = ! empty( $input['immediate_cross_panel_stock_sync'] ) ? 1 : 0;
         if ( isset( $input['accounting_sync_start_date'] ) ) {
             $sanitized_input['accounting_sync_start_date'] = sanitize_text_field( trim( $input['accounting_sync_start_date'] ) );
         }

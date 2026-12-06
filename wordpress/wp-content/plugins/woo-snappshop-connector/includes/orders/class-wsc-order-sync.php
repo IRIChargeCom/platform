@@ -42,23 +42,66 @@ class WSC_Order_Sync {
      */
     private $mapping_repo;
 
-    public function __construct() {
-        $this->api_service = WSC_Plugin::get_instance()->get_api_service();
-        $this->order_repo  = new WSC_Order_Sync_Repository();
+    private $vendor_account_id = 1;
+    private $vendor_code = '';
+    private $vendor_label = '';
+
+    public function __construct( $vendor_account_id = null ) {
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo = new WSC_Vendor_Repository();
+            $vendor = $vendor_account_id ? $v_repo->get_by_id( $vendor_account_id ) : $v_repo->get_primary();
+            if ( $vendor ) {
+                $this->vendor_account_id = (int) $vendor['id'];
+                $this->vendor_code       = (string) $vendor['vendor_code'];
+                $this->vendor_label      = (string) $vendor['label'];
+            }
+        }
+        $this->api_service          = WSC_Plugin::get_instance()->get_api_service( $this->vendor_account_id );
+        $this->order_repo           = new WSC_Order_Sync_Repository();
         $this->notification_manager = new WSC_Notification_Manager();
-        $this->mapping_repo = new WSC_Mapping_Repository();
+        $this->mapping_repo         = new WSC_Mapping_Repository();
+    }
+
+    /**
+     * نمونه همگام‌سازی اختصاصی یک پنل
+     *
+     * @param int|null $vendor_account_id
+     * @return self
+     */
+    public static function for_vendor( $vendor_account_id = null ) {
+        return new self( $vendor_account_id );
+    }
+
+    private function get_cursor() {
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo = new WSC_Vendor_Repository();
+            $vendor = $v_repo->get_by_id( $this->vendor_account_id );
+            if ( $vendor ) {
+                return (string) ( $vendor['last_order_cursor'] ?? '' );
+            }
+        }
+        return (string) get_option( 'wsc_last_order_cursor', '' );
+    }
+
+    private function save_cursor( $cursor ) {
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $v_repo = new WSC_Vendor_Repository();
+            $v_repo->update_runtime_state( $this->vendor_account_id, array( 'last_order_cursor' => (string) $cursor ) );
+        } else {
+            update_option( 'wsc_last_order_cursor', (string) $cursor );
+        }
     }
 
     /**
      * شروع همگام‌سازی (فراخوانی کرون جاب)
      * 
-     * آخرین زمان poll شده را از آپشن می‌خواند و رویدادهای جدیدتر را دریافت می‌کند.
+     * آخرین زمان poll شده را از پنل می‌خواند و رویدادهای جدیدتر را دریافت می‌کند.
      */
     public function sync_events( $ignore_date_limit = false ) {
-        $cursor = get_option( 'wsc_last_order_cursor', '' );
+        $cursor = $this->get_cursor();
         $is_first_run = empty( $cursor );
         
-        WSC_Logger::info( "Fetching order events starting with cursor: " . ( $cursor ? $cursor : '(none/oldest)' ) );
+        WSC_Logger::info( "Fetching order events [vendor={$this->vendor_account_id}] starting with cursor: " . ( $cursor ? $cursor : '(none/oldest)' ) );
 
         $vendor_id = $this->get_vendor_id();
         if ( ! $vendor_id ) {
@@ -137,8 +180,8 @@ class WSC_Order_Sync {
 
             if ( ! empty( $next_cursor ) ) {
                 $cursor = $next_cursor;
-                update_option( 'wsc_last_order_cursor', $cursor );
-                WSC_Logger::info( "Page {$pages_fetched} processed. next_cursor updated to: {$cursor}" );
+                $this->save_cursor( $cursor );
+                WSC_Logger::info( "Page {$pages_fetched} processed [vendor={$this->vendor_account_id}]. next_cursor updated to: {$cursor}" );
             } else {
                 $has_more = false;
             }
@@ -200,11 +243,12 @@ class WSC_Order_Sync {
 
         // آماده‌سازی داده برای ذخیره
         $save_data = array(
-            'order_number'    => $order_number,
-            'event_type'      => $event_type,
-            'event_at'        => $event_at,
-            'items'           => isset( $event['items'] ) ? $event['items'] : array(),
-            'total_amount'    => $this->calculate_total( isset( $event['items'] ) ? $event['items'] : array() ),
+            'vendor_account_id' => $this->vendor_account_id,
+            'order_number'      => $order_number,
+            'event_type'        => $event_type,
+            'event_at'          => $event_at,
+            'items'             => isset( $event['items'] ) ? $event['items'] : array(),
+            'total_amount'      => $this->calculate_total( isset( $event['items'] ) ? $event['items'] : array() ),
         );
 
         // اگر snapp_order_id در رویداد وجود داشت اضافه کن
@@ -243,6 +287,7 @@ class WSC_Order_Sync {
 				$order_data = $order_details['data'];
 				if ( isset( $order_data['item_origin'] ) ) {
 					$item_origin = strtoupper( trim( $order_data['item_origin'] ) );
+					$this->order_repo->update_item_origin( $order_number, $item_origin );
 					if ( $item_origin !== 'VENDOR' ) {
 						$is_fulfilled_by_snapp_warehouse = true;
 						WSC_Logger::info( "Snapp Order {$order_number} has item_origin = '{$item_origin}'. Shipped from Snapp Warehouse." );
@@ -422,6 +467,16 @@ class WSC_Order_Sync {
                     continue;
                 }
                 $product_id = wc_get_product_id_by_sku( $sku );
+                // اگر با SKU یافت نشد، از روی vendor_product_info_id در جدول نگاشت جستجو کن
+                if ( ! $product_id && ! empty( $item['vendor_product_info_id'] ) ) {
+                    $mapping = $this->mapping_repo->get_by_snapp_id( trim( $item['vendor_product_info_id'] ) );
+                    if ( $mapping && ! empty( $mapping->wc_variation_sku ) ) {
+                        $mapped_pid = wc_get_product_id_by_sku( trim( $mapping->wc_variation_sku ) );
+                        if ( $mapped_pid ) {
+                            $product_id = $mapped_pid;
+                        }
+                    }
+                }
                 if ( ! $product_id ) {
                     $missing_skus[] = $sku;
                     continue;
@@ -437,25 +492,28 @@ class WSC_Order_Sync {
                 );
             }
 
+            // اگر SKU ای یافت نشد، فقط لاگ و اعلان ثبت شود (سفارش ووکامرس ایجاد نمی‌شود)
+            if ( ! empty( $missing_skus ) ) {
+                $error = sprintf( 'SKU not found in WooCommerce: %s', implode( ', ', $missing_skus ) );
+                $is_new_error = ! $this->order_repo->has_sync_error( $order_number, $error );
+                $this->order_repo->add_sync_error( $order_number, $error );
+                WSC_Logger::warning( "Cannot create WC order for {$order_number}: {$error}" );
+                if ( $is_new_error ) {
+                    $this->notification_manager->add(
+                        'sync_error',
+                        sprintf( 'خطا در ایجاد سفارش #%s', $order_number ),
+                        $error,
+                        $local_id
+                    );
+                }
+                return;
+            }
+
             // if there are no products to add (e.g. all were canceled or skipped), do not create the order
             if ( empty( $products ) ) {
                 $error = __( 'سفارش فاقد آیتم‌های فعال یا معتبر است (احتمالاً تمامی آیتم‌ها لغو شده‌اند).', 'woo-snappshop-connector' );
                 $this->order_repo->add_sync_error( $order_number, $error );
                 WSC_Logger::info( "Cannot create WC order for {$order_number}: {$error}" );
-                return;
-            }
-
-            // اگر SKU ای یافت نشد، فقط لاگ و اعلان ثبت شود (سفارش ووکامرس ایجاد نمی‌شود)
-            if ( ! empty( $missing_skus ) ) {
-                $error = sprintf( 'SKU not found in WooCommerce: %s', implode( ', ', $missing_skus ) );
-                $this->order_repo->add_sync_error( $order_number, $error );
-                WSC_Logger::warning( "Cannot create WC order for {$order_number}: {$error}" );
-                $this->notification_manager->add(
-                    'sync_error',
-                    sprintf( 'خطا در ایجاد سفارش #%s', $order_number ),
-                    $error,
-                    $local_id
-                );
                 return;
             }
 
@@ -518,10 +576,17 @@ class WSC_Order_Sync {
                 $order->update_meta_data( '_snapp_customer_national_id', $national_id );
             }
 
-            // متادیتا برای تشخیص سفارش اسنپ
+            // متادیتا برای تشخیص سفارش اسنپ و پنل مبدأ
             $order->update_meta_data( '_snapp_order_number', $order_number );
             $order->update_meta_data( '_is_snapp_order', 'yes' );
             $order->update_meta_data( '_snapp_sync_source', 'snappshop_api' );
+            $order->update_meta_data( '_wsc_vendor_account_id', $this->vendor_account_id );
+            if ( $this->vendor_code !== '' ) {
+                $order->update_meta_data( '_wsc_vendor_code', $this->vendor_code );
+            }
+            if ( $this->vendor_label !== '' ) {
+                $order->update_meta_data( '_wsc_vendor_label', $this->vendor_label );
+            }
             $order->update_meta_data( '_snapp_item_origin', $item_origin );
             $order->update_meta_data( '_snapp_delivery_type', $delivery_type );
             if ( ! empty( $first_name ) || ! empty( $last_name ) ) {
@@ -550,7 +615,26 @@ class WSC_Order_Sync {
 
             // به‌روزرسانی جدول محلی
             $this->order_repo->mark_wc_order_created( $order_number, $order->get_id() );
-            WSC_Logger::info( "WC order #{$order->get_id()} created for Snapp order {$order_number}" );
+            WSC_Logger::info( "WC order #{$order->get_id()} created for Snapp order {$order_number} [vendor={$this->vendor_account_id}]" );
+
+            // همگام‌سازی فوری موجودی جدید به تمام پنل‌های اسنپ (به‌خصوص وقتی موجودی ۱ به ۰ می‌رسد)
+            if ( ! $is_fulfilled_by_snapp_warehouse && WSC_Settings::get( 'immediate_cross_panel_stock_sync', 1 ) ) {
+                $affected_ids = array();
+                foreach ( $products as $prod ) {
+                    if ( ! empty( $prod['product_id'] ) ) {
+                        $affected_ids[] = (int) $prod['product_id'];
+                    }
+                }
+                $affected_ids = array_values( array_unique( $affected_ids ) );
+                if ( ! empty( $affected_ids ) ) {
+                    try {
+                        WSC_Plugin::get_instance()->get_sync_coordinator()->sync_products_bulk( $affected_ids );
+                        WSC_Logger::info( "Immediate cross-panel stock sync dispatched after order {$order_number} for WC IDs: " . implode( ',', $affected_ids ) );
+                    } catch ( Exception $sync_ex ) {
+                        WSC_Logger::warning( "Immediate stock sync error after order {$order_number}: " . $sync_ex->getMessage() );
+                    }
+                }
+            }
 
             // اعلان به ادمین
             $this->notification_manager->add(
@@ -588,9 +672,104 @@ class WSC_Order_Sync {
      * @return string
      */
     private function get_vendor_id() {
+        if ( $this->vendor_code !== '' ) {
+            return $this->vendor_code;
+        }
         $settings = new WSC_Settings();
         $options = $settings->get_options();
         return isset( $options['api_vendor_id'] ) ? $options['api_vendor_id'] : '';
+    }
+
+    /**
+     * تلاش مجدد برای ایجاد سفارش ووکامرس از یک سفارش معلق در جدول محلی
+     *
+     * @param string $order_number
+     * @return array|WP_Error
+     */
+    public function retry_wc_order( $order_number ) {
+        $order_row = $this->order_repo->get_order_by_number( $order_number );
+        if ( ! $order_row ) {
+            return new WP_Error( 'order_not_found', __( 'سفارش در جدول محلی یافت نشد.', 'woo-snappshop-connector' ) );
+        }
+
+        if ( ! empty( $order_row->vendor_account_id ) && (int) $order_row->vendor_account_id !== $this->vendor_account_id && class_exists( 'WSC_Plugin' ) ) {
+            return WSC_Plugin::get_instance()->get_order_sync( (int) $order_row->vendor_account_id )->retry_wc_order( $order_number );
+        }
+
+        if ( ! empty( $order_row->wc_order_id ) ) {
+            return array(
+                'wc_order_id'     => (int) $order_row->wc_order_id,
+                'already_created' => true,
+            );
+        }
+
+        if ( $order_row->snapp_status !== 'NEW_ORDER' ) {
+            return new WP_Error( 'invalid_status', __( 'فقط برای سفارش‌هایی با وضعیت NEW_ORDER امکان ثبت در ووکامرس وجود دارد.', 'woo-snappshop-connector' ) );
+        }
+
+        $local_items = json_decode( $order_row->items_json, true );
+        if ( ! is_array( $local_items ) ) {
+            $local_items = array();
+        }
+
+        $is_fulfilled_by_snapp_warehouse = false;
+        $item_origin   = 'VENDOR';
+        $delivery_type = 'NORMAL';
+        $customer_data = array();
+        $items_to_use  = $local_items;
+
+        $order_details = $this->api_service->get_order_details( $order_number );
+        if ( ! is_wp_error( $order_details ) && isset( $order_details['data'] ) && is_array( $order_details['data'] ) ) {
+            $order_data = $order_details['data'];
+            if ( isset( $order_data['item_origin'] ) ) {
+                $item_origin = strtoupper( trim( $order_data['item_origin'] ) );
+                $this->order_repo->update_item_origin( $order_number, $item_origin );
+                if ( $item_origin !== 'VENDOR' ) {
+                    $is_fulfilled_by_snapp_warehouse = true;
+                }
+            }
+            if ( isset( $order_data['delivery_type'] ) ) {
+                $delivery_type = strtoupper( trim( $order_data['delivery_type'] ) );
+            }
+            if ( isset( $order_data['customer'] ) && is_array( $order_data['customer'] ) ) {
+                $customer_data = $order_data['customer'];
+            }
+
+            // اگر API اسنپ SKU جدید و معتبری برای آیتم برگرداند، آن را جایگزین کن؛ در غیر این صورت SKU اصلاح‌شده محلی را نگه دار
+            if ( ! empty( $order_data['items'] ) && is_array( $order_data['items'] ) ) {
+                foreach ( $order_data['items'] as $idx => $api_item ) {
+                    $api_sku = isset( $api_item['sku'] ) ? trim( (string) $api_item['sku'] ) : '';
+                    if ( $api_sku !== '' && wc_get_product_id_by_sku( $api_sku ) && isset( $items_to_use[ $idx ] ) ) {
+                        $items_to_use[ $idx ]['sku'] = $api_sku;
+                    }
+                }
+            }
+        }
+
+        $this->create_wc_order(
+            $order_number,
+            $items_to_use,
+            (int) $order_row->id,
+            $is_fulfilled_by_snapp_warehouse,
+            $item_origin,
+            $delivery_type,
+            $customer_data
+        );
+
+        $wc_order_id = $this->order_repo->get_wc_order_id_by_snapp_order( $order_number );
+        if ( $wc_order_id ) {
+            return array(
+                'wc_order_id'     => (int) $wc_order_id,
+                'already_created' => false,
+            );
+        }
+
+        $updated_row = $this->order_repo->get_order_by_number( $order_number );
+        $err_msg = ( $updated_row && ! empty( $updated_row->sync_errors ) )
+            ? $updated_row->sync_errors
+            : __( 'سفارش ووکامرس ایجاد نشد. لطفاً کد محصول (SKU) را بررسی کنید.', 'woo-snappshop-connector' );
+
+        return new WP_Error( 'retry_failed', $err_msg );
     }
 
     /**
@@ -601,83 +780,117 @@ class WSC_Order_Sync {
      */
     public function sync_orders_from_list( $days = 7 ) {
         $start_date = date( 'Y-m-d', strtotime( "-{$days} days" ) );
-        $end_date = date( 'Y-m-d', strtotime( '+1 day' ) ); // شامل کل روز امروز
+        $end_date   = date( 'Y-m-d', strtotime( '+1 day' ) ); // شامل کل روز امروز
 
         WSC_Logger::info( "Fallback Sync: Fetching orders from list endpoint for date range: {$start_date} to {$end_date}" );
 
-        $result = $this->api_service->get_orders_list( array(
-            'start_date' => $start_date,
-            'end_date'   => $end_date
-        ) );
+        $cursor        = '';
+        $has_more      = true;
+        $pages_fetched = 0;
+        $max_pages     = 20;
+        $processed     = 0;
+        $saved         = 0;
+        $skipped       = 0;
+        $failed        = 0;
+        $failures      = array();
 
-        if ( is_wp_error( $result ) ) {
-            WSC_Logger::error( "Fallback Sync failed: " . $result->get_error_message() );
-            return $result;
-        }
-
-        $orders = isset( $result['data'] ) ? $result['data'] : array();
-        $processed = 0;
-        $saved = 0;
-        $skipped = 0;
-        $failed = 0;
-        $failures = array();
-
-        foreach ( $orders as $order ) {
-            $order_number = $order['order_number'];
-            
-            // نگاشت آیتم‌ها
-            $mapped_items = array();
-            if ( ! empty( $order['items'] ) ) {
-                foreach ( $order['items'] as $item ) {
-                    $mapped_items[] = array(
-                        'sku'                    => isset( $item['sku'] ) ? $item['sku'] : null,
-                        'vendor_product_info_id' => isset( $item['vendor_product_info_id'] ) ? $item['vendor_product_info_id'] : '',
-                        'canceled_quantity'      => isset( $item['canceled_quantity'] ) ? intval( $item['canceled_quantity'] ) : 0,
-                        'deliverable_quantity'   => isset( $item['quantity'] ) ? intval( $item['quantity'] ) : 0,
-                        'final_price'            => isset( $item['final_price'] ) ? floatval( $item['final_price'] ) : 0,
-                        'item_status'            => isset( $item['item_status'] ) ? $item['item_status'] : 'CONFIRMED'
-                    );
-                }
+        while ( $has_more ) {
+            if ( $pages_fetched >= $max_pages ) {
+                WSC_Logger::warning( "Fallback Sync: Reached max page fetch limit ({$max_pages}). Stopping." );
+                break;
             }
+            $pages_fetched++;
 
-            // تعیین نوع رویداد فرضی بر اساس وضعیت سفارش
-            $event_type = 'NEW_ORDER';
-            if ( isset( $order['order_status'] ) ) {
-                $status = strtoupper( trim( $order['order_status'] ) );
-                if ( $status === 'CANCELED' || $status === 'CANCELLED' ) {
-                    $event_type = 'CANCELLATION';
-                } elseif ( $status === 'RETURNED' ) {
-                    $event_type = 'RETURN_CONFIRMED';
-                }
-            }
-
-            $pseudo_event = array(
-                'event_type'   => $event_type,
-                'order_number' => $order_number,
-                'event_at'     => isset( $order['created_at'] ) ? $order['created_at'] : current_time( 'mysql' ),
-                'items'        => $mapped_items,
-                'customer'     => isset( $order['customer'] ) && is_array( $order['customer'] ) ? $order['customer'] : array(),
+            $params = array(
+                'start_date' => $start_date,
+                'end_date'   => $end_date,
             );
+            if ( ! empty( $cursor ) ) {
+                $params['cursor'] = $cursor;
+            }
 
-            // ارسال به متد پردازش رویداد
-            $res = $this->process_event( $pseudo_event, false, true );
-            $processed++;
+            $result = $this->api_service->get_orders_list( $params );
 
-            if ( is_array( $res ) ) {
-                if ( $res['status'] === 'saved' ) {
-                    $saved++;
-                } elseif ( in_array( $res['status'], array( 'skipped_old', 'skipped_duplicate' ), true ) ) {
-                    $skipped++;
-                } elseif ( in_array( $res['status'], array( 'failed', 'db_failed' ), true ) ) {
-                    $failed++;
-                    $failures[] = isset( $res['error'] ) ? $res['error'] : 'Unknown error';
+            if ( is_wp_error( $result ) ) {
+                WSC_Logger::error( "Fallback Sync failed on page {$pages_fetched}: " . $result->get_error_message() );
+                if ( $pages_fetched > 1 ) {
+                    WSC_Logger::warning( "Fallback Sync partially failed on page {$pages_fetched}; returning previously fetched records." );
+                    $pages_fetched--;
+                    break;
                 }
+                return $result;
+            }
+
+            $orders = isset( $result['data'] ) && is_array( $result['data'] ) ? $result['data'] : array();
+
+            foreach ( $orders as $order ) {
+                $order_number = $order['order_number'];
+
+                // نگاشت آیتم‌ها
+                $mapped_items = array();
+                if ( ! empty( $order['items'] ) ) {
+                    foreach ( $order['items'] as $item ) {
+                        $mapped_items[] = array(
+                            'sku'                    => isset( $item['sku'] ) ? $item['sku'] : null,
+                            'vendor_product_info_id' => isset( $item['vendor_product_info_id'] ) ? $item['vendor_product_info_id'] : '',
+                            'canceled_quantity'      => isset( $item['canceled_quantity'] ) ? intval( $item['canceled_quantity'] ) : 0,
+                            'deliverable_quantity'   => isset( $item['quantity'] ) ? intval( $item['quantity'] ) : 0,
+                            'final_price'            => isset( $item['final_price'] ) ? floatval( $item['final_price'] ) : 0,
+                            'item_status'            => isset( $item['item_status'] ) ? $item['item_status'] : 'CONFIRMED'
+                        );
+                    }
+                }
+
+                // تعیین نوع رویداد فرضی بر اساس وضعیت سفارش
+                $event_type = 'NEW_ORDER';
+                if ( isset( $order['order_status'] ) ) {
+                    $status = strtoupper( trim( $order['order_status'] ) );
+                    if ( $status === 'CANCELED' || $status === 'CANCELLED' ) {
+                        $event_type = 'CANCELLATION';
+                    } elseif ( $status === 'RETURNED' ) {
+                        $event_type = 'RETURN_CONFIRMED';
+                    }
+                }
+
+                $pseudo_event = array(
+                    'event_type'   => $event_type,
+                    'order_number' => $order_number,
+                    'event_at'     => isset( $order['created_at'] ) ? $order['created_at'] : current_time( 'mysql' ),
+                    'items'        => $mapped_items,
+                    'customer'     => isset( $order['customer'] ) && is_array( $order['customer'] ) ? $order['customer'] : array(),
+                );
+
+                // ارسال به متد پردازش رویداد
+                $res = $this->process_event( $pseudo_event, false, true );
+                $processed++;
+
+                if ( is_array( $res ) ) {
+                    if ( $res['status'] === 'saved' ) {
+                        $saved++;
+                    } elseif ( in_array( $res['status'], array( 'skipped_old', 'skipped_duplicate' ), true ) ) {
+                        $skipped++;
+                    } elseif ( in_array( $res['status'], array( 'failed', 'db_failed' ), true ) ) {
+                        $failed++;
+                        $failures[] = isset( $res['error'] ) ? $res['error'] : 'Unknown error';
+                    }
+                } else {
+                    $saved++;
+                }
+            }
+
+            $pagination  = isset( $result['meta']['pagination'] ) ? $result['meta']['pagination'] : array();
+            $has_more    = ! empty( $pagination['has_more'] );
+            $next_cursor = isset( $pagination['next_cursor'] ) ? (string) $pagination['next_cursor'] : '';
+
+            if ( $has_more && ! empty( $next_cursor ) && $next_cursor !== $cursor ) {
+                $cursor = $next_cursor;
+                WSC_Logger::info( "Fallback Sync: Page {$pages_fetched} processed (" . count( $orders ) . " orders). Fetching next page." );
             } else {
-                $saved++;
+                $has_more = false;
             }
         }
 
-        WSC_Logger::info( "Fallback Sync Completed. Processed: {$processed}, Saved: {$saved}, Skipped: {$skipped}, Failed: {$failed}" );
+        WSC_Logger::info( "Fallback Sync Completed. Pages: {$pages_fetched}, Processed: {$processed}, Saved: {$saved}, Skipped: {$skipped}, Failed: {$failed}" );
 
         return array(
             'total_processed_events' => $processed,
@@ -685,8 +898,8 @@ class WSC_Order_Sync {
             'skipped_count'          => $skipped,
             'failed_count'           => $failed,
             'failures'               => array_slice( array_unique( $failures ), 0, 5 ),
-            'pages_fetched'          => 1,
-            'last_cursor'            => null
+            'pages_fetched'          => $pages_fetched,
+            'last_cursor'            => $cursor ?: null
         );
     }
 }

@@ -89,6 +89,10 @@ class WSC_Reconciliation_Cron {
             return;
         }
 
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'core_sync' ) ) {
+            return;
+        }
+
         $enabled = (bool) WSC_Settings::get( 'enable_auto_reconciliation', 1 );
         if ( ! $enabled ) {
             return;
@@ -151,12 +155,18 @@ class WSC_Reconciliation_Cron {
         $default_percent = (float) WSC_Settings::get( 'default_price_percent', 0 );
         $today = current_time( 'Y-m-d' );
 
+        $has_vendors_tbl = class_exists( 'WSC_Vendor_Repository' );
+        $vendors_table   = $wpdb->prefix . ( defined( 'WSC_VENDORS_TABLE' ) ? WSC_VENDORS_TABLE : 'wsc_vendors' );
+        $pct_expr        = $has_vendors_tbl ? "IFNULL(v.default_price_percent, {$default_percent})" : "{$default_percent}";
+        $vendors_join    = $has_vendors_tbl ? "LEFT JOIN {$vendors_table} v ON (v.id = IFNULL(m.vendor_account_id, 1))" : '';
+        $vendors_where   = $has_vendors_tbl ? " AND (v.is_active IS NULL OR v.is_active = 1)" : '';
+
         $base_price_sql = "
             CASE 
                 WHEN IFNULL(CAST(pm_manual.meta_value AS DECIMAL(15,2)), 0) > 0 
                     THEN ROUND(CAST(pm_manual.meta_value AS DECIMAL(15,2)), -2)
-                WHEN {$default_percent} > 0 
-                    THEN ROUND(CAST(pm_price.meta_value AS DECIMAL(15,2)) * (1 + ({$default_percent} / 100)), -2)
+                WHEN {$pct_expr} > 0 
+                    THEN ROUND(CAST(pm_price.meta_value AS DECIMAL(15,2)) * (1 + ({$pct_expr} / 100)), -2)
                 ELSE ROUND(CAST(pm_price.meta_value AS DECIMAL(15,2)), -2)
             END
         ";
@@ -198,11 +208,13 @@ class WSC_Reconciliation_Cron {
                 END AS priority_level
             FROM {$wpdb->posts} p
             INNER JOIN {$map_table} m ON (p.ID = m.wc_product_id AND m.is_ignored = 0)
+            {$vendors_join}
             LEFT JOIN {$wpdb->postmeta} pm_stock ON (p.ID = pm_stock.post_id AND pm_stock.meta_key = '_stock')
             LEFT JOIN {$wpdb->postmeta} pm_price ON (p.ID = pm_price.post_id AND pm_price.meta_key = '_price')
             LEFT JOIN {$wpdb->postmeta} pm_manual ON (p.ID = pm_manual.post_id AND pm_manual.meta_key = '_snappshop_manual_price')
             WHERE p.post_type IN ('product', 'product_variation')
               AND p.post_status = 'publish'
+              {$vendors_where}
               AND m.snapp_shop_id IS NOT NULL
               AND m.snapp_shop_id != ''
               AND (

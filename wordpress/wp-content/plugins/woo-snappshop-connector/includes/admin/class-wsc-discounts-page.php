@@ -18,28 +18,43 @@ class WSC_Discounts_Page {
             wp_die( __( 'شما دسترسی کافی برای مشاهده این صفحه ندارید.', 'woo-snappshop-connector' ) );
         }
 
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'discounts_manager' ) ) {
+            echo '<div class="wrap"><h1>' . __( 'مدیریت و اعمال تخفیف‌های اسنپ شاپ', 'woo-snappshop-connector' ) . '</h1>' . WSC_License_Manager::get_locked_notice_html( 'discounts_manager' ) . '</div>';
+            return;
+        }
+
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-mapping-repository.php';
+        $v_repo            = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        $vendors           = $v_repo ? $v_repo->get_all( false ) : array();
+        $default_vid       = $v_repo ? $v_repo->get_default_vendor_id() : 1;
+        $current_vid       = isset( $_GET['vendor_id'] ) && (int) $_GET['vendor_id'] > 0 ? (int) $_GET['vendor_id'] : $default_vid;
+        $current_vendor    = $v_repo ? $v_repo->get_by_id( $current_vid ) : null;
+        if ( ! $current_vendor && ! empty( $vendors ) ) {
+            $current_vendor = $vendors[0];
+            $current_vid    = (int) $current_vendor['id'];
+        }
+
         $mapping_repo      = new WSC_Mapping_Repository();
-        $threshold_percent = (float) WSC_Settings::get( 'max_discount_alert_percent', 10 );
-        $active_count      = $mapping_repo->count_active_discounts();
-        $expired_count     = $mapping_repo->count_expired_discounts();
-        $pending_count     = $mapping_repo->count_excessive_discounts( $threshold_percent, 'pending', false );
-        $pending_total     = $mapping_repo->count_excessive_discounts( $threshold_percent, 'pending', true );
+        $threshold_percent = $current_vendor ? (float) $current_vendor['max_discount_alert_percent'] : (float) WSC_Settings::get( 'max_discount_alert_percent', 10 );
+        $active_count      = $mapping_repo->count_active_discounts( $current_vid );
+        $expired_count     = $mapping_repo->count_expired_discounts( $current_vid );
+        $pending_count     = $mapping_repo->count_excessive_discounts( $threshold_percent, 'pending', false, $current_vid );
+        $pending_total     = $mapping_repo->count_excessive_discounts( $threshold_percent, 'pending', true, $current_vid );
         $pending_oos_count = max( 0, $pending_total - $pending_count );
-        $approved_count    = $mapping_repo->count_excessive_discounts( $threshold_percent, 'approved', false );
+        $approved_count    = $mapping_repo->count_excessive_discounts( $threshold_percent, 'approved', false, $current_vid );
         $today             = current_time( 'Y-m-d' );
         $default_days      = 7;
         $default_end       = date( 'Y-m-d', strtotime( $today . ' +' . $default_days . ' days' ) );
         $initial_sku       = isset( $_GET['sku'] ) ? sanitize_text_field( wp_unslash( $_GET['sku'] ) ) : '';
         $allowed_tabs      = array( 'apply', 'review', 'buybox' );
         $initial_tab       = ( isset( $_GET['tab'] ) && in_array( $_GET['tab'], $allowed_tabs, true ) ) ? sanitize_key( $_GET['tab'] ) : 'apply';
-        $min_profit_pct       = (float) WSC_Settings::get( 'min_net_profit_percent', 0 );
-        $undercut_step        = (int) WSC_Settings::get( 'buybox_undercut_step', 1000 );
-        $auto_reprice_enabled = (bool) WSC_Settings::get( 'enable_auto_reprice', 0 );
-        $auto_reprice_mode    = WSC_Settings::get( 'auto_reprice_mode', 'dry_run' ) === 'live' ? 'live' : 'dry_run';
-        $max_step_pct         = (float) WSC_Settings::get( 'reprice_max_step_percent', 5 );
-        $max_disc_cap         = (float) WSC_Settings::get( 'reprice_max_total_discount_percent', 20 );
-        $reprice_batch_limit  = (int) WSC_Settings::get( 'reprice_batch_limit', 20 );
+        $min_profit_pct       = $current_vendor ? (float) $current_vendor['min_net_profit_percent'] : (float) WSC_Settings::get( 'min_net_profit_percent', 0 );
+        $undercut_step        = $current_vendor ? (int) $current_vendor['buybox_undercut_step'] : (int) WSC_Settings::get( 'buybox_undercut_step', 1000 );
+        $auto_reprice_enabled = $current_vendor ? ! empty( $current_vendor['enable_auto_reprice'] ) : (bool) WSC_Settings::get( 'enable_auto_reprice', 0 );
+        $auto_reprice_mode    = ( $current_vendor ? ( $current_vendor['auto_reprice_mode'] ?? 'dry_run' ) : WSC_Settings::get( 'auto_reprice_mode', 'dry_run' ) ) === 'live' ? 'live' : 'dry_run';
+        $max_step_pct         = $current_vendor ? (float) $current_vendor['reprice_max_step_percent'] : (float) WSC_Settings::get( 'reprice_max_step_percent', 5 );
+        $max_disc_cap         = $current_vendor ? (float) $current_vendor['reprice_max_total_discount_percent'] : (float) WSC_Settings::get( 'reprice_max_total_discount_percent', 20 );
+        $reprice_batch_limit  = $current_vendor ? (int) $current_vendor['reprice_batch_limit'] : (int) WSC_Settings::get( 'reprice_batch_limit', 20 );
         ?>
         <div class="wrap wsc-discounts-wrap">
             <h1 class="wp-heading-inline">
@@ -51,6 +66,32 @@ class WSC_Discounts_Page {
             <span class="wsc-badge-pill wsc-badge-pill--alert" id="wsc-pending-alert-badge" <?php echo $pending_count > 0 ? '' : 'style="display:none;"'; ?>>
                 <?php printf( __( 'تخفیف / افت قیمت مشکوک (بیش از %s٪): %s مورد', 'woo-snappshop-connector' ), esc_html( $threshold_percent ), '<strong id="wsc-pending-alert-count">' . number_format_i18n( $pending_count ) . '</strong>' ); ?>
             </span>
+            <?php if ( ! empty( $vendors ) ) : ?>
+                <div class="wsc-card" style="padding:10px 14px; margin-top:10px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; border-right:4px solid #0f766e;">
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <label for="wsc-active-vendor-select" style="font-weight:700; font-size:13px;">🏪 <?php _e( 'پنل اسنپ‌شاپ فعال:', 'woo-snappshop-connector' ); ?></label>
+                        <select id="wsc-active-vendor-select" style="min-width:280px; font-weight:600;">
+                            <?php foreach ( $vendors as $v ) : ?>
+                                <option value="<?php echo (int) $v['id']; ?>" <?php selected( $current_vid, (int) $v['id'] ); ?>>
+                                    <?php
+                                    echo esc_html( sprintf(
+                                        '#%d %s (%s) — افزایش قیمت: %s٪ | حداقل سود: %s٪',
+                                        $v['id'],
+                                        $v['label'],
+                                        $v['vendor_code'],
+                                        $v['default_price_percent'],
+                                        $v['min_net_profit_percent']
+                                    ) );
+                                    ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <a href="<?php echo esc_url( admin_url( 'admin.php?page=wsc-settings-page#wsc-vendor-form' ) ); ?>" class="button button-small">
+                        <?php _e( '⚙️ مدیریت و افزودن پنل جدید', 'woo-snappshop-connector' ); ?>
+                    </a>
+                </div>
+            <?php endif; ?>
             <p class="description" style="margin-top: 6px;">
                 <?php _e( 'کد مدل یا بخشی از SKU (مثلاً ARF-25-11) را جستجو کنید تا تمام متغیرهای تعریف‌شده در اسنپ شاپ لیست شوند، یا محصولاتی را که تخفیف/افت قیمت آن‌ها بیش از آستانه تنظیمات است بررسی و اصلاح یا تایید کنید.', 'woo-snappshop-connector' ); ?>
             </p>
@@ -303,6 +344,9 @@ class WSC_Discounts_Page {
 
             <!-- ==================== تب سوم: رصد بای باکس رقبا و کف سود ==================== -->
             <div id="wsc-tab-buybox" class="wsc-tab-panel" style="<?php echo $initial_tab === 'buybox' ? '' : 'display:none;'; ?>">
+                <?php if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'buybox_monitor' ) ) : ?>
+                    <?php echo WSC_License_Manager::get_locked_notice_html( 'buybox_monitor' ); ?>
+                <?php else : ?>
                 <div class="wsc-bb-kpi-grid" id="wsc-bb-stats-strip">
                     <div class="wsc-bb-kpi-card">
                         <span class="wsc-bb-kpi-label"><?php _e( 'کل رصدشده', 'woo-snappshop-connector' ); ?></span>
@@ -311,6 +355,10 @@ class WSC_Discounts_Page {
                     <div class="wsc-bb-kpi-card is-win">
                         <span class="wsc-bb-kpi-label"><?php _e( 'برنده بای باکس ✅', 'woo-snappshop-connector' ); ?></span>
                         <strong class="wsc-bb-kpi-val" id="wsc-bb-stat-winners">-</strong>
+                    </div>
+                    <div class="wsc-bb-kpi-card is-win">
+                        <span class="wsc-bb-kpi-label"><?php _e( 'برنده در پنل دیگر ما 🏪', 'woo-snappshop-connector' ); ?></span>
+                        <strong class="wsc-bb-kpi-val" id="wsc-bb-stat-self-won">-</strong>
                     </div>
                     <div class="wsc-bb-kpi-card is-prof">
                         <span class="wsc-bb-kpi-label"><?php _e( 'بازنده قابل رقابت ⚡', 'woo-snappshop-connector' ); ?></span>
@@ -330,6 +378,11 @@ class WSC_Discounts_Page {
                     </div>
                 </div>
 
+                <?php if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'auto_reprice' ) ) : ?>
+                    <div class="wsc-card" style="padding:10px 14px;">
+                        <?php echo WSC_License_Manager::get_locked_notice_html( 'auto_reprice' ); ?>
+                    </div>
+                <?php else : ?>
                 <div class="wsc-card" id="wsc-bb-auto-card" style="border-right:4px solid <?php echo $auto_reprice_enabled ? ( $auto_reprice_mode === 'live' ? '#16a34a' : '#d97706' ) : '#dc2626'; ?>;">
                     <div class="wsc-bb-scan-row" style="justify-content:space-between;">
                         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -397,6 +450,7 @@ class WSC_Discounts_Page {
                         </div>
                     </div>
                 </div>
+                <?php endif; ?>
 
                 <div class="wsc-card">
                     <div class="wsc-bb-scan-row">
@@ -428,6 +482,7 @@ class WSC_Discounts_Page {
                                 <option value="losing_all"><?php _e( '📉 همه بازنده‌های بای باکس', 'woo-snappshop-connector' ); ?></option>
                                 <option value="tied"><?php _e( '🤝 هم‌قیمت با رقیب', 'woo-snappshop-connector' ); ?></option>
                                 <option value="winners"><?php _e( '✅ برنده‌های بای باکس', 'woo-snappshop-connector' ); ?></option>
+                                <option value="self_won"><?php _e( '🏪 برنده در پنل دیگر خودمان', 'woo-snappshop-connector' ); ?></option>
                                 <option value="blacklist"><?php _e( '⛔ بلک‌لیست / سقف قیمت', 'woo-snappshop-connector' ); ?></option>
                                 <option value="all"><?php _e( '📋 همه موارد رصدشده', 'woo-snappshop-connector' ); ?></option>
                             </select>
@@ -490,6 +545,7 @@ class WSC_Discounts_Page {
                 <div class="wsc-card" id="wsc-bb-empty-state" style="display:none; text-align:center; padding:36px 20px; color:#64748b;">
                     <p style="font-size:15px; margin:0;"></p>
                 </div>
+                <?php endif; ?>
             </div><!-- پایان تب سوم -->
 
             <!-- نمایشگر آخرین Payload ارسالی به API اسنپ -->
