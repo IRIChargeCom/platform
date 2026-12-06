@@ -65,6 +65,7 @@ class WSC_Ajax_Handlers {
         add_action( 'wp_ajax_wsc_buybox_toggle_auto_reprice', array( $this, 'handle_buybox_toggle_auto_reprice' ) );
         add_action( 'wp_ajax_wsc_buybox_run_reprice', array( $this, 'handle_buybox_run_reprice' ) );
         add_action( 'wp_ajax_wsc_buybox_toggle_lock', array( $this, 'handle_buybox_toggle_lock' ) );
+        add_action( 'wp_ajax_wsc_buybox_set_min_profit', array( $this, 'handle_buybox_set_min_profit' ) );
     }
 
     /**
@@ -1253,6 +1254,7 @@ class WSC_Ajax_Handlers {
             'items'                    => $data['items'],
             'total'                    => $data['total'],
             'stats'                    => $data['stats'],
+            'profit_ladder'            => isset( $data['profit_ladder'] ) ? $data['profit_ladder'] : array(),
             'undercut_step'            => (int) WSC_Settings::get( 'buybox_undercut_step', 1000 ),
             'min_net_profit_percent'   => (float) WSC_Settings::get( 'min_net_profit_percent', 0 ),
             'reprice_cooldown_minutes' => (int) WSC_Settings::get( 'reprice_cooldown_minutes', 30 ),
@@ -1410,6 +1412,29 @@ class WSC_Ajax_Handlers {
                 : __( 'قفل کاهش قیمت خودکار محصول برداشته شد.', 'woo-snappshop-connector' ),
             'locked'  => $locked,
             'updated' => $updated,
+        ) );
+    }
+
+    /**
+     * تنظیم سریع حداقل حاشیه سود خالص مجاز از جدول تحلیل حساسیت در تب بای باکس
+     */
+    public function handle_buybox_set_min_profit() {
+        $this->check_permission_and_nonce();
+
+        if ( ! isset( $_POST['profit_percent'] ) ) {
+            wp_send_json_error( array(
+                'message' => __( 'درصد حداقل سود ارسال نشده است.', 'woo-snappshop-connector' ),
+            ) );
+        }
+
+        $pct = round( max( 0.0, min( 200.0, (float) wp_unslash( $_POST['profit_percent'] ) ) ), 1 );
+        WSC_Settings::update_keys( array(
+            'min_net_profit_percent' => $pct,
+        ) );
+
+        wp_send_json_success( array(
+            'message'                => sprintf( __( 'حداقل حاشیه سود خالص به %s٪ تغییر یافت و لیست بروزرسانی شد.', 'woo-snappshop-connector' ), $pct ),
+            'min_net_profit_percent' => $pct,
         ) );
     }
 

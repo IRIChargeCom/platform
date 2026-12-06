@@ -406,7 +406,7 @@ class WSC_Discounts_Page {
                         <button type="button" id="wsc-bb-stop-btn" class="button wsc-btn-danger" style="display:none;">
                             <?php _e( '⏹ توقف رصد', 'woo-snappshop-connector' ); ?>
                         </button>
-                        <a href="<?php echo esc_url( admin_url( 'admin.php?page=wsc-settings-page#min_net_profit_percent' ) ); ?>" class="button">
+                        <a href="<?php echo esc_url( admin_url( 'admin.php?page=wsc-settings-page#min_net_profit_percent' ) ); ?>" id="wsc-bb-settings-pill-link" class="button">
                             <?php printf( __( '⚙️ حداقل سود: %s٪ | پله کاهش: %s تومان', 'woo-snappshop-connector' ), esc_html( $min_profit_pct ), esc_html( number_format_i18n( $undercut_step ) ) ); ?>
                         </a>
                         <span class="wsc-bb-last-scan" id="wsc-bb-last-scan"></span>
@@ -451,6 +451,26 @@ class WSC_Discounts_Page {
                         <?php _e( 'کف سود ایمن بر اساس قیمت خرید (دیتابیس دافیر)، کارمزد انبار پژواک، کمیسیون و هزینه ارسال اسنپ و حداقل سود خالص تنظیمات محاسبه می‌شود. اسنپ روی یک مدل ممکن است پرچم برنده بای باکس را فقط روی یکی از سایزها بگذارد؛ سیستم هم‌گروهی‌های همان مدل را نیز لحاظ می‌کند.', 'woo-snappshop-connector' ); ?>
                     </p>
                 </div>
+
+                <details class="wsc-card" id="wsc-bb-profit-ladder-card" style="display:none; border-right:4px solid #2563eb;" open>
+                    <summary style="cursor:pointer; font-weight:700; font-size:13px; color:#1e3a8a;">
+                        <?php _e( '📊 جدول هوشمند تصمیم‌گیری: تعداد کالاهای قابل رقابت به ازای حداقل سود خالص', 'woo-snappshop-connector' ); ?>
+                        <span style="font-weight:400; color:#64748b; margin-right:8px;"><?php _e( '(پله‌های پرش هوشمند + سطوح کلیدی)', 'woo-snappshop-connector' ); ?></span>
+                    </summary>
+                    <div style="margin-top:10px; overflow-x:auto;">
+                        <table class="wp-list-table widefat fixed striped" style="font-size:12px;">
+                            <thead>
+                                <tr>
+                                    <th style="width:28%;"><?php _e( 'حداقل سود خالص مجاز (٪)', 'woo-snappshop-connector' ); ?></th>
+                                    <th style="width:22%;"><?php _e( 'تعداد کالاهای قابل رقابت', 'woo-snappshop-connector' ); ?></th>
+                                    <th style="width:28%;"><?php _e( 'تغییر نسبت به تنظیم فعلی', 'woo-snappshop-connector' ); ?></th>
+                                    <th style="width:22%;"><?php _e( 'اعمال سریع در تنظیمات', 'woo-snappshop-connector' ); ?></th>
+                                </tr>
+                            </thead>
+                            <tbody id="wsc-bb-ladder-tbody"></tbody>
+                        </table>
+                    </div>
+                </details>
 
                 <div class="wsc-card" id="wsc-bb-results-card" style="display:none; padding:0; overflow-x:auto;">
                     <table class="wp-list-table widefat fixed striped wsc-discount-table" id="wsc-bb-table">

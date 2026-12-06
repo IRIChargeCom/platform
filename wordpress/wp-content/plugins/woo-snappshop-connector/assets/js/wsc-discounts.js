@@ -1408,6 +1408,10 @@ jQuery(document).ready(function ($) {
             const data = response.data;
             syncCounters(data);
             updateBuyBoxStats(data.stats);
+            if (typeof data.min_net_profit_percent !== 'undefined' && typeof data.undercut_step !== 'undefined') {
+                $('#wsc-bb-settings-pill-link').text(`⚙️ حداقل سود: ${data.min_net_profit_percent}٪ | پله کاهش: ${formatNumber(data.undercut_step)} تومان`);
+            }
+            renderProfitLadder(data.profit_ladder || []);
             if (data.policy) {
                 syncAutoRepriceUi(data.policy, data.next_cron_at);
             }
@@ -1752,6 +1756,90 @@ jQuery(document).ready(function ($) {
             showNotice('خطا در ارتباط با سرور.', 'error');
         }).always(function () {
             $btn.prop('disabled', false);
+        });
+    });
+
+    function renderProfitLadder(ladder) {
+        const $card = $('#wsc-bb-profit-ladder-card');
+        const $tbody = $('#wsc-bb-ladder-tbody');
+        $tbody.empty();
+
+        if (!Array.isArray(ladder) || ladder.length === 0) {
+            $card.hide();
+            return;
+        }
+
+        ladder.forEach(function (row) {
+            const pct = row.profit_percent;
+            let badges = '';
+            if (row.is_current) {
+                badges += ' <span class="wsc-status-badge wsc-status-active" style="margin-bottom:0;">فعلی</span>';
+            }
+            if (row.is_smart_step) {
+                badges += ' <span class="wsc-status-badge wsc-status-scheduled" style="margin-bottom:0;">⚡ پله هوشمند</span>';
+            }
+            if (row.is_breakeven) {
+                badges += ' <span class="wsc-status-badge wsc-status-none" style="margin-bottom:0;">سربه‌سر</span>';
+            }
+
+            let deltaHtml = '<span style="color:#64748b;">— (مبنا)</span>';
+            if (!row.is_current) {
+                const d = parseInt(row.delta_current, 10) || 0;
+                const stepJump = parseInt(row.delta_prev, 10) || 0;
+                const jumpNote = stepJump > 0 ? ` <span style="color:#0369a1; font-size:11px;">(پرش +${formatNumber(stepJump)} نسبت به پله بالا)</span>` : '';
+                if (d > 0) {
+                    deltaHtml = `<strong style="color:#15803d;">+${formatNumber(d)} کالا بیشتر</strong>${jumpNote}`;
+                } else if (d < 0) {
+                    deltaHtml = `<span style="color:#b91c1c;">${formatNumber(d)} کالا کمتر</span>`;
+                } else {
+                    deltaHtml = `<span style="color:#64748b;">بدون تغییر</span>`;
+                }
+            }
+
+            const actionHtml = row.is_current
+                ? '<span style="color:#15803d; font-weight:600;">✓ فعال کنونی</span>'
+                : `<button type="button" class="button button-small wsc-bb-apply-profit-pct-btn" data-pct="${pct}">✅ اعمال ${pct}٪</button>`;
+
+            const rowStyle = row.is_current ? 'background:#f0fdf4; font-weight:600;' : (row.is_smart_step ? 'background:#eff6ff;' : '');
+            $tbody.append(`
+                <tr style="${rowStyle}">
+                    <td><strong class="ltr">${pct}٪</strong>${badges}</td>
+                    <td><strong>${formatNumber(row.competable_count)}</strong> کالا</td>
+                    <td>${deltaHtml}</td>
+                    <td>${actionHtml}</td>
+                </tr>
+            `);
+        });
+
+        $card.show();
+    }
+
+    $(document).on('click', '.wsc-bb-apply-profit-pct-btn', function () {
+        const $btn = $(this);
+        const pct = parseFloat($btn.data('pct'));
+        if (isNaN(pct) || pct < 0) return;
+
+        if (!confirm(`حداقل حاشیه سود خالص به ${pct}٪ تغییر پیدا کند و لیست محصولات قابل رقابت بروزرسانی شود؟`)) {
+            return;
+        }
+
+        const orig = $btn.text();
+        $btn.prop('disabled', true).text('در حال ذخیره...');
+        $.post(ajaxUrl, {
+            action: 'wsc_buybox_set_min_profit',
+            nonce: nonce,
+            profit_percent: pct
+        }, function (response) {
+            if (response && response.success && response.data) {
+                showNotice(response.data.message, 'success');
+                loadBuyBoxMonitor();
+            } else {
+                showNotice(response?.data?.message || 'خطا در ذخیره حداقل سود.', 'error');
+            }
+        }).fail(function () {
+            showNotice('خطا در ارتباط با سرور هنگام ذخیره حداقل سود.', 'error');
+        }).always(function () {
+            $btn.prop('disabled', false).text(orig);
         });
     });
 

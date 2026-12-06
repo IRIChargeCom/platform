@@ -1462,8 +1462,10 @@ class WSC_Mapping_Repository {
             'last_scan_at'        => '',
         );
 
-        $last_scan_ts = 0;
-        $filtered_items = array();
+        $last_scan_ts          = 0;
+        $filtered_items        = array();
+        $losing_profit_cands   = array();
+        $losing_no_cost_count  = 0;
 
         foreach ( $rows as $r ) {
             if ( ! empty( $r->buy_box_updated_at ) ) {
@@ -1531,6 +1533,16 @@ class WSC_Mapping_Repository {
                 if ( $effective_snapp > $buy_box ) {
                     $bb_status = 'losing_clear';
                     $target    = max( 1000, $buy_box - $undercut_step );
+                    if ( $purchase_price > 0 && $effective_cost > 0 ) {
+                        $losing_profit_cands[] = array(
+                            'purchase_price' => $purchase_price,
+                            'is_pezhvak'     => $is_pezhvak,
+                            'effective_cost' => $effective_cost,
+                            'target'         => $target,
+                        );
+                    } else {
+                        $losing_no_cost_count++;
+                    }
                     if ( $min_safe_price > 0 ) {
                         if ( $target >= $min_safe_price ) {
                             $can_compete     = true;
@@ -1650,11 +1662,133 @@ class WSC_Mapping_Repository {
             return $b['diff_to_buybox'] <=> $a['diff_to_buybox'];
         } );
 
+        $profit_ladder = self::build_profit_sensitivity_ladder( $losing_profit_cands, $min_profit_pct, $losing_no_cost_count );
+
         return array(
-            'items' => array_slice( $filtered_items, 0, $limit ),
-            'total' => count( $filtered_items ),
-            'stats' => $stats,
+            'items'         => array_slice( $filtered_items, 0, $limit ),
+            'total'         => count( $filtered_items ),
+            'stats'         => $stats,
+            'profit_ladder' => $profit_ladder,
         );
+    }
+
+    /**
+     * ساخت جدول هوشمند تحلیل حساسیت حداقل سود (با تشخیص خودکار پله‌های پرش تعداد کالا)
+     *
+     * @param array $losing_cands
+     * @param float $current_min_profit_pct
+     * @param int   $no_cost_count
+     * @return array
+     */
+    public static function build_profit_sensitivity_ladder( array $losing_cands, $current_min_profit_pct, $no_cost_count = 0 ) {
+        if ( empty( $losing_cands ) && $no_cost_count <= 0 ) {
+            return array();
+        }
+
+        $cur_pct = round( max( 0.0, (float) $current_min_profit_pct ), 1 );
+        $hist    = array();
+        $max_p   = (int) ceil( $cur_pct );
+
+        foreach ( $losing_cands as $c ) {
+            $net     = self::calculate_net_after_snapp( $c['target'] );
+            $eff     = max( 1.0, (float) $c['effective_cost'] );
+            $pct_val = ( ( $net - $eff ) / $eff ) * 100.0;
+            if ( $pct_val >= 0 ) {
+                $b = min( 200, (int) floor( $pct_val ) );
+                $hist[ $b ] = ( $hist[ $b ] ?? 0 ) + 1;
+                if ( $b > $max_p ) {
+                    $max_p = $b;
+                }
+            }
+        }
+
+        // پله‌های پرش هوشمند در بازه ۱۵ درصد زیر درصد فعلی (و در صورت وجود، پرش‌های کلیدی تا ۰٪)
+        $smart_jumps = array();
+        $window_low  = max( 1, (int) floor( $cur_pct ) - 15 );
+        for ( $p = (int) floor( $cur_pct ) - 1; $p >= $window_low; $p-- ) {
+            if ( ! empty( $hist[ $p ] ) ) {
+                $smart_jumps[ $p ] = (int) $hist[ $p ];
+            }
+        }
+        // نگه‌داشتن حداکثر ۵ پله هوشمند نزدیک به درصد فعلی (بیشترین پرش یا اولین پله‌ها)
+        $selected_smart = array();
+        if ( ! empty( $smart_jumps ) ) {
+            // ۲ پله بلافاصله زیر درصد فعلی + بزرگ‌ترین پرش‌های بعدی تا ۵ مورد
+            $immediate = array_slice( array_keys( $smart_jumps ), 0, 2 );
+            foreach ( $immediate as $sp ) {
+                $selected_smart[] = (float) $sp;
+            }
+            arsort( $smart_jumps );
+            foreach ( array_keys( $smart_jumps ) as $sp ) {
+                if ( count( $selected_smart ) >= 5 ) {
+                    break;
+                }
+                if ( ! in_array( (float) $sp, $selected_smart, true ) ) {
+                    $selected_smart[] = (float) $sp;
+                }
+            }
+        }
+
+        $anchors    = array( 50.0, 40.0, 30.0, 25.0, 20.0, 15.0, 10.0, 5.0, 0.0 );
+        $candidates = array( $cur_pct, 0.0 );
+        foreach ( $selected_smart as $sp ) {
+            $candidates[] = $sp;
+        }
+        foreach ( $anchors as $anc ) {
+            if ( $anc <= max( $cur_pct, (float) $max_p ) ) {
+                $candidates[] = $anc;
+            }
+        }
+
+        // حذف تکراری و مرتب‌سازی نزولی
+        $unique_pcts = array();
+        foreach ( $candidates as $cand ) {
+            $key = number_format( (float) $cand, 1, '.', '' );
+            $unique_pcts[ $key ] = (float) $cand;
+        }
+        rsort( $unique_pcts, SORT_NUMERIC );
+
+        $count_exact_at = function( $pct ) use ( $losing_cands, $no_cost_count ) {
+            $cnt = $no_cost_count;
+            foreach ( $losing_cands as $c ) {
+                $calc = self::calculate_min_safe_price( $c['purchase_price'], $c['is_pezhvak'], $pct );
+                if ( $calc['min_safe_price'] > 0 && $c['target'] >= $calc['min_safe_price'] ) {
+                    $cnt++;
+                }
+            }
+            return $cnt;
+        };
+
+        $current_count = $count_exact_at( $cur_pct );
+        $rows          = array();
+        $prev_count    = null;
+        $smart_lookup  = array_flip( array_map( 'intval', $selected_smart ) );
+
+        foreach ( $unique_pcts as $pct ) {
+            $cnt        = $count_exact_at( $pct );
+            $is_current = abs( $pct - $cur_pct ) < 0.05;
+            $is_zero    = abs( $pct ) < 0.05;
+            $is_smart   = ( ! $is_current && ! $is_zero && isset( $smart_lookup[ (int) round( $pct ) ] ) && abs( $pct - round( $pct ) ) < 0.05 );
+
+            // حذف پله‌های میانی تکراری که هیچ تغییری در تعداد ایجاد نکرده‌اند (جز درصد فعلی، ۰٪ و لنگرهای اصلی)
+            $is_major_anchor = in_array( (int) round( $pct ), array( 50, 40, 30, 20, 10, 0 ), true );
+            if ( $prev_count !== null && $cnt === $prev_count && ! $is_current && ! $is_zero && ! $is_major_anchor ) {
+                continue;
+            }
+
+            $rows[] = array(
+                'profit_percent'   => $pct,
+                'competable_count' => $cnt,
+                'delta_current'    => $cnt - $current_count,
+                'delta_prev'       => $prev_count !== null ? ( $cnt - $prev_count ) : 0,
+                'is_current'       => $is_current,
+                'is_smart_step'    => $is_smart,
+                'is_breakeven'     => $is_zero,
+            );
+            $prev_count = $cnt;
+        }
+
+        return $rows;
     }
 
     /**
