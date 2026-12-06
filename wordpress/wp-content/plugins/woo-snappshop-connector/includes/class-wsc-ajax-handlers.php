@@ -74,6 +74,10 @@ class WSC_Ajax_Handlers {
         add_action( 'wp_ajax_wsc_vendor_test', array( $this, 'handle_vendor_test' ) );
         add_action( 'wp_ajax_wsc_vendor_fetch_ids', array( $this, 'handle_vendor_fetch_ids' ) );
         add_action( 'wp_ajax_wsc_run_order_list_fallback_now', array( $this, 'handle_run_order_list_fallback_now' ) );
+
+        // On-demand Cross-Panel SKU Migrator (loaded only when invoked from UI box)
+        add_action( 'wp_ajax_wsc_sku_migrate_scan_page', array( $this, 'handle_sku_migrate_scan_page' ) );
+        add_action( 'wp_ajax_wsc_sku_migrate_apply', array( $this, 'handle_sku_migrate_apply' ) );
     }
 
     /**
@@ -1757,6 +1761,61 @@ class WSC_Ajax_Handlers {
         wp_send_json_success( array(
             'message' => sprintf( __( 'بررسی لیست %d روز اخیر انجام شد: %d سفارش بررسی و %d مورد جدید/بروزرسانی ثبت شد.', 'woo-snappshop-connector' ), $days, $total_processed, $total_saved ),
         ) );
+    }
+
+    /**
+     * اسکن صفحه‌به‌صفحه پنل مقصد برای پیشنهاد تبدیل SKU قدیمی به SKU جدید (فقط با درخواست دستی)
+     */
+    public function handle_sku_migrate_scan_page() {
+        if ( ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_send_json_error( array( 'message' => __( 'دسترسی غیرمجاز.', 'woo-snappshop-connector' ) ) );
+        }
+        check_ajax_referer( 'wsc_orphaned_nonce', '_ajax_nonce' );
+        $this->require_feature( 'core_sync' );
+
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-sku-migrator.php';
+        $target_vid = isset( $_POST['target_vendor_id'] ) ? (int) $_POST['target_vendor_id'] : 0;
+        $source_vid = isset( $_POST['source_vendor_id'] ) ? (int) $_POST['source_vendor_id'] : 0;
+        $page       = isset( $_POST['page'] ) ? max( 1, (int) $_POST['page'] ) : 1;
+
+        if ( $target_vid <= 0 ) {
+            wp_send_json_error( array( 'message' => __( 'پنل مقصد معتبر نیست.', 'woo-snappshop-connector' ) ) );
+        }
+
+        $migrator = new WSC_SKU_Migrator();
+        $res      = $migrator->scan_page( $target_vid, $source_vid, $page, 50 );
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        wp_send_json_success( $res );
+    }
+
+    /**
+     * اعمال دسته‌ای تغییر SKU روی اسنپ‌شاپ و بروزرسانی جدول نگاشت محلی
+     */
+    public function handle_sku_migrate_apply() {
+        if ( ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_send_json_error( array( 'message' => __( 'دسترسی غیرمجاز.', 'woo-snappshop-connector' ) ) );
+        }
+        check_ajax_referer( 'wsc_orphaned_nonce', '_ajax_nonce' );
+        $this->require_feature( 'core_sync' );
+
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-sku-migrator.php';
+        $target_vid = isset( $_POST['target_vendor_id'] ) ? (int) $_POST['target_vendor_id'] : 0;
+        $raw_items  = isset( $_POST['items_json'] ) ? json_decode( wp_unslash( $_POST['items_json'] ), true ) : array();
+
+        if ( $target_vid <= 0 || ! is_array( $raw_items ) || empty( $raw_items ) ) {
+            wp_send_json_error( array( 'message' => __( 'داده‌های ارسالی معتبر نیستند.', 'woo-snappshop-connector' ) ) );
+        }
+
+        $migrator = new WSC_SKU_Migrator();
+        $res      = $migrator->apply_batch( $target_vid, $raw_items );
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        wp_send_json_success( $res );
     }
 
 }
