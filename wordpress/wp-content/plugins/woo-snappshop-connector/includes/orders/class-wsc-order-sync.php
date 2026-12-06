@@ -62,6 +62,11 @@ class WSC_Order_Sync {
         $this->mapping_repo         = new WSC_Mapping_Repository();
     }
 
+    private function panel_prefix() {
+        $lbl = $this->vendor_label !== '' ? $this->vendor_label : ( '#' . $this->vendor_account_id );
+        return '[' . $lbl . '] ';
+    }
+
     /**
      * نمونه همگام‌سازی اختصاصی یک پنل
      *
@@ -138,7 +143,7 @@ class WSC_Order_Sync {
                 }
                 $this->notification_manager->add(
                     'sync_error',
-                    'خطا در دریافت رویدادهای سفارش',
+                    $this->panel_prefix() . 'خطا در دریافت رویدادهای سفارش',
                     'دریافت رویدادها از API اسنپ شاپ با خطا مواجه شد: ' . $result->get_error_message()
                 );
                 return $result;
@@ -316,7 +321,7 @@ class WSC_Order_Sync {
 		elseif ( $event_type === 'RETURN_REQUESTED' ) {
             $this->notification_manager->add(
                 'return_requested',
-                sprintf( 'درخواست مرجوعی برای سفارش #%s', $order_number ),
+                $this->panel_prefix() . sprintf( 'درخواست مرجوعی برای سفارش #%s', $order_number ),
                 sprintf( 'خریدار درخواست مرجوعی برای سفارش شماره %s ثبت کرده است. لطفاً بررسی نمایید.', $order_number ),
                 $local_id
             );
@@ -324,7 +329,7 @@ class WSC_Order_Sync {
 
 			$this->notification_manager->add(
 				'return_confirmed',
-				sprintf( 'مرجوعی سفارش #%s تأیید شد', $order_number ),
+				$this->panel_prefix() . sprintf( 'مرجوعی سفارش #%s تأیید شد', $order_number ),
 				sprintf( 'مرجوعی سفارش شماره %s توسط اسنپ شاپ تأیید شده است.', $order_number ),
 				$local_id
 			);
@@ -501,7 +506,7 @@ class WSC_Order_Sync {
                 if ( $is_new_error ) {
                     $this->notification_manager->add(
                         'sync_error',
-                        sprintf( 'خطا در ایجاد سفارش #%s', $order_number ),
+                        $this->panel_prefix() . sprintf( 'خطا در ایجاد سفارش #%s', $order_number ),
                         $error,
                         $local_id
                     );
@@ -523,7 +528,7 @@ class WSC_Order_Sync {
                 $this->order_repo->add_sync_error( $order_number, 'WC create order failed: ' . $order->get_error_message() );
                 $this->notification_manager->add(
                     'sync_error',
-                    sprintf( 'خطا در ایجاد سفارش #%s', $order_number ),
+                    $this->panel_prefix() . sprintf( 'خطا در ایجاد سفارش #%s', $order_number ),
                     'ایجاد سفارش در ووکامرس با خطا مواجه شد: ' . $order->get_error_message(),
                     $local_id
                 );
@@ -639,8 +644,8 @@ class WSC_Order_Sync {
             // اعلان به ادمین
             $this->notification_manager->add(
                 'new_order',
-                sprintf( 'سفارش جدید از اسنپ شاپ #%s', $order_number ),
-                sprintf( 'سفارش شماره %s با موفقیت در ووکامرس ثبت شد. شماره سفارش ووکامرس: #%d', $order_number, $order->get_id() ),
+                $this->panel_prefix() . sprintf( 'سفارش جدید از اسنپ شاپ #%s', $order_number ),
+                sprintf( 'سفارش شماره %s (%s) با موفقیت در ووکامرس ثبت شد. شماره سفارش ووکامرس: #%d', $order_number, $this->vendor_label ?: 'پنل اصلی', $order->get_id() ),
                 $local_id
             );
 
