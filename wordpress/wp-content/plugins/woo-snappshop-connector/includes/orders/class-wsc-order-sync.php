@@ -224,6 +224,13 @@ class WSC_Order_Sync {
         $event_type   = $event['event_type'];
         $order_number = $event['order_number'];
         $event_at     = isset( $event['event_at'] ) ? $event['event_at'] : current_time( 'mysql' );
+        $event_uuid   = isset( $event['uuid'] ) ? trim( (string) $event['uuid'] ) : '';
+
+        // حذف رویداد تکراری بر اساس uuid یکتای رویداد (آماده برای Polling و Webhook آینده)
+        if ( $event_uuid !== '' && $this->order_repo->has_processed_event_uuid( $event_uuid ) ) {
+            WSC_Logger::info( "Skipping duplicate event uuid={$event_uuid} ({$event_type}) for order {$order_number}" );
+            return array( 'status' => 'skipped_duplicate', 'order_number' => $order_number, 'uuid' => $event_uuid );
+        }
 
         // جلوگیری از پردازش رویدادهای خیلی قدیمی در اولین اجرای بدون Cursor (بیشتر از ۷ روز)
         $event_at_timestamp = strtotime( $event_at );
@@ -252,6 +259,7 @@ class WSC_Order_Sync {
             'order_number'      => $order_number,
             'event_type'        => $event_type,
             'event_at'          => $event_at,
+            'event_uuid'        => $event_uuid,
             'items'             => isset( $event['items'] ) ? $event['items'] : array(),
             'total_amount'      => $this->calculate_total( isset( $event['items'] ) ? $event['items'] : array() ),
         );
@@ -278,7 +286,10 @@ class WSC_Order_Sync {
 
 			if ( $existing_order_id ) {
 				WSC_Logger::info( "WC order already exists for Snapp order {$order_number}: #{$existing_order_id}" );
-				return;
+				if ( $event_uuid !== '' ) {
+					$this->order_repo->record_processed_event_uuid( $event_uuid, $this->vendor_account_id, $event_type, $order_number, $event_at, 'polling' );
+				}
+				return array( 'status' => 'skipped_duplicate', 'order_number' => $order_number, 'uuid' => $event_uuid );
 			}
 
 			// استعلام جزئیات سفارش برای بررسی نوع ارسال، انبار اسنپ و مشخصات خریدار
@@ -382,7 +393,11 @@ class WSC_Order_Sync {
 			}
 		}
 
-        return array( 'status' => 'saved', 'order_number' => $order_number, 'local_id' => $local_id, 'event_type' => $event_type );
+        if ( $event_uuid !== '' ) {
+            $this->order_repo->record_processed_event_uuid( $event_uuid, $this->vendor_account_id, $event_type, $order_number, $event_at, 'polling' );
+        }
+
+        return array( 'status' => 'saved', 'order_number' => $order_number, 'local_id' => $local_id, 'event_type' => $event_type, 'uuid' => $event_uuid );
     }
 
     /**
@@ -633,8 +648,8 @@ class WSC_Order_Sync {
                 $affected_ids = array_values( array_unique( $affected_ids ) );
                 if ( ! empty( $affected_ids ) ) {
                     try {
-                        WSC_Plugin::get_instance()->get_sync_coordinator()->sync_products_bulk( $affected_ids );
-                        WSC_Logger::info( "Immediate cross-panel stock sync dispatched after order {$order_number} for WC IDs: " . implode( ',', $affected_ids ) );
+                        WSC_Plugin::get_instance()->get_sync_coordinator()->sync_stock_only_bulk( $affected_ids );
+                        WSC_Logger::info( "Immediate cross-panel stock-only sync dispatched after order {$order_number} for WC IDs: " . implode( ',', $affected_ids ) );
                     } catch ( Exception $sync_ex ) {
                         WSC_Logger::warning( "Immediate stock sync error after order {$order_number}: " . $sync_ex->getMessage() );
                     }

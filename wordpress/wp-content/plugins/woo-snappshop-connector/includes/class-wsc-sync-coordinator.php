@@ -1311,4 +1311,403 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
             'payload_sent' => array( 'products' => $payload ),
         );
     }
+
+    /**
+     * همگام‌سازی فوری فقط موجودی (Stock-only واقعی طبق v2.5.0)
+     * هیچ کلید قیمت/تخفیف ارسال نمی‌شود تا قیمت و تخفیف‌های فعال اسنپ حفظ شوند.
+     *
+     * @param array    $product_ids
+     * @param int|null $target_vendor_id
+     * @return array
+     */
+    public function sync_stock_only_bulk( $product_ids, $target_vendor_id = null ) {
+        if ( ! defined( 'DOING_WSC_SYNC' ) ) {
+            define( 'DOING_WSC_SYNC', true );
+        }
+
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'core_sync' ) ) {
+            $err = WSC_License_Manager::locked_error( 'core_sync' );
+            return array(
+                'success' => false,
+                'message' => $err->get_error_message(),
+                'details' => array(),
+                'stats'   => array( 'total' => 0, 'success' => 0, 'failed' => 0 ),
+            );
+        }
+
+        $product_ids = array_values( array_unique( array_filter( array_map( 'intval', (array) $product_ids ) ) ) );
+        if ( empty( $product_ids ) ) {
+            return array(
+                'success' => false,
+                'message' => __( 'لیست محصولات خالی است.', 'woo-snappshop-connector' ),
+                'details' => array(),
+                'stats'   => array( 'total' => 0, 'success' => 0, 'failed' => 0 ),
+            );
+        }
+
+        global $wpdb;
+        $sync_time       = current_time( 'mysql' );
+        $ids_placeholder = implode( ',', $product_ids );
+        $rows            = $wpdb->get_results(
+            "SELECT p.ID AS product_id,
+                    p.post_parent AS parent_id,
+                    MAX(CASE WHEN pm.meta_key = '_sku' THEN pm.meta_value END) AS sku,
+                    MAX(CASE WHEN pm.meta_key = '_stock' THEN pm.meta_value END) AS stock
+             FROM {$wpdb->posts} p
+             INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
+             WHERE p.ID IN ({$ids_placeholder})
+               AND p.post_type IN ('product', 'product_variation')
+               AND pm.meta_key IN ('_sku', '_stock')
+             GROUP BY p.ID, p.post_parent",
+            ARRAY_A
+        );
+
+        if ( empty( $rows ) ) {
+            return array(
+                'success' => false,
+                'message' => __( 'هیچ محصول معتبری برای همگام‌سازی موجودی یافت نشد.', 'woo-snappshop-connector' ),
+                'details' => array(),
+                'stats'   => array( 'total' => 0, 'success' => 0, 'failed' => 0 ),
+            );
+        }
+
+        $skus = array();
+        foreach ( $rows as $r ) {
+            $s = trim( (string) ( $r['sku'] ?? '' ) );
+            if ( $s !== '' ) {
+                $skus[] = $s;
+            }
+        }
+        $skus = array_values( array_unique( $skus ) );
+        if ( empty( $skus ) ) {
+            return array(
+                'success' => false,
+                'message' => __( 'محصولات انتخاب‌شده فاقد SKU معتبر هستند.', 'woo-snappshop-connector' ),
+                'details' => array(),
+                'stats'   => array( 'total' => 0, 'success' => 0, 'failed' => 0 ),
+            );
+        }
+
+        $snapp_map      = $this->mapping_repo->get_mappings_for_skus( $skus, $target_vendor_id );
+        $active_vendors = $this->get_active_vendors_map();
+        if ( $target_vendor_id !== null && isset( $active_vendors[ (int) $target_vendor_id ] ) ) {
+            $active_vendors = array( (int) $target_vendor_id => $active_vendors[ (int) $target_vendor_id ] );
+        }
+
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-fbs-helper.php';
+        $fbs_inventory = WSC_FBS_Helper::get_fbs_inventory();
+
+        $payload_by_vendor = array();
+        $meta_by_key       = array();
+
+        foreach ( $rows as $r ) {
+            $sku = trim( (string) ( $r['sku'] ?? '' ) );
+            if ( $sku === '' || empty( $snapp_map[ $sku ] ) ) {
+                continue;
+            }
+            // کالاهای امانی (FBS) نباید با موجودی ووکامرس در اسنپ همگام شوند
+            if ( isset( $fbs_inventory[ $sku ] ) && $fbs_inventory[ $sku ] > 0 ) {
+                continue;
+            }
+            $wc_stock = max( 0, (int) ( $r['stock'] ?? 0 ) );
+            $wc_pid   = (int) $r['product_id'];
+            $par_id   = (int) $r['parent_id'];
+
+            foreach ( $snapp_map[ $sku ] as $m_row ) {
+                $vid = isset( $m_row['vendor_account_id'] ) ? max( 1, (int) $m_row['vendor_account_id'] ) : 1;
+                if ( ! isset( $active_vendors[ $vid ] ) ) {
+                    continue;
+                }
+                $sid = trim( (string) ( $m_row['snapp_shop_id'] ?? '' ) );
+                if ( $sid === '' ) {
+                    continue;
+                }
+                $key = $vid . ':' . $sid;
+                if ( isset( $meta_by_key[ $key ] ) ) {
+                    continue;
+                }
+                $payload_by_vendor[ $vid ][] = array(
+                    'id'    => $sid,
+                    'stock' => $wc_stock,
+                );
+                $meta_by_key[ $key ] = array(
+                    'vendor_account_id' => $vid,
+                    'product_id'        => $wc_pid,
+                    'parent_id'         => $par_id,
+                    'sku'               => $sku,
+                    'snapp_id'          => $sid,
+                    'stock'             => $wc_stock,
+                    'snapp_price'       => (int) ( $m_row['snapp_price'] ?? 0 ),
+                );
+            }
+        }
+
+        if ( empty( $meta_by_key ) ) {
+            return array(
+                'success' => false,
+                'message' => __( 'هیچ نگاشت فعالی برای همگام‌سازی موجودی یافت نشد.', 'woo-snappshop-connector' ),
+                'details' => array(),
+                'stats'   => array( 'total' => 0, 'success' => 0, 'failed' => 0 ),
+            );
+        }
+
+        $details       = array();
+        $success_count = 0;
+        $failed_count  = 0;
+
+        foreach ( $payload_by_vendor as $vid => $v_payload ) {
+            $v_api  = $this->get_api_for_vendor( $vid );
+            $chunks = array_chunk( $v_payload, self::MAX_BULK_SIZE );
+            foreach ( $chunks as $chunk ) {
+                $api_res      = $v_api->patch_products_stock_only( $chunk );
+                $resp_by_id   = array();
+                $chunk_err    = '';
+
+                if ( is_wp_error( $api_res ) ) {
+                    if ( count( $chunk ) > 1 ) {
+                        foreach ( $chunk as $single ) {
+                            $s_res = $v_api->patch_products_stock_only( array( $single ) );
+                            if ( ! is_wp_error( $s_res ) && ! empty( $s_res['data'][0] ) ) {
+                                $resp_by_id[ $single['id'] ] = $s_res['data'][0];
+                            } else {
+                                $resp_by_id[ $single['id'] ] = array(
+                                    'id'       => $single['id'],
+                                    'status'   => false,
+                                    'messages' => array( is_wp_error( $s_res ) ? $s_res->get_error_message() : __( 'خطا در بروزرسانی موجودی', 'woo-snappshop-connector' ) ),
+                                );
+                            }
+                        }
+                    } else {
+                        $chunk_err = $api_res->get_error_message();
+                    }
+                } elseif ( ! empty( $api_res['data'] ) && is_array( $api_res['data'] ) ) {
+                    foreach ( $api_res['data'] as $ri ) {
+                        if ( isset( $ri['id'] ) ) {
+                            $resp_by_id[ $ri['id'] ] = $ri;
+                        }
+                    }
+                }
+
+                foreach ( $chunk as $sent_item ) {
+                    $sid        = $sent_item['id'];
+                    $meta       = $meta_by_key[ $vid . ':' . $sid ];
+                    $resp       = isset( $resp_by_id[ $sid ] ) ? $resp_by_id[ $sid ] : null;
+                    $is_success = $resp && isset( $resp['status'] ) && $resp['status'] === true;
+                    $err_msg    = '';
+
+                    if ( $is_success ) {
+                        $success_count++;
+                        $this->mapping_repo->update_snapp_stock_only( $sid, $meta['stock'], $vid );
+                    } else {
+                        $failed_count++;
+                        $err_msg = $chunk_err !== ''
+                            ? $chunk_err
+                            : ( ( $resp && ! empty( $resp['messages'] ) ) ? implode( ', ', (array) $resp['messages'] ) : __( 'خطای نامشخص از API', 'woo-snappshop-connector' ) );
+                    }
+
+                    $this->log_repo->insert_log( array(
+                        'vendor_account_id' => $vid,
+                        'product_id'        => $meta['product_id'],
+                        'parent_id'         => $meta['parent_id'],
+                        'sku'               => $meta['sku'],
+                        'snapp_id'          => $sid,
+                        'price_sent'        => $meta['snapp_price'],
+                        'stock_sent'        => $meta['stock'],
+                        'status'            => $is_success ? 'success' : 'failed',
+                        'attempt'           => 1,
+                        'error_message'     => $is_success ? 'Stock-Only Sync' : 'Stock-Only Error: ' . $err_msg,
+                        'created_at'        => $sync_time,
+                    ) );
+
+                    $details[] = array(
+                        'vendor_account_id' => $vid,
+                        'product_id'        => $meta['product_id'],
+                        'parent_id'         => $meta['parent_id'],
+                        'sku'               => $meta['sku'],
+                        'snapp_id'          => $sid,
+                        'price_sent'        => $meta['snapp_price'],
+                        'stock_sent'        => $meta['stock'],
+                        'status'            => $is_success ? 'success' : 'failed',
+                        'error_message'     => $err_msg,
+                        'created_at'        => $sync_time,
+                    );
+                }
+            }
+        }
+
+        $this->update_product_sync_meta( $details, $sync_time );
+        $total = $success_count + $failed_count;
+
+        return array(
+            'success' => $success_count > 0,
+            'message' => sprintf( __( 'همگام‌سازی Stock-only: %d از %d آیتم موفق.', 'woo-snappshop-connector' ), $success_count, $total ),
+            'details' => $this->group_details_by_product( $details ),
+            'stats'   => array(
+                'total'   => $total,
+                'success' => $success_count,
+                'failed'  => $failed_count,
+            ),
+        );
+    }
+
+    /**
+     * فعال یا غیرفعال‌سازی محصول روی اسنپ‌شاپ در حالت Active-only (بخش 2-2-3-2 مستندات v2.5.0)
+     *
+     * @param array $targets آرایه از ['snapp_id' => string, 'vendor_account_id' => int]
+     * @param bool  $active
+     * @return array
+     */
+    public function set_products_active_bulk( array $targets, $active ) {
+        if ( class_exists( 'WSC_License_Manager' ) && ! WSC_License_Manager::is_feature_enabled( 'core_sync' ) ) {
+            $err = WSC_License_Manager::locked_error( 'core_sync' );
+            return array(
+                'success' => false,
+                'message' => $err->get_error_message(),
+                'results' => array(),
+                'stats'   => array( 'total' => 0, 'success' => 0, 'failed' => 0 ),
+            );
+        }
+
+        $active_bool = (bool) $active;
+        $by_vendor   = array();
+        $snapp_ids   = array();
+        $mv_allowed  = ! class_exists( 'WSC_License_Manager' ) || WSC_License_Manager::is_feature_enabled( 'multi_vendor' );
+        $primary_vid = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
+
+        foreach ( $targets as $t ) {
+            $sid = isset( $t['snapp_id'] ) ? trim( (string) $t['snapp_id'] ) : '';
+            $vid = isset( $t['vendor_account_id'] ) ? max( 1, (int) $t['vendor_account_id'] ) : $primary_vid;
+            if ( $sid === '' ) {
+                continue;
+            }
+            if ( ! $mv_allowed && $vid !== $primary_vid ) {
+                continue;
+            }
+            $snapp_ids[]               = $sid;
+            $by_vendor[ $vid ][ $sid ] = array(
+                'id'     => $sid,
+                'active' => $active_bool,
+            );
+        }
+
+        if ( empty( $by_vendor ) ) {
+            return array(
+                'success' => false,
+                'message' => __( 'هیچ محصول معتبری برای تغییر وضعیت فعال بودن انتخاب نشده است.', 'woo-snappshop-connector' ),
+                'results' => array(),
+                'stats'   => array( 'total' => 0, 'success' => 0, 'failed' => 0 ),
+            );
+        }
+
+        $mappings_by_id = $this->mapping_repo->get_mappings_by_snapp_ids( array_unique( $snapp_ids ) );
+        $sync_time      = current_time( 'mysql' );
+        $results        = array();
+        $success_count  = 0;
+        $failed_count   = 0;
+
+        foreach ( $by_vendor as $vid => $items_map ) {
+            $v_api  = $this->get_api_for_vendor( $vid );
+            $chunks = array_chunk( array_values( $items_map ), self::MAX_BULK_SIZE );
+            foreach ( $chunks as $chunk ) {
+                $api_res    = $v_api->patch_products_active_only( $chunk );
+                $resp_by_id = array();
+                $chunk_err  = '';
+
+                if ( is_wp_error( $api_res ) ) {
+                    if ( count( $chunk ) > 1 ) {
+                        foreach ( $chunk as $single ) {
+                            $s_res = $v_api->patch_products_active_only( array( $single ) );
+                            if ( ! is_wp_error( $s_res ) && ! empty( $s_res['data'][0] ) ) {
+                                $resp_by_id[ $single['id'] ] = $s_res['data'][0];
+                            } else {
+                                $resp_by_id[ $single['id'] ] = array(
+                                    'id'       => $single['id'],
+                                    'status'   => false,
+                                    'messages' => array( is_wp_error( $s_res ) ? $s_res->get_error_message() : __( 'خطا در تغییر وضعیت', 'woo-snappshop-connector' ) ),
+                                );
+                            }
+                        }
+                    } else {
+                        $chunk_err = $api_res->get_error_message();
+                    }
+                } elseif ( ! empty( $api_res['data'] ) && is_array( $api_res['data'] ) ) {
+                    foreach ( $api_res['data'] as $ri ) {
+                        if ( isset( $ri['id'] ) ) {
+                            $resp_by_id[ $ri['id'] ] = $ri;
+                        }
+                    }
+                }
+
+                foreach ( $chunk as $sent_item ) {
+                    $sid        = $sent_item['id'];
+                    $m_row      = isset( $mappings_by_id[ $sid ] ) ? $mappings_by_id[ $sid ] : null;
+                    $resp       = isset( $resp_by_id[ $sid ] ) ? $resp_by_id[ $sid ] : null;
+                    $is_success = $resp && isset( $resp['status'] ) && $resp['status'] === true;
+                    $err_msg    = '';
+
+                    if ( $is_success ) {
+                        $success_count++;
+                        $this->mapping_repo->update_snapp_active( $sid, $active_bool ? 1 : 0, $vid );
+                    } else {
+                        $failed_count++;
+                        $err_msg = $chunk_err !== ''
+                            ? $chunk_err
+                            : ( ( $resp && ! empty( $resp['messages'] ) ) ? implode( ', ', (array) $resp['messages'] ) : __( 'خطای نامشخص از API اسنپ‌شاپ', 'woo-snappshop-connector' ) );
+                    }
+
+                    $this->log_repo->insert_log( array(
+                        'vendor_account_id' => $vid,
+                        'product_id'        => $m_row ? (int) $m_row->wc_product_id : 0,
+                        'parent_id'         => 0,
+                        'sku'               => $m_row ? (string) $m_row->wc_variation_sku : '',
+                        'snapp_id'          => $sid,
+                        'price_sent'        => $m_row ? (int) $m_row->snapp_price : 0,
+                        'stock_sent'        => $m_row ? (int) $m_row->snapp_stock : 0,
+                        'status'            => $is_success ? 'success' : 'failed',
+                        'attempt'           => 1,
+                        'error_message'     => $is_success
+                            ? ( $active_bool ? 'Active-Only: Activated' : 'Active-Only: Deactivated' )
+                            : ( 'Active-Only Error: ' . $err_msg ),
+                        'created_at'        => $sync_time,
+                    ) );
+
+                    $results[] = array(
+                        'vendor_account_id' => $vid,
+                        'snapp_id'          => $sid,
+                        'sku'               => $m_row ? (string) $m_row->wc_variation_sku : '',
+                        'active'            => $active_bool,
+                        'status'            => $is_success ? 'success' : 'failed',
+                        'message'           => $is_success ? ( $active_bool ? __( 'فعال شد.', 'woo-snappshop-connector' ) : __( 'غیرفعال شد.', 'woo-snappshop-connector' ) ) : $err_msg,
+                    );
+                }
+            }
+        }
+
+        $total = $success_count + $failed_count;
+        $action_lbl = $active_bool ? __( 'فعال‌سازی', 'woo-snappshop-connector' ) : __( 'غیرفعال‌سازی', 'woo-snappshop-connector' );
+        $msg = sprintf( __( '%s در اسنپ‌شاپ: %d از %d آیتم با موفقیت انجام شد.', 'woo-snappshop-connector' ), $action_lbl, $success_count, $total );
+        if ( $failed_count > 0 ) {
+            $first_err = '';
+            foreach ( $results as $r ) {
+                if ( $r['status'] === 'failed' && ! empty( $r['message'] ) ) {
+                    $first_err = $r['message'];
+                    break;
+                }
+            }
+            if ( $first_err !== '' ) {
+                $msg .= ' — ' . $first_err;
+            }
+        }
+
+        return array(
+            'success' => $success_count > 0,
+            'message' => $msg,
+            'results' => $results,
+            'stats'   => array(
+                'total'   => $total,
+                'success' => $success_count,
+                'failed'  => $failed_count,
+            ),
+        );
+    }
 }

@@ -48,6 +48,7 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
 
         global $wpdb;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        $charset = $wpdb->get_charset_collate();
 
         // ---- جدول پنل‌های اسنپ‌شاپ (Multi-Vendor)
         $vendors_table = $wpdb->prefix . ( defined( 'WSC_VENDORS_TABLE' ) ? WSC_VENDORS_TABLE : 'wsc_vendors' );
@@ -86,7 +87,6 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
 
         // ---- جدول mapping
         $table = $wpdb->prefix . WSC_MAPPING_TABLE;
-        $charset = $wpdb->get_charset_collate();
 
         $sql = "CREATE TABLE $table (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -188,12 +188,31 @@ error_log('[WSC Memory] Activator called from: ' . wp_debug_backtrace_summary())
             store_settled tinyint(1) DEFAULT 0,
             store_settled_date date DEFAULT NULL,
             store_settlement_notes text DEFAULT NULL,
+            last_event_uuid varchar(64) DEFAULT '',
             created_at datetime DEFAULT CURRENT_TIMESTAMP,
             updated_at datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             UNIQUE KEY order_number (order_number)
         ) $charset;";
         dbDelta( $sql3 );
+
+        // ---- جدول رویدادهای پردازش‌شده سفارش (حذف تکراری بر اساس uuid)
+        $events_table = $wpdb->prefix . 'wsc_order_events';
+        $sql_events = "CREATE TABLE $events_table (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            vendor_account_id bigint(20) unsigned NOT NULL DEFAULT 1,
+            event_uuid varchar(64) NOT NULL,
+            event_type varchar(50) NOT NULL DEFAULT '',
+            order_number varchar(100) NOT NULL DEFAULT '',
+            source varchar(30) NOT NULL DEFAULT 'polling',
+            event_at datetime DEFAULT NULL,
+            processed_at datetime DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_event_uuid (event_uuid),
+            KEY idx_vendor_order (vendor_account_id, order_number),
+            KEY idx_processed_at (processed_at)
+        ) $charset;";
+        dbDelta( $sql_events );
 
         // ---- جدول اعلان‌ها
         $notifications = $wpdb->prefix . 'wsc_notifications';

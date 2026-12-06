@@ -14,10 +14,114 @@ if ( ! defined( 'ABSPATH' ) ) {
 class WSC_Order_Sync_Repository {
 
     private $table_name;
+    private $events_table_name;
 
     public function __construct() {
         global $wpdb;
-        $this->table_name = $wpdb->prefix . 'wsc_snapp_orders';
+        $this->table_name        = $wpdb->prefix . 'wsc_snapp_orders';
+        $this->events_table_name = $wpdb->prefix . 'wsc_order_events';
+    }
+
+    /**
+     * اطمینان از وجود جدول ثبت uuid رویدادهای پردازش‌شده (برای حذف رویداد تکراری)
+     */
+    public function ensure_events_table() {
+        static $checked = false;
+        if ( $checked ) {
+            return;
+        }
+        $checked = true;
+        if ( function_exists( 'get_option' ) && get_option( 'wsc_order_events_schema_v1' ) === '1' ) {
+            return;
+        }
+        global $wpdb;
+        $exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $this->events_table_name ) );
+        if ( $exists !== $this->events_table_name ) {
+            $charset = $wpdb->get_charset_collate();
+            $sql     = "CREATE TABLE {$this->events_table_name} (
+                id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+                vendor_account_id bigint(20) unsigned NOT NULL DEFAULT 1,
+                event_uuid varchar(64) NOT NULL,
+                event_type varchar(50) NOT NULL DEFAULT '',
+                order_number varchar(100) NOT NULL DEFAULT '',
+                source varchar(30) NOT NULL DEFAULT 'polling',
+                event_at datetime DEFAULT NULL,
+                processed_at datetime DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                UNIQUE KEY uniq_event_uuid (event_uuid),
+                KEY idx_vendor_order (vendor_account_id, order_number),
+                KEY idx_processed_at (processed_at)
+            ) {$charset};";
+            $wpdb->query( $sql );
+        }
+
+        $orders_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $this->table_name ) );
+        if ( $orders_exists === $this->table_name ) {
+            $col = $wpdb->get_results( $wpdb->prepare( "SHOW COLUMNS FROM {$this->table_name} LIKE %s", 'last_event_uuid' ) );
+            if ( empty( $col ) ) {
+                $wpdb->query( "ALTER TABLE {$this->table_name} ADD COLUMN last_event_uuid varchar(64) DEFAULT '' AFTER store_settlement_notes" );
+            }
+        }
+
+        if ( function_exists( 'update_option' ) ) {
+            update_option( 'wsc_order_events_schema_v1', '1', true );
+        }
+    }
+
+    /**
+     * بررسی اینکه آیا رویدادی با این uuid قبلاً پردازش شده است یا خیر
+     *
+     * @param string $event_uuid
+     * @return bool
+     */
+    public function has_processed_event_uuid( $event_uuid ) {
+        $event_uuid = trim( (string) $event_uuid );
+        if ( $event_uuid === '' ) {
+            return false;
+        }
+        $this->ensure_events_table();
+        global $wpdb;
+        $found = $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT id FROM {$this->events_table_name} WHERE event_uuid = %s LIMIT 1",
+                $event_uuid
+            )
+        );
+        return ! empty( $found );
+    }
+
+    /**
+     * ثبت uuid رویداد پردازش‌شده در جدول (با INSERT IGNORE جهت ایمنی در اجرای همزمان)
+     *
+     * @param string      $event_uuid
+     * @param int         $vendor_account_id
+     * @param string      $event_type
+     * @param string      $order_number
+     * @param string|null $event_at
+     * @param string      $source polling|webhook
+     * @return bool
+     */
+    public function record_processed_event_uuid( $event_uuid, $vendor_account_id = 1, $event_type = '', $order_number = '', $event_at = null, $source = 'polling' ) {
+        $event_uuid = trim( (string) $event_uuid );
+        if ( $event_uuid === '' ) {
+            return false;
+        }
+        $this->ensure_events_table();
+        global $wpdb;
+
+        $clean_event_at = ! empty( $event_at ) ? substr( trim( (string) $event_at ), 0, 19 ) : null;
+        $sql            = $wpdb->prepare(
+            "INSERT IGNORE INTO {$this->events_table_name} (vendor_account_id, event_uuid, event_type, order_number, source, event_at, processed_at)
+             VALUES (%d, %s, %s, %s, %s, %s, %s)",
+            max( 1, (int) $vendor_account_id ),
+            substr( $event_uuid, 0, 64 ),
+            substr( (string) $event_type, 0, 50 ),
+            substr( (string) $order_number, 0, 100 ),
+            substr( (string) $source, 0, 30 ),
+            $clean_event_at,
+            current_time( 'mysql' )
+        );
+        return $wpdb->query( $sql ) !== false;
     }
 
     /**
@@ -34,6 +138,8 @@ class WSC_Order_Sync_Repository {
 
         $items_with_cost = self::snapshot_items_purchase_price( isset( $event_data['items'] ) && is_array( $event_data['items'] ) ? $event_data['items'] : array() );
 
+        $this->ensure_events_table();
+
         $data = array(
             'vendor_account_id' => isset( $event_data['vendor_account_id'] ) ? max( 1, (int) $event_data['vendor_account_id'] ) : 1,
             'order_number'      => $order_number,
@@ -44,6 +150,9 @@ class WSC_Order_Sync_Repository {
             'total_amount'      => isset( $event_data['total_amount'] ) ? $event_data['total_amount'] : 0,
             'updated_at'        => current_time( 'mysql' ),
         );
+        if ( ! empty( $event_data['event_uuid'] ) ) {
+            $data['last_event_uuid'] = substr( trim( (string) $event_data['event_uuid'] ), 0, 64 );
+        }
 
         if ( $existing ) {
             // به‌روزرسانی وضعیت (لغو، مرجوعی)

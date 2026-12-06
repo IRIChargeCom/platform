@@ -33,6 +33,10 @@ class WSC_License_Manager {
                 'label'       => __( 'دریافت سفارش‌ها و مدیریت موجودی', 'woo-snappshop-connector' ),
                 'description' => __( 'ثبت خودکار سفارش‌های اسنپ در ووکامرس و همگام‌سازی فوری موجودی.', 'woo-snappshop-connector' ),
             ),
+            'order_operations' => array(
+                'label'       => __( 'عملیات ارسال و مدیریت سفارش‌ها (اکسپرس، FBM، عادی و فروشنده)', 'woo-snappshop-connector' ),
+                'description' => __( 'تأیید/لغو/عدم تأمین/کد POP سفارش‌های اکسپرس، صدور لیبل FBM، آماده ارسال Normal و مدیریت Ship by Seller.', 'woo-snappshop-connector' ),
+            ),
             'discounts_manager' => array(
                 'label'       => __( 'مدیریت تخفیف‌ها و هشدار افت قیمت', 'woo-snappshop-connector' ),
                 'description' => __( 'اعمال گروهی تخفیف، تمدید منقضی‌شده‌ها و بررسی تخفیف‌های مشکوک.', 'woo-snappshop-connector' ),
@@ -168,6 +172,33 @@ class WSC_License_Manager {
                 sprintf( __( 'سقف مجاز اتصال پنل (%d پنل) در اشتراک فعلی پر شده است.', 'woo-snappshop-connector' ), $max )
             );
         }
+        return true;
+    }
+
+    /**
+     * بررسی مجوز انجام عملیات یک ماژول روی پنل انتخاب‌شده
+     *
+     * @param int    $vendor_account_id
+     * @param string $feature_slug
+     * @param array  $required_features ماژول‌های پیش‌نیاز اضافه (مثلاً order_sync)
+     * @return true|WP_Error
+     */
+    public static function can_operate_on_vendor( $vendor_account_id, $feature_slug = 'order_operations', array $required_features = array( 'order_sync' ) ) {
+        foreach ( $required_features as $req ) {
+            if ( ! self::is_feature_enabled( $req ) ) {
+                return self::locked_error( $req );
+            }
+        }
+        if ( $feature_slug !== '' && ! self::is_feature_enabled( $feature_slug ) ) {
+            return self::locked_error( $feature_slug );
+        }
+
+        $vid         = (int) $vendor_account_id;
+        $primary_vid = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
+        if ( $vid > 0 && $vid !== $primary_vid && ! self::is_feature_enabled( 'multi_vendor' ) ) {
+            return self::locked_error( 'multi_vendor' );
+        }
+
         return true;
     }
 

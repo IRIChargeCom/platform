@@ -457,7 +457,8 @@ class WSC_BuyBox_Repricer {
             $decision = $entry['decision'];
 
             if ( $verify_live ) {
-                $live_res = $api_service->get_product_details( $sid );
+                $vpi      = ! empty( $item['vpi'] ) ? trim( (string) $item['vpi'] ) : '';
+                $live_res = $api_service->get_product_details( $sid, WSC_API_Service::MAX_RETRIES, $vpi );
                 if ( is_wp_error( $live_res ) || empty( $live_res['data'] ) ) {
                     $skipped++;
                     $skip_reasons['live_fetch_failed'] = ( $skip_reasons['live_fetch_failed'] ?? 0 ) + 1;

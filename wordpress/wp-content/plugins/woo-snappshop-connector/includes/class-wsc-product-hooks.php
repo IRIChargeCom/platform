@@ -50,8 +50,12 @@ class WSC_Product_Hooks {
 
     /**
      * زمان‌بندی sync با جلوگیری از loop
+     *
+     * @param int    $product_id
+     * @param string $priority
+     * @param string $mode 'full'|'stock_only'
      */
-    private function schedule_sync( $product_id, $priority = 'batch' ) {
+    private function schedule_sync( $product_id, $priority = 'batch', $mode = 'full' ) {
         // جلوگیری از حلقه در صورت اجرای sync خود افزونه
         if ( defined( 'DOING_WSC_SYNC' ) && DOING_WSC_SYNC ) {
             return;
@@ -59,6 +63,13 @@ class WSC_Product_Hooks {
 
         if ( ! $product_id ) {
             return;
+        }
+
+        if ( function_exists( 'set_transient' ) ) {
+            $existing_mode = get_transient( 'wsc_sync_mode_' . $product_id );
+            // حالت full بر stock_only اولویت دارد تا تغییر هم‌زمان قیمت از دست نرود
+            $next_mode = ( $existing_mode === 'full' || $mode === 'full' ) ? 'full' : 'stock_only';
+            set_transient( 'wsc_sync_mode_' . $product_id, $next_mode, 600 );
         }
         
         // جلوگیری از ثبت چندباره در یک ریکوئست
@@ -89,7 +100,8 @@ class WSC_Product_Hooks {
 
         $this->schedule_sync(
             $product->get_id(),
-            'realtime'
+            'realtime',
+            'stock_only'
         );
     }
 
@@ -109,7 +121,8 @@ class WSC_Product_Hooks {
 
         $this->schedule_sync(
             $product->get_id(),
-            $priority
+            $priority,
+            'stock_only'
         );
     }
 

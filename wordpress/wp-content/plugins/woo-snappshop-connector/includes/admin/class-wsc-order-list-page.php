@@ -74,6 +74,9 @@ class WSC_Order_List_Page {
                 </select>
             <?php endif; ?>
             <button type="button" id="wsc-fetch-orders-btn" class="page-title-action"><?php _e( 'دریافت فوری سفارشات', 'woo-snappshop-connector' ); ?></button>
+            <?php if ( ! class_exists( 'WSC_License_Manager' ) || WSC_License_Manager::is_feature_enabled( 'order_operations' ) ) : ?>
+                <a href="<?php echo esc_url( admin_url( 'admin.php?page=wsc-order-operations' ) ); ?>" class="page-title-action"><?php _e( 'عملیات ارسال (اکسپرس / FBM / عادی / فروشنده)', 'woo-snappshop-connector' ); ?></a>
+            <?php endif; ?>
             <span id="wsc-fetch-orders-progress" style="display:none; margin-right:10px; vertical-align: middle;">
                 <span class="spinner is-active" style="float:none; margin-top:-3px; display: inline-block; visibility: visible;"></span>
                 <span class="text" style="color: #666; font-size: 13px;"><?php _e( 'در حال دریافت رویدادها...', 'woo-snappshop-connector' ); ?></span>

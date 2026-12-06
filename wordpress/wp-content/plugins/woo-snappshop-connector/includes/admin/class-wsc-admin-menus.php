@@ -62,6 +62,14 @@ class WSC_Admin_Menus {
                 'nonce'    => wp_create_nonce( 'wsc_order_nonce' ),
             ) );
         }
+
+        if ( strpos( $hook, 'wsc-order-operations' ) !== false ) {
+            wp_enqueue_script( 'wsc-order-operations', WSC_PLUGIN_URL . 'assets/js/wsc-order-operations.js', array( 'jquery' ), WSC_VERSION, true );
+            wp_localize_script( 'wsc-order-operations', 'wsc_order_op_ajax', array(
+                'ajax_url' => admin_url( 'admin-ajax.php' ),
+                'nonce'    => wp_create_nonce( 'wsc_sync_nonce' ),
+            ) );
+        }
     }
 
 	/**
@@ -133,6 +141,13 @@ class WSC_Admin_Menus {
 			require_once WSC_PLUGIN_DIR . 'includes/orders/class-wsc-order-sync-repository.php';
 			require_once WSC_PLUGIN_DIR . 'includes/admin/class-wsc-order-list-page.php';
 			$page = new WSC_Order_List_Page();
+			$page->render_page();
+		});
+
+        // ۸.۵. عملیات ارسال سفارش‌ها (اکسپرس، FBM، Normal، Ship by Seller)
+        add_submenu_page( 'wsc-main-page', 'عملیات ارسال سفارش‌ها', 'عملیات ارسال سفارش‌ها', 'manage_woocommerce', 'wsc-order-operations', function() {
+			require_once WSC_PLUGIN_DIR . 'includes/admin/class-wsc-order-operations-page.php';
+			$page = new WSC_Order_Operations_Page();
 			$page->render_page();
 		});
 
@@ -588,6 +603,15 @@ class WSC_Admin_Menus {
 						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'توکن دسترسی (Bearer Token):', 'woo-snappshop-connector' ); ?></label>
 						<input type="password" id="wsc-v-token" class="regular-text ltr" style="width:100%;" placeholder="<?php esc_attr_e( 'در حالت ویرایش اگر تغییر نمی‌کند خالی بگذارید', 'woo-snappshop-connector' ); ?>" />
 					</div>
+					<div style="grid-column:1 / -1; display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#eff6ff; border:1px solid #bfdbfe; padding:10px 12px; border-radius:6px;">
+						<button type="button" id="wsc-v-discover-btn" class="button button-secondary">
+							<?php _e( '🔍 دریافت خودکار فروشگاه‌ها از توکن (GET /vendors)', 'woo-snappshop-connector' ); ?>
+						</button>
+						<select id="wsc-v-discover-select" style="display:none; min-width:260px;"></select>
+						<span id="wsc-v-discover-status" style="font-size:12px; color:#1e3a8a;">
+							<?php _e( 'ابتدا User-Agent و توکن را وارد کنید؛ سپس با یک کلیک شناسه و نام فروشگاه‌ها خودکار پر می‌شوند.', 'woo-snappshop-connector' ); ?>
+						</span>
+					</div>
 					<div>
 						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'درصد افزایش قیمت (٪):', 'woo-snappshop-connector' ); ?></label>
 						<input type="number" id="wsc-v-price-pct" class="ltr" step="0.5" value="45" style="width:100%;" />
@@ -652,13 +676,82 @@ class WSC_Admin_Menus {
 			$('#wsc-v-reset-btn').on('click', function(){
 				$('#wsc-v-id').val(0);
 				$('#wsc-vendor-form')[0].reset();
+				$('#wsc-v-discover-select').hide().empty();
+				$('#wsc-v-discover-status').css('color', '#1e3a8a').text('ابتدا User-Agent و توکن را وارد کنید؛ سپس با یک کلیک شناسه و نام فروشگاه‌ها خودکار پر می‌شوند.');
 				$('#wsc-vendor-form-title').text('➕ افزودن پنل اسنپ‌شاپ جدید');
 				$('#wsc-v-save-btn').text('➕ افزودن / ذخیره پنل');
 				$(this).hide();
 			});
 
-			$('#wsc-vendor-form').on('submit', function(e){
-				e.preventDefault();
+			function applyDiscoveredStore(store) {
+				if (!store) return;
+				$('#wsc-v-code').val(store.id || '');
+				if (!$('#wsc-v-label').val().trim() || $('#wsc-v-id').val() === '0') {
+					$('#wsc-v-label').val(store.title || store.title_en || store.id || '');
+				}
+			}
+
+			function discoverVendors(onSingleAutoDone) {
+				var $btn = $('#wsc-v-discover-btn'),
+					$sel = $('#wsc-v-discover-select'),
+					$st  = $('#wsc-v-discover-status');
+				$btn.prop('disabled', true);
+				$st.css('color', '#334155').text('در حال واکشی فروشگاه‌ها از اسنپ‌شاپ...');
+				$.post(ajaxUrl, {
+					action: 'wsc_vendor_discover',
+					nonce: nonce,
+					vendor_account_id: $('#wsc-v-id').val(),
+					api_user_agent: $('#wsc-v-ua').val(),
+					api_token: $('#wsc-v-token').val()
+				}, function(r) {
+					if (!r || !r.success || !r.data || !r.data.stores || !r.data.stores.length) {
+						$sel.hide().empty();
+						$st.css('color', '#b91c1c').text(r && r.data && r.data.message ? r.data.message : 'خطا در دریافت لیست فروشگاه‌ها');
+						if (typeof onSingleAutoDone === 'function') onSingleAutoDone(false);
+						return;
+					}
+					var stores = r.data.stores;
+					$sel.empty();
+					var firstAvailable = null;
+					$.each(stores, function(_, s) {
+						var labelTxt = (s.title || s.title_en || s.id) + ' (' + s.id + ')' + (s.status ? ' — ' + s.status : '') + (s.already_added ? ' [ثبت‌شده]' : '');
+						var $opt = $('<option></option>').val(s.id).text(labelTxt).data('store', s);
+						$sel.append($opt);
+						if (!firstAvailable && !s.already_added) {
+							firstAvailable = s;
+						}
+					});
+					var chosen = firstAvailable || stores[0];
+					$sel.val(chosen.id);
+					if (stores.length > 1) {
+						$sel.show();
+						$st.css('color', '#15803d').text('✅ ' + stores.length + ' فروشگاه یافت شد. فروشگاه موردنظر را از لیست انتخاب کنید.');
+						applyDiscoveredStore(chosen);
+						if (typeof onSingleAutoDone === 'function') onSingleAutoDone(false);
+					} else {
+						$sel.hide();
+						applyDiscoveredStore(chosen);
+						$st.css('color', '#15803d').text('✅ فروشگاه «' + (chosen.title || chosen.id) + '» شناسایی و اطلاعات آن خودکار پر شد.');
+						if (typeof onSingleAutoDone === 'function') onSingleAutoDone(true);
+					}
+				}).fail(function() {
+					$st.css('color', '#b91c1c').text('خطا در ارتباط با سرور');
+					if (typeof onSingleAutoDone === 'function') onSingleAutoDone(false);
+				}).always(function() {
+					$btn.prop('disabled', false);
+				});
+			}
+
+			$('#wsc-v-discover-btn').on('click', function(){
+				discoverVendors(null);
+			});
+
+			$('#wsc-v-discover-select').on('change', function(){
+				var store = $(this).find('option:selected').data('store');
+				applyDiscoveredStore(store);
+			});
+
+			function submitVendorForm() {
 				var $btn = $('#wsc-v-save-btn'), $msg = $('#wsc-vendor-msg');
 				$btn.prop('disabled', true);
 				$msg.css('color', '#334155').text('در حال ذخیره...');
@@ -680,6 +773,20 @@ class WSC_Admin_Menus {
 					$msg.css('color', r && r.success ? '#15803d' : '#b91c1c').text(r && r.data ? r.data.message : 'خطا');
 					if (r && r.success) { setTimeout(function(){ location.reload(); }, 900); }
 				}).always(function(){ $btn.prop('disabled', false); });
+			}
+
+			$('#wsc-vendor-form').on('submit', function(e){
+				e.preventDefault();
+				// اگر در حالت افزودن پنل، Vendor ID خالی باشد اما توکن وارد شده باشد، ابتدا با GET /vendors خودکار واکشی کن
+				if ($('#wsc-v-id').val() === '0' && !$('#wsc-v-code').val().trim() && $('#wsc-v-ua').val().trim() && $('#wsc-v-token').val().trim()) {
+					discoverVendors(function(autoFilledSingle){
+						if (autoFilledSingle && $('#wsc-v-code').val().trim()) {
+							submitVendorForm();
+						}
+					});
+					return;
+				}
+				submitVendorForm();
 			});
 
 			$('.wsc-v-test-btn').on('click', function(){

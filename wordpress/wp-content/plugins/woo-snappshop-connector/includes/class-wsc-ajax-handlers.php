@@ -18,6 +18,7 @@ class WSC_Ajax_Handlers {
         // Product sync
         add_action( 'wp_ajax_wsc_sync_batch', array( $this, 'handle_sync_batch' ) );
         add_action( 'wp_ajax_wsc_sync_single', array( $this, 'handle_sync_single' ) );
+        add_action( 'wp_ajax_wsc_toggle_product_active', array( $this, 'handle_toggle_product_active' ) );
 
         // Live Check & Pull
         add_action( 'wp_ajax_wsc_live_check_single', array( $this, 'handle_live_check_single' ) );
@@ -44,6 +45,12 @@ class WSC_Ajax_Handlers {
         add_action( 'wp_ajax_wsc_debug_orders_api', array( $this, 'handle_debug_orders_api' ) );
         add_action( 'wp_ajax_wsc_retry_wc_order', array( $this, 'handle_retry_wc_order' ) );
 
+        // Order Operations (Express, FBM, Normal, Ship by Seller, Reasons)
+        add_action( 'wp_ajax_wsc_order_op_list', array( $this, 'handle_order_op_list' ) );
+        add_action( 'wp_ajax_wsc_order_op_details', array( $this, 'handle_order_op_details' ) );
+        add_action( 'wp_ajax_wsc_order_op_reasons', array( $this, 'handle_order_op_reasons' ) );
+        add_action( 'wp_ajax_wsc_order_op_action', array( $this, 'handle_order_op_action' ) );
+
         // Claims & Damages Tracker
         add_action( 'wp_ajax_wsc_save_order_claim', array( $this, 'handle_save_order_claim' ) );
         add_action( 'wp_ajax_wsc_update_claim_status', array( $this, 'handle_update_claim_status' ) );
@@ -69,6 +76,7 @@ class WSC_Ajax_Handlers {
 
         // Multi-Vendor Panels & Manual Fallback
         add_action( 'wp_ajax_wsc_vendor_save', array( $this, 'handle_vendor_save' ) );
+        add_action( 'wp_ajax_wsc_vendor_discover', array( $this, 'handle_vendor_discover' ) );
         add_action( 'wp_ajax_wsc_vendor_delete', array( $this, 'handle_vendor_delete' ) );
         add_action( 'wp_ajax_wsc_vendor_set_primary', array( $this, 'handle_vendor_set_primary' ) );
         add_action( 'wp_ajax_wsc_vendor_test', array( $this, 'handle_vendor_test' ) );
@@ -531,9 +539,10 @@ class WSC_Ajax_Handlers {
 
             foreach ( $mappings as $m ) {
                 $snapp_id    = $m['snapp_shop_id'];
+                $vpi         = isset( $m['vendor_product_info_id'] ) ? trim( (string) $m['vendor_product_info_id'] ) : '';
                 $map_vid     = isset( $m['vendor_account_id'] ) ? max( 1, (int) $m['vendor_account_id'] ) : 1;
                 $api_service = $plugin->get_api_service( $map_vid );
-                $api_res     = $api_service->get_product_details( $snapp_id );
+                $api_res     = $api_service->get_product_details( $snapp_id, WSC_API_Service::MAX_RETRIES, $vpi );
                 if ( is_wp_error( $api_res ) ) {
                     continue;
                 }
@@ -1188,14 +1197,18 @@ class WSC_Ajax_Handlers {
             ) );
         }
 
-        $plugin       = WSC_Plugin::get_instance();
-        $api_service  = $plugin->get_api_service();
-        $mapping_repo = new WSC_Mapping_Repository();
-        $updated      = 0;
-        $failed       = 0;
+        $plugin         = WSC_Plugin::get_instance();
+        $mapping_repo   = new WSC_Mapping_Repository();
+        $existing_map   = $mapping_repo->get_mappings_by_snapp_ids( $snapp_ids );
+        $updated        = 0;
+        $failed         = 0;
 
         foreach ( array_slice( $snapp_ids, 0, 50 ) as $sid ) {
-            $api_res = $api_service->get_product_details( $sid );
+            $m_row       = isset( $existing_map[ $sid ] ) ? $existing_map[ $sid ] : null;
+            $map_vid     = ( $m_row && ! empty( $m_row->vendor_account_id ) ) ? max( 1, (int) $m_row->vendor_account_id ) : $this->get_requested_vendor_id();
+            $vpi         = ( $m_row && ! empty( $m_row->vendor_product_info_id ) ) ? trim( (string) $m_row->vendor_product_info_id ) : '';
+            $api_service = $plugin->get_api_service( $map_vid );
+            $api_res     = $api_service->get_product_details( $sid, WSC_API_Service::MAX_RETRIES, $vpi );
             if ( is_wp_error( $api_res ) || empty( $api_res['data'] ) ) {
                 $failed++;
                 continue;
@@ -1204,7 +1217,7 @@ class WSC_Ajax_Handlers {
             if ( empty( $data['id'] ) ) {
                 $data['id'] = $sid;
             }
-            if ( $mapping_repo->ingest_api_product_item( $data, false ) ) {
+            if ( $mapping_repo->ingest_api_product_item( $data, false, $map_vid ) ) {
                 $updated++;
             } else {
                 $failed++;
@@ -1680,7 +1693,151 @@ class WSC_Ajax_Handlers {
     }
 
     /**
-     * تست اتصال API برای یک پنل مشخص
+     * تغییر وضعیت فعال/غیرفعال بودن محصول در اسنپ (Active-only) به‌صورت تکی یا گروهی برای هر پنل
+     */
+    public function handle_toggle_product_active() {
+        $this->check_permission_and_nonce();
+        $this->require_feature( 'core_sync' );
+
+        $active    = ! empty( $_POST['active'] ) && (string) $_POST['active'] !== '0';
+        $snapp_id  = isset( $_POST['snapp_id'] ) ? sanitize_text_field( wp_unslash( $_POST['snapp_id'] ) ) : '';
+        $req_vid   = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        $targets   = array();
+        $v_repo    = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        $prim_vid  = $v_repo ? (int) $v_repo->get_default_vendor_id() : 1;
+        $mv_enable = ! class_exists( 'WSC_License_Manager' ) || WSC_License_Manager::is_feature_enabled( 'multi_vendor' );
+
+        if ( $snapp_id !== '' ) {
+            $vid = $req_vid > 0 ? $req_vid : $prim_vid;
+            if ( $vid !== $prim_vid && ! $mv_enable ) {
+                $this->require_feature( 'multi_vendor' );
+            }
+            $targets[] = array(
+                'snapp_id'          => $snapp_id,
+                'vendor_account_id' => $vid,
+            );
+        } else {
+            $product_ids = isset( $_POST['product_ids'] ) ? array_filter( array_map( 'intval', (array) $_POST['product_ids'] ) ) : array();
+            if ( empty( $product_ids ) ) {
+                wp_send_json_error( array( 'message' => __( 'هیچ محصولی انتخاب نشده است.', 'woo-snappshop-connector' ) ) );
+            }
+            if ( $req_vid > 0 && $req_vid !== $prim_vid && ! $mv_enable ) {
+                $this->require_feature( 'multi_vendor' );
+            }
+
+            $mapping_repo = new WSC_Mapping_Repository();
+            $skus         = array();
+            foreach ( $product_ids as $pid ) {
+                $prod = wc_get_product( $pid );
+                if ( $prod && $prod->get_sku() ) {
+                    $skus[] = trim( (string) $prod->get_sku() );
+                }
+            }
+            $skus = array_values( array_unique( array_filter( $skus ) ) );
+            if ( ! empty( $skus ) ) {
+                $filter_vid = $req_vid > 0 ? $req_vid : ( $mv_enable ? null : $prim_vid );
+                $by_sku     = $mapping_repo->get_mappings_for_skus( $skus, $filter_vid );
+                foreach ( $by_sku as $rows ) {
+                    foreach ( $rows as $m ) {
+                        $m_vid = isset( $m['vendor_account_id'] ) ? max( 1, (int) $m['vendor_account_id'] ) : $prim_vid;
+                        if ( ! $mv_enable && $m_vid !== $prim_vid ) {
+                            continue;
+                        }
+                        if ( ! empty( $m['snapp_shop_id'] ) ) {
+                            $targets[] = array(
+                                'snapp_id'          => (string) $m['snapp_shop_id'],
+                                'vendor_account_id' => $m_vid,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        if ( empty( $targets ) ) {
+            wp_send_json_error( array( 'message' => __( 'هیچ Snapp ID معتبری برای تغییر وضعیت یافت نشد.', 'woo-snappshop-connector' ) ) );
+        }
+
+        $res = $this->sync_coordinator->set_products_active_bulk( $targets, $active );
+        if ( ! empty( $res['success'] ) ) {
+            wp_send_json_success( $res );
+        } else {
+            wp_send_json_error( $res );
+        }
+    }
+
+    /**
+     * واکشی خودکار لیست فروشگاه‌های متصل به توکن از GET /vendors هنگام افزودن/ویرایش پنل
+     */
+    public function handle_vendor_discover() {
+        $this->check_permission_and_nonce();
+
+        $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        $ua        = isset( $_POST['api_user_agent'] ) ? sanitize_text_field( trim( (string) wp_unslash( $_POST['api_user_agent'] ) ) ) : '';
+        $token     = isset( $_POST['api_token'] ) ? trim( (string) wp_unslash( $_POST['api_token'] ) ) : '';
+
+        $repo = new WSC_Vendor_Repository();
+        if ( $vendor_id > 0 && ( $ua === '' || $token === '' ) ) {
+            $existing_vendor = $repo->get_by_id( $vendor_id );
+            if ( $existing_vendor ) {
+                if ( $ua === '' ) {
+                    $ua = (string) ( $existing_vendor['api_user_agent'] ?? '' );
+                }
+                if ( $token === '' ) {
+                    $token = (string) ( $existing_vendor['api_token'] ?? '' );
+                }
+            }
+        }
+
+        if ( $ua === '' || $token === '' ) {
+            wp_send_json_error( array( 'message' => __( 'لطفاً ابتدا User-Agent و توکن دسترسی (Bearer Token) را وارد کنید.', 'woo-snappshop-connector' ) ) );
+        }
+
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-api-service.php';
+        $api = new WSC_API_Service( array(
+            'api_user_agent' => $ua,
+            'api_token'      => $token,
+        ) );
+
+        $res = $api->get_vendors();
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        $existing_by_code = array();
+        foreach ( $repo->get_all( false ) as $ev ) {
+            $existing_by_code[ (string) $ev['vendor_code'] ] = (int) $ev['id'];
+        }
+
+        $stores = array();
+        $raw_list = isset( $res['data'] ) && is_array( $res['data'] ) ? $res['data'] : array();
+        foreach ( $raw_list as $row ) {
+            $code = isset( $row['id'] ) ? trim( (string) $row['id'] ) : '';
+            if ( $code === '' ) {
+                continue;
+            }
+            $stores[] = array(
+                'id'              => $code,
+                'title'           => isset( $row['title'] ) ? (string) $row['title'] : '',
+                'title_en'        => isset( $row['title_en'] ) ? (string) $row['title_en'] : '',
+                'status'          => isset( $row['status'] ) ? (string) $row['status'] : '',
+                'already_added'   => isset( $existing_by_code[ $code ] ),
+                'local_vendor_id' => isset( $existing_by_code[ $code ] ) ? $existing_by_code[ $code ] : 0,
+            );
+        }
+
+        if ( empty( $stores ) ) {
+            wp_send_json_error( array( 'message' => __( 'هیچ فروشگاهی برای این توکن در اسنپ‌شاپ یافت نشد.', 'woo-snappshop-connector' ) ) );
+        }
+
+        wp_send_json_success( array(
+            'message' => sprintf( __( '%d فروشگاه از اسنپ‌شاپ دریافت شد.', 'woo-snappshop-connector' ), count( $stores ) ),
+            'stores'  => $stores,
+        ) );
+    }
+
+    /**
+     * تست اتصال API برای یک پنل مشخص (به همراه دریافت مشخصات فروشگاه از /vendors/{id})
      */
     public function handle_vendor_test() {
         $this->check_permission_and_nonce();
@@ -1693,9 +1850,20 @@ class WSC_Ajax_Handlers {
             wp_send_json_error( array( 'message' => $res->get_error_message() ) );
         }
 
+        $store_info = '';
+        $v_details  = $api->get_vendor_details( null, 0 );
+        if ( ! is_wp_error( $v_details ) && ! empty( $v_details['data'] ) && is_array( $v_details['data'] ) ) {
+            $vd         = $v_details['data'];
+            $v_title    = ! empty( $vd['title'] ) ? $vd['title'] : '';
+            $v_status   = ! empty( $vd['status'] ) ? $vd['status'] : '';
+            if ( $v_title !== '' ) {
+                $store_info = ' (' . $v_title . ( $v_status !== '' ? ' — ' . $v_status : '' ) . ')';
+            }
+        }
+
         $total = isset( $res['meta']['pagination']['total'] ) ? (int) $res['meta']['pagination']['total'] : count( $res['data'] ?? array() );
         wp_send_json_success( array(
-            'message' => sprintf( __( '✅ اتصال برقرار است! تعداد محصولات در این پنل اسنپ: %s عدد.', 'woo-snappshop-connector' ), number_format_i18n( $total ) ),
+            'message' => sprintf( __( '✅ اتصال برقرار است%s! تعداد محصولات در این پنل اسنپ: %s عدد.', 'woo-snappshop-connector' ), $store_info, number_format_i18n( $total ) ),
             'total'   => $total,
         ) );
     }
@@ -1850,6 +2018,224 @@ class WSC_Ajax_Handlers {
         }
 
         wp_send_json_success( $res );
+    }
+
+    // ======================== عملیات مدیریت سفارش‌ها (v2.5.0) ========================
+
+    /**
+     * بررسی قفل ماژولار عملیات سفارش‌ها و چندپنلی و برگرداندن vendor_account_id معتبر
+     */
+    private function guard_order_operations_vendor() {
+        $vid = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        if ( $vid <= 0 && class_exists( 'WSC_Vendor_Repository' ) ) {
+            $vid = ( new WSC_Vendor_Repository() )->get_default_vendor_id();
+        }
+        $vid = max( 1, $vid );
+
+        if ( class_exists( 'WSC_License_Manager' ) ) {
+            $perm = WSC_License_Manager::can_operate_on_vendor( $vid, 'order_operations', array( 'order_sync' ) );
+            if ( is_wp_error( $perm ) ) {
+                wp_send_json_error( array(
+                    'message' => $perm->get_error_message(),
+                    'code'    => $perm->get_error_code(),
+                ) );
+            }
+        }
+        return $vid;
+    }
+
+    public function handle_order_op_list() {
+        $this->check_permission_and_nonce();
+        $vid = $this->guard_order_operations_vendor();
+        $tab = isset( $_POST['tab'] ) ? sanitize_key( wp_unslash( $_POST['tab'] ) ) : 'express';
+
+        $params = array(
+            'page'     => isset( $_POST['page'] ) ? max( 1, (int) $_POST['page'] ) : 1,
+            'per_page' => isset( $_POST['per_page'] ) ? max( 1, min( 100, (int) $_POST['per_page'] ) ) : 20,
+        );
+        if ( ! empty( $_POST['status'] ) ) {
+            $params['status'] = is_array( $_POST['status'] )
+                ? array_map( 'sanitize_text_field', wp_unslash( $_POST['status'] ) )
+                : array( sanitize_text_field( wp_unslash( $_POST['status'] ) ) );
+        }
+        foreach ( array( 'pickup_time', 'delivery_date', 'time_slot_start', 'time_slot_end', 'query', 'cursor' ) as $k ) {
+            if ( isset( $_POST[ $k ] ) ) {
+                $val = sanitize_text_field( trim( (string) wp_unslash( $_POST[ $k ] ) ) );
+                if ( $val !== '' ) {
+                    $params[ $k ] = $val;
+                }
+            }
+        }
+
+        $api = WSC_Plugin::get_instance()->get_api_service( $vid );
+        switch ( $tab ) {
+            case 'express':
+                $res = $api->get_express_orders( $params );
+                break;
+            case 'fbm':
+                $res = $api->get_fbm_orders( $params );
+                break;
+            case 'normal':
+                $res = $api->get_normal_orders( $params );
+                break;
+            case 'ship_by_seller':
+                $res = $api->get_ship_by_seller_orders( $params );
+                break;
+            case 'ship_by_seller_heavy':
+                $res = $api->get_ship_by_seller_heavy_orders( $params );
+                break;
+            default:
+                wp_send_json_error( array( 'message' => __( 'نوع لیست سفارش نامعتبر است.', 'woo-snappshop-connector' ) ) );
+                return;
+        }
+
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        wp_send_json_success( $res );
+    }
+
+    public function handle_order_op_details() {
+        $this->check_permission_and_nonce();
+        $vid  = $this->guard_order_operations_vendor();
+        $type = isset( $_POST['type'] ) ? sanitize_key( wp_unslash( $_POST['type'] ) ) : '';
+        $api  = WSC_Plugin::get_instance()->get_api_service( $vid );
+
+        if ( $type === 'express' ) {
+            $order_number = isset( $_POST['order_number'] ) ? sanitize_text_field( wp_unslash( $_POST['order_number'] ) ) : '';
+            $res          = $api->get_express_order_details( $order_number );
+        } elseif ( $type === 'fbm_labels' ) {
+            $order_number = isset( $_POST['order_number'] ) ? sanitize_text_field( wp_unslash( $_POST['order_number'] ) ) : '';
+            $res          = $api->get_fbm_labels( $order_number );
+        } elseif ( $type === 'normal_product' ) {
+            $inv_id      = isset( $_POST['inventory_product_id'] ) ? sanitize_text_field( wp_unslash( $_POST['inventory_product_id'] ) ) : '';
+            $pickup_time = isset( $_POST['pickup_time'] ) ? sanitize_text_field( wp_unslash( $_POST['pickup_time'] ) ) : '';
+            $res         = $api->get_normal_product_orders( $inv_id, array( 'pickup_time' => $pickup_time ) );
+        } elseif ( $type === 'normal_rts_status' ) {
+            $pickup_time = isset( $_POST['pickup_time'] ) ? sanitize_text_field( wp_unslash( $_POST['pickup_time'] ) ) : '';
+            $res         = $api->get_normal_rts_status( $pickup_time );
+        } else {
+            wp_send_json_error( array( 'message' => __( 'نوع درخواست جزئیات نامعتبر است.', 'woo-snappshop-connector' ) ) );
+            return;
+        }
+
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        wp_send_json_success( $res );
+    }
+
+    public function handle_order_op_reasons() {
+        $this->check_permission_and_nonce();
+        $vid           = $this->guard_order_operations_vendor();
+        $delivery_type = isset( $_POST['delivery_type'] ) ? sanitize_key( wp_unslash( $_POST['delivery_type'] ) ) : '';
+        $reason_action = isset( $_POST['reason_action'] ) ? sanitize_key( wp_unslash( $_POST['reason_action'] ) ) : '';
+
+        $cache_key = "wsc_reasons_{$delivery_type}_{$reason_action}";
+        $cached    = get_transient( $cache_key );
+        if ( is_array( $cached ) ) {
+            wp_send_json_success( array( 'reasons' => $cached ) );
+        }
+
+        $api = WSC_Plugin::get_instance()->get_api_service( $vid );
+        $res = $api->get_order_reasons( $delivery_type, $reason_action );
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        $reasons = isset( $res['data'] ) && is_array( $res['data'] ) ? $res['data'] : array();
+        set_transient( $cache_key, $reasons, 600 );
+
+        wp_send_json_success( array( 'reasons' => $reasons ) );
+    }
+
+    public function handle_order_op_action() {
+        $this->check_permission_and_nonce();
+        $vid             = $this->guard_order_operations_vendor();
+        $op              = isset( $_POST['op'] ) ? sanitize_key( wp_unslash( $_POST['op'] ) ) : '';
+        $order_number    = isset( $_POST['order_number'] ) ? sanitize_text_field( trim( (string) wp_unslash( $_POST['order_number'] ) ) ) : '';
+        $package_item_id = isset( $_POST['package_item_id'] ) ? sanitize_text_field( trim( (string) wp_unslash( $_POST['package_item_id'] ) ) ) : '';
+        $reason_id       = isset( $_POST['reason_id'] ) ? sanitize_text_field( trim( (string) wp_unslash( $_POST['reason_id'] ) ) ) : '';
+        $unavail         = isset( $_POST['unavailable_inventory_products'] ) && is_array( $_POST['unavailable_inventory_products'] )
+            ? array_map( 'sanitize_text_field', wp_unslash( $_POST['unavailable_inventory_products'] ) )
+            : array();
+
+        $api = WSC_Plugin::get_instance()->get_api_service( $vid );
+        $msg = __( 'عملیات با موفقیت انجام شد.', 'woo-snappshop-connector' );
+
+        switch ( $op ) {
+            case 'express_approve':
+                $pickup_time = isset( $_POST['pickup_time'] ) ? sanitize_text_field( wp_unslash( $_POST['pickup_time'] ) ) : '';
+                $res         = $api->approve_express_order( $order_number, $pickup_time );
+                $msg         = sprintf( __( 'سفارش اکسپرس #%s تأیید شد.', 'woo-snappshop-connector' ), $order_number );
+                break;
+            case 'express_cancel':
+                $res = $api->cancel_express_order( $order_number, $reason_id, $unavail );
+                $msg = sprintf( __( 'سفارش اکسپرس #%s لغو شد.', 'woo-snappshop-connector' ), $order_number );
+                break;
+            case 'express_nfc':
+                $res = $api->nfc_express_order( $order_number, $reason_id, $unavail );
+                $msg = sprintf( __( 'عدم تأمین (NFC) برای سفارش #%s ثبت شد.', 'woo-snappshop-connector' ), $order_number );
+                break;
+            case 'express_verify_pop':
+                $code = isset( $_POST['code'] ) ? sanitize_text_field( wp_unslash( $_POST['code'] ) ) : '';
+                $res  = $api->verify_express_pop( $order_number, $code );
+                $msg  = sprintf( __( 'کد تحویل POP سفارش #%s با موفقیت تأیید شد.', 'woo-snappshop-connector' ), $order_number );
+                break;
+            case 'fbm_approve':
+                $res = $api->approve_fbm_order( $order_number );
+                $msg = sprintf( __( 'سفارش FBM #%s تأیید و لیبل صادر شد.', 'woo-snappshop-connector' ), $order_number );
+                break;
+            case 'fbm_create_labels':
+                $qty = isset( $_POST['quantity'] ) ? max( 1, (int) $_POST['quantity'] ) : 1;
+                $res = $api->create_fbm_labels( $order_number, $qty );
+                $msg = sprintf( __( '%d لیبل جدید برای سفارش #%s صادر شد.', 'woo-snappshop-connector' ), $qty, $order_number );
+                break;
+            case 'fbm_cancel':
+                $res = $api->cancel_fbm_order( $order_number, $reason_id, $unavail );
+                $msg = sprintf( __( 'سفارش FBM #%s لغو شد.', 'woo-snappshop-connector' ), $order_number );
+                break;
+            case 'normal_ready_to_ship':
+                $pickup_time  = isset( $_POST['pickup_time'] ) ? sanitize_text_field( wp_unslash( $_POST['pickup_time'] ) ) : '';
+                $vehicle_type = isset( $_POST['vehicle_type'] ) ? sanitize_key( wp_unslash( $_POST['vehicle_type'] ) ) : 'motorcycle';
+                $res          = $api->request_normal_ready_to_ship( $pickup_time, $vehicle_type );
+                $msg          = __( 'درخواست آماده ارسال (Ready to Ship) با موفقیت ثبت شد.', 'woo-snappshop-connector' );
+                break;
+            case 'normal_cancel_item':
+                $res = $api->cancel_normal_order_item( $package_item_id, $reason_id );
+                $msg = __( 'آیتم سفارش عادی با موفقیت لغو شد.', 'woo-snappshop-connector' );
+                break;
+            case 'sbs_approve':
+                $res = $api->approve_ship_by_seller_order( $order_number );
+                $msg = sprintf( __( 'سفارش ارسال فروشنده #%s تأیید شد.', 'woo-snappshop-connector' ), $order_number );
+                break;
+            case 'sbs_cancel':
+                $res = $api->cancel_ship_by_seller_order( $order_number, $reason_id, $unavail );
+                $msg = sprintf( __( 'سفارش ارسال فروشنده #%s لغو شد.', 'woo-snappshop-connector' ), $order_number );
+                break;
+            case 'sbs_heavy_approve':
+                $res = $api->approve_ship_by_seller_heavy_order( $order_number );
+                $msg = sprintf( __( 'سفارش کالای سنگین #%s تأیید شد.', 'woo-snappshop-connector' ), $order_number );
+                break;
+            case 'sbs_heavy_cancel':
+                $res = $api->cancel_ship_by_seller_heavy_order( $order_number, $reason_id, $unavail );
+                $msg = sprintf( __( 'عدم تأمین/لغو برای سفارش کالای سنگین #%s ثبت شد.', 'woo-snappshop-connector' ), $order_number );
+                break;
+            default:
+                wp_send_json_error( array( 'message' => __( 'عملیات درخواستی نامعتبر است.', 'woo-snappshop-connector' ) ) );
+                return;
+        }
+
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        wp_send_json_success( array(
+            'message' => $msg,
+            'result'  => isset( $res['data'] ) ? $res['data'] : $res,
+        ) );
     }
 
 }

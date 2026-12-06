@@ -51,9 +51,17 @@ function wsc_run_single_product_sync_job( $product_id ) {
 
     try {
         $mem2 = round( memory_get_usage() / 1048576, 1 );
-        error_log( "[WSC-DEBUG-JOB] BEFORE sync_product() | product_id={$product_id} | attempt={$attempt} | mem={$mem2}MB" );
+        $sync_mode = function_exists( 'get_transient' ) ? get_transient( 'wsc_sync_mode_' . $product_id ) : '';
+        if ( function_exists( 'delete_transient' ) ) {
+            delete_transient( 'wsc_sync_mode_' . $product_id );
+        }
+        error_log( "[WSC-DEBUG-JOB] BEFORE sync_product() | product_id={$product_id} | mode={$sync_mode} | attempt={$attempt} | mem={$mem2}MB" );
 
-        $result = $plugin->get_sync_coordinator()->sync_product( $product_id );
+        if ( $sync_mode === 'stock_only' ) {
+            $result = $plugin->get_sync_coordinator()->sync_stock_only_bulk( array( $product_id ) );
+        } else {
+            $result = $plugin->get_sync_coordinator()->sync_product( $product_id );
+        }
         $mem3 = round( memory_get_usage() / 1048576, 1 );
         error_log( "[WSC-DEBUG-JOB] AFTER sync_product() | product_id={$product_id} | mem={$mem3}MB" );
 

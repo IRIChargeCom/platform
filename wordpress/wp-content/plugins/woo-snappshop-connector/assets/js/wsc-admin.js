@@ -69,6 +69,36 @@ jQuery(document).ready(function($) {
         });
     });
 
+    // ========== فعال/غیرفعال کردن محصول روی هر پنل (Active-only) ==========
+    $(document).on('click', '.wsc-toggle-active-btn', function(e) {
+        e.preventDefault();
+        const $btn = $(this);
+        const snappId = $btn.data('snapp-id');
+        const vendorId = parseInt($btn.data('vendor-id'), 10) || 1;
+        const nextActive = parseInt($btn.data('next-active'), 10) === 1 ? 1 : 0;
+        if (!snappId) return;
+
+        const origText = $btn.text();
+        $btn.prop('disabled', true).text('...');
+        $.post(ajaxUrl, {
+            action: 'wsc_toggle_product_active',
+            nonce: nonce,
+            snapp_id: snappId,
+            vendor_account_id: vendorId,
+            active: nextActive
+        }, function(response) {
+            if (response && response.success) {
+                location.reload();
+            } else {
+                alert('خطا: ' + (response?.data?.message || 'خطا در تغییر وضعیت'));
+                $btn.prop('disabled', false).text(origText);
+            }
+        }).fail(function() {
+            alert('خطا در ارتباط با سرور');
+            $btn.prop('disabled', false).text(origText);
+        });
+    });
+
     // ========== Bulk Actions (یک handler واحد) ==========
     $('#doaction, #doaction2').on('click', function(e) {
         const $form = $(this).closest('form');
@@ -155,6 +185,42 @@ jQuery(document).ready(function($) {
                             return;
                         }
                     }
+                    if (response && response.success) {
+                        alert(response?.data?.message || 'عملیات با موفقیت انجام شد');
+                        location.reload();
+                    } else {
+                        alert('خطا: ' + (response?.data?.message || 'خطای سرور'));
+                    }
+                }).fail(function() {
+                    alert('خطا در ارتباط با سرور');
+                }).always(function() {
+                    $btn.prop('disabled', false).text('اعمال');
+                });
+            }
+        } else if (action === 'activate_selected' || action === 'deactivate_selected') {
+            e.preventDefault();
+            const productIds = [];
+            $('input[name="product_ids[]"]:checked').each(function() {
+                productIds.push($(this).val());
+            });
+            if (productIds.length === 0) {
+                alert('لطفاً حداقل یک محصول را انتخاب کنید.');
+                return;
+            }
+            const activeFlag = (action === 'activate_selected') ? 1 : 0;
+            const confirmMsg = activeFlag
+                ? 'آیا از فعال‌سازی ' + productIds.length + ' محصول در اسنپ اطمینان دارید؟'
+                : 'آیا از غیرفعال‌سازی ' + productIds.length + ' محصول در اسنپ اطمینان دارید؟';
+            if (confirm(confirmMsg)) {
+                const $btn = $(this);
+                $btn.prop('disabled', true).text('در حال اجرا...');
+                $.post(ajaxUrl, {
+                    action: 'wsc_toggle_product_active',
+                    product_ids: productIds,
+                    vendor_account_id: getSelectedVendorId(),
+                    active: activeFlag,
+                    nonce: nonce
+                }, function(response) {
                     if (response && response.success) {
                         alert(response?.data?.message || 'عملیات با موفقیت انجام شد');
                         location.reload();

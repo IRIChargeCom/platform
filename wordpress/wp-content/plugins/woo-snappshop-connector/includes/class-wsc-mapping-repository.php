@@ -203,6 +203,7 @@ class WSC_Mapping_Repository {
 
         $query = $wpdb->prepare(
             "SELECT IFNULL(vendor_account_id, 1) AS vendor_account_id, wc_variation_sku, snapp_shop_id, snapp_price, snapp_stock,
+                    vendor_product_info_id, snapp_active,
                     discount_enabled, special_price, special_price_stock,
                     special_price_start_at, special_price_end_at, discount_price_markup_percent,
                     discount_exception_approved, approved_effective_price, discount_base_price
@@ -225,8 +226,10 @@ class WSC_Mapping_Repository {
                 $map[ $sku ] = array();
             }
             $map[ $sku ][] = array(
-                'vendor_account_id' => isset( $row->vendor_account_id ) ? (int) $row->vendor_account_id : 1,
+                'vendor_account_id'             => isset( $row->vendor_account_id ) ? (int) $row->vendor_account_id : 1,
                 'snapp_shop_id'                 => $row->snapp_shop_id,
+                'vendor_product_info_id'        => isset( $row->vendor_product_info_id ) ? (string) $row->vendor_product_info_id : '',
+                'snapp_active'                  => isset( $row->snapp_active ) ? (int) $row->snapp_active : 1,
                 'snapp_price'                   => (int) $row->snapp_price,
                 'snapp_stock'                   => (int) $row->snapp_stock,
                 'discount_enabled'              => (int) $row->discount_enabled,
@@ -555,6 +558,73 @@ class WSC_Mapping_Repository {
             array( '%s' )
         );
         return ( $result !== false );
+    }
+
+    /**
+     * به‌روزرسانی فقط موجودی اسنپ (بدون دست زدن به قیمت یا تخفیف، همراه با سقف‌گذاری موجودی تخفیفی)
+     *
+     * @param string   $snapp_id
+     * @param int      $stock
+     * @param int|null $vendor_account_id
+     * @return bool
+     */
+    public function update_snapp_stock_only( $snapp_id, $stock, $vendor_account_id = null ) {
+        global $wpdb;
+        $snapp_id = trim( (string) $snapp_id );
+        if ( $snapp_id === '' ) {
+            return false;
+        }
+        $stock      = max( 0, (int) $stock );
+        $now        = current_time( 'mysql' );
+        $params     = array( $stock, $stock, $stock, $now, $snapp_id );
+        $vendor_sql = '';
+        if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 ) {
+            $vendor_sql = ' AND vendor_account_id = %d';
+            $params[]   = (int) $vendor_account_id;
+        }
+
+        $sql = $wpdb->prepare(
+            "UPDATE {$this->table_name}
+             SET snapp_stock = %d,
+                 special_price_stock = CASE WHEN special_price_stock > %d THEN %d ELSE special_price_stock END,
+                 last_synced = %s
+             WHERE snapp_shop_id = %s{$vendor_sql}",
+            $params
+        );
+        return $wpdb->query( $sql ) !== false;
+    }
+
+    /**
+     * به‌روزرسانی وضعیت فعال/غیرفعال محصول در جدول نگاشت (Active-only)
+     *
+     * @param string   $snapp_id
+     * @param bool|int $active
+     * @param int|null $vendor_account_id
+     * @return bool
+     */
+    public function update_snapp_active( $snapp_id, $active, $vendor_account_id = null ) {
+        global $wpdb;
+        $snapp_id = trim( (string) $snapp_id );
+        if ( $snapp_id === '' ) {
+            return false;
+        }
+        $where  = array( 'snapp_shop_id' => $snapp_id );
+        $format = array( '%s' );
+        if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 ) {
+            $where['vendor_account_id'] = (int) $vendor_account_id;
+            $format[]                   = '%d';
+        }
+        $res = $wpdb->update(
+            $this->table_name,
+            array(
+                'snapp_active' => ! empty( $active ) ? 1 : 0,
+                'last_synced'  => current_time( 'mysql' ),
+            ),
+            $where,
+            array( '%d', '%s' ),
+            $format
+        );
+        return $res !== false;
     }
 
     /**
@@ -1193,57 +1263,48 @@ class WSC_Mapping_Repository {
         $is_buy_box  = ! empty( $api_product['is_buy_box'] ) ? 1 : 0;
         $is_bl       = ! empty( $api_product['is_blacklist'] ) ? 1 : 0;
         $ref_price   = isset( $api_product['reference_price']['price'] ) ? max( 0, (int) $api_product['reference_price']['price'] ) : 0;
-        $active      = isset( $api_product['active'] ) ? ( $api_product['active'] ? 1 : 0 ) : 1;
+        $has_active  = array_key_exists( 'active', $api_product );
+        $active      = $has_active ? ( $api_product['active'] ? 1 : 0 ) : 1;
         $now         = current_time( 'mysql' );
 
-        if ( $buy_box === null ) {
-            $sql = $wpdb->prepare(
-                "UPDATE {$this->table_name}
-                 SET vendor_product_info_id = %s,
-                     parent_product_number = %s,
-                     product_number = %s,
-                     buy_box_price = NULL,
-                     is_buy_box = %d,
-                     is_blacklist = %d,
-                     reference_price = %d,
-                     snapp_active = %d,
-                     buy_box_updated_at = %s
-                 WHERE snapp_shop_id = %s",
-                $vpi,
-                $parent_no,
-                $prod_no,
-                $is_buy_box,
-                $is_bl,
-                $ref_price,
-                $active,
-                $now,
-                $snapp_id
-            );
-        } else {
-            $sql = $wpdb->prepare(
-                "UPDATE {$this->table_name}
-                 SET vendor_product_info_id = %s,
-                     parent_product_number = %s,
-                     product_number = %s,
-                     buy_box_price = %d,
-                     is_buy_box = %d,
-                     is_blacklist = %d,
-                     reference_price = %d,
-                     snapp_active = %d,
-                     buy_box_updated_at = %s
-                 WHERE snapp_shop_id = %s",
-                $vpi,
-                $parent_no,
-                $prod_no,
-                $buy_box,
-                $is_buy_box,
-                $is_bl,
-                $ref_price,
-                $active,
-                $now,
-                $snapp_id
-            );
+        $set_parts = array();
+        $params    = array();
+        if ( $vpi !== '' ) {
+            $set_parts[] = 'vendor_product_info_id = %s';
+            $params[]    = $vpi;
         }
+        if ( $parent_no !== '' ) {
+            $set_parts[] = 'parent_product_number = %s';
+            $params[]    = $parent_no;
+        }
+        if ( $prod_no !== '' ) {
+            $set_parts[] = 'product_number = %s';
+            $params[]    = $prod_no;
+        }
+        if ( $buy_box === null ) {
+            $set_parts[] = 'buy_box_price = NULL';
+        } else {
+            $set_parts[] = 'buy_box_price = %d';
+            $params[]    = $buy_box;
+        }
+        $set_parts[] = 'is_buy_box = %d';
+        $params[]    = $is_buy_box;
+        $set_parts[] = 'is_blacklist = %d';
+        $params[]    = $is_bl;
+        $set_parts[] = 'reference_price = %d';
+        $params[]    = $ref_price;
+        if ( $has_active ) {
+            $set_parts[] = 'snapp_active = %d';
+            $params[]    = $active;
+        }
+        $set_parts[] = 'buy_box_updated_at = %s';
+        $params[]    = $now;
+        $params[]    = $snapp_id;
+
+        $sql = $wpdb->prepare(
+            "UPDATE {$this->table_name} SET " . implode( ', ', $set_parts ) . " WHERE snapp_shop_id = %s",
+            $params
+        );
 
         $res = $wpdb->query( $sql );
         return ( $res !== false );
