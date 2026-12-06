@@ -87,9 +87,9 @@ class WSC_SKU_Migrator {
     }
 
     /**
-     * جستجوی متغیر هم‌سایز داخل محصول والد ووکامرس
+     * جستجوی متغیر هم‌سایز داخل محصول والد ووکامرس با رعایت دقیق پیشوند مدل و رنگ (مثلاً SHM-21-11- برای کرم)
      */
-    private function find_wc_sibling_by_size( $parent_id, $norm_size ) {
+    private function find_wc_sibling_by_size( $parent_id, $norm_size, $ref_sku = '' ) {
         global $wpdb;
         $parent_id = (int) $parent_id;
         if ( $parent_id <= 0 || $norm_size === '' ) {
@@ -109,18 +109,50 @@ class WSC_SKU_Migrator {
             )
         );
 
-        if ( ! is_array( $children ) ) {
+        if ( ! is_array( $children ) || empty( $children ) ) {
             return null;
         }
 
+        // استخراج پیشوند مدل+رنگ از SKU مرجع (همه بخش‌های قبل از آخرین خط تیره؛ مثل SHM-21-11 از SHM-21-11-41)
+        $ref_parts  = explode( '-', trim( (string) $ref_sku ) );
+        $ref_prefix = '';
+        if ( count( $ref_parts ) >= 2 ) {
+            array_pop( $ref_parts );
+            $ref_prefix = strtoupper( implode( '-', $ref_parts ) );
+        }
+
+        $same_prefix_match = null;
+        $distinct_prefixes = array();
+        $size_matches      = array();
+
         foreach ( $children as $ch ) {
-            $parts     = explode( '-', (string) $ch->sku );
-            $last_part = self::normalize_size( end( $parts ) );
-            if ( $last_part !== '' && $last_part === $norm_size ) {
-                return $ch;
+            $ch_parts  = explode( '-', trim( (string) $ch->sku ) );
+            $last_raw  = array_pop( $ch_parts );
+            $last_size = self::normalize_size( $last_raw );
+            $ch_prefix = strtoupper( implode( '-', $ch_parts ) );
+            if ( $ch_prefix !== '' ) {
+                $distinct_prefixes[ $ch_prefix ] = true;
+            }
+            if ( $last_size === '' || $last_size !== $norm_size ) {
+                continue;
+            }
+            $size_matches[] = $ch;
+            if ( $ref_prefix !== '' && $ch_prefix === $ref_prefix ) {
+                $same_prefix_match = $ch;
+                break;
             }
         }
-        return null;
+
+        if ( $same_prefix_match ) {
+            return $same_prefix_match;
+        }
+
+        // اگر محصول والد بیش از یک رنگ/پیشوند دارد و دقیقاً همان پیشوند رنگ پیدا نشد، رنگ اشتباه را پیشنهاد نده
+        if ( $ref_prefix !== '' && count( $distinct_prefixes ) > 1 ) {
+            return null;
+        }
+
+        return count( $size_matches ) === 1 ? $size_matches[0] : null;
     }
 
     /**
@@ -214,7 +246,7 @@ class WSC_SKU_Migrator {
                             }
                         }
                         foreach ( $parent_ids as $p_id => $ref_cand ) {
-                            $sib = $this->find_wc_sibling_by_size( $p_id, $norm_size );
+                            $sib = $this->find_wc_sibling_by_size( $p_id, $norm_size, (string) $ref_cand->wc_variation_sku );
                             if ( $sib ) {
                                 $source_row  = $ref_cand;
                                 $matched_row = (object) array(
