@@ -403,6 +403,48 @@ class WSC_Vendor_Repository {
     }
 
     /**
+     * تغییر پنل اصلی سیستم به یکی از پنل‌های موجود (بدون از دست رفتن نگاشت‌ها و سفارش‌های قبلی)
+     *
+     * @param int $vendor_account_id
+     * @return true|WP_Error
+     */
+    public function set_primary( $vendor_account_id ) {
+        global $wpdb;
+
+        $id  = (int) $vendor_account_id;
+        $row = $this->get_by_id( $id );
+        if ( ! $row ) {
+            return new WP_Error( 'vendor_not_found', __( 'پنل مورد نظر یافت نشد.', 'woo-snappshop-connector' ) );
+        }
+
+        $wpdb->query( "UPDATE {$this->table_name} SET is_primary = 0" );
+        $res = $wpdb->update(
+            $this->table_name,
+            array( 'is_primary' => 1, 'is_active' => 1 ),
+            array( 'id' => $id ),
+            array( '%d', '%d' ),
+            array( '%d' )
+        );
+        if ( $res === false ) {
+            return new WP_Error( 'db_update_failed', $wpdb->last_error ? $wpdb->last_error : __( 'خطا در تغییر پنل اصلی.', 'woo-snappshop-connector' ) );
+        }
+
+        $updated = $this->get_by_id( $id );
+        if ( $updated ) {
+            update_option( 'wsc_last_order_cursor', (string) $updated['last_order_cursor'] );
+            update_option( 'wsc_bb_cron_next_page', max( 1, (int) $updated['bb_cron_next_page'] ) );
+            if ( is_array( $updated['last_reprice_report'] ) ) {
+                update_option( 'wsc_last_reprice_report', $updated['last_reprice_report'] );
+            } else {
+                delete_option( 'wsc_last_reprice_report' );
+            }
+            $this->sync_primary_row_to_legacy_settings( $id );
+        }
+
+        return true;
+    }
+
+    /**
      * حذف یک پنل غیراصلی (همراه با پاکسازی نگاشت‌های همان پنل)
      *
      * @param int $vendor_account_id

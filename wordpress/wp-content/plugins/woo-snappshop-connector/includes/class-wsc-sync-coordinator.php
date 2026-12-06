@@ -493,6 +493,7 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
             $stock = max( 0, (int) ( $row['stock'] ?? 0 ) );
         }
 
+        $primary_vid = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
         foreach ( $rows_by_vendor as $vid => $mapping_by_id ) {
             $v_pct        = isset( $active_vendors[ $vid ]['default_price_percent'] ) ? (float) $active_vendors[ $vid ]['default_price_percent'] : 0.0;
             $v_manual_key = '_snappshop_manual_price_' . $vid;
@@ -500,7 +501,7 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
 
             if ( $v_manual > 0 ) {
                 $price = (int) round( $v_manual, -2 );
-            } elseif ( $manual_price > 0 ) {
+            } elseif ( (int) $vid === $primary_vid && $manual_price > 0 ) {
                 $price = (int) round( $manual_price, -2 );
             } elseif ( $v_pct > 0 ) {
                 $price = (int) round( $raw_price * ( 1 + ( $v_pct / 100 ) ), -2 );

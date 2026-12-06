@@ -175,8 +175,9 @@ class WSC_Products_List_Table extends WP_List_Table {
      */
     private function get_expected_vendor_base_price( $item, $vid ) {
         $vid        = max( 1, (int) $vid );
+        $primary_id = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
         $manual_val = get_post_meta( $item['ID'], '_snappshop_manual_price_' . $vid, true );
-        if ( ( empty( $manual_val ) || ! is_numeric( $manual_val ) || $manual_val <= 0 ) && $vid === 1 ) {
+        if ( ( empty( $manual_val ) || ! is_numeric( $manual_val ) || $manual_val <= 0 ) && $vid === $primary_id ) {
             $manual_val = get_post_meta( $item['ID'], '_snappshop_manual_price', true );
         }
         if ( ! empty( $manual_val ) && is_numeric( $manual_val ) && $manual_val > 0 ) {
@@ -397,8 +398,9 @@ class WSC_Products_List_Table extends WP_List_Table {
         
         $stock_subquery = "COALESCE((SELECT CAST(meta_value AS SIGNED) FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = '_stock' LIMIT 1), 0)";
         $price_subquery = "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = '_price' LIMIT 1), 0)";
-        $target_vid = $this->vendor_id > 0 ? $this->vendor_id : 1;
-        $manual_key = $target_vid === 1 ? '_snappshop_manual_price' : '_snappshop_manual_price_' . $target_vid;
+        $primary_id = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
+        $target_vid = $this->vendor_id > 0 ? $this->vendor_id : $primary_id;
+        $manual_key = $target_vid === $primary_id ? '_snappshop_manual_price' : '_snappshop_manual_price_' . $target_vid;
         $manual_price_subquery = $wpdb->prepare(
             "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s LIMIT 1), 0)",
             $manual_key

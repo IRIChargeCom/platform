@@ -70,6 +70,7 @@ class WSC_Ajax_Handlers {
         // Multi-Vendor Panels & Manual Fallback
         add_action( 'wp_ajax_wsc_vendor_save', array( $this, 'handle_vendor_save' ) );
         add_action( 'wp_ajax_wsc_vendor_delete', array( $this, 'handle_vendor_delete' ) );
+        add_action( 'wp_ajax_wsc_vendor_set_primary', array( $this, 'handle_vendor_set_primary' ) );
         add_action( 'wp_ajax_wsc_vendor_test', array( $this, 'handle_vendor_test' ) );
         add_action( 'wp_ajax_wsc_vendor_fetch_ids', array( $this, 'handle_vendor_fetch_ids' ) );
         add_action( 'wp_ajax_wsc_run_order_list_fallback_now', array( $this, 'handle_run_order_list_fallback_now' ) );
@@ -239,9 +240,10 @@ class WSC_Ajax_Handlers {
         global $wpdb;
         $table     = $wpdb->prefix . WSC_MAPPING_TABLE;
         $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
-        $target_vid = $vendor_id > 0 ? $vendor_id : 1;
+        $primary_id = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
+        $target_vid = $vendor_id > 0 ? $vendor_id : $primary_id;
         $v_row     = ( $vendor_id > 0 && class_exists( 'WSC_Vendor_Repository' ) ) ? ( new WSC_Vendor_Repository() )->get_by_id( $vendor_id ) : null;
-        $manual_key = $target_vid === 1 ? '_snappshop_manual_price' : '_snappshop_manual_price_' . $target_vid;
+        $manual_key = $target_vid === $primary_id ? '_snappshop_manual_price' : '_snappshop_manual_price_' . $target_vid;
 
         $stock_subquery = "COALESCE((SELECT CAST(meta_value AS SIGNED) FROM {$wpdb->postmeta} WHERE post_id = p.ID AND meta_key = '_stock' LIMIT 1), 0)";
         $price_subquery = "COALESCE((SELECT CAST(meta_value AS DECIMAL(10,2)) FROM {$wpdb->postmeta} WHERE post_id = p.ID AND meta_key = '_price' LIMIT 1), 0)";
@@ -486,10 +488,11 @@ class WSC_Ajax_Handlers {
      * @return array
      */
     private function live_check_and_update_products( $product_ids, $target_vendor_id = 0 ) {
-        $plugin       = WSC_Plugin::get_instance();
-        $mapping_repo = new WSC_Mapping_Repository();
-        $v_repo       = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
-        $target_vid   = (int) $target_vendor_id;
+        $plugin              = WSC_Plugin::get_instance();
+        $mapping_repo        = new WSC_Mapping_Repository();
+        $v_repo              = class_exists( 'WSC_Vendor_Repository' ) ? new WSC_Vendor_Repository() : null;
+        $target_vid          = (int) $target_vendor_id;
+        $default_primary_vid = $v_repo ? (int) $v_repo->get_default_vendor_id() : 1;
 
         $success_count = 0;
         $failed_count  = 0;
@@ -519,7 +522,7 @@ class WSC_Ajax_Handlers {
             $primary_stock   = null;
             $primary_price   = null;
             $primary_map_row = null;
-            $primary_vid     = 1;
+            $primary_vid     = $default_primary_vid;
 
             foreach ( $mappings as $m ) {
                 $snapp_id    = $m['snapp_shop_id'];
@@ -541,7 +544,7 @@ class WSC_Ajax_Handlers {
                 $ingested = $mapping_repo->ingest_api_product_item( $data, false, $map_vid );
                 if ( $ingested ) {
                     $item_success = true;
-                    if ( $primary_stock === null || $map_vid === $target_vid || $map_vid === 1 ) {
+                    if ( $primary_stock === null || ( $target_vid > 0 && $map_vid === $target_vid ) || $map_vid === $default_primary_vid ) {
                         $primary_stock   = $ingested['stock'];
                         $primary_price   = $ingested['price'];
                         $primary_map_row = $mapping_repo->get_by_snapp_id( $snapp_id );
@@ -569,7 +572,7 @@ class WSC_Ajax_Handlers {
                 }
 
                 $product->set_stock_quantity( $primary_stock );
-                if ( $woo_price > 0 && ( $target_vid === 0 || $primary_vid === 1 ) ) {
+                if ( $woo_price > 0 && ( $target_vid === 0 || $primary_vid === $default_primary_vid ) ) {
                     $product->set_regular_price( $woo_price );
                     $product->set_price( $woo_price );
                 }
@@ -1649,6 +1652,25 @@ class WSC_Ajax_Handlers {
 
         wp_send_json_success( array(
             'message' => __( 'پنل و نگاشت‌های مرتبط با آن با موفقیت حذف شدند.', 'woo-snappshop-connector' ),
+        ) );
+    }
+
+    /**
+     * تغییر پنل اصلی سیستم به یکی از پنل‌های دیگر
+     */
+    public function handle_vendor_set_primary() {
+        $this->check_permission_and_nonce();
+
+        $vendor_id = isset( $_POST['vendor_account_id'] ) ? (int) $_POST['vendor_account_id'] : 0;
+        $repo      = new WSC_Vendor_Repository();
+        $res       = $repo->set_primary( $vendor_id );
+
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+        }
+
+        wp_send_json_success( array(
+            'message' => __( 'پنل اصلی با موفقیت تغییر کرد و پنل قبلی به پنل فرعی تبدیل شد.', 'woo-snappshop-connector' ),
         ) );
     }
 

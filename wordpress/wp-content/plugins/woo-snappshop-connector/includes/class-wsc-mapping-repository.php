@@ -802,7 +802,8 @@ class WSC_Mapping_Repository {
             if ( $manual_price_v > 0 ) {
                 return (int) round( $manual_price_v, -2 );
             }
-            if ( $manual_price > 0 ) {
+            $primary_vid = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
+            if ( $vid === $primary_vid && $manual_price > 0 ) {
                 return (int) round( $manual_price, -2 );
             }
             if ( $raw_price > 0 ) {
@@ -1909,7 +1910,8 @@ class WSC_Mapping_Repository {
 
         if ( $wc_product_id > 0 && isset( $product['buy_box'] ) && $product['buy_box'] !== null && (int) $product['buy_box'] > 0 && function_exists( 'update_post_meta' ) ) {
             update_post_meta( $wc_product_id, '_competitor_lowest_price_' . $vendor_id, (int) $product['buy_box'] );
-            if ( $vendor_id === 1 ) {
+            $primary_id = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
+            if ( $vendor_id === $primary_id ) {
                 update_post_meta( $wc_product_id, '_competitor_lowest_price', (int) $product['buy_box'] );
             }
         }

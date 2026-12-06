@@ -556,6 +556,7 @@ class WSC_Admin_Menus {
 											'anti_self_compete'        => $v['anti_self_compete'] ? 1 : 0,
 										) ) ); ?>"><?php _e( '✏️ ویرایش', 'woo-snappshop-connector' ); ?></button>
 									<?php if ( empty( $v['is_primary'] ) ) : ?>
+										<button type="button" class="button button-small wsc-v-primary-btn" data-id="<?php echo (int) $v['id']; ?>" style="color:#0369a1;border-color:#7dd3fc;"><?php _e( '⭐ انتخاب به‌عنوان اصلی', 'woo-snappshop-connector' ); ?></button>
 										<button type="button" class="button button-small wsc-v-delete-btn" data-id="<?php echo (int) $v['id']; ?>" style="color:#b91c1c;border-color:#fca5a5;"><?php _e( '🗑️ حذف', 'woo-snappshop-connector' ); ?></button>
 									<?php endif; ?>
 								</td>
@@ -692,6 +693,15 @@ class WSC_Admin_Menus {
 				$msg.css('color', '#334155').text('در حال ثبت صف دریافت محصولات پنل #' + id + '...');
 				$.post(ajaxUrl, { action: 'wsc_vendor_fetch_ids', nonce: nonce, vendor_account_id: id }, function(r){
 					$msg.css('color', r && r.success ? '#15803d' : '#b91c1c').text(r && r.data ? r.data.message : 'خطا');
+				});
+			});
+
+			$('.wsc-v-primary-btn').on('click', function(){
+				var id = $(this).data('id');
+				if (!confirm('این پنل به عنوان پنل اصلی انتخاب شود و پنل قبلی به فرعی تبدیل گردد؟ (سفارش‌ها و نگاشت‌های قبلی حفظ می‌شوند)')) return;
+				$.post(ajaxUrl, { action: 'wsc_vendor_set_primary', nonce: nonce, vendor_account_id: id }, function(r){
+					$('#wsc-vendor-msg').css('color', r && r.success ? '#15803d' : '#b91c1c').text(r && r.data ? r.data.message : 'خطا');
+					if (r && r.success) { setTimeout(function(){ location.reload(); }, 800); }
 				});
 			});
 

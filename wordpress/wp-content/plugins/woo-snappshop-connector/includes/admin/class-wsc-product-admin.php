@@ -121,11 +121,12 @@ class WSC_Product_Admin {
 		if ( ! class_exists( 'WSC_Vendor_Repository' ) ) {
 			return array();
 		}
-		$repo    = new WSC_Vendor_Repository();
-		$vendors = $repo->get_all( true );
-		$extra   = array();
+		$repo       = new WSC_Vendor_Repository();
+		$primary_id = (int) $repo->get_default_vendor_id();
+		$vendors    = $repo->get_all( true );
+		$extra      = array();
 		foreach ( $vendors as $v ) {
-			if ( (int) $v['id'] !== 1 ) {
+			if ( (int) $v['id'] !== $primary_id ) {
 				$extra[] = $v;
 			}
 		}

@@ -144,7 +144,8 @@ class WSC_CSV_Import_Page {
 			
 			if ( $product_id > 0 ) {
 				// ذخیره قیمت بای باکس به عنوان متادیتا (با تفکیک پنل برای پنل‌های فرعی)
-				$meta_key = ( $target_vid === 1 ) ? '_competitor_lowest_price' : '_competitor_lowest_price_' . $target_vid;
+				$primary_id = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
+				$meta_key = ( $target_vid === $primary_id ) ? '_competitor_lowest_price' : '_competitor_lowest_price_' . $target_vid;
 				update_post_meta( $product_id, $meta_key, (int) $lowest_price );
 				$updated_rows++;
 			} else {
