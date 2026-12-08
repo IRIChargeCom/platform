@@ -1304,7 +1304,7 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
 <script>
 const CAN_VIEW_PRICES = <?= json_encode($can_view_prices) ?>;
 let currentLoadedBatch = null;
-let currentActivePanelId = 'panel_default';
+let currentActivePanelId = 'all';
 let allPanelsCache = [];
 let allExpressOrdersCache = [];
 
@@ -1416,20 +1416,49 @@ function checkTokenStatus() {
             const mobileActiveNameSpan = document.getElementById('mobile-current-active-panel-name');
             const mobilePanelsListDiv = document.getElementById('mobile-panels-list-items');
 
-            if (data.active_panel) {
-                currentActivePanelId = data.active_panel;
-            }
             if (data.panels && Array.isArray(data.panels)) {
                 allPanelsCache = data.panels;
             }
 
+            // در صورت ورود اولیه ('all') حالت نمایش یکپارچه تمام پنل‌ها حفظ می‌شود
+            if (currentActivePanelId !== 'all') {
+                const exists = allPanelsCache.some(p => p.id === currentActivePanelId);
+                if (!exists) {
+                    currentActivePanelId = 'all';
+                }
+            }
+
             // به‌روزرسانی دراپ‌داون پنل‌ها
-            const displayLabel = data.panel_label ? `${data.panel_label} (${data.seller_code || ''})` : 'پنل اسنپ اصلی';
-            if (activeNameSpan) activeNameSpan.innerText = displayLabel;
-            if (mobileActiveNameSpan) mobileActiveNameSpan.innerText = data.panel_label || 'پنل اسنپ اصلی';
+            if (currentActivePanelId === 'all') {
+                const names = allPanelsCache.map(p => p.panel_label || p.seller_code).filter(Boolean);
+                const unifiedTitle = names.length > 0 ? `همه پنل‌ها (${names.join(' + ')})` : 'همه پنل‌ها';
+                if (activeNameSpan) activeNameSpan.innerText = unifiedTitle;
+                if (mobileActiveNameSpan) mobileActiveNameSpan.innerText = 'همه پنل‌ها';
+            } else {
+                const selectedPanel = allPanelsCache.find(p => p.id === currentActivePanelId);
+                const pLabel = selectedPanel ? selectedPanel.panel_label : (data.panel_label || 'پنل اسنپ اصلی');
+                const pCode = selectedPanel ? selectedPanel.seller_code : (data.seller_code || '');
+                if (activeNameSpan) activeNameSpan.innerText = pCode ? `${pLabel} (${pCode})` : pLabel;
+                if (mobileActiveNameSpan) mobileActiveNameSpan.innerText = pLabel;
+            }
 
             const renderPanelsListHtml = () => {
-                let html = '';
+                const isAllActive = (currentActivePanelId === 'all');
+                let html = `
+                    <li>
+                        <div class="dropdown-item d-flex align-items-center justify-content-between py-2 rounded-2 ${isAllActive ? 'bg-success-subtle text-success fw-bold' : ''}" style="cursor: pointer;" onclick="switchActivePanel('all')">
+                            <div class="d-flex align-items-center gap-2 flex-grow-1">
+                                <i class="bi ${isAllActive ? 'bi-check-circle-fill text-success' : 'bi-grid-fill text-primary'}"></i>
+                                <div>
+                                    <div class="small">همه پنل‌ها (نمای یکپارچه)</div>
+                                    <div class="text-muted" style="font-size: 11px;">نمایش هم‌زمان سفارش‌های تمام فروشگاه‌ها</div>
+                                </div>
+                            </div>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 small">${allPanelsCache.length}</span>
+                        </div>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                `;
                 allPanelsCache.forEach(p => {
                     const isActive = p.id === currentActivePanelId;
                     const syncTag = p.managed_by === 'wsc_vendors' ? 'همگام ووکامرس' : 'محلی / مستقل';
@@ -1468,18 +1497,26 @@ function checkTokenStatus() {
 
             // وضعیت پنل فعال در Header Badge
             const isStandalone = (data.source === 'standalone_json');
-            if (data.status === 'active') {
-                const modeTitle = isStandalone ? 'API مستقل متصل' : 'API اتوماسیون متصل';
-                const badgeHtml = `<i class="bi bi-check-circle-fill text-success"></i><span>${modeTitle} (${escapeHtml(data.seller_code || '')})</span>`;
+            const activeTargetObj = (currentActivePanelId === 'all')
+                ? null
+                : allPanelsCache.find(p => p.id === currentActivePanelId);
+            const activeStatus = activeTargetObj ? activeTargetObj.status : (allPanelsCache.some(p => p.status === 'active') ? 'active' : data.status);
+            const activeCodeLabel = activeTargetObj ? activeTargetObj.seller_code : `${allPanelsCache.filter(p => p.status === 'active').length} فروشگاه`;
+
+            if (activeStatus === 'active') {
+                const modeTitle = (currentActivePanelId === 'all')
+                    ? 'همه پنل‌ها متصل'
+                    : (isStandalone ? 'API مستقل متصل' : 'API اتوماسیون متصل');
+                const badgeHtml = `<i class="bi bi-check-circle-fill text-success"></i><span>${modeTitle} (${escapeHtml(activeCodeLabel)})</span>`;
                 if (badge) {
                     badge.className = 'badge bg-white text-success py-2 px-3 rounded-pill d-flex align-items-center gap-2 shadow-sm border border-success-subtle';
                     badge.innerHTML = badgeHtml;
                 }
                 if (mobileBadge) {
                     mobileBadge.className = 'badge bg-white text-success py-1 px-2 rounded-pill d-flex align-items-center gap-1 shadow-sm border border-success-subtle';
-                    mobileBadge.innerHTML = `<i class="bi bi-check-circle-fill text-success"></i><span>API متصل</span>`;
+                    mobileBadge.innerHTML = `<i class="bi bi-check-circle-fill text-success"></i><span>${currentActivePanelId === 'all' ? 'همه پنل‌ها' : 'API متصل'}</span>`;
                 }
-            } else if (data.status === 'expired') {
+            } else if (activeStatus === 'expired') {
                 const badgeHtml = `<i class="bi bi-exclamation-triangle-fill text-danger"></i><span>توکن API منقضی شده!</span>`;
                 if (badge) {
                     badge.className = 'badge bg-white text-danger py-2 px-3 rounded-pill d-flex align-items-center gap-2 shadow-sm border border-danger-subtle';
@@ -1530,7 +1567,11 @@ function openNewApiPanelModal() {
 }
 
 function openApiPanelModal(panelId) {
-    const p = (allPanelsCache || []).find(item => item.id === panelId);
+    let targetId = panelId;
+    if ((!targetId || targetId === 'all') && allPanelsCache && allPanelsCache.length > 0) {
+        targetId = allPanelsCache[0].id;
+    }
+    const p = (allPanelsCache || []).find(item => item.id === targetId);
     if (!p) {
         openNewApiPanelModal();
         return;
@@ -1659,7 +1700,7 @@ function switchActivePanel(panelId) {
  * استعلام و جستجوی سفارش
  */
 // پشتیبانی از هر دو نسخه دسکتاپ و موبایل به صورت همگام
-function searchOrder(e, source = 'desktop', explicitQuery = null) {
+function searchOrder(e, source = 'desktop', explicitQuery = null, explicitPanelId = null) {
     if (e) e.preventDefault();
 
     let query = explicitQuery;
@@ -1710,7 +1751,8 @@ function searchOrder(e, source = 'desktop', explicitQuery = null) {
     if (mobFeedback) mobFeedback.innerHTML = '';
     if (mobBtn) mobBtn.disabled = true;
 
-    fetch(`snapp_action.php?action=search_batch&query=${encodeURIComponent(query)}&panel_id=${encodeURIComponent(currentActivePanelId)}`)
+    const targetPanelForSearch = explicitPanelId || currentActivePanelId;
+    fetch(`snapp_action.php?action=search_batch&query=${encodeURIComponent(query)}&panel_id=${encodeURIComponent(targetPanelForSearch)}`)
         .then(res => res.json())
         .then(res => {
             if (btn) btn.disabled = false;
@@ -1816,14 +1858,19 @@ function renderOrderDetails(data, query) {
         bikerName: bikerName,
         bikerPhone: bikerPhone,
         itemsSummary: itemsSummaryList.join(' | '),
-        isDelivered: isAlreadyDelivered
+        isDelivered: isAlreadyDelivered,
+        panelId: batchData._panel_id || (currentActivePanelId !== 'all' ? currentActivePanelId : ''),
+        panelLabel: batchData._panel_label || ''
     };
 
     // به‌روزرسانی متن‌ها در دسکتاپ
     const deskOrderNum = document.getElementById('detail-order-number');
     const deskCustName = document.getElementById('detail-customer-name');
     const deskBatchToken = document.getElementById('batch-token-display');
-    if (deskOrderNum) deskOrderNum.innerText = orderNumber;
+    const panelTagHtml = batchData._panel_label
+        ? ` <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" style="font-size: 0.72rem;"><i class="bi bi-shop"></i> ${escapeHtml(batchData._panel_label)}</span>`
+        : '';
+    if (deskOrderNum) deskOrderNum.innerHTML = escapeHtml(orderNumber) + panelTagHtml;
     if (deskCustName) deskCustName.innerText = customerName;
     if (deskBatchToken) deskBatchToken.innerText = batchToken ? `شناسه مرسوله: ${batchToken}` : `کد رهگیری: ${trackingId || orderNumber}`;
 
@@ -1832,7 +1879,7 @@ function renderOrderDetails(data, query) {
     const mobCustName = document.getElementById('mobile-detail-customer-name');
     const mobBatchToken = document.getElementById('mobile-batch-token-display');
     const mobBikerInfo = document.getElementById('mobile-detail-biker-info');
-    if (mobOrderNum) mobOrderNum.innerText = orderNumber;
+    if (mobOrderNum) mobOrderNum.innerHTML = escapeHtml(orderNumber) + panelTagHtml;
     if (mobCustName) mobCustName.innerText = customerName;
     if (mobBatchToken) mobBatchToken.innerText = batchToken ? `شناسه: ${batchToken}` : `رهگیری: ${trackingId || orderNumber}`;
     if (mobBikerInfo) {
@@ -2076,7 +2123,7 @@ function renderOrderDetails(data, query) {
                     <p class="small mb-2">پس از بررسی اقلام، سفارش را تایید کنید تا پیک اسنپ‌شاپ اختصاص داده شود.</p>
                     ${slotsHtml}
                     <button type="button" id="${btnId}" class="btn btn-warning fw-bold w-100 rounded-3 d-flex align-items-center justify-content-center gap-2"
-                            onclick="approveExpressOrder('${escapeHtml(orderNumber)}', '${selectId}', this)">
+                            onclick="approveExpressOrder('${escapeHtml(orderNumber)}', '${selectId}', this, '${escapeHtml(batchData._panel_id || '')}')">
                         <i class="bi bi-check2-circle"></i>
                         <span>تایید سفارش و درخواست پیک</span>
                     </button>
@@ -2264,8 +2311,11 @@ function submitDeliveryCode(e, isMobile = false) {
     formData.append('biker_phone', currentLoadedBatch.bikerPhone);
     formData.append('total_price', currentLoadedBatch.totalPrice);
     formData.append('items_summary', currentLoadedBatch.itemsSummary);
+    const resolvedPanelId = (currentLoadedBatch.panelId && currentLoadedBatch.panelId !== 'all')
+        ? currentLoadedBatch.panelId
+        : (currentActivePanelId !== 'all' ? currentActivePanelId : '');
     formData.append('notes', notes);
-    formData.append('panel_id', currentActivePanelId);
+    formData.append('panel_id', resolvedPanelId);
 
     fetch('snapp_action.php?action=verify_pickup', {
         method: 'POST',
@@ -2398,7 +2448,7 @@ function setExpressStatusFilter(statusKey) {
 /**
  * تایید سفارش اکسپرس و درخواست پیک از طریق API اتوماسیون
  */
-function approveExpressOrder(orderNumber, pickupSelectId = null, btnEl = null) {
+function approveExpressOrder(orderNumber, pickupSelectId = null, btnEl = null, explicitPanelId = null) {
     if (!orderNumber) return;
     let pickupTime = '';
     if (pickupSelectId) {
@@ -2412,10 +2462,14 @@ function approveExpressOrder(orderNumber, pickupSelectId = null, btnEl = null) {
         btnEl.innerHTML = '<span class="spinner-border spinner-border-sm"></span> در حال تایید...';
     }
 
+    const targetPanelId = explicitPanelId
+        || (currentLoadedBatch && String(currentLoadedBatch.orderNumber) === String(orderNumber) ? currentLoadedBatch.panelId : '')
+        || (currentActivePanelId !== 'all' ? currentActivePanelId : '');
+
     const formData = new FormData();
     formData.append('order_number', orderNumber);
     if (pickupTime) formData.append('pickup_time', pickupTime);
-    formData.append('panel_id', currentActivePanelId);
+    if (targetPanelId) formData.append('panel_id', targetPanelId);
 
     fetch('snapp_action.php?action=approve_express_order', {
         method: 'POST',
@@ -2432,7 +2486,7 @@ function approveExpressOrder(orderNumber, pickupSelectId = null, btnEl = null) {
             alert('✅ ' + (res.message || 'سفارش تایید و پیک درخواست شد.'));
             loadExpressOrdersList();
             if (currentLoadedBatch && String(currentLoadedBatch.orderNumber) === String(orderNumber)) {
-                searchOrder(null, 'desktop', orderNumber);
+                searchOrder(null, 'desktop', orderNumber, targetPanelId || null);
             }
         } else {
             alert('❌ ' + (res.message || 'خطا در تایید سفارش.'));
@@ -2559,6 +2613,14 @@ function loadExpressOrdersList() {
                 }
 
                 const deliveryTime = order.created_at ? order.created_at.substring(0, 16) : '-';
+                const orderPanelId = order._panel_id || '';
+                const orderPanelLabel = order._panel_label || '';
+                const storeBadgeHtml = orderPanelLabel
+                    ? `<div class="mt-1"><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.7rem;"><i class="bi bi-shop"></i> ${escapeHtml(orderPanelLabel)}</span></div>`
+                    : '';
+                const storeBadgeInline = orderPanelLabel
+                    ? `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" style="font-size: 0.68rem;"><i class="bi bi-shop"></i> ${escapeHtml(orderPanelLabel)}</span>`
+                    : '';
                 const savedPhone = order.saved_customer_phone || '';
                 const hasCrm = Boolean(order.saved_crm_registered || savedPhone || order.saved_address_area);
                 const crmBtnClass = hasCrm ? 'btn-outline-primary' : 'btn-outline-warning text-dark';
@@ -2570,7 +2632,7 @@ function loadExpressOrdersList() {
                 if (tbody) {
                     const approveBtnDesk = isPendingApproval
                         ? `<button type="button" class="btn btn-sm btn-warning rounded-pill px-3 fw-bold"
-                                   onclick="approveExpressOrder('${orderNum}', null, this)"
+                                   onclick="approveExpressOrder('${orderNum}', null, this, '${escapeHtml(orderPanelId)}')"
                                    title="تایید سفارش و درخواست پیک">
                                <i class="bi bi-check2-circle"></i> تایید و درخواست پیک
                            </button>`
@@ -2578,7 +2640,7 @@ function loadExpressOrdersList() {
                     tbody.innerHTML += `
                         <tr>
                             <td class="text-muted small">${index + 1}</td>
-                            <td class="fw-bold text-primary font-monospace">${orderNum}</td>
+                            <td class="fw-bold text-primary font-monospace">${orderNum}${storeBadgeHtml}</td>
                             <td class="fw-bold text-dark font-monospace"><span class="badge bg-light text-dark border">${trackingId}</span></td>
                             <td>${customerName}</td>
                             <td>${bikerText}</td>
@@ -2589,7 +2651,7 @@ function loadExpressOrdersList() {
                                 <div class="d-flex flex-wrap justify-content-center gap-1">
                                     ${approveBtnDesk}
                                     <button class="btn btn-sm ${isDelivered ? 'btn-outline-secondary' : 'btn-success'} rounded-pill px-3" 
-                                            onclick="selectOrderForDelivery('${orderNum}')">
+                                            onclick="selectOrderForDelivery('${orderNum}', '${escapeHtml(orderPanelId)}')">
                                         <i class="bi ${isDelivered ? 'bi-eye' : 'bi-box-seam'}"></i>
                                         ${isDelivered ? 'مشاهده اقلام' : 'ثبت تحویل پیک'}
                                     </button>
@@ -2609,7 +2671,7 @@ function loadExpressOrdersList() {
                 if (mobContainer) {
                     const approveBtnMob = isPendingApproval
                         ? `<button type="button" class="btn btn-sm btn-warning w-100 py-2 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-1"
-                                   onclick="approveExpressOrder('${orderNum}', null, this)">
+                                   onclick="approveExpressOrder('${orderNum}', null, this, '${escapeHtml(orderPanelId)}')">
                                <i class="bi bi-check2-circle"></i>
                                <span>تایید و درخواست پیک</span>
                            </button>`
@@ -2620,6 +2682,7 @@ function loadExpressOrdersList() {
                                 <div>
                                     <span class="fw-bold text-primary font-monospace" style="font-size: 0.95rem;">${orderNum}</span>
                                     <span class="badge bg-light text-dark border font-monospace ms-1" style="font-size: 0.7rem;">${trackingId}</span>
+                                    ${storeBadgeInline}
                                 </div>
                                 <div>
                                     ${mobStatusBadge}
@@ -2644,7 +2707,7 @@ function loadExpressOrdersList() {
                                 <div class="d-flex flex-column gap-2">
                                     ${approveBtnMob}
                                     <button class="btn btn-sm ${isDelivered ? 'btn-outline-secondary' : 'btn-success'} w-100 py-2 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-1"
-                                            onclick="selectOrderForDelivery('${orderNum}')">
+                                            onclick="selectOrderForDelivery('${orderNum}', '${escapeHtml(orderPanelId)}')">
                                         <i class="bi ${isDelivered ? 'bi-eye' : 'bi-box-seam'}"></i>
                                         <span>${isDelivered ? 'مشاهده جزئیات سفارش' : 'تحویل به پیک'}</span>
                                     </button>
@@ -2701,7 +2764,7 @@ function filterMobileExpressCards() {
  * انتخاب مستقیم سفارش از جدول جهت تحویل به پیک
  */
 // پشتیبانی از انتخاب مستقیم در نسخه موبایل (کارت‌ها) و دسکتاپ (جدول)
-function selectOrderForDelivery(orderNumber) {
+function selectOrderForDelivery(orderNumber, panelId = null) {
     const deskInput = document.getElementById('order-query-input');
     const mobInput = document.getElementById('mobile-order-query-input');
     if (deskInput) deskInput.value = orderNumber;
@@ -2710,7 +2773,7 @@ function selectOrderForDelivery(orderNumber) {
     // سوئیچ به تب تحویل سریع در نمای موبایل
     switchMobileTab('handover');
 
-    searchOrder(null, 'desktop', orderNumber);
+    searchOrder(null, 'desktop', orderNumber, panelId || null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -3080,7 +3143,7 @@ function buildExpressOrderMeta(order) {
         biker_phone: bikerPhone,
         total_price: order.total_price || 0,
         items_summary: itemsList.join(' | '),
-        panel_id: currentActivePanelId || ''
+        panel_id: order._panel_id || (currentActivePanelId !== 'all' ? currentActivePanelId : '')
     };
 }
 
@@ -3319,7 +3382,7 @@ function saveDeliveredOrderCustomer(isMobile = false) {
     formData.append('biker_phone', currentLoadedBatch.bikerPhone || '');
     formData.append('total_price', currentLoadedBatch.totalPrice || 0);
     formData.append('items_summary', currentLoadedBatch.itemsSummary || '');
-    formData.append('panel_id', currentActivePanelId || '');
+    formData.append('panel_id', (currentLoadedBatch.panelId && currentLoadedBatch.panelId !== 'all') ? currentLoadedBatch.panelId : (currentActivePanelId !== 'all' ? currentActivePanelId : ''));
 
     fetch('snapp_action.php?action=update_customer', {
         method: 'POST',

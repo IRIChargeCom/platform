@@ -279,11 +279,11 @@ switch ($action) {
         ]);
         break;
 
-    // تغییر پنل فعال
+    // تغییر پنل فعال (پشتیبانی از حالت 'all' برای نمایش یکپارچه تمام پنل‌ها)
     case 'set_active_panel':
         $targetPanelId = trim($_POST['panel_id'] ?? $_GET['panel_id'] ?? '');
         $full = get_snapp_full_config();
-        if (isset($full['panels'][$targetPanelId])) {
+        if ($targetPanelId === 'all' || isset($full['panels'][$targetPanelId])) {
             save_snapp_json_data($full['panels'], $targetPanelId);
             echo json_encode(['success' => true, 'message' => 'پنل فعال تغییر یافت.', 'active_panel' => $targetPanelId]);
         } else {
@@ -390,77 +390,112 @@ switch ($action) {
         echo json_encode(['success' => true, 'message' => 'پنل مستقل با موفقیت حذف شد.']);
         break;
 
-    // استعلام و جستجوی سفارش اکسپرس از API اتوماسیون (بر اساس شماره سفارش یا کد رهگیری)
+    // استعلام و جستجوی سفارش اکسپرس از API اتوماسیون (پشتیبانی از یک پنل یا جستجو بین تمام پنل‌ها)
     case 'search_batch':
         $query = trim($_POST['query'] ?? $_GET['query'] ?? '');
         $panelId = trim($_POST['panel_id'] ?? $_GET['panel_id'] ?? '');
-        $config = get_snapp_config($panelId ?: null);
-        $sellerCode = $config['seller_code'] ?? 'DoG2mo';
 
         if (empty($query)) {
             echo json_encode(['success' => false, 'message' => 'شماره سفارش یا کد رهگیری الزامی است.']);
             exit();
         }
 
-        // مرحله ۱: استعلام مستقیم جزئیات سفارش اکسپرس از API اتوماسیون با order_number
-        $detailPath = "vendors/{$sellerCode}/orders/express/" . urlencode($query);
-        $result = snapp_http_request('GET', $detailPath, null, $panelId);
+        $full = get_snapp_full_config();
+        $targetPanels = [];
+        if ($panelId !== '' && $panelId !== 'all' && isset($full['panels'][$panelId])) {
+            $targetPanels[$panelId] = $full['panels'][$panelId];
+        } else {
+            foreach ($full['panels'] as $pId => $pCfg) {
+                if (!empty($pCfg['token'])) {
+                    $targetPanels[$pId] = $pCfg;
+                }
+            }
+        }
 
-        if ($result['status'] === 401) {
+        if (empty($targetPanels)) {
             echo json_encode([
                 'success' => false,
                 'is_unauthorized' => true,
-                'message' => 'توکن API اتوماسیون نامعتبر یا منقضی شده است. لطفاً تنظیمات پنل را در ووکامرس بررسی کنید.'
+                'message' => 'هیچ پنل فعالی با توکن معتبر یافت نشد.'
             ]);
             exit();
         }
 
         $batchData = null;
-        if ($result['success'] && !empty($result['data']['data']) && is_array($result['data']['data'])) {
-            $batchData = $result['data']['data'];
+        $lastResult = null;
+        $unauthorizedCount = 0;
+
+        // مرحله ۱: استعلام مستقیم جزئیات با order_number در پنل(های) هدف
+        foreach ($targetPanels as $pId => $pCfg) {
+            $pSellerCode = $pCfg['seller_code'] ?? 'DoG2mo';
+            $detailPath = "vendors/{$pSellerCode}/orders/express/" . urlencode($query);
+            $result = snapp_http_request('GET', $detailPath, null, $pId);
+            $lastResult = $result;
+
+            if ($result['status'] === 401) {
+                $unauthorizedCount++;
+                continue;
+            }
+            if ($result['success'] && !empty($result['data']['data']) && is_array($result['data']['data'])) {
+                $batchData = $result['data']['data'];
+                $batchData['_panel_id'] = $pId;
+                $batchData['_panel_label'] = $pCfg['panel_label'] ?? $pSellerCode;
+                $batchData['_seller_code'] = $pSellerCode;
+                break;
+            }
         }
 
-        // مرحله ۲: اگر کاربر کد رهگیری (tracking_id) اسکن کرده باشد، در صفحات لیست سفارش‌های اکسپرس جستجو و سپس جزئیات کامل را می‌گیریم
+        // مرحله ۲: اگر کاربر کد رهگیری (tracking_id) اسکن کرده باشد، جستجو در لیست سفارش‌های اکسپرس
         if (empty($batchData)) {
-            for ($pageNum = 1; $pageNum <= 3; $pageNum++) {
-                $listRes = snapp_http_request('GET', "vendors/{$sellerCode}/orders/express?page={$pageNum}&per_page=50", null, $panelId);
-                if ($listRes['status'] === 401) {
-                    echo json_encode([
-                        'success' => false,
-                        'is_unauthorized' => true,
-                        'message' => 'توکن API اتوماسیون نامعتبر است.'
-                    ]);
-                    exit();
-                }
-                $listData = $listRes['data']['data'] ?? [];
-                if (empty($listData)) break;
-
-                foreach ($listData as $order) {
-                    $orderNum = (string)($order['order_number'] ?? '');
-                    $trackingId = (string)($order['tracking_id'] ?? '');
-                    if ($orderNum === $query || $trackingId === $query) {
-                        if ($orderNum !== '') {
-                            $fullDetail = snapp_http_request('GET', "vendors/{$sellerCode}/orders/express/" . urlencode($orderNum), null, $panelId);
-                            $batchData = ($fullDetail['success'] && !empty($fullDetail['data']['data']))
-                                ? $fullDetail['data']['data']
-                                : $order;
-                        } else {
-                            $batchData = $order;
-                        }
-                        break 2;
+            foreach ($targetPanels as $pId => $pCfg) {
+                $pSellerCode = $pCfg['seller_code'] ?? 'DoG2mo';
+                for ($pageNum = 1; $pageNum <= 2; $pageNum++) {
+                    $listRes = snapp_http_request('GET', "vendors/{$pSellerCode}/orders/express?page={$pageNum}&per_page=50", null, $pId);
+                    if ($listRes['status'] === 401) {
+                        $unauthorizedCount++;
+                        break;
                     }
-                }
+                    $listData = $listRes['data']['data'] ?? [];
+                    if (empty($listData)) break;
 
-                $hasNext = !empty($listRes['data']['meta']['pagination']['links']['next']);
-                if (!$hasNext) break;
+                    foreach ($listData as $order) {
+                        $orderNum = (string)($order['order_number'] ?? '');
+                        $trackingId = (string)($order['tracking_id'] ?? '');
+                        if ($orderNum === $query || $trackingId === $query) {
+                            if ($orderNum !== '') {
+                                $fullDetail = snapp_http_request('GET', "vendors/{$pSellerCode}/orders/express/" . urlencode($orderNum), null, $pId);
+                                $batchData = ($fullDetail['success'] && !empty($fullDetail['data']['data']))
+                                    ? $fullDetail['data']['data']
+                                    : $order;
+                            } else {
+                                $batchData = $order;
+                            }
+                            $batchData['_panel_id'] = $pId;
+                            $batchData['_panel_label'] = $pCfg['panel_label'] ?? $pSellerCode;
+                            $batchData['_seller_code'] = $pSellerCode;
+                            break 3;
+                        }
+                    }
+
+                    $hasNext = !empty($listRes['data']['meta']['pagination']['links']['next']);
+                    if (!$hasNext) break;
+                }
             }
         }
 
         if (empty($batchData)) {
+            if ($unauthorizedCount === count($targetPanels)) {
+                echo json_encode([
+                    'success' => false,
+                    'is_unauthorized' => true,
+                    'message' => 'توکن API اتوماسیون نامعتبر یا منقضی شده است.'
+                ]);
+                exit();
+            }
             echo json_encode([
                 'success' => false,
-                'message' => 'سفارشی با شماره ' . htmlspecialchars($query) . ' در سفارش‌های اکسپرس این پنل یافت نشد.',
-                'raw' => $result
+                'message' => 'سفارشی با شماره ' . htmlspecialchars($query) . ' در سفارش‌های اکسپرس یافت نشد.',
+                'raw' => $lastResult
             ]);
             exit();
         }
@@ -682,15 +717,13 @@ switch ($action) {
         break;
 
 
-    // دریافت لیست سفارش‌های اکسپرس از API اتوماسیون (با پشتیبانی فیلتر وضعیت و تعداد در صفحه)
+    // دریافت لیست سفارش‌های اکسپرس از API اتوماسیون (پشتیبانی از همه پنل‌ها هم‌زمان یا فیلتر یک پنل خاص)
     case 'get_express_orders':
         $page = max(1, intval($_GET['page'] ?? 1));
         $perPage = min(50, max(10, intval($_GET['per_page'] ?? 30)));
         $statusFilter = trim($_GET['status'] ?? '');
         $pickupTime = trim($_GET['pickup_time'] ?? '');
         $panelId = trim($_GET['panel_id'] ?? $_POST['panel_id'] ?? '');
-        $config = get_snapp_config($panelId ?: null);
-        $sellerCode = $config['seller_code'] ?? 'DoG2mo';
 
         $queryParts = [
             'page=' . $page,
@@ -708,11 +741,59 @@ switch ($action) {
         if ($pickupTime !== '') {
             $queryParts[] = 'pickup_time=' . urlencode($pickupTime);
         }
+        $qs = implode('&', $queryParts);
 
-        $path = "vendors/{$sellerCode}/orders/express?" . implode('&', $queryParts);
-        $result = snapp_http_request('GET', $path, null, $panelId);
+        $full = get_snapp_full_config();
+        $targetPanels = [];
+        if ($panelId !== '' && $panelId !== 'all' && isset($full['panels'][$panelId])) {
+            $targetPanels[$panelId] = $full['panels'][$panelId];
+        } else {
+            foreach ($full['panels'] as $pId => $pCfg) {
+                if (!empty($pCfg['token'])) {
+                    $targetPanels[$pId] = $pCfg;
+                }
+            }
+        }
 
-        if ($result['status'] === 401) {
+        if (empty($targetPanels)) {
+            echo json_encode([
+                'success' => false,
+                'is_unauthorized' => true,
+                'message' => 'هیچ پنل فعالی با توکن معتبر یافت نشد.'
+            ]);
+            exit();
+        }
+
+        $expressOrders = [];
+        $panelErrors = [];
+        $unauthorizedCount = 0;
+
+        foreach ($targetPanels as $pId => $pCfg) {
+            $pSellerCode = $pCfg['seller_code'] ?? 'DoG2mo';
+            $pLabel = $pCfg['panel_label'] ?? $pSellerCode;
+            $path = "vendors/{$pSellerCode}/orders/express?{$qs}";
+            $result = snapp_http_request('GET', $path, null, $pId);
+
+            if ($result['status'] === 401) {
+                $unauthorizedCount++;
+                $panelErrors[] = "{$pLabel}: توکن نامعتبر یا منقضی است.";
+                continue;
+            }
+            if (!$result['success']) {
+                $panelErrors[] = "{$pLabel}: " . ($result['data']['message'] ?? $result['message'] ?? 'خطا در دریافت سفارش‌ها');
+                continue;
+            }
+
+            $rows = $result['data']['data'] ?? [];
+            foreach ($rows as $row) {
+                $row['_panel_id'] = $pId;
+                $row['_panel_label'] = $pLabel;
+                $row['_seller_code'] = $pSellerCode;
+                $expressOrders[] = $row;
+            }
+        }
+
+        if (empty($expressOrders) && $unauthorizedCount === count($targetPanels)) {
             echo json_encode([
                 'success' => false,
                 'is_unauthorized' => true,
@@ -721,15 +802,13 @@ switch ($action) {
             exit();
         }
 
-        if (!$result['success']) {
-            echo json_encode([
-                'success' => false,
-                'message' => $result['data']['message'] ?? $result['message'] ?? 'خطا در دریافت لیست سفارش‌ها از اسنپ‌شاپ.'
-            ]);
-            exit();
+        // مرتب‌سازی یکپارچه سفارش‌های تمام پنل‌ها بر اساس جدیدترین زمان ثبت
+        if (count($targetPanels) > 1 && count($expressOrders) > 1) {
+            usort($expressOrders, function($a, $b) {
+                return strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? ''));
+            });
         }
 
-        $expressOrders = $result['data']['data'] ?? [];
         // تطبیق اقلام سفارش‌های اکسپرس با دیتابیس پاچین
         $expressOrders = enrich_batch_data_with_pachin_names($expressOrders);
 
