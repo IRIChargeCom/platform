@@ -340,7 +340,7 @@ switch ($action) {
         }
         break;
 
-    // ویرایش مشخصات مشتری و آدرس سفارش اسنپ
+    // ویرایش یا ثبت مشخصات مشتری و آدرس سفارش اسنپ (ساخت رکورد CRM در صورت نبودن)
     case 'update_customer':
         try {
             $orderNumber = trim($_POST['order_number'] ?? '');
@@ -352,28 +352,28 @@ switch ($action) {
                 exit();
             }
 
-            // ۱. به‌روزرسانی در جدول اختصاصی snapp_customers
-            $stmtSnapp = $db->prepare("UPDATE snapp_customers SET customer_phone = ?, address_area = ? WHERE order_number = ?");
-            $stmtSnapp->execute([$customerPhone, $addressArea, $orderNumber]);
-
-            // ۲. به‌روزرسانی در crm_orders و crm_customers
-            $stmtOrd = $db->prepare("SELECT id, customer_id FROM crm_orders WHERE order_number = ? AND channel = 'snapp_shop' LIMIT 1");
-            $stmtOrd->execute([$orderNumber]);
-            $orderRow = $stmtOrd->fetch();
-
-            if ($orderRow) {
-                $stmtUpdOrd = $db->prepare("UPDATE crm_orders SET destination_address = ? WHERE id = ?");
-                $stmtUpdOrd->execute([$addressArea, $orderRow['id']]);
-
-                if (!empty($orderRow['customer_id'])) {
-                    $stmtUpdCust = $db->prepare("UPDATE crm_customers SET phone = ?, address_area = ?, updated_at = NOW() WHERE id = ?");
-                    $stmtUpdCust->execute([$customerPhone, $addressArea, $orderRow['customer_id']]);
-                }
-            }
+            $snappCfg = get_snapp_config($_POST['panel_id'] ?? null ?: null);
+            $upsertRes = crm_upsert_snapp_customer_order($db, [
+                'order_number'   => $orderNumber,
+                'customer_phone' => $customerPhone,
+                'address_area'   => $addressArea,
+                'notes'          => isset($_POST['notes']) ? trim($_POST['notes']) : null,
+                'tracking_id'    => $_POST['tracking_id'] ?? '',
+                'customer_name'  => $_POST['customer_name'] ?? '',
+                'biker_name'     => $_POST['biker_name'] ?? '',
+                'biker_phone'    => $_POST['biker_phone'] ?? '',
+                'total_price'    => $_POST['total_price'] ?? 0,
+                'items_summary'  => $_POST['items_summary'] ?? '',
+                'seller_code'    => $snappCfg['seller_code'] ?? '',
+                'panel_label'    => $snappCfg['panel_label'] ?? 'پنل اسنپ‌شاپ اصلی',
+            ]);
 
             echo json_encode([
                 'success' => true,
-                'message' => 'مشخصات با موفقیت به‌روزرسانی شد.',
+                'message' => !empty($upsertRes['created_crm_order'])
+                    ? 'سفارش و مشخصات مشتری با موفقیت در CRM ثبت شد.'
+                    : 'مشخصات با موفقیت به‌روزرسانی شد.',
+                'created_crm_order' => !empty($upsertRes['created_crm_order']),
                 'data' => [
                     'order_number'   => $orderNumber,
                     'customer_phone' => $customerPhone,

@@ -468,36 +468,22 @@ switch ($action) {
         // تطبیق کد SKU اقلام با دیتابیس پاچین و الصاق نام‌های تعریف‌شده در پاچین
         $batchData = enrich_batch_data_with_pachin_names($batchData);
 
-        // استخراج اطلاعات ذخیره‌شده قبلی مشتری (در صورت وجود در دیتابیس لوکال)
+        // استخراج اطلاعات ذخیره‌شده قبلی مشتری (از جدول اختصاصی و CRM مرکزی)
         try {
             $db = get_snapp_db();
-            $searchOrderNum = $batchData['order_number'] ?? $query;
-            $searchTrackingId = $batchData['tracking_id'] ?? $query;
-            $stmtSaved = $db->prepare("SELECT customer_phone, address_area, notes FROM snapp_customers WHERE order_number = ? OR tracking_id = ? LIMIT 1");
-            $stmtSaved->execute([$searchOrderNum, $searchTrackingId]);
-            $savedCustomer = $stmtSaved->fetch();
+            require_once __DIR__ . '/crm_service.php';
+            $searchOrderNum = trim((string)($batchData['order_number'] ?? $query));
+            $searchTrackingId = trim((string)($batchData['tracking_id'] ?? $query));
+            $savedMap = crm_get_saved_snapp_map($db, [[
+                'order_number' => $searchOrderNum,
+                'tracking_id'  => $searchTrackingId,
+            ]]);
+            $savedInfo = $savedMap[$searchOrderNum] ?? null;
 
-            if (!$savedCustomer) {
-                $stmtCrm = $db->prepare("SELECT c.phone AS customer_phone, c.address_area, o.destination_address 
-                                          FROM crm_orders o 
-                                          LEFT JOIN crm_customers c ON c.id = o.customer_id 
-                                          WHERE (o.order_number = ? OR o.tracking_code = ?) AND o.channel = 'snapp_shop' LIMIT 1");
-                $stmtCrm->execute([$searchOrderNum, $searchTrackingId]);
-                $crmRow = $stmtCrm->fetch();
-                if ($crmRow) {
-                    $savedCustomer = [
-                        'customer_phone' => $crmRow['customer_phone'] ?? '',
-                        'address_area'   => $crmRow['address_area'] ?: ($crmRow['destination_address'] ?? ''),
-                        'notes'          => ''
-                    ];
-                }
-            }
-
-            if ($savedCustomer) {
-                $batchData['saved_customer_phone'] = $savedCustomer['customer_phone'] ?? '';
-                $batchData['saved_address_area']   = $savedCustomer['address_area'] ?? '';
-                $batchData['saved_notes']          = $savedCustomer['notes'] ?? '';
-            }
+            $batchData['saved_customer_phone'] = $savedInfo['customer_phone'] ?? '';
+            $batchData['saved_address_area']   = $savedInfo['address_area'] ?? '';
+            $batchData['saved_notes']          = $savedInfo['notes'] ?? '';
+            $batchData['saved_crm_registered'] = !empty($savedInfo['crm_registered']);
         } catch (Exception $e) {
             // خطا در دیتابیس لوکال مانع از نمایش اطلاعات اصلی سفارش نمی‌شود
         }
@@ -551,55 +537,23 @@ switch ($action) {
                 $notes = trim($_POST['notes'] ?? '');
 
                 if (!empty($orderNumber)) {
-                    // ۱. ذخیره در جدول قدیمی snapp_customers (سازگاری با سیستم قبلی)
-                    $stmt = $db->prepare("INSERT INTO snapp_customers 
-                        (order_number, tracking_id, customer_name, customer_phone, address_area, biker_name, biker_phone, delivery_code, total_price, items_summary, notes, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
-                        ON DUPLICATE KEY UPDATE 
-                        customer_phone = VALUES(customer_phone),
-                        address_area = VALUES(address_area),
-                        biker_name = VALUES(biker_name),
-                        biker_phone = VALUES(biker_phone),
-                        delivery_code = VALUES(delivery_code),
-                        notes = VALUES(notes)");
-                    $stmt->execute([
-                        $orderNumber, $trackingId, $customerName, $customerPhone, 
-                        $addressArea, $bikerName, $bikerPhone, $code, 
-                        $totalPrice, $itemsSummary, $notes
-                    ]);
-
-                    // ۲. ثبت یکپارچه در CRM مرکزی (omnichannel)
                     require_once __DIR__ . '/crm_service.php';
                     $snappCfg = get_snapp_config($panelId ?: null);
-                    crm_record_order(
-                        'snapp_shop',
-                        $orderNumber,
-                        [
-                            'phone'        => $customerPhone,
-                            'full_name'    => $customerName,
-                            'city'         => 'تهران',
-                            'province'     => 'تهران',
-                            'address_area' => $addressArea,
-                        ],
-                        [
-                            'total_price'         => $totalPrice,
-                            'shipping_method'     => 'پیک اکسپرس اسنپ',
-                            'tracking_code'       => $trackingId,
-                            'destination_address' => $addressArea,
-                            'items_summary'       => $itemsSummary,
-                            'status'              => 'completed',
-                            'created_at'          => date('Y-m-d H:i:s'),
-                        ],
-                        [
-                            'biker_name'    => $bikerName,
-                            'biker_phone'   => $bikerPhone,
-                            'delivery_code' => $code,
-                            'source_note'   => $notes,
-                            // شناسه پنل اسنپ برای پشتیبانی از چندین فروشگاه / چند حساب
-                            'seller_code'   => $snappCfg['seller_code'] ?? '',
-                            'panel_label'   => $snappCfg['panel_label'] ?? 'پنل اسنپ‌شاپ اصلی',
-                        ]
-                    );
+                    crm_upsert_snapp_customer_order($db, [
+                        'order_number'   => $orderNumber,
+                        'tracking_id'    => $trackingId,
+                        'customer_name'  => $customerName,
+                        'customer_phone' => $customerPhone,
+                        'address_area'   => $addressArea,
+                        'biker_name'     => $bikerName,
+                        'biker_phone'    => $bikerPhone,
+                        'delivery_code'  => $code,
+                        'total_price'    => $totalPrice,
+                        'items_summary'  => $itemsSummary,
+                        'notes'          => $notes,
+                        'seller_code'    => $snappCfg['seller_code'] ?? '',
+                        'panel_label'    => $snappCfg['panel_label'] ?? 'پنل اسنپ‌شاپ اصلی',
+                    ]);
                 }
             } catch (Exception $e) {
                 // خطای ذخیره در دیتابیس مانع از پاسخ تایید تحویل اسنپ نمی‌شود
@@ -714,6 +668,33 @@ switch ($action) {
         // تطبیق اقلام سفارش‌های اکسپرس با دیتابیس پاچین
         $expressOrders = enrich_batch_data_with_pachin_names($expressOrders);
 
+        // استخراج وضعیت ثبت در CRM و شماره/محدوده ذخیره‌شده برای هر سفارش
+        try {
+            if (!empty($expressOrders)) {
+                $db = get_snapp_db();
+                require_once __DIR__ . '/crm_service.php';
+                $orderPairs = [];
+                foreach ($expressOrders as $eo) {
+                    $orderPairs[] = [
+                        'order_number' => $eo['order_number'] ?? '',
+                        'tracking_id'  => $eo['tracking_id'] ?? '',
+                    ];
+                }
+                $savedMap = crm_get_saved_snapp_map($db, $orderPairs);
+                foreach ($expressOrders as &$eo) {
+                    $on = trim((string)($eo['order_number'] ?? ''));
+                    $info = $savedMap[$on] ?? null;
+                    $eo['saved_customer_phone'] = $info['customer_phone'] ?? '';
+                    $eo['saved_address_area']   = $info['address_area'] ?? '';
+                    $eo['saved_notes']          = $info['notes'] ?? '';
+                    $eo['saved_crm_registered'] = !empty($info['crm_registered']);
+                }
+                unset($eo);
+            }
+        } catch (Exception $e) {
+            // خطای خواندن CRM مانع نمایش لیست سفارش‌ها نمی‌شود
+        }
+
         echo json_encode([
             'success' => true,
             'data' => $expressOrders,
@@ -721,49 +702,46 @@ switch ($action) {
         ]);
         break;
 
-    // ویرایش مشخصات مشتری (شماره موبایل و محدوده آدرس)
+    // ثبت یا ویرایش مشخصات مشتری (شماره موبایل و محدوده آدرس) + ثبت خودکار در CRM در صورت نبودن
     case 'update_customer':
         try {
             $db = get_snapp_db();
+            require_once __DIR__ . '/crm_service.php';
+
             $orderNumber = trim($_POST['order_number'] ?? '');
             $customerPhone = trim($_POST['customer_phone'] ?? '');
             $addressArea = trim($_POST['address_area'] ?? '');
             $notes = isset($_POST['notes']) ? trim($_POST['notes']) : null;
+            $panelId = trim($_POST['panel_id'] ?? '');
 
             if (empty($orderNumber)) {
                 echo json_encode(['success' => false, 'message' => 'شماره سفارش الزامی است.']);
                 exit();
             }
 
-            // ۱. به‌روزرسانی جدول اختصاصی snapp_customers
-            if ($notes !== null) {
-                $stmtSnapp = $db->prepare("UPDATE snapp_customers SET customer_phone = ?, address_area = ?, notes = ? WHERE order_number = ?");
-                $stmtSnapp->execute([$customerPhone, $addressArea, $notes, $orderNumber]);
-            } else {
-                $stmtSnapp = $db->prepare("UPDATE snapp_customers SET customer_phone = ?, address_area = ? WHERE order_number = ?");
-                $stmtSnapp->execute([$customerPhone, $addressArea, $orderNumber]);
-            }
+            $snappCfg = get_snapp_config($panelId ?: null);
+            $upsertRes = crm_upsert_snapp_customer_order($db, [
+                'order_number'   => $orderNumber,
+                'customer_phone' => $customerPhone,
+                'address_area'   => $addressArea,
+                'notes'          => $notes,
+                'tracking_id'    => $_POST['tracking_id'] ?? '',
+                'customer_name'  => $_POST['customer_name'] ?? '',
+                'biker_name'     => $_POST['biker_name'] ?? '',
+                'biker_phone'    => $_POST['biker_phone'] ?? '',
+                'total_price'    => $_POST['total_price'] ?? 0,
+                'items_summary'  => $_POST['items_summary'] ?? '',
+                'seller_code'    => $snappCfg['seller_code'] ?? '',
+                'panel_label'    => $snappCfg['panel_label'] ?? 'پنل اسنپ‌شاپ اصلی',
+            ]);
 
-            // ۲. به‌روزرسانی در جداول CRM مرکزی (crm_orders و crm_customers)
-            $stmtOrd = $db->prepare("SELECT id, customer_id FROM crm_orders WHERE order_number = ? AND channel = 'snapp_shop' LIMIT 1");
-            $stmtOrd->execute([$orderNumber]);
-            $orderRow = $stmtOrd->fetch();
-
-            if ($orderRow) {
-                // به‌روزرسانی آدرس مقصد در سفارش CRM
-                $stmtUpdOrd = $db->prepare("UPDATE crm_orders SET destination_address = ? WHERE id = ?");
-                $stmtUpdOrd->execute([$addressArea, $orderRow['id']]);
-
-                // به‌روزرسانی شماره تلفن و محدوده در پروفایل مشتری CRM
-                if (!empty($orderRow['customer_id'])) {
-                    $stmtUpdCust = $db->prepare("UPDATE crm_customers SET phone = ?, address_area = ?, updated_at = NOW() WHERE id = ?");
-                    $stmtUpdCust->execute([$customerPhone, $addressArea, $orderRow['customer_id']]);
-                }
-            }
-
+            $createdNew = !empty($upsertRes['created_crm_order']);
             echo json_encode([
                 'success' => true,
-                'message' => 'اطلاعات مشتری (شماره موبایل و محدوده آدرس) با موفقیت به‌روزرسانی شد.',
+                'message' => $createdNew
+                    ? 'سفارش و مشخصات مشتری با موفقیت در CRM ثبت شد.'
+                    : 'اطلاعات مشتری (شماره موبایل و محدوده آدرس) با موفقیت به‌روزرسانی شد.',
+                'created_crm_order' => $createdNew,
                 'data' => [
                     'order_number'   => $orderNumber,
                     'customer_phone' => $customerPhone,

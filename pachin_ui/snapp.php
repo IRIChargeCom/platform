@@ -1972,15 +1972,96 @@ function renderOrderDetails(data, query) {
     const mobBtnSubmit = document.getElementById('mobile-btn-verify-submit');
     const mobCodeInput = document.getElementById('mobile-delivery-code-input');
 
+    // اطلاعات ذخیره‌شده قبلی مشتری در CRM (برای هر وضعیت سفارش پیش‌فرض نمایش داده و قابل ویرایش است)
+    const savedPhone = batchData.saved_customer_phone || '';
+    const savedArea = batchData.saved_address_area || '';
+    const savedNotes = batchData.saved_notes || '';
+    const hasSavedCrm = Boolean(batchData.saved_crm_registered || savedPhone || savedArea);
+
+    const deskPhone = document.getElementById('customer-phone-input');
+    const deskArea = document.getElementById('address-area-input');
+    const deskNotes = document.getElementById('notes-input');
+    const mobPhone = document.getElementById('mobile-customer-phone-input');
+    const mobArea = document.getElementById('mobile-address-area-input');
+    const mobNotes = document.getElementById('mobile-notes-input');
+
+    [deskPhone, mobPhone].forEach(el => {
+        if (el) {
+            el.value = savedPhone;
+            el.disabled = false;
+            el.classList.remove('is-invalid');
+        }
+    });
+    [deskArea, mobArea].forEach(el => {
+        if (el) {
+            el.value = savedArea;
+            el.disabled = false;
+            el.classList.remove('address-area-highlight', 'is-invalid');
+        }
+    });
+    [deskNotes, mobNotes].forEach(el => {
+        if (el) {
+            el.value = savedNotes;
+            el.disabled = false;
+        }
+    });
+
+    const dAreaLabel = document.getElementById('address-area-label');
+    const mAreaLabel = document.getElementById('mobile-address-area-label');
+    if (dAreaLabel) dAreaLabel.classList.remove('address-label-highlight');
+    if (mAreaLabel) mAreaLabel.classList.remove('address-label-highlight');
+
+    const deskEditLabel = hasSavedCrm
+        ? '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و محدوده آدرس در CRM</span>'
+        : '<i class="bi bi-person-plus-fill"></i><span>ثبت دستی اطلاعات مشتری در CRM</span>';
+    const mobEditLabel = hasSavedCrm
+        ? '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات در CRM</span>'
+        : '<i class="bi bi-person-plus-fill"></i><span>ثبت دستی در CRM</span>';
+
+    // دکمه اختصاصی ذخیره / ثبت CRM در دسکتاپ (همیشه فعال برای ثبت یا ویرایش مستقیم)
+    let deskEditBtn = document.getElementById('btn-update-delivered-customer');
+    if (!deskEditBtn && btnSubmit && btnSubmit.parentNode) {
+        deskEditBtn = document.createElement('button');
+        deskEditBtn.id = 'btn-update-delivered-customer';
+        deskEditBtn.type = 'button';
+        deskEditBtn.onclick = () => saveDeliveredOrderCustomer(false);
+        btnSubmit.parentNode.insertBefore(deskEditBtn, btnSubmit.nextSibling);
+    }
+    if (deskEditBtn) {
+        deskEditBtn.className = (hasSavedCrm ? 'btn btn-primary' : 'btn btn-outline-primary') + ' btn-lg w-100 py-2 fw-bold mt-2 shadow-sm d-flex align-items-center justify-content-center gap-2 rounded-3';
+        deskEditBtn.innerHTML = deskEditLabel;
+        deskEditBtn.classList.remove('d-none');
+    }
+
+    // دکمه اختصاصی ذخیره / ثبت CRM در موبایل
+    let mobEditBtn = document.getElementById('mobile-btn-update-delivered-customer');
+    if (!mobEditBtn && mobBtnSubmit && mobBtnSubmit.parentNode) {
+        mobEditBtn = document.createElement('button');
+        mobEditBtn.id = 'mobile-btn-update-delivered-customer';
+        mobEditBtn.type = 'button';
+        mobEditBtn.onclick = () => saveDeliveredOrderCustomer(true);
+        mobBtnSubmit.parentNode.insertBefore(mobEditBtn, mobBtnSubmit.nextSibling);
+    }
+    if (mobEditBtn) {
+        mobEditBtn.className = (hasSavedCrm ? 'btn btn-primary' : 'btn btn-outline-primary') + ' btn-lg w-100 py-2 fw-bold rounded-3 mt-2 shadow-sm d-flex align-items-center justify-content-center gap-2';
+        mobEditBtn.innerHTML = mobEditLabel;
+        mobEditBtn.classList.remove('d-none');
+    }
+
+    const deskFeedback = document.getElementById('search-feedback');
+    const mobFeedback = document.getElementById('mobile-search-feedback');
+
     if (isAlreadyDelivered) {
+        const crmStatusNote = hasSavedCrm
+            ? `<div class="small mt-1 text-success-emphasis"><i class="bi bi-database-check"></i> شماره ثبت‌شده در CRM: <strong class="font-monospace" dir="ltr">${escapeHtml(savedPhone || 'ثبت نشده')}</strong></div>`
+            : `<div class="small mt-1 text-warning-emphasis fw-semibold"><i class="bi bi-exclamation-triangle-fill"></i> این سفارش هنوز در CRM ثبت نشده است — با وارد کردن شماره و زدن دکمه «ثبت دستی اطلاعات مشتری در CRM»، در سیستم ثبت می‌شود.</div>`;
         const deliveredAlert = `
             <div class="alert alert-success border-0 shadow-sm p-3 rounded-3 mt-3 animate__animated animate__fadeIn">
                 <h6 class="fw-bold mb-1"><i class="bi bi-check-circle-fill"></i> این سفارش قبلاً تحویل پیک شده است</h6>
                 <p class="small mb-0">کد تحویل مرسوله قبلاً در سامانه اسنپ ثبت و تایید شده است ${verifiedAtText ? 'در تاریخ ' + verifiedAtText : ''}.</p>
+                ${crmStatusNote}
             </div>
         `;
-        const deskFeedback = document.getElementById('search-feedback');
-        const mobFeedback = document.getElementById('mobile-search-feedback');
         if (deskFeedback) deskFeedback.innerHTML = deliveredAlert;
         if (mobFeedback) mobFeedback.innerHTML = deliveredAlert;
 
@@ -2003,57 +2084,16 @@ function renderOrderDetails(data, query) {
             mobCodeInput.disabled = true;
             mobCodeInput.value = 'تایید شده';
         }
-
-        // نمایش اطلاعات ذخیره‌شده قبلی مشتری و فعال‌سازی امکان ویرایش آنها در همین صفحه
-        const savedPhone = batchData.saved_customer_phone || '';
-        const savedArea = batchData.saved_address_area || '';
-        const savedNotes = batchData.saved_notes || '';
-
-        const deskPhone = document.getElementById('customer-phone-input');
-        const deskArea = document.getElementById('address-area-input');
-        const deskNotes = document.getElementById('notes-input');
-        if (deskPhone) { deskPhone.value = savedPhone; deskPhone.disabled = false; }
-        if (deskArea) { deskArea.value = savedArea; deskArea.disabled = false; }
-        if (deskNotes) { deskNotes.value = savedNotes; deskNotes.disabled = false; }
-
-        const mobPhone = document.getElementById('mobile-customer-phone-input');
-        const mobArea = document.getElementById('mobile-address-area-input');
-        const mobNotes = document.getElementById('mobile-notes-input');
-        if (mobPhone) { mobPhone.value = savedPhone; mobPhone.disabled = false; }
-        if (mobArea) { mobArea.value = savedArea; mobArea.disabled = false; }
-        if (mobNotes) { mobNotes.value = savedNotes; mobNotes.disabled = false; }
-
-        // دکمه اختصاصی ذخیره ویرایش در دسکتاپ
-        let deskEditBtn = document.getElementById('btn-update-delivered-customer');
-        if (!deskEditBtn && btnSubmit && btnSubmit.parentNode) {
-            deskEditBtn = document.createElement('button');
-            deskEditBtn.id = 'btn-update-delivered-customer';
-            deskEditBtn.type = 'button';
-            deskEditBtn.className = 'btn btn-primary btn-lg w-100 py-2 fw-bold mt-2 shadow-sm d-flex align-items-center justify-content-center gap-2 rounded-3';
-            deskEditBtn.innerHTML = '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و محدوده آدرس</span>';
-            deskEditBtn.onclick = () => saveDeliveredOrderCustomer(false);
-            btnSubmit.parentNode.insertBefore(deskEditBtn, btnSubmit.nextSibling);
-        }
-        if (deskEditBtn) deskEditBtn.classList.remove('d-none');
-
-        // دکمه اختصاصی ذخیره ویرایش در موبایل
-        let mobEditBtn = document.getElementById('mobile-btn-update-delivered-customer');
-        if (!mobEditBtn && mobBtnSubmit && mobBtnSubmit.parentNode) {
-            mobEditBtn = document.createElement('button');
-            mobEditBtn.id = 'mobile-btn-update-delivered-customer';
-            mobEditBtn.type = 'button';
-            mobEditBtn.className = 'btn btn-primary btn-lg w-100 py-2 fw-bold rounded-3 mt-2 shadow-sm d-flex align-items-center justify-content-center gap-2';
-            mobEditBtn.innerHTML = '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و آدرس</span>';
-            mobEditBtn.onclick = () => saveDeliveredOrderCustomer(true);
-            mobBtnSubmit.parentNode.insertBefore(mobEditBtn, mobBtnSubmit.nextSibling);
-        }
-        if (mobEditBtn) mobEditBtn.classList.remove('d-none');
     } else {
-        // مخفی‌سازی دکمه‌های ویرایش برای سفارش جدید
-        const deskEditBtn = document.getElementById('btn-update-delivered-customer');
-        if (deskEditBtn) deskEditBtn.classList.add('d-none');
-        const mobEditBtn = document.getElementById('mobile-btn-update-delivered-customer');
-        if (mobEditBtn) mobEditBtn.classList.add('d-none');
+        if (hasSavedCrm) {
+            const prefillHint = `
+                <div class="alert alert-info border-0 shadow-sm py-2 px-3 rounded-3 mt-3 small">
+                    <i class="bi bi-database-check"></i> اطلاعات قبلی از CRM بارگذاری شد: <strong class="font-monospace" dir="ltr">${escapeHtml(savedPhone || '-')}</strong>
+                </div>
+            `;
+            if (deskFeedback) deskFeedback.innerHTML = prefillHint;
+            if (mobFeedback) mobFeedback.innerHTML = prefillHint;
+        }
         if (btnSubmit) {
             btnSubmit.disabled = false;
             btnSubmit.className = 'btn btn-success btn-lg w-100 py-3 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2';
@@ -2064,19 +2104,6 @@ function renderOrderDetails(data, query) {
             codeInput.value = '';
             codeInput.focus();
         }
-
-        // پاکسازی فیلدهای ورودی مشتری و حذف استایل‌های هشدار برای سفارش جدید
-        ['customer-phone-input', 'address-area-input', 'notes-input', 'mobile-customer-phone-input', 'mobile-address-area-input', 'mobile-notes-input'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) {
-                el.value = '';
-                el.classList.remove('address-area-highlight', 'is-invalid');
-            }
-        });
-        const dAreaLabel = document.getElementById('address-area-label');
-        const mAreaLabel = document.getElementById('mobile-address-area-label');
-        if (dAreaLabel) dAreaLabel.classList.remove('address-label-highlight');
-        if (mAreaLabel) mAreaLabel.classList.remove('address-label-highlight');
 
         if (mobBtnSubmit) {
             mobBtnSubmit.disabled = false;
@@ -2431,6 +2458,12 @@ function loadExpressOrdersList() {
                 }
 
                 const deliveryTime = order.created_at ? order.created_at.substring(0, 16) : '-';
+                const savedPhone = order.saved_customer_phone || '';
+                const hasCrm = Boolean(order.saved_crm_registered || savedPhone || order.saved_address_area);
+                const crmBtnClass = hasCrm ? 'btn-outline-primary' : 'btn-outline-warning text-dark';
+                const crmBtnText = hasCrm
+                    ? (savedPhone ? `ویرایش CRM (${escapeHtml(savedPhone)})` : 'ویرایش CRM')
+                    : 'ثبت دستی CRM';
 
                 // ردیف دسکتاپ
                 if (tbody) {
@@ -2445,11 +2478,19 @@ function loadExpressOrdersList() {
                             <td>${statusBadge}</td>
                             <td class="small text-muted">${deliveryTime}</td>
                             <td>
-                                <button class="btn btn-sm ${isDelivered ? 'btn-outline-secondary' : 'btn-success'} rounded-pill px-3" 
-                                        onclick="selectOrderForDelivery('${orderNum}')">
-                                    <i class="bi ${isDelivered ? 'bi-eye' : 'bi-box-seam'}"></i>
-                                    ${isDelivered ? 'مشاهده اقلام' : 'ثبت تحویل پیک'}
-                                </button>
+                                <div class="d-flex flex-wrap justify-content-center gap-1">
+                                    <button class="btn btn-sm ${isDelivered ? 'btn-outline-secondary' : 'btn-success'} rounded-pill px-3" 
+                                            onclick="selectOrderForDelivery('${orderNum}')">
+                                        <i class="bi ${isDelivered ? 'bi-eye' : 'bi-box-seam'}"></i>
+                                        ${isDelivered ? 'مشاهده اقلام' : 'ثبت تحویل پیک'}
+                                    </button>
+                                    <button type="button" class="btn btn-sm ${crmBtnClass} rounded-pill px-2 fw-semibold"
+                                            onclick="openExpressOrderCrmModal(${index})"
+                                            title="ثبت یا ویرایش شماره و آدرس مشتری در CRM">
+                                        <i class="bi ${hasCrm ? 'bi-pencil-square' : 'bi-person-plus'}"></i>
+                                        <span class="small">${crmBtnText}</span>
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     `;
@@ -2484,11 +2525,18 @@ function loadExpressOrdersList() {
                                     <span class="text-muted small"><i class="bi bi-cash me-1"></i> مبلغ کل:</span>
                                     <span class="fw-bold text-secondary small">${price}</span>
                                 </div>
-                                <button class="btn btn-sm ${isDelivered ? 'btn-outline-secondary' : 'btn-success'} w-100 py-2 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-1"
-                                        onclick="selectOrderForDelivery('${orderNum}')">
-                                    <i class="bi ${isDelivered ? 'bi-eye' : 'bi-box-seam'}"></i>
-                                    <span>${isDelivered ? 'مشاهده جزئیات سفارش' : 'تحویل به پیک'}</span>
-                                </button>
+                                <div class="d-flex flex-column gap-2">
+                                    <button class="btn btn-sm ${isDelivered ? 'btn-outline-secondary' : 'btn-success'} w-100 py-2 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-1"
+                                            onclick="selectOrderForDelivery('${orderNum}')">
+                                        <i class="bi ${isDelivered ? 'bi-eye' : 'bi-box-seam'}"></i>
+                                        <span>${isDelivered ? 'مشاهده جزئیات سفارش' : 'تحویل به پیک'}</span>
+                                    </button>
+                                    <button type="button" class="btn btn-sm ${crmBtnClass} w-100 py-2 fw-bold rounded-3 d-flex align-items-center justify-content-center gap-1"
+                                            onclick="openExpressOrderCrmModal(${index})">
+                                        <i class="bi ${hasCrm ? 'bi-pencil-square' : 'bi-person-plus'}"></i>
+                                        <span>${crmBtnText}</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     `;
@@ -2787,10 +2835,51 @@ function renderCustomersPagination(currentPage, totalPages) {
     if (mobUl) mobUl.innerHTML = paginationHtml;
 }
 
+let currentEditingOrderMeta = null;
+
+function buildExpressOrderMeta(order) {
+    if (!order) return null;
+    const customerName = `${order.first_name || ''} ${order.last_name || ''}`.trim() || 'مشتری اسنپ';
+    const bikerName = (order.shipment && order.shipment.biker_info) ? (order.shipment.biker_info.full_name || '') : '';
+    const bikerPhone = (order.shipment && order.shipment.biker_info) ? (order.shipment.biker_info.mobile || '') : '';
+    const itemsList = [];
+    if (Array.isArray(order.items)) {
+        order.items.forEach(it => {
+            const snappTitle = it.title || it.product_name || (it.vendor_inventory ? it.vendor_inventory.title : '') || it.name || 'کالا';
+            const pachinTitle = it.pachin_title ? String(it.pachin_title).trim() : '';
+            const title = pachinTitle ? `${pachinTitle} (نام محصول در اسنپ: ${snappTitle})` : snappTitle;
+            const qty = it.quantity || it.count || 1;
+            itemsList.push(`${title} (${qty} عدد)`);
+        });
+    }
+    return {
+        tracking_id: order.tracking_id || '',
+        customer_name: customerName,
+        biker_name: bikerName,
+        biker_phone: bikerPhone,
+        total_price: order.total_price || 0,
+        items_summary: itemsList.join(' | '),
+        panel_id: currentActivePanelId || ''
+    };
+}
+
+function openExpressOrderCrmModal(index) {
+    const order = allExpressOrdersCache[index];
+    if (!order || !order.order_number) return;
+    const meta = buildExpressOrderMeta(order);
+    openEditCustomerModal(
+        order.order_number,
+        meta ? meta.customer_name : 'مشتری اسنپ‌شاپ',
+        order.saved_customer_phone || '',
+        order.saved_address_area || '',
+        meta
+    );
+}
+
 /**
  * باز کردن مدال ویرایش اطلاعات مشتری اسنپ
  */
-function openEditCustomerModal(orderNumber, customerName, phone, addressArea) {
+function openEditCustomerModal(orderNumber, customerName, phone, addressArea, orderMeta = null) {
     const orderNumEl = document.getElementById('modal-edit-order-number');
     const orderInpEl = document.getElementById('modal-edit-order-input');
     const custNameEl = document.getElementById('modal-edit-customer-name');
@@ -2798,9 +2887,29 @@ function openEditCustomerModal(orderNumber, customerName, phone, addressArea) {
     const areaInp = document.getElementById('modal-edit-area-input');
     const feedback = document.getElementById('modal-edit-feedback');
 
+    if (orderMeta) {
+        currentEditingOrderMeta = orderMeta;
+    } else if (currentLoadedBatch && (currentLoadedBatch.orderNumber === orderNumber || currentLoadedBatch.trackingId === orderNumber)) {
+        currentEditingOrderMeta = {
+            tracking_id: currentLoadedBatch.trackingId || '',
+            customer_name: currentLoadedBatch.customerName || customerName || '',
+            biker_name: currentLoadedBatch.bikerName || '',
+            biker_phone: currentLoadedBatch.bikerPhone || '',
+            total_price: currentLoadedBatch.totalPrice || 0,
+            items_summary: currentLoadedBatch.itemsSummary || '',
+            panel_id: currentActivePanelId || ''
+        };
+    } else {
+        const cachedOrder = (allExpressOrdersCache || []).find(o => String(o.order_number) === String(orderNumber));
+        currentEditingOrderMeta = cachedOrder ? buildExpressOrderMeta(cachedOrder) : {
+            customer_name: customerName || '',
+            panel_id: currentActivePanelId || ''
+        };
+    }
+
     if (orderNumEl) orderNumEl.innerText = orderNumber || '-';
     if (orderInpEl) orderInpEl.value = orderNumber || '';
-    if (custNameEl) custNameEl.innerText = customerName || 'مشتری اسنپ‌شاپ';
+    if (custNameEl) custNameEl.innerText = customerName || (currentEditingOrderMeta && currentEditingOrderMeta.customer_name) || 'مشتری اسنپ‌شاپ';
     if (phoneInp) phoneInp.value = phone || '';
     if (areaInp) areaInp.value = addressArea || '';
     if (feedback) feedback.innerHTML = '';
@@ -2854,6 +2963,15 @@ function saveCustomerEdit(e) {
     formData.append('order_number', orderNumber);
     formData.append('customer_phone', phone);
     formData.append('address_area', addressArea);
+    if (currentEditingOrderMeta) {
+        if (currentEditingOrderMeta.tracking_id) formData.append('tracking_id', currentEditingOrderMeta.tracking_id);
+        if (currentEditingOrderMeta.customer_name) formData.append('customer_name', currentEditingOrderMeta.customer_name);
+        if (currentEditingOrderMeta.biker_name) formData.append('biker_name', currentEditingOrderMeta.biker_name);
+        if (currentEditingOrderMeta.biker_phone) formData.append('biker_phone', currentEditingOrderMeta.biker_phone);
+        if (currentEditingOrderMeta.total_price) formData.append('total_price', currentEditingOrderMeta.total_price);
+        if (currentEditingOrderMeta.items_summary) formData.append('items_summary', currentEditingOrderMeta.items_summary);
+        if (currentEditingOrderMeta.panel_id) formData.append('panel_id', currentEditingOrderMeta.panel_id);
+    }
 
     fetch('snapp_action.php?action=update_customer', {
         method: 'POST',
@@ -2890,7 +3008,7 @@ function saveCustomerEdit(e) {
 
             playSuccessBeep();
 
-            // بستن خودکار مدال و تازه‌سازی لیست
+            // بستن خودکار مدال و تازه‌سازی هر دو لیست سفارش‌ها و CRM
             setTimeout(() => {
                 const modalEl = document.getElementById('editCustomerModal');
                 if (modalEl) {
@@ -2898,6 +3016,7 @@ function saveCustomerEdit(e) {
                     if (modal) modal.hide();
                 }
                 loadSavedCustomersList(currentCrmPage);
+                loadExpressOrdersList();
             }, 600);
         } else {
             if (feedback) {
@@ -2925,7 +3044,7 @@ function saveCustomerEdit(e) {
 }
 
 /**
- * ذخیره مستقیم تغییرات شماره و آدرس سفارش تحویل‌شده از باکس بالای صفحه
+ * ذخیره مستقیم شماره و آدرس سفارش در باکس بالای صفحه (حتی اگر قبلاً در CRM ثبت نشده باشد)
  */
 function saveDeliveredOrderCustomer(isMobile = false) {
     if (!currentLoadedBatch || !currentLoadedBatch.orderNumber) {
@@ -2962,6 +3081,7 @@ function saveDeliveredOrderCustomer(isMobile = false) {
     }
 
     const editBtn = isMobile ? document.getElementById('mobile-btn-update-delivered-customer') : document.getElementById('btn-update-delivered-customer');
+    const prevBtnHtml = editBtn ? editBtn.innerHTML : '';
     if (editBtn) {
         editBtn.disabled = true;
         editBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> در حال ذخیره...';
@@ -2972,6 +3092,13 @@ function saveDeliveredOrderCustomer(isMobile = false) {
     formData.append('customer_phone', phone);
     formData.append('address_area', addressArea);
     formData.append('notes', notes);
+    formData.append('tracking_id', currentLoadedBatch.trackingId || '');
+    formData.append('customer_name', currentLoadedBatch.customerName || '');
+    formData.append('biker_name', currentLoadedBatch.bikerName || '');
+    formData.append('biker_phone', currentLoadedBatch.bikerPhone || '');
+    formData.append('total_price', currentLoadedBatch.totalPrice || 0);
+    formData.append('items_summary', currentLoadedBatch.itemsSummary || '');
+    formData.append('panel_id', currentActivePanelId || '');
 
     fetch('snapp_action.php?action=update_customer', {
         method: 'POST',
@@ -2981,23 +3108,35 @@ function saveDeliveredOrderCustomer(isMobile = false) {
     .then(res => {
         if (editBtn) {
             editBtn.disabled = false;
-            editBtn.innerHTML = '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و محدوده آدرس</span>';
+            editBtn.innerHTML = res.success
+                ? '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و محدوده آدرس در CRM</span>'
+                : prevBtnHtml;
         }
 
         const feedbackId = isMobile ? 'mobile-search-feedback' : 'search-feedback';
         const feedbackEl = document.getElementById(feedbackId);
 
         if (res.success) {
+            const deskPhone = document.getElementById('customer-phone-input');
+            const deskArea = document.getElementById('address-area-input');
+            const mobPhone = document.getElementById('mobile-customer-phone-input');
+            const mobArea = document.getElementById('mobile-address-area-input');
+            if (deskPhone) deskPhone.value = phone;
+            if (deskArea) deskArea.value = addressArea;
+            if (mobPhone) mobPhone.value = phone;
+            if (mobArea) mobArea.value = addressArea;
+
             if (feedbackEl) {
                 feedbackEl.innerHTML = `
                     <div class="alert alert-success border-0 shadow-sm p-3 rounded-3 mt-3 animate__animated animate__fadeIn">
-                        <h6 class="fw-bold mb-1"><i class="bi bi-check-circle-fill"></i> اطلاعات با موفقیت به‌روزرسانی شد!</h6>
+                        <h6 class="fw-bold mb-1"><i class="bi bi-check-circle-fill"></i> ${res.message || 'اطلاعات با موفقیت در CRM ذخیره شد!'}</h6>
                         <p class="small mb-0">شماره تماس (${phone}) و محدوده آدرس (${addressArea || 'ثبت نشده'}) برای سفارش ${orderNumber} ذخیره گردید.</p>
                     </div>
                 `;
             }
             playSuccessBeep();
             loadSavedCustomersList(currentCrmPage);
+            loadExpressOrdersList();
         } else {
             alert('خطا در ذخیره تغییرات: ' + (res.message || 'خطای نامشخص'));
         }
@@ -3005,7 +3144,7 @@ function saveDeliveredOrderCustomer(isMobile = false) {
     .catch(err => {
         if (editBtn) {
             editBtn.disabled = false;
-            editBtn.innerHTML = '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و محدوده آدرس</span>';
+            editBtn.innerHTML = prevBtnHtml || '<i class="bi bi-pencil-square"></i><span>ذخیره تغییرات شماره و محدوده آدرس</span>';
         }
         alert('خطا در ارتباط با سرور.');
     });
