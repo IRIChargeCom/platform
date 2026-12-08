@@ -209,6 +209,20 @@ class ProductVariantRepository {
             $whereClauses[] = "pv.sku = :sku";
             $params[':sku'] = $filters['sku'];
         }
+
+        if (!empty($filters['skus'])) {
+            $rawSkus = is_array($filters['skus']) ? $filters['skus'] : explode(',', (string)$filters['skus']);
+            $cleanSkus = array_values(array_unique(array_filter(array_map('trim', $rawSkus), fn($s) => $s !== '')));
+            if (!empty($cleanSkus)) {
+                $skuPlaceholders = [];
+                foreach ($cleanSkus as $k => $sVal) {
+                    $pKey = ":batch_sku_$k";
+                    $skuPlaceholders[] = $pKey;
+                    $params[$pKey] = $sVal;
+                }
+                $whereClauses[] = "pv.sku IN (" . implode(',', $skuPlaceholders) . ")";
+            }
+        }
         
         if (!empty($filters['search'])) {
             $search_words = explode(' ', $filters['search']);

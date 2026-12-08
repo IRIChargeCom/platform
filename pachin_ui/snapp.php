@@ -509,6 +509,10 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                 <span>سفارش‌ها</span>
                 <span id="mobile-express-badge" class="badge bg-danger rounded-pill px-1 small" style="font-size: 0.65rem;">۰</span>
             </button>
+            <button type="button" class="mobile-nav-tab-btn" id="tab-btn-warehouse" onclick="switchMobileTab('warehouse')">
+                <i class="bi bi-boxes"></i>
+                <span>انبار اسنپ</span>
+            </button>
             <?php if ($can_view_customers): ?>
             <button type="button" class="mobile-nav-tab-btn" id="tab-btn-crm" onclick="switchMobileTab('crm')">
                 <i class="bi bi-people-fill"></i>
@@ -761,6 +765,20 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
     </div>
     <?php endif; ?>
 
+    <!-- تب ۴: تحویل به انبار اسنپ در موبایل -->
+    <div id="mobile-tab-content-warehouse" class="mobile-tab-pane d-none">
+        <div class="mobile-card">
+            <div class="mobile-card-body text-center py-4">
+                <i class="bi bi-boxes text-success display-5 d-block mb-2"></i>
+                <h6 class="fw-bold mb-1">مدیریت تحویل به انبار و چاپ لیبل</h6>
+                <p class="small text-muted mb-3">برای مشاهده جدول تعهدات، ثبت RTS و چاپ بارکد لیبل‌ها وارد نمای کامل تحویل به انبار شوید.</p>
+                <button type="button" class="btn btn-success rounded-pill px-4 fw-bold" onclick="toggleForceViewMode('desktop'); switchDesktopTab('warehouse');">
+                    <i class="bi bi-box-arrow-in-left"></i> باز کردن بخش تحویل به انبار
+                </button>
+            </div>
+        </div>
+    </div>
+
 </div>
 <!-- ======================================================== -->
 <!-- پایان بخش اختصاصی نسخه موبایل (Mobile View)                -->
@@ -823,6 +841,33 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
             </div>
         </div>
     </div>
+
+    <!-- Desktop Main Tabs Navigation -->
+    <ul class="nav nav-pills bg-white p-2 rounded-4 shadow-sm mb-4 gap-2" id="snapp-desktop-tabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link active fw-bold rounded-pill px-4 d-flex align-items-center gap-2" id="desktop-tab-btn-express" onclick="switchDesktopTab('express')">
+                <i class="bi bi-bicycle"></i>
+                <span>سفارش‌های اکسپرس</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link fw-bold rounded-pill px-4 d-flex align-items-center gap-2" id="desktop-tab-btn-warehouse" onclick="switchDesktopTab('warehouse')">
+                <i class="bi bi-boxes"></i>
+                <span>تحویل به انبار (Normal)</span>
+            </button>
+        </li>
+        <?php if ($can_view_customers): ?>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link fw-bold rounded-pill px-4 d-flex align-items-center gap-2" id="desktop-tab-btn-crm" onclick="switchDesktopTab('crm')">
+                <i class="bi bi-people-fill"></i>
+                <span>بانک مشتریان (CRM)</span>
+            </button>
+        </li>
+        <?php endif; ?>
+    </ul>
+
+    <!-- Desktop Tab 1: Express Orders -->
+    <div id="desktop-pane-express" class="desktop-tab-pane">
 
     <!-- Main Grid -->
     <div class="row g-4">
@@ -1067,9 +1112,18 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
         </div>
     </div>
 
+    </div>
+    <!-- End Desktop Tab 1: Express Orders -->
+
+    <!-- Desktop Tab 2: Warehouse Normal Orders -->
+    <div id="desktop-pane-warehouse" class="desktop-tab-pane d-none">
+        <?php include __DIR__ . '/snapp_warehouse_tab.php'; ?>
+    </div>
+
     <?php if ($can_view_customers): ?>
-    <!-- CRM: Saved Customers Database Section -->
-    <div class="row mt-4 mb-4" id="crm-customers-section">
+    <!-- Desktop Tab 3: CRM Saved Customers Database Section -->
+    <div id="desktop-pane-crm" class="desktop-tab-pane d-none">
+    <div class="row mt-2 mb-4" id="crm-customers-section">
         <div class="col-12">
             <div class="card border-0 shadow-sm crm-main-card">
                 <div class="card-header crm-main-card-header">
@@ -1173,6 +1227,7 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                 </div>
             </div>
         </div>
+    </div>
     </div>
     <?php endif; ?>
 
@@ -1327,8 +1382,32 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (window.location.hash === '#crm' || window.location.hash === '#crm-customers-section') {
         switchMobileTab('crm');
+        switchDesktopTab('crm');
+    } else if (window.location.hash === '#warehouse') {
+        switchMobileTab('warehouse');
+        switchDesktopTab('warehouse');
     }
 });
+
+/**
+ * سوئیچ بین تب‌های نسخه دسکتاپ (اکسپرس / تحویل به انبار / CRM)
+ */
+function switchDesktopTab(tabKey) {
+    const tabs = ['express', 'warehouse', 'crm'];
+    tabs.forEach(t => {
+        const btn = document.getElementById(`desktop-tab-btn-${t}`);
+        const pane = document.getElementById(`desktop-pane-${t}`);
+        if (btn) {
+            btn.classList.toggle('active', t === tabKey);
+        }
+        if (pane) {
+            pane.classList.toggle('d-none', t !== tabKey);
+        }
+    });
+    if (tabKey === 'warehouse' && typeof initWarehouseTabIfNeeded === 'function') {
+        initWarehouseTabIfNeeded();
+    }
+}
 
 /**
  * مدیریت حالت انتخابی کاربر بین نسخه موبایل و نسخه دسکتاپ
@@ -1364,7 +1443,7 @@ function toggleForceViewMode(targetMode) {
  * سوئیچ بین تب‌های نسخه موبایل
  */
 function switchMobileTab(tabKey) {
-    const tabs = ['handover', 'orders', 'crm'];
+    const tabs = ['handover', 'orders', 'warehouse', 'crm'];
     tabs.forEach(t => {
         const btn = document.getElementById(`tab-btn-${t}`);
         const content = document.getElementById(`mobile-tab-content-${t}`);
@@ -1690,6 +1769,9 @@ function switchActivePanel(panelId) {
                 checkTokenStatus();
                 loadExpressOrdersList();
                 loadSavedCustomersList(1);
+                if (typeof whTabInitialized !== 'undefined' && whTabInitialized && typeof loadNormalCommitments === 'function') {
+                    loadNormalCommitments();
+                }
             } else {
                 alert('خطا در تغییر پنل: ' + res.message);
             }

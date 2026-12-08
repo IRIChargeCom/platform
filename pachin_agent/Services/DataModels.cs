@@ -223,12 +223,63 @@ namespace pachin_agent.Services
 
         [JsonProperty("tasks")]
         public List<OrderPrintTask> Tasks { get; set; } = new List<OrderPrintTask>();
+
+        [JsonProperty("label_settings")]
+        public WarehouseLabelPrintSettings? LabelSettings { get; set; }
+    }
+
+    public class WarehouseLabelPrintSettings
+    {
+        [JsonProperty("roll_mode")]
+        public string RollMode { get; set; } = "CONTINUOUS_ROLL"; // CONTINUOUS_ROLL | DIE_CUT_LABEL
+
+        [JsonProperty("paper_width_mm")]
+        public float PaperWidthMm { get; set; } = 55f;
+
+        [JsonProperty("label_width_mm")]
+        public float LabelWidthMm { get; set; } = 50f;
+
+        [JsonProperty("label_height_mm")]
+        public float LabelHeightMm { get; set; } = 30f;
+
+        [JsonProperty("columns")]
+        public int Columns { get; set; } = 1;
+
+        [JsonProperty("gap_x_mm")]
+        public float GapXMm { get; set; } = 2f;
+
+        [JsonProperty("gap_y_mm")]
+        public float GapYMm { get; set; } = 2f;
+
+        [JsonProperty("margin_top_mm")]
+        public float MarginTopMm { get; set; } = 1f;
+
+        [JsonProperty("margin_left_mm")]
+        public float MarginLeftMm { get; set; } = 1f;
+
+        [JsonProperty("show_product_name")]
+        public bool ShowProductName { get; set; } = true;
+
+        [JsonProperty("show_sku")]
+        public bool ShowSku { get; set; } = true;
+
+        [JsonProperty("show_panel_label")]
+        public bool ShowPanelLabel { get; set; } = false;
+
+        [JsonProperty("font_size_pt")]
+        public float FontSizePt { get; set; } = 7.5f;
+
+        [JsonProperty("barcode_height_px")]
+        public int BarcodeHeightPx { get; set; } = 54;
     }
 
     public class OrderPrintTask
     {
         [JsonProperty("id")]
         public int Id { get; set; }
+
+        [JsonProperty("print_type")]
+        public string PrintType { get; set; } = "ORDER_RECEIPT";
 
         [JsonProperty("order_id")]
         public string OrderId { get; set; } = string.Empty;
@@ -274,5 +325,17 @@ namespace pachin_agent.Services
 
         [JsonProperty("quantity")]
         public int Quantity { get; set; } = 1;
+
+        [JsonProperty("barcode")]
+        public string? Barcode { get; set; }
+
+        [JsonProperty("snapp_title")]
+        public string? SnappTitle { get; set; }
+
+        [JsonProperty("panel_label")]
+        public string? PanelLabel { get; set; }
+
+        [JsonProperty("pickup_time")]
+        public string? PickupTime { get; set; }
     }
 }

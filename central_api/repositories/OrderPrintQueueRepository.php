@@ -124,8 +124,8 @@ class OrderPrintQueueRepository {
 
             $itemsJson = json_encode($itemsList, JSON_UNESCAPED_UNICODE);
 
-            // ۵. بررسی وجود قبلی سفارش در صف چاپ
-            $checkStmt = $this->conn->prepare("SELECT id, status FROM order_print_queue WHERE order_id = :order_id LIMIT 1");
+            // ۵. بررسی وجود قبلی سفارش در صف چاپ (فقط برای فاکتور سفارش‌ها تا با لیبل انبار تداخل نکند)
+            $checkStmt = $this->conn->prepare("SELECT id, status FROM order_print_queue WHERE order_id = :order_id AND print_type = 'ORDER_RECEIPT' LIMIT 1");
             $checkStmt->execute([':order_id' => (string)$order->id]);
             $existing = $checkStmt->fetch(PDO::FETCH_ASSOC);
 
@@ -161,9 +161,9 @@ class OrderPrintQueueRepository {
 
             // ۶. درج رکورد جدید در صف
             $insSql = "INSERT INTO order_print_queue 
-                        (order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, order_date, items_json, status) 
+                        (print_type, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, order_date, items_json, status) 
                        VALUES 
-                        (:order_id, :channel_name, :snapp_order_number, :buyer_name, :delivery_type, :is_express, :order_date, :items_json, 'PENDING')";
+                        ('ORDER_RECEIPT', :order_id, :channel_name, :snapp_order_number, :buyer_name, :delivery_type, :is_express, :order_date, :items_json, 'PENDING')";
             $insStmt = $this->conn->prepare($insSql);
             return $insStmt->execute([
                 ':order_id' => (string)$order->id,
@@ -183,15 +183,95 @@ class OrderPrintQueueRepository {
     }
 
     /**
+     * افزودن تسک چاپ لیبل‌های انبار اسنپ (WAREHOUSE_LABEL) به صف چاپ
+     *
+     * @param array $data شامل labels (آرایه رشته یا آبجکت)، product_name، sku، inventory_product_id، panel_label، pickup_time
+     * @return int شناسه رکورد ایجادشده یا 0 در صورت خطا
+     */
+    public function enqueueWarehouseLabels(array $data): int {
+        $rawLabels = $data['labels'] ?? [];
+        if (!is_array($rawLabels) || empty($rawLabels)) {
+            return 0;
+        }
+
+        $defaultProductName = trim((string)($data['product_name'] ?? 'کالای انبار اسنپ'));
+        $defaultSnappTitle  = trim((string)($data['snapp_title'] ?? ''));
+        $defaultSku         = trim((string)($data['sku'] ?? ''));
+        $panelLabel         = trim((string)($data['panel_label'] ?? 'اسنپ‌شاپ'));
+        $pickupTime         = trim((string)($data['pickup_time'] ?? ''));
+        $invProdId          = trim((string)($data['inventory_product_id'] ?? ''));
+
+        $itemsList = [];
+        foreach ($rawLabels as $lbl) {
+            if (is_array($lbl)) {
+                $barcode = trim((string)($lbl['barcode'] ?? $lbl['label'] ?? ''));
+                if ($barcode === '') continue;
+                $itemsList[] = [
+                    'barcode'      => $barcode,
+                    'product_name' => trim((string)($lbl['product_name'] ?? $defaultProductName)),
+                    'snapp_title'  => trim((string)($lbl['snapp_title'] ?? $defaultSnappTitle)),
+                    'sku'          => trim((string)($lbl['sku'] ?? $defaultSku)),
+                    'panel_label'  => trim((string)($lbl['panel_label'] ?? $panelLabel)),
+                    'pickup_time'  => trim((string)($lbl['pickup_time'] ?? $pickupTime)),
+                    'quantity'     => 1,
+                ];
+            } else {
+                $barcode = trim((string)$lbl);
+                if ($barcode === '') continue;
+                $itemsList[] = [
+                    'barcode'      => $barcode,
+                    'product_name' => $defaultProductName,
+                    'snapp_title'  => $defaultSnappTitle,
+                    'sku'          => $defaultSku,
+                    'panel_label'  => $panelLabel,
+                    'pickup_time'  => $pickupTime,
+                    'quantity'     => 1,
+                ];
+            }
+        }
+
+        if (empty($itemsList)) {
+            return 0;
+        }
+
+        $orderTag = trim((string)($data['order_id'] ?? ''));
+        if ($orderTag === '') {
+            $orderTag = 'SNAPP-LBL-' . date('His') . '-' . substr(md5(uniqid('', true)), 0, 4);
+        }
+        $orderTag = mb_substr($orderTag, 0, 50);
+
+        $labelCount = count($itemsList);
+        $summaryTitle = mb_substr($defaultProductName, 0, 145);
+        $snappRef = mb_substr(($invProdId !== '' ? "{$invProdId} ({$labelCount} لیبل)" : "{$labelCount} لیبل انبار"), 0, 100);
+
+        $insSql = "INSERT INTO order_print_queue 
+                    (print_type, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, order_date, items_json, status) 
+                   VALUES 
+                    ('WAREHOUSE_LABEL', :order_id, :channel_name, :snapp_order_number, :buyer_name, 'WAREHOUSE', 0, NOW(), :items_json, 'PENDING')";
+        $insStmt = $this->conn->prepare($insSql);
+        $ok = $insStmt->execute([
+            ':order_id'           => $orderTag,
+            ':channel_name'       => mb_substr($panelLabel !== '' ? "انبار اسنپ - {$panelLabel}" : 'انبار اسنپ', 0, 50),
+            ':snapp_order_number' => $snappRef,
+            ':buyer_name'         => $summaryTitle,
+            ':items_json'         => json_encode($itemsList, JSON_UNESCAPED_UNICODE),
+        ]);
+
+        return $ok ? (int)$this->conn->lastInsertId() : 0;
+    }
+
+    /**
      * دریافت لیست کارهای در انتظار چاپ برای مامور محلی
+     * تسک‌های PRINTING که بیش از ۵ دقیقه قفل مانده‌اند (احتمال کرش مامور) بازیابی می‌شوند.
      * 
      * @param int $limit تعداد مجاز
      * @return array
      */
     public function getPendingJobs(int $limit = 10): array {
-        $sql = "SELECT id, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, order_date, items_json, status, attempts 
+        $sql = "SELECT id, print_type, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, order_date, items_json, status, attempts 
                 FROM order_print_queue 
-                WHERE status IN ('PENDING', 'FAILED') AND attempts < 5 
+                WHERE (status IN ('PENDING', 'FAILED') OR (status = 'PRINTING' AND updated_at < DATE_SUB(NOW(), INTERVAL 5 MINUTE))) 
+                  AND attempts < 5 
                 ORDER BY id ASC 
                 LIMIT :limit";
         $stmt = $this->conn->prepare($sql);
@@ -201,10 +281,104 @@ class OrderPrintQueueRepository {
 
         // دیکود کردن اقلام به آرایه آبجکت برای ارسال تمیز به Agent
         foreach ($rows as &$row) {
+            $row['print_type'] = $row['print_type'] ?: 'ORDER_RECEIPT';
             $row['items'] = json_decode($row['items_json'] ?? '[]', true);
             unset($row['items_json']);
         }
         return $rows;
+    }
+
+    /**
+     * مقادیر پیش‌فرض تنظیمات چاپ لیبل انبار اسنپ
+     */
+    public function getDefaultLabelPrintSettings(): array {
+        return [
+            'roll_mode'         => 'CONTINUOUS_ROLL', // CONTINUOUS_ROLL | DIE_CUT_LABEL
+            'paper_width_mm'    => 55.0,
+            'label_width_mm'    => 50.0,
+            'label_height_mm'   => 30.0,
+            'columns'           => 1,
+            'gap_x_mm'          => 2.0,
+            'gap_y_mm'          => 2.0,
+            'margin_top_mm'     => 1.0,
+            'margin_left_mm'    => 1.0,
+            'show_product_name' => true,
+            'show_sku'          => true,
+            'show_panel_label'  => false,
+            'font_size_pt'      => 7.5,
+            'barcode_height_px' => 54,
+        ];
+    }
+
+    /**
+     * خواندن تنظیمات فعلی چاپ لیبل از system_settings
+     */
+    public function getLabelPrintSettings(): array {
+        $defaults = $this->getDefaultLabelPrintSettings();
+        try {
+            $stmt = $this->conn->prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'snapp_warehouse_label_settings' LIMIT 1");
+            $stmt->execute();
+            $val = $stmt->fetchColumn();
+            if ($val) {
+                $decoded = json_decode($val, true);
+                if (is_array($decoded)) {
+                    return array_merge($defaults, $decoded);
+                }
+            }
+        } catch (Exception $e) {
+            // در صورت نبود جدول یا رکورد، مقادیر پیش‌فرض برمی‌گردد
+        }
+        return $defaults;
+    }
+
+    /**
+     * اعتبارسنجی و ذخیره تنظیمات چاپ لیبل در system_settings
+     */
+    public function saveLabelPrintSettings(array $input): array {
+        $defaults = $this->getDefaultLabelPrintSettings();
+        $rollMode = strtoupper(trim((string)($input['roll_mode'] ?? $defaults['roll_mode'])));
+        if (!in_array($rollMode, ['CONTINUOUS_ROLL', 'DIE_CUT_LABEL'], true)) {
+            $rollMode = 'CONTINUOUS_ROLL';
+        }
+
+        $columns = max(1, min(3, (int)($input['columns'] ?? $defaults['columns'])));
+        $labelW  = max(20.0, min(110.0, (float)($input['label_width_mm'] ?? $defaults['label_width_mm'])));
+        $labelH  = max(15.0, min(120.0, (float)($input['label_height_mm'] ?? $defaults['label_height_mm'])));
+        $gapX    = max(0.0, min(15.0, (float)($input['gap_x_mm'] ?? $defaults['gap_x_mm'])));
+        $gapY    = max(0.0, min(20.0, (float)($input['gap_y_mm'] ?? $defaults['gap_y_mm'])));
+        $marginT = max(0.0, min(15.0, (float)($input['margin_top_mm'] ?? $defaults['margin_top_mm'])));
+        $marginL = max(0.0, min(15.0, (float)($input['margin_left_mm'] ?? $defaults['margin_left_mm'])));
+        $paperW  = (float)($input['paper_width_mm'] ?? 0);
+        if ($paperW < 30.0 || $paperW > 120.0) {
+            $paperW = ($rollMode === 'CONTINUOUS_ROLL')
+                ? 55.0
+                : (($columns * $labelW) + (($columns - 1) * $gapX) + (2 * $marginL));
+        }
+
+        $clean = [
+            'roll_mode'         => $rollMode,
+            'paper_width_mm'    => round($paperW, 1),
+            'label_width_mm'    => round($labelW, 1),
+            'label_height_mm'   => round($labelH, 1),
+            'columns'           => $columns,
+            'gap_x_mm'          => round($gapX, 1),
+            'gap_y_mm'          => round($gapY, 1),
+            'margin_top_mm'     => round($marginT, 1),
+            'margin_left_mm'    => round($marginL, 1),
+            'show_product_name' => !empty($input['show_product_name']),
+            'show_sku'          => !empty($input['show_sku']),
+            'show_panel_label'  => !empty($input['show_panel_label']),
+            'font_size_pt'      => max(5.5, min(12.0, round((float)($input['font_size_pt'] ?? $defaults['font_size_pt']), 1))),
+            'barcode_height_px' => max(32, min(120, (int)($input['barcode_height_px'] ?? $defaults['barcode_height_px']))),
+        ];
+
+        $sql = "INSERT INTO system_settings (setting_key, setting_value, description)
+                VALUES ('snapp_warehouse_label_settings', :v, 'تنظیمات چاپ لیبل انبار اسنپ روی پرینتر حرارتی')
+                ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':v' => json_encode($clean, JSON_UNESCAPED_UNICODE)]);
+
+        return $clean;
     }
 
     /**

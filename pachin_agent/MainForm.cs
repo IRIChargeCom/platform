@@ -26,6 +26,7 @@ namespace pachin_agent
         private NotifyIcon notifyIcon = null!;
         private ContextMenuStrip contextMenu = null!;
         private System.Windows.Forms.Timer mainTimer;
+        private System.Windows.Forms.Timer printTimer;
         
         private readonly ILogger<MainForm> _logger;
         private readonly IConfiguration _config;
@@ -86,6 +87,15 @@ namespace pachin_agent
             mainTimer = new System.Windows.Forms.Timer { Interval = 60000 }; 
             mainTimer.Tick += async (s, e) => await OrchestrateTasks();
             mainTimer.Start();
+
+            // تایمر سریع ۱۲ ثانیه‌ای اختصاصی صف پرینت (با قفل همزمانی SemaphoreSlim در PrintSyncService)
+            printTimer = new System.Windows.Forms.Timer { Interval = 12000 };
+            printTimer.Tick += async (s, e) =>
+            {
+                try { await _printSyncService.CheckAndProcessPrintQueueAsync(); }
+                catch (Exception exPrint) { _logger.LogError(exPrint, "خطا در تایمر صف پرینت."); }
+            };
+            printTimer.Start();
         }
 
         private void SetupTrayIcon()

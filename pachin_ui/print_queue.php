@@ -135,11 +135,15 @@ function renderTable(jobs) {
     jobs.forEach(job => {
         let statusBadge = '<span class="badge bg-secondary">نامشخص</span>';
         if (job.status === 'PENDING') statusBadge = '<span class="badge bg-warning text-dark"><i class="bi bi-clock"></i> در انتظار</span>';
+        else if (job.status === 'PRINTING') statusBadge = '<span class="badge bg-primary"><i class="bi bi-printer-fill"></i> در حال چاپ</span>';
         else if (job.status === 'PRINTED') statusBadge = '<span class="badge bg-success"><i class="bi bi-check2-circle"></i> چاپ شده</span>';
         else if (job.status === 'FAILED') statusBadge = '<span class="badge bg-danger"><i class="bi bi-exclamation-triangle"></i> خطا در چاپ</span>';
 
+        const isWarehouseLabel = (job.print_type === 'WAREHOUSE_LABEL');
         let deliveryBadge = '<span class="badge bg-light text-dark border">عادی</span>';
-        if (job.is_express == 1 || job.delivery_type === 'EXPRESS') {
+        if (isWarehouseLabel) {
+            deliveryBadge = '<span class="badge bg-purple text-white fw-bold" style="background:#7c3aed;"><i class="bi bi-upc-scan"></i> لیبل انبار اسنپ</span>';
+        } else if (job.is_express == 1 || job.delivery_type === 'EXPRESS') {
             deliveryBadge = '<span class="badge bg-danger text-white fw-bold"><i class="bi bi-bicycle"></i> پیک اسنپ / اکسپرس</span>';
         } else if (job.delivery_type === 'WAREHOUSE') {
             deliveryBadge = '<span class="badge bg-info text-dark"><i class="bi bi-building"></i> ارسال به انبار</span>';
@@ -147,7 +151,14 @@ function renderTable(jobs) {
 
         let items = [];
         try { items = JSON.parse(job.items_json || '[]'); } catch(e) {}
-        let itemsSummary = items.map(i => `<span class="badge bg-light text-dark border me-1">${i.product_name || i.sku} (${i.quantity}x)</span>`).join(' ');
+        let itemsSummary = '';
+        if (isWarehouseLabel) {
+            const firstBarcodes = items.slice(0, 2).map(i => i.barcode || '').filter(Boolean).join('، ');
+            itemsSummary = `<span class="badge bg-light text-dark border me-1">${items.length} لیبل بارکد</span>` +
+                (firstBarcodes ? `<span class="text-muted font-monospace small">${firstBarcodes}${items.length > 2 ? ' ...' : ''}</span>` : '');
+        } else {
+            itemsSummary = items.map(i => `<span class="badge bg-light text-dark border me-1">${i.product_name || i.sku} (${i.quantity}x)</span>`).join(' ');
+        }
 
         let timeDisplay = job.printed_at ? `<div class="text-success small fw-bold">${job.printed_at}</div>` : `<div class="text-muted small">${job.created_at}</div>`;
         if (job.last_error) {

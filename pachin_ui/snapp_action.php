@@ -114,10 +114,49 @@ function snapp_http_request($method, $path, $data = null, $panelId = null) {
  * این تابع بدون کوئری مستقیم به دیتابیس و از طریق اندپوینت رسمی /variants.php عمل می‌کند.
  *
  * @param string $sku کد SKU محصول
+ * @param array|null $preloadSkus لیست SKUها برای بارگذاری یکجا در کش
  * @return string|null نام محصول در پاچین یا null
  */
-function get_pachin_product_title_by_sku($sku) {
+function get_pachin_product_title_by_sku($sku, ?array $preloadSkus = null) {
     static $cache = [];
+
+    if ($preloadSkus !== null && !empty($preloadSkus)) {
+        $missing = [];
+        foreach ($preloadSkus as $s) {
+            $s = trim((string)$s);
+            if ($s !== '' && $s !== '-' && !array_key_exists($s, $cache)) {
+                $missing[$s] = true;
+            }
+        }
+        if (!empty($missing)) {
+            try {
+                require_once __DIR__ . '/api_client.php';
+                $chunks = array_chunk(array_keys($missing), 80);
+                foreach ($chunks as $chunk) {
+                    $res = api_get('/variants.php', [
+                        'skus'  => implode(',', $chunk),
+                        'limit' => count($chunk),
+                    ]);
+                    if (!empty($res) && is_array($res)) {
+                        foreach ($res as $row) {
+                            $rSku = trim((string)($row['sku'] ?? ''));
+                            if ($rSku !== '' && isset($row['full_name'])) {
+                                $cache[$rSku] = trim((string)$row['full_name']);
+                            }
+                        }
+                    }
+                    foreach ($chunk as $cSku) {
+                        if (!array_key_exists($cSku, $cache)) {
+                            $cache[$cSku] = null;
+                        }
+                    }
+                }
+            } catch (Exception $e) {
+                // در صورت خطا در دریافت دسته‌ای، به روش تکی یا null برمی‌گردد
+            }
+        }
+    }
+
     $sku = trim((string)$sku);
     if (empty($sku) || $sku === '-') {
         return null;
@@ -143,6 +182,15 @@ function get_pachin_product_title_by_sku($sku) {
 }
 
 /**
+ * استخراج SKU از یک آیتم استاندارد یا ردیف تعهدات انبار
+ */
+function extract_snapp_item_sku($item) {
+    if (!is_array($item)) return '';
+    $inv = $item['vendor_inventory'] ?? [];
+    return trim((string)($item['sku'] ?? ($inv['sku'] ?? ($item['code'] ?? ($item['barcode'] ?? '')))));
+}
+
+/**
  * دریافت نام محصولات از سرویس central_api و الصاق آن به اقلام سفارش
  *
  * @param array $items لیست اقلام کالا
@@ -153,15 +201,21 @@ function enrich_items_with_pachin_names($items) {
         return $items;
     }
 
-    foreach ($items as &$item) {
-        $inv = $item['vendor_inventory'] ?? [];
-        $sku = trim((string)($item['sku'] ?? $inv['sku'] ?? $item['code'] ?? $item['barcode'] ?? ''));
-        $pachinTitle = get_pachin_product_title_by_sku($sku);
-        if (!empty($pachinTitle)) {
-            $item['pachin_title'] = $pachinTitle;
-        } else {
-            $item['pachin_title'] = null;
+    $skusToPreload = [];
+    foreach ($items as $item) {
+        $sku = extract_snapp_item_sku($item);
+        if ($sku !== '' && $sku !== '-') {
+            $skusToPreload[] = $sku;
         }
+    }
+    if (!empty($skusToPreload)) {
+        get_pachin_product_title_by_sku('', $skusToPreload);
+    }
+
+    foreach ($items as &$item) {
+        $sku = extract_snapp_item_sku($item);
+        $pachinTitle = get_pachin_product_title_by_sku($sku);
+        $item['pachin_title'] = !empty($pachinTitle) ? $pachinTitle : null;
     }
     unset($item);
 
@@ -175,8 +229,17 @@ function enrich_batch_data_with_pachin_names($batchData) {
     if (empty($batchData)) return $batchData;
 
     if (is_array($batchData)) {
-        // در صورتی که ساختار بازگشتی آرایه‌ای از سفارش‌ها یا بسته‌ها باشد
+        // در صورتی که ساختار بازگشتی آرایه‌ای از سفارش‌ها یا تعهدات باشد
         if (isset($batchData[0])) {
+            $directSkus = [];
+            foreach ($batchData as $row) {
+                $s = extract_snapp_item_sku($row);
+                if ($s !== '' && $s !== '-') $directSkus[] = $s;
+            }
+            if (!empty($directSkus)) {
+                get_pachin_product_title_by_sku('', $directSkus);
+            }
+
             foreach ($batchData as &$singleBatch) {
                 $singleBatch = enrich_batch_data_with_pachin_names($singleBatch);
             }
@@ -189,6 +252,13 @@ function enrich_batch_data_with_pachin_names($batchData) {
             $batchData['data'] = enrich_batch_data_with_pachin_names($batchData['data']);
         }
 
+        // پشتیبانی مستقیم از ردیف‌های تعهد انبار (orders/normal) که vendor_inventory در سطح ردیف است
+        if (isset($batchData['vendor_inventory']) && is_array($batchData['vendor_inventory'])) {
+            $sku = extract_snapp_item_sku($batchData);
+            $pachinTitle = get_pachin_product_title_by_sku($sku);
+            $batchData['pachin_title'] = !empty($pachinTitle) ? $pachinTitle : null;
+        }
+
         // بررسی کلیدهای استاندارد اقلام کالا
         foreach (['items', 'order_items', 'products'] as $key) {
             if (isset($batchData[$key]) && is_array($batchData[$key])) {
@@ -198,6 +268,26 @@ function enrich_batch_data_with_pachin_names($batchData) {
     }
 
     return $batchData;
+}
+
+/**
+ * استخراج لیست پنل‌های هدف بر اساس شناسه پنل یا حالت همه پنل‌ها
+ */
+function resolve_snapp_target_panels($panelId) {
+    $full = get_snapp_full_config();
+    $targetPanels = [];
+    if ($panelId !== '' && $panelId !== 'all' && isset($full['panels'][$panelId])) {
+        if (!empty($full['panels'][$panelId]['token'])) {
+            $targetPanels[$panelId] = $full['panels'][$panelId];
+        }
+    } else {
+        foreach ($full['panels'] as $pId => $pCfg) {
+            if (!empty($pCfg['token'])) {
+                $targetPanels[$pId] = $pCfg;
+            }
+        }
+    }
+    return $targetPanels;
 }
 
 // -------------------------------------------------------------
@@ -894,6 +984,284 @@ switch ($action) {
             ]);
         } catch (Exception $e) {
             echo json_encode(['success' => false, 'message' => 'خطا در ویرایش اطلاعات: ' . $e->getMessage()]);
+        }
+        break;
+
+
+    // =========================================================================
+    // بخش سفارش‌های عادی / تحویل به انبار اسنپ (Normal Orders - API v2.5.0)
+    // =========================================================================
+
+    // دریافت لیست تعهدات ارسال به انبار (گروه‌بندی‌شده بر اساس محصول) + وضعیت RTS هر پنل
+    case 'get_normal_commitments':
+        $page = max(1, intval($_GET['page'] ?? 1));
+        $perPage = min(100, max(10, intval($_GET['per_page'] ?? 100)));
+        $pickupTime = trim($_GET['pickup_time'] ?? '');
+        $query = trim($_GET['query'] ?? '');
+        $panelId = trim($_GET['panel_id'] ?? $_POST['panel_id'] ?? '');
+
+        if ($pickupTime !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $pickupTime)) {
+            echo json_encode(['success' => false, 'message' => 'فرمت تاریخ باید YYYY-MM-DD باشد.']);
+            exit();
+        }
+
+        $targetPanels = resolve_snapp_target_panels($panelId);
+        if (empty($targetPanels)) {
+            echo json_encode([
+                'success' => false,
+                'is_unauthorized' => true,
+                'message' => 'هیچ پنل فعالی با توکن معتبر یافت نشد.'
+            ]);
+            exit();
+        }
+
+        $queryParts = [
+            'page=' . $page,
+            'per_page=' . $perPage,
+        ];
+        if ($pickupTime !== '') {
+            $queryParts[] = 'pickup_time=' . urlencode($pickupTime);
+        }
+        if (mb_strlen($query) >= 2) {
+            $queryParts[] = 'query=' . urlencode($query);
+        }
+        $qs = implode('&', $queryParts);
+
+        $rtsQs = ($pickupTime !== '') ? ('?pickup_time=' . urlencode($pickupTime)) : '';
+
+        $commitments = [];
+        $rtsStatuses = [];
+        $panelErrors = [];
+        $unauthorizedCount = 0;
+
+        foreach ($targetPanels as $pId => $pCfg) {
+            $pSellerCode = $pCfg['seller_code'] ?? 'DoG2mo';
+            $pLabel = $pCfg['panel_label'] ?? $pSellerCode;
+
+            $result = snapp_http_request('GET', "vendors/{$pSellerCode}/orders/normal?{$qs}", null, $pId);
+            if ($result['status'] === 401) {
+                $unauthorizedCount++;
+                $panelErrors[] = "{$pLabel}: توکن نامعتبر یا منقضی است.";
+                continue;
+            }
+            if (!$result['success']) {
+                $panelErrors[] = "{$pLabel}: " . ($result['data']['message'] ?? $result['message'] ?? 'خطا در دریافت تعهدات انبار');
+                continue;
+            }
+
+            $rows = $result['data']['data'] ?? [];
+            foreach ($rows as $row) {
+                $row['_panel_id'] = $pId;
+                $row['_panel_label'] = $pLabel;
+                $row['_seller_code'] = $pSellerCode;
+                $commitments[] = $row;
+            }
+
+            // استعلام هم‌زمان وضعیت Ready To Ship برای این پنل و تاریخ
+            $rtsRes = snapp_http_request('GET', "vendors/{$pSellerCode}/orders/normal/rts-status{$rtsQs}", null, $pId);
+            $rtsStatuses[$pId] = [
+                'panel_id' => $pId,
+                'panel_label' => $pLabel,
+                'seller_code' => $pSellerCode,
+                'success' => !empty($rtsRes['success']),
+                'exists_pending_inbound_shipment' => !empty($rtsRes['data']['data']['exists_pending_inbound_shipment']),
+            ];
+        }
+
+        if (empty($commitments) && empty($rtsStatuses) && $unauthorizedCount === count($targetPanels)) {
+            echo json_encode([
+                'success' => false,
+                'is_unauthorized' => true,
+                'message' => 'توکن API اتوماسیون نامعتبر یا منقضی شده است.'
+            ]);
+            exit();
+        }
+
+        // تطبیق کد SKU اقلام با دیتابیس مرکزی پاچین
+        $commitments = enrich_batch_data_with_pachin_names($commitments);
+
+        echo json_encode([
+            'success' => true,
+            'data' => $commitments,
+            'rts_statuses' => $rtsStatuses,
+            'panel_errors' => $panelErrors,
+            'pickup_time' => $pickupTime,
+        ], JSON_UNESCAPED_UNICODE);
+        break;
+
+    // دریافت جزئیات سفارش‌ها و سریال‌های بارکد (labels[]) یک محصول در تعهدات عادی
+    case 'get_normal_labels':
+        $inventoryProductId = trim($_GET['inventory_product_id'] ?? $_POST['inventory_product_id'] ?? '');
+        $panelId = trim($_GET['panel_id'] ?? $_POST['panel_id'] ?? '');
+        $pickupTime = trim($_GET['pickup_time'] ?? $_POST['pickup_time'] ?? '');
+        $page = max(1, intval($_GET['page'] ?? 1));
+        $perPage = min(100, max(10, intval($_GET['per_page'] ?? 100)));
+
+        if ($inventoryProductId === '') {
+            echo json_encode(['success' => false, 'message' => 'شناسه محصول انبار (inventory_product_id) الزامی است.']);
+            exit();
+        }
+        if ($pickupTime !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $pickupTime)) {
+            echo json_encode(['success' => false, 'message' => 'فرمت تاریخ باید YYYY-MM-DD باشد.']);
+            exit();
+        }
+
+        if ($panelId === '' || $panelId === 'all') {
+            $full = get_snapp_full_config();
+            $panelId = $full['active_panel'] ?? array_key_first($full['panels']);
+        }
+
+        $config = get_snapp_config($panelId ?: null);
+        $sellerCode = $config['seller_code'] ?? 'DoG2mo';
+
+        $queryParts = [
+            'page=' . $page,
+            'per_page=' . $perPage,
+        ];
+        if ($pickupTime !== '') {
+            $queryParts[] = 'pickup_time=' . urlencode($pickupTime);
+        }
+        $qs = implode('&', $queryParts);
+
+        $path = "vendors/{$sellerCode}/orders/normal/" . urlencode($inventoryProductId) . "?{$qs}";
+        $result = snapp_http_request('GET', $path, null, $panelId);
+
+        if ($result['status'] === 401) {
+            echo json_encode([
+                'success' => false,
+                'is_unauthorized' => true,
+                'message' => 'توکن API اتوماسیون نامعتبر یا منقضی شده است.'
+            ]);
+            exit();
+        }
+
+        if (!$result['success']) {
+            $errMsg = $result['data']['message'] ?? $result['message'] ?? 'خطا در دریافت لیبل‌ها و سفارش‌های محصول.';
+            echo json_encode([
+                'success' => false,
+                'message' => $errMsg,
+                'status_code' => $result['status'],
+                'data' => $result['data'] ?? null
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
+        $data = $result['data']['data'] ?? [];
+        $sku = trim((string)($_GET['sku'] ?? $_POST['sku'] ?? ''));
+        $pachinTitle = $sku !== '' ? get_pachin_product_title_by_sku($sku) : null;
+
+        echo json_encode([
+            'success' => true,
+            'data' => [
+                'inventory_product_id' => $inventoryProductId,
+                'panel_id' => $panelId,
+                'panel_label' => $config['panel_label'] ?? $sellerCode,
+                'seller_code' => $sellerCode,
+                'pickup_time' => $pickupTime,
+                'pachin_title' => $pachinTitle,
+                'labels' => is_array($data['labels'] ?? null) ? array_values($data['labels']) : [],
+                'orders' => is_array($data['orders'] ?? null) ? $data['orders'] : [],
+                'is_active_customers_info' => !empty($data['is_active_customers_info']),
+                'meta' => $result['data']['meta'] ?? []
+            ]
+        ], JSON_UNESCAPED_UNICODE);
+        break;
+
+    // بررسی وضعیت درخواست آماده‌سازی ارسال به انبار (RTS Status)
+    case 'get_normal_rts_status':
+        $panelId = trim($_GET['panel_id'] ?? $_POST['panel_id'] ?? '');
+        $pickupTime = trim($_GET['pickup_time'] ?? $_POST['pickup_time'] ?? '');
+
+        if ($pickupTime !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $pickupTime)) {
+            echo json_encode(['success' => false, 'message' => 'فرمت تاریخ باید YYYY-MM-DD باشد.']);
+            exit();
+        }
+
+        $targetPanels = resolve_snapp_target_panels($panelId);
+        if (empty($targetPanels)) {
+            echo json_encode(['success' => false, 'is_unauthorized' => true, 'message' => 'هیچ پنل فعالی یافت نشد.']);
+            exit();
+        }
+
+        $rtsQs = ($pickupTime !== '') ? ('?pickup_time=' . urlencode($pickupTime)) : '';
+        $statuses = [];
+        foreach ($targetPanels as $pId => $pCfg) {
+            $pSellerCode = $pCfg['seller_code'] ?? 'DoG2mo';
+            $res = snapp_http_request('GET', "vendors/{$pSellerCode}/orders/normal/rts-status{$rtsQs}", null, $pId);
+            $statuses[$pId] = [
+                'panel_id' => $pId,
+                'panel_label' => $pCfg['panel_label'] ?? $pSellerCode,
+                'seller_code' => $pSellerCode,
+                'success' => !empty($res['success']),
+                'status_code' => $res['status'],
+                'exists_pending_inbound_shipment' => !empty($res['data']['data']['exists_pending_inbound_shipment']),
+                'message' => $res['data']['message'] ?? null
+            ];
+        }
+
+        echo json_encode([
+            'success' => true,
+            'data' => $statuses,
+            'pickup_time' => $pickupTime
+        ], JSON_UNESCAPED_UNICODE);
+        break;
+
+    // ثبت درخواست آماده‌سازی ارسال به انبار (Ready To Ship) برای تعهدات یک روز
+    case 'request_normal_rts':
+        $panelId = trim($_POST['panel_id'] ?? $_GET['panel_id'] ?? '');
+        $pickupTime = trim($_POST['pickup_time'] ?? $_GET['pickup_time'] ?? '');
+        $vehicleType = trim($_POST['vehicle_type'] ?? $_GET['vehicle_type'] ?? 'motorcycle');
+
+        if ($panelId === '' || $panelId === 'all') {
+            echo json_encode(['success' => false, 'message' => 'لطفاً پنل فروشگاه مورد نظر را مشخص کنید.']);
+            exit();
+        }
+        if ($pickupTime !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $pickupTime)) {
+            echo json_encode(['success' => false, 'message' => 'فرمت تاریخ تحویل باید YYYY-MM-DD باشد.']);
+            exit();
+        }
+        if (!in_array($vehicleType, ['motorcycle', 'pickup_truck'], true)) {
+            $vehicleType = 'motorcycle';
+        }
+
+        $config = get_snapp_config($panelId);
+        $sellerCode = $config['seller_code'] ?? '';
+        if (empty($sellerCode) || empty($config['token'])) {
+            echo json_encode(['success' => false, 'is_unauthorized' => true, 'message' => 'تنظیمات یا توکن این پنل یافت نشد.']);
+            exit();
+        }
+
+        $payload = ['vehicle_type' => $vehicleType];
+        if ($pickupTime !== '') {
+            $payload['pickup_time'] = $pickupTime;
+        }
+
+        $path = "vendors/{$sellerCode}/orders/normal/ready-to-ship";
+        $result = snapp_http_request('POST', $path, $payload, $panelId);
+
+        if ($result['status'] === 401) {
+            echo json_encode([
+                'success' => false,
+                'is_unauthorized' => true,
+                'message' => 'توکن API اتوماسیون نامعتبر یا منقضی شده است.'
+            ]);
+            exit();
+        }
+
+        if ($result['success']) {
+            echo json_encode([
+                'success' => true,
+                'message' => 'درخواست آماده‌سازی ارسال به انبار (Ready To Ship) با موفقیت ثبت شد. ایجاد محموله و لیبل‌ها به‌صورت غیرهمزمان انجام می‌شود.',
+                'data' => $result['data'] ?? ['status' => true]
+            ], JSON_UNESCAPED_UNICODE);
+        } else {
+            $errMsg = $result['data']['message'] ?? $result['message'] ?? 'خطا در ثبت درخواست آماده‌سازی ارسال به انبار.';
+            echo json_encode([
+                'success' => false,
+                'message' => $errMsg,
+                'status_code' => $result['status'],
+                'data' => $result['data'] ?? null
+            ], JSON_UNESCAPED_UNICODE);
         }
         break;
 

@@ -77,7 +77,12 @@ try {
     if ($method === 'GET') {
         $mode = $_GET['mode'] ?? 'pending';
 
-        if ($mode === 'list') {
+        if ($mode === 'settings') {
+            echo json_encode([
+                "success" => true,
+                "settings" => $repo->getLabelPrintSettings()
+            ], JSON_UNESCAPED_UNICODE);
+        } elseif ($mode === 'list') {
             // حالت لیست برای پنل وب مدیریت
             $page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
             $limit = isset($_GET['limit']) ? min(100, max(1, (int)$_GET['limit'])) : 20;
@@ -98,20 +103,21 @@ try {
                 ]
             ], JSON_UNESCAPED_UNICODE);
         } else {
-            // حالت پیش‌فرض: ارسال سفارشات در انتظار چاپ به مامور محلی
+            // حالت پیش‌فرض: ارسال سفارشات و لیبل‌های در انتظار چاپ + تنظیمات لیبل به مامور محلی
             $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 10;
             $pendingJobs = $repo->getPendingJobs($limit);
 
             echo json_encode([
                 "success" => true,
-                "tasks" => $pendingJobs
+                "tasks" => $pendingJobs,
+                "label_settings" => $repo->getLabelPrintSettings()
             ], JSON_UNESCAPED_UNICODE);
         }
         exit();
     }
 
     // -------------------------------------------------------------
-    // ۲. متد POST: ثبت وضعیت یا دستور چاپ مجدد
+    // ۲. متد POST: ثبت وضعیت، افزودن لیبل به صف، تنظیمات یا دستور چاپ مجدد
     // -------------------------------------------------------------
     if ($method === 'POST') {
         $rawInput = file_get_contents("php://input");
@@ -124,6 +130,41 @@ try {
         }
 
         $action = $payload['action'] ?? 'update_status';
+
+        // ۰) افزودن تسک چاپ لیبل انبار اسنپ (WAREHOUSE_LABEL) به صف
+        if ($action === 'enqueue') {
+            $printType = strtoupper(trim((string)($payload['print_type'] ?? 'WAREHOUSE_LABEL')));
+            if ($printType !== 'WAREHOUSE_LABEL') {
+                http_response_code(400);
+                echo json_encode(["success" => false, "message" => "نوع چاپ پشتیبانی‌شده برای enqueue فقط WAREHOUSE_LABEL است."]);
+                exit();
+            }
+
+            $newId = $repo->enqueueWarehouseLabels($payload);
+            if ($newId <= 0) {
+                http_response_code(400);
+                echo json_encode(["success" => false, "message" => "لیست بارکد لیبل‌ها خالی یا نامعتبر است."]);
+                exit();
+            }
+
+            echo json_encode([
+                "success" => true,
+                "id" => $newId,
+                "message" => "لیبل‌ها با موفقیت در صف پرینتر حرارتی ثبت شدند."
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
+        // ۰-ب) ذخیره تنظیمات متغیر چاپ لیبل (رول پیوسته یا برچسب تکی/دوتایی)
+        if ($action === 'save_settings') {
+            $saved = $repo->saveLabelPrintSettings($payload['settings'] ?? $payload);
+            echo json_encode([
+                "success" => true,
+                "settings" => $saved,
+                "message" => "تنظیمات چاپ لیبل حرارتی با موفقیت ذخیره شد."
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
 
         // الف) چاپ مجدد یک سفارش (Reprint)
         if ($action === 'reprint') {
