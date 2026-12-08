@@ -101,6 +101,16 @@ function get_wsc_automation_panels() {
     }
 
     $cachedPanels = [];
+    if (defined('WSC_DISABLE_LOCAL_SQL_SYNC') && WSC_DISABLE_LOCAL_SQL_SYNC) {
+        return $cachedPanels;
+    }
+
+    // اگر wp-config.php در کنار pachin_ui نباشد (مثلاً انتقال ووکامرس به هاست مجزا)، بدون خطا و سریع صرف‌نظر می‌کنیم
+    $wpConfigFile = dirname(__DIR__) . '/wp-config.php';
+    if (!file_exists($wpConfigFile)) {
+        return $cachedPanels;
+    }
+
     try {
         $wpMeta = get_wsc_wp_db_meta();
         $pdo = new PDO(
@@ -110,6 +120,7 @@ function get_wsc_automation_panels() {
             [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_TIMEOUT => 2,
             ]
         );
         $table = preg_replace('/[^a-zA-Z0-9_]/', '', $wpMeta['prefix'] . 'wsc_vendors');
@@ -128,6 +139,7 @@ function get_wsc_automation_panels() {
                 'api_user_agent'   => trim($row['api_user_agent'] ?? ''),
                 'token'            => trim($row['api_token'] ?? ''),
                 'auth_mode'        => 'automation_api',
+                'managed_by'       => 'wsc_vendors',
                 'token_updated_at' => $row['updated_at'] ?? null,
                 'token_expires_at' => null,
             ];
@@ -140,32 +152,134 @@ function get_wsc_automation_panels() {
 }
 
 /**
- * ساختار کامل و ارتقایافته تنظیمات اسنپ‌شاپ (همگام با پنل‌های API اتوماسیون ووکامرس)
+ * خواندن پنل‌های ذخیره‌شده محلی از snapp_config.json (فقط پنل‌های Automation API)
  */
-function get_snapp_full_config() {
+function get_local_snapp_json_data() {
     $configFile = __DIR__ . '/snapp_config.json';
-    $savedActivePanel = '';
-    if (file_exists($configFile)) {
-        $saved = json_decode(@file_get_contents($configFile), true);
-        if (is_array($saved) && !empty($saved['active_panel'])) {
-            $savedActivePanel = trim((string)$saved['active_panel']);
+    if (!file_exists($configFile)) {
+        return ['active_panel' => '', 'panels' => [], 'raw_panels' => []];
+    }
+
+    $saved = json_decode(@file_get_contents($configFile), true);
+    if (!is_array($saved)) {
+        return ['active_panel' => '', 'panels' => [], 'raw_panels' => []];
+    }
+
+    $activePanel = trim((string)($saved['active_panel'] ?? ''));
+    $rawPanels = is_array($saved['panels'] ?? null) ? $saved['panels'] : [];
+    $apiPanels = [];
+    foreach ($rawPanels as $pId => $pCfg) {
+        if (is_array($pCfg) && ($pCfg['auth_mode'] ?? '') === 'automation_api') {
+            $pCfg['id'] = $pId;
+            $apiPanels[$pId] = $pCfg;
         }
     }
 
-    $wscPanels = get_wsc_automation_panels();
-    if (!empty($wscPanels)) {
-        $activePanel = isset($wscPanels[$savedActivePanel]) ? $savedActivePanel : array_key_first($wscPanels);
-        return [
-            'active_panel' => $activePanel,
-            'panels'       => $wscPanels,
-            'source'       => 'wsc_vendors',
+    return [
+        'active_panel' => $activePanel,
+        'panels'       => $apiPanels,
+        'raw_panels'   => $rawPanels,
+    ];
+}
+
+/**
+ * ذخیره پنل‌های Automation API و پنل فعال در snapp_config.json (مستقل از دیتابیس وردپرس)
+ */
+function save_snapp_json_data(array $panels, $activePanel = null) {
+    $configFile = __DIR__ . '/snapp_config.json';
+    $cleanPanels = [];
+    foreach ($panels as $pId => $pCfg) {
+        if (!is_array($pCfg)) continue;
+        $cleanPanels[$pId] = [
+            'id'               => $pId,
+            'seller_code'      => trim($pCfg['seller_code'] ?? 'DoG2mo'),
+            'panel_label'      => trim($pCfg['panel_label'] ?? 'پنل اسنپ‌شاپ'),
+            'api_user_agent'   => trim($pCfg['api_user_agent'] ?? ''),
+            'token'            => trim($pCfg['token'] ?? ''),
+            'auth_mode'        => 'automation_api',
+            'managed_by'       => $pCfg['managed_by'] ?? 'local_json',
+            'token_updated_at' => $pCfg['token_updated_at'] ?? date('Y-m-d H:i:s'),
+            'token_expires_at' => null,
         ];
     }
 
-    // فال‌بک به تنظیمات محلی snapp_config.json در صورت نبود جدول یا ردیف فعال در ووکامرس
+    if ($activePanel === null || !isset($cleanPanels[$activePanel])) {
+        $activePanel = !empty($cleanPanels) ? array_key_first($cleanPanels) : '';
+    }
+
+    return @file_put_contents($configFile, json_encode([
+        'active_panel' => $activePanel,
+        'panels'       => $cleanPanels,
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+}
+
+/**
+ * ساختار کامل و هیبریدی تنظیمات اسنپ‌شاپ:
+ * ۱) اگر دیتابیس ووکامرس در دسترس باشد، پنل‌های wp_wsc_vendors خوانده و در snapp_config.json کش می‌شوند.
+ * ۲) اگر ووکامرس روی هاست دیگری باشد و دسترسی SQL نباشد، از پنل‌های ذخیره‌شده/دستی در snapp_config.json استفاده می‌کند.
+ */
+function get_snapp_full_config() {
+    $localData = get_local_snapp_json_data();
+    $savedActivePanel = $localData['active_panel'];
+    $localPanels = $localData['panels'];
+
+    $wscPanels = get_wsc_automation_panels();
+
+    if (!empty($wscPanels)) {
+        // ترکیب پنل‌های همگام از SQL ووکامرس + پنل‌های دستی ثبت‌شده در فایل محلی
+        $merged = $wscPanels;
+        foreach ($localPanels as $pId => $pCfg) {
+            if (!isset($merged[$pId]) && strpos((string)$pId, 'wsc_') !== 0) {
+                $pCfg['managed_by'] = 'local_json';
+                $merged[$pId] = $pCfg;
+            }
+        }
+
+        $activePanel = isset($merged[$savedActivePanel]) ? $savedActivePanel : array_key_first($merged);
+
+        // همگام‌سازی خودکار کش JSON فقط در صورت تغییر واقعی اطلاعات پنل‌ها یا وجود فایل قدیمی
+        $needsSync = ($savedActivePanel !== $activePanel || count($localData['raw_panels']) !== count($merged));
+        if (!$needsSync) {
+            foreach ($merged as $pId => $pCfg) {
+                $loc = $localPanels[$pId] ?? null;
+                if (!$loc
+                    || ($loc['seller_code'] ?? '') !== ($pCfg['seller_code'] ?? '')
+                    || ($loc['panel_label'] ?? '') !== ($pCfg['panel_label'] ?? '')
+                    || ($loc['api_user_agent'] ?? '') !== ($pCfg['api_user_agent'] ?? '')
+                    || ($loc['token'] ?? '') !== ($pCfg['token'] ?? '')) {
+                    $needsSync = true;
+                    break;
+                }
+            }
+        }
+        if ($needsSync) {
+            save_snapp_json_data($merged, $activePanel);
+        }
+
+        return [
+            'active_panel' => $activePanel,
+            'panels'       => $merged,
+            'source'       => 'wsc_vendors_cached',
+        ];
+    }
+
+    // حالت مستقل بدون دسترسی SQL به ووکامرس
+    if (!empty($localPanels)) {
+        foreach ($localPanels as &$lp) {
+            $lp['managed_by'] = 'local_json';
+        }
+        unset($lp);
+        $activePanel = isset($localPanels[$savedActivePanel]) ? $savedActivePanel : array_key_first($localPanels);
+        return [
+            'active_panel' => $activePanel,
+            'panels'       => $localPanels,
+            'source'       => 'standalone_json',
+        ];
+    }
+
     $defaultPanelId = 'panel_default';
     $defaultSellerCode = defined('SNAPPSHOP_DEFAULT_SELLER_CODE') ? SNAPPSHOP_DEFAULT_SELLER_CODE : 'DoG2mo';
-    $structure = [
+    return [
         'active_panel' => $defaultPanelId,
         'panels' => [
             $defaultPanelId => [
@@ -175,19 +289,13 @@ function get_snapp_full_config() {
                 'api_user_agent'   => '',
                 'token'            => '',
                 'auth_mode'        => 'automation_api',
+                'managed_by'       => 'local_json',
                 'token_updated_at' => null,
                 'token_expires_at' => null,
             ]
         ],
-        'source' => 'json_fallback',
+        'source' => 'standalone_json',
     ];
-
-    if (isset($saved) && is_array($saved) && !empty($saved['panels'])) {
-        $structure['panels'] = $saved['panels'];
-        $structure['active_panel'] = isset($saved['panels'][$savedActivePanel]) ? $savedActivePanel : array_key_first($saved['panels']);
-    }
-
-    return $structure;
 }
 
 /**

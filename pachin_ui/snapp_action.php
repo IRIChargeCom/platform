@@ -239,6 +239,8 @@ switch ($action) {
                 'is_active'       => $isActive,
                 'seller_code'     => $pCfg['seller_code'] ?? 'DoG2mo',
                 'panel_label'     => $pCfg['panel_label'] ?? 'پنل اسنپ‌شاپ',
+                'api_user_agent'  => $pCfg['api_user_agent'] ?? '',
+                'managed_by'      => $pCfg['managed_by'] ?? 'local_json',
                 'status'          => $pStatus,
                 'expires_at'      => $pExpiresFormatted,
                 'remaining_days'  => $pRemainingDays,
@@ -264,7 +266,7 @@ switch ($action) {
         echo json_encode([
             'success'         => true,
             'auth_mode'       => 'automation_api',
-            'source'          => $full['source'] ?? 'wsc_vendors',
+            'source'          => $full['source'] ?? 'standalone_json',
             'active_panel'    => $activePanelId,
             'panels'          => $panelsList,
             'seller_code'     => $activeSummary['seller_code'],
@@ -277,20 +279,115 @@ switch ($action) {
         ]);
         break;
 
-    // تغییر پنل فعال (ذخیره انتخاب پنل بدون تغییر توکن‌های ووکامرس)
+    // تغییر پنل فعال
     case 'set_active_panel':
         $targetPanelId = trim($_POST['panel_id'] ?? $_GET['panel_id'] ?? '');
         $full = get_snapp_full_config();
         if (isset($full['panels'][$targetPanelId])) {
-            $configFile = __DIR__ . '/snapp_config.json';
-            $rawJson = file_exists($configFile) ? json_decode(@file_get_contents($configFile), true) : [];
-            if (!is_array($rawJson)) $rawJson = [];
-            $rawJson['active_panel'] = $targetPanelId;
-            @file_put_contents($configFile, json_encode($rawJson, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+            save_snapp_json_data($full['panels'], $targetPanelId);
             echo json_encode(['success' => true, 'message' => 'پنل فعال تغییر یافت.', 'active_panel' => $targetPanelId]);
         } else {
             echo json_encode(['success' => false, 'message' => 'شناسه پنل یافت نشد.']);
         }
+        break;
+
+    // افزودن یا ویرایش مستقل پنل API اتوماسیون (قابل استفاده بدون نیاز به دسترسی SQL ووکامرس)
+    case 'save_panel':
+        $panelId = trim($_POST['panel_id'] ?? '');
+        $panelLabel = trim($_POST['panel_label'] ?? '');
+        $sellerCode = trim($_POST['seller_code'] ?? '');
+        $apiUserAgent = trim($_POST['api_user_agent'] ?? '');
+        $token = trim($_POST['token'] ?? '');
+
+        if (stripos($token, 'Bearer ') === 0) {
+            $token = trim(substr($token, 7));
+        }
+
+        if ($panelLabel === '' || $sellerCode === '') {
+            echo json_encode(['success' => false, 'message' => 'نام پنل و کد فروشندگی (Vendor ID) الزامی هستند.']);
+            exit();
+        }
+
+        $full = get_snapp_full_config();
+        if ($panelId !== '' && isset($full['panels'][$panelId]) && ($full['panels'][$panelId]['managed_by'] ?? '') === 'wsc_vendors') {
+            echo json_encode([
+                'success' => false,
+                'message' => 'این پنل هم‌اکنون به صورت خودکار از دیتابیس ووکامرس همگام می‌شود. برای ویرایش آن از بخش ووکامرس اقدام کنید یا یک پنل مستقل جدید بسازید.'
+            ]);
+            exit();
+        }
+
+        $localData = get_local_snapp_json_data();
+        $localPanels = $localData['panels'];
+
+        if ($panelId === '') {
+            if ($token === '') {
+                echo json_encode(['success' => false, 'message' => 'برای ساخت پنل جدید، وارد کردن توکن API الزامی است.']);
+                exit();
+            }
+            $panelId = 'panel_' . substr(md5(uniqid('', true)), 0, 8);
+        } else {
+            // حفظ توکن قبلی در ویرایش اگر فیلد توکن خالی گذاشته شده باشد
+            if ($token === '' && isset($localPanels[$panelId]['token'])) {
+                $token = $localPanels[$panelId]['token'];
+            }
+            if ($token === '') {
+                echo json_encode(['success' => false, 'message' => 'توکن API نمی‌تواند خالی باشد.']);
+                exit();
+            }
+        }
+
+        // حذف پنل نمونه پیش‌فرض خالی در صورت ثبت اولین پنل واقعی
+        if (isset($localPanels['panel_default']) && empty($localPanels['panel_default']['token']) && $panelId !== 'panel_default') {
+            unset($localPanels['panel_default']);
+        }
+
+        $localPanels[$panelId] = [
+            'id'               => $panelId,
+            'seller_code'      => $sellerCode,
+            'panel_label'      => $panelLabel,
+            'api_user_agent'   => $apiUserAgent,
+            'token'            => $token,
+            'auth_mode'        => 'automation_api',
+            'managed_by'       => 'local_json',
+            'token_updated_at' => date('Y-m-d H:i:s'),
+            'token_expires_at' => null,
+        ];
+
+        $mergedForSave = array_merge($full['panels'], $localPanels);
+        save_snapp_json_data($mergedForSave, $panelId);
+
+        echo json_encode([
+            'success'  => true,
+            'message'  => 'پنل API اتوماسیون با موفقیت ذخیره و فعال شد.',
+            'panel_id' => $panelId,
+        ]);
+        break;
+
+    // حذف پنل مستقل از snapp_config.json
+    case 'delete_panel':
+        $targetPanelId = trim($_POST['panel_id'] ?? '');
+        $full = get_snapp_full_config();
+
+        if (!isset($full['panels'][$targetPanelId])) {
+            echo json_encode(['success' => false, 'message' => 'پنل موردنظر یافت نشد.']);
+            exit();
+        }
+        if (($full['panels'][$targetPanelId]['managed_by'] ?? '') === 'wsc_vendors') {
+            echo json_encode(['success' => false, 'message' => 'پنل همگام‌شده از دیتابیس ووکامرس را باید از داخل خود ووکامرس غیرفعال کنید.']);
+            exit();
+        }
+        if (count($full['panels']) <= 1) {
+            echo json_encode(['success' => false, 'message' => 'حداقل یک پنل باید در سیستم باقی بماند.']);
+            exit();
+        }
+
+        $panels = $full['panels'];
+        unset($panels[$targetPanelId]);
+        $nextActive = ($full['active_panel'] === $targetPanelId) ? array_key_first($panels) : $full['active_panel'];
+        save_snapp_json_data($panels, $nextActive);
+
+        echo json_encode(['success' => true, 'message' => 'پنل مستقل با موفقیت حذف شد.']);
         break;
 
     // استعلام و جستجوی سفارش اکسپرس از API اتوماسیون (بر اساس شماره سفارش یا کد رهگیری)

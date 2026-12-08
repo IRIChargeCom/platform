@@ -462,10 +462,10 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                 <button type="button" class="btn btn-sm btn-light bg-white text-dark rounded-pill py-1 px-2 border-0 shadow-sm" style="font-size: 0.72rem;" onclick="toggleForceViewMode('desktop')" title="مشاهده نسخه دسکتاپ">
                     <i class="bi bi-display"></i> دسکتاپ
                 </button>
-                <!-- لینک مدیریت پنل‌ها در ووکامرس -->
-                <a href="../wp-admin/admin.php?page=wsc-vendors" target="_blank" class="btn btn-sm btn-light bg-white text-success rounded-circle p-2 border-0 shadow-sm" title="مدیریت پنل‌های API در ووکامرس">
+                <!-- دکمه تنظیمات / افزودن پنل API در موبایل -->
+                <button type="button" class="btn btn-sm btn-light bg-white text-success rounded-circle p-2 border-0 shadow-sm" onclick="openApiPanelModal(currentActivePanelId)" title="تنظیمات پنل API">
                     <i class="bi bi-gear-fill"></i>
-                </a>
+                </button>
             </div>
         </div>
 
@@ -476,15 +476,15 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                     <i class="bi bi-shop text-success"></i>
                     <span id="mobile-current-active-panel-name">پنل اسنپ اصلی</span>
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-2" id="mobile-panels-dropdown-list" style="border-radius: 14px; min-width: 240px; z-index: 2000;">
+                <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-2" id="mobile-panels-dropdown-list" style="border-radius: 14px; min-width: 245px; z-index: 2000;">
                     <li><h6 class="dropdown-header text-muted small">انتخاب پنل کاری اسنپ (API رسمی):</h6></li>
                     <div id="mobile-panels-list-items"></div>
                     <li><hr class="dropdown-divider my-2"></li>
                     <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2 text-success fw-bold py-2 rounded-3" href="../wp-admin/admin.php?page=wsc-vendors" target="_blank">
-                            <i class="bi bi-gear-fill"></i>
-                            <span>مدیریت پنل‌ها در ووکامرس</span>
-                        </a>
+                        <button type="button" class="dropdown-item d-flex align-items-center gap-2 text-success fw-bold py-2 rounded-3" onclick="openNewApiPanelModal()">
+                            <i class="bi bi-plus-circle-fill"></i>
+                            <span>+ افزودن پنل API مستقل</span>
+                        </button>
                     </li>
                 </ul>
             </div>
@@ -797,15 +797,15 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                         <i class="bi bi-shop text-success"></i>
                         <span id="current-active-panel-name">پنل اسنپ اصلی</span>
                     </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-2" id="panels-dropdown-list" style="border-radius: 14px; min-width: 260px; z-index: 2000; box-shadow: 0 10px 30px rgba(0,0,0,0.18) !important;">
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-2" id="panels-dropdown-list" style="border-radius: 14px; min-width: 270px; z-index: 2000; box-shadow: 0 10px 30px rgba(0,0,0,0.18) !important;">
                         <li><h6 class="dropdown-header text-muted small">انتخاب پنل کاری اسنپ (API اتوماسیون):</h6></li>
                         <div id="panels-list-items"></div>
                         <li><hr class="dropdown-divider my-2"></li>
                         <li>
-                            <a class="dropdown-item d-flex align-items-center gap-2 text-success fw-bold py-2 rounded-3" href="../wp-admin/admin.php?page=wsc-vendors" target="_blank">
-                                <i class="bi bi-gear-fill"></i>
-                                <span>مدیریت پنل‌ها و توکن در ووکامرس</span>
-                            </a>
+                            <button type="button" class="dropdown-item d-flex align-items-center gap-2 text-success fw-bold py-2 rounded-3" onclick="openNewApiPanelModal()">
+                                <i class="bi bi-plus-circle-fill"></i>
+                                <span>+ افزودن پنل API مستقل</span>
+                            </button>
                         </li>
                     </ul>
                 </div>
@@ -815,11 +815,11 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                     <span class="spinner-border spinner-border-sm text-success" role="status"></span>
                     <span>در حال بررسی اتصال API...</span>
                 </div>
-                <!-- WooCommerce Panel Settings Link -->
-                <a href="../wp-admin/admin.php?page=wsc-vendors" target="_blank" class="btn btn-light text-success fw-bold rounded-pill px-3 shadow-sm d-flex align-items-center gap-1" title="مدیریت فروشگاه‌ها و توکن API اتوماسیون در وردپرس">
-                    <i class="bi bi-plug-fill"></i>
-                    <span>پنل‌های ووکامرس</span>
-                </a>
+                <!-- Standalone API Panel Settings Button -->
+                <button type="button" onclick="openApiPanelModal(currentActivePanelId)" class="btn btn-light text-success fw-bold rounded-pill px-3 shadow-sm d-flex align-items-center gap-1" title="مدیریت مستقل پنل‌های API (سازگار با هاست مجزا بدون دسترسی SQL به ووکامرس)">
+                    <i class="bi bi-gear-fill"></i>
+                    <span>تنظیمات پنل API</span>
+                </button>
             </div>
         </div>
     </div>
@@ -1181,6 +1181,63 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
 <!-- پایان بخش نسخه دسکتاپ اصلی اسنپ‌شاپ (Desktop View)          -->
 <!-- ======================================================== -->
 
+<!-- Modal مدیریت مستقل پنل‌های API اتوماسیون (بدون نیاز به دسترسی SQL ووکامرس) -->
+<div class="modal fade" id="apiPanelModal" tabindex="-1" aria-labelledby="apiPanelModalLabel" aria-hidden="true" dir="rtl">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
+            <div class="modal-header bg-light border-0 py-3 px-4">
+                <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0" id="apiPanelModalLabel">
+                    <i class="bi bi-plug-fill text-success fs-5"></i>
+                    <span>تنظیمات پنل API اتوماسیون اسنپ‌شاپ</span>
+                </h5>
+                <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="بستن"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="api-panel-sync-note" class="alert alert-info py-2 px-3 small rounded-3 mb-3 d-none"></div>
+
+                <form id="api-panel-form" onsubmit="saveApiPanelSettings(event)">
+                    <input type="hidden" id="api-panel-id" value="">
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-secondary">نام نمایشی فروشگاه / پنل: <span class="text-danger">*</span></label>
+                        <input type="text" id="api-panel-label" class="form-control rounded-3" placeholder="مثال: ویانزا، نصر..." required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-secondary">کد فروشنده (`Vendor ID` / `seller_code`): <span class="text-danger">*</span></label>
+                        <input type="text" id="api-panel-seller-code" class="form-control font-monospace rounded-3" dir="ltr" placeholder="مثال: DoG2mo" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-secondary">کد یکتای شناسایی (`User-Agent`):</label>
+                        <input type="text" id="api-panel-user-agent" class="form-control font-monospace rounded-3" dir="ltr" placeholder="مثال: SNV_DoG2mo...">
+                        <div class="form-text small">در پنل فروشندگان اسنپ‌شاپ (بخش API) قابل مشاهده است.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-secondary">توکن دسترسی بلندمدت (`Bearer Token`):</label>
+                        <textarea id="api-panel-token" class="form-control font-monospace rounded-3" rows="3" dir="ltr" style="font-size: 0.8rem;" placeholder="در صورت ویرایش و عدم تغییر توکن، خالی بگذارید..."></textarea>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mt-4 pt-2 border-top">
+                        <div>
+                            <button type="button" id="btn-delete-api-panel" class="btn btn-outline-danger btn-sm rounded-pill px-3 d-none" onclick="deleteApiPanel()">
+                                <i class="bi bi-trash"></i> حذف پنل
+                            </button>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">بستن</button>
+                            <button type="submit" id="btn-save-api-panel" class="btn btn-success rounded-pill px-4 fw-bold">
+                                <i class="bi bi-check-lg"></i> ذخیره پنل
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Modal ویرایش اطلاعات مشتری (تلفن و محدوده آدرس) -->
 <div class="modal fade" id="editCustomerModal" tabindex="-1" aria-labelledby="editCustomerModalLabel" aria-hidden="true" dir="rtl">
     <div class="modal-dialog modal-dialog-centered">
@@ -1375,8 +1432,9 @@ function checkTokenStatus() {
                 let html = '';
                 allPanelsCache.forEach(p => {
                     const isActive = p.id === currentActivePanelId;
+                    const syncTag = p.managed_by === 'wsc_vendors' ? 'همگام ووکامرس' : 'محلی / مستقل';
                     const statusDot = p.status === 'active'
-                        ? '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 small">API متصل</span>'
+                        ? '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 small">متصل</span>'
                         : (p.status === 'expired'
                             ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 small">منقضی</span>'
                             : '<span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 small">تنظیم‌نشده</span>');
@@ -1388,10 +1446,15 @@ function checkTokenStatus() {
                                     <i class="bi ${isActive ? 'bi-check-circle-fill text-success' : 'bi-circle text-muted'}"></i>
                                     <div>
                                         <div class="small">${escapeHtml(p.panel_label || 'پنل بدون نام')}</div>
-                                        <div class="font-monospace text-muted" style="font-size: 11px;">${escapeHtml(p.seller_code)}</div>
+                                        <div class="font-monospace text-muted" style="font-size: 11px;">${escapeHtml(p.seller_code)} • <span class="text-secondary" style="font-family: inherit;">${syncTag}</span></div>
                                     </div>
                                 </div>
-                                <div>${statusDot}</div>
+                                <div class="d-flex align-items-center gap-1">
+                                    ${statusDot}
+                                    <button type="button" class="btn btn-sm btn-link text-secondary p-0 ms-1" title="تنظیمات پنل" onclick="event.stopPropagation(); openApiPanelModal('${p.id}')">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </button>
+                                </div>
                             </div>
                         </li>
                     `;
@@ -1404,8 +1467,10 @@ function checkTokenStatus() {
             if (mobilePanelsListDiv) mobilePanelsListDiv.innerHTML = panelsHtml;
 
             // وضعیت پنل فعال در Header Badge
+            const isStandalone = (data.source === 'standalone_json');
             if (data.status === 'active') {
-                const badgeHtml = `<i class="bi bi-check-circle-fill text-success"></i><span>API اتوماسیون متصل (${escapeHtml(data.seller_code || '')})</span>`;
+                const modeTitle = isStandalone ? 'API مستقل متصل' : 'API اتوماسیون متصل';
+                const badgeHtml = `<i class="bi bi-check-circle-fill text-success"></i><span>${modeTitle} (${escapeHtml(data.seller_code || '')})</span>`;
                 if (badge) {
                     badge.className = 'badge bg-white text-success py-2 px-3 rounded-pill d-flex align-items-center gap-2 shadow-sm border border-success-subtle';
                     badge.innerHTML = badgeHtml;
@@ -1425,7 +1490,7 @@ function checkTokenStatus() {
                     mobileBadge.innerHTML = badgeHtml;
                 }
             } else {
-                const badgeHtml = `<i class="bi bi-question-circle-fill text-warning"></i><span>توکن API در ووکامرس تنظیم نشده</span>`;
+                const badgeHtml = `<i class="bi bi-question-circle-fill text-warning"></i><span>توکن API تنظیم نشده</span>`;
                 if (badge) {
                     badge.className = 'badge bg-white text-warning py-2 px-3 rounded-pill d-flex align-items-center gap-2 shadow-sm border border-warning-subtle';
                     badge.innerHTML = badgeHtml;
@@ -1438,6 +1503,135 @@ function checkTokenStatus() {
         })
         .catch(err => {
             console.error('Error fetching config:', err);
+        });
+}
+
+function openNewApiPanelModal() {
+    document.getElementById('apiPanelModalLabel').innerHTML = '<i class="bi bi-plus-circle-fill text-success fs-5"></i><span>افزودن پنل API اتوماسیون مستقل</span>';
+    document.getElementById('api-panel-id').value = '';
+    document.getElementById('api-panel-label').value = '';
+    document.getElementById('api-panel-seller-code').value = '';
+    document.getElementById('api-panel-user-agent').value = '';
+    document.getElementById('api-panel-token').value = '';
+    document.getElementById('api-panel-token').required = true;
+
+    const noteEl = document.getElementById('api-panel-sync-note');
+    noteEl.className = 'alert alert-success py-2 px-3 small rounded-3 mb-3';
+    noteEl.innerHTML = 'این پنل مستقیماً در <code>snapp_config.json</code> ذخیره می‌شود و حتی در صورت انتقال ووکامرس به سرور دیگر (بدون دسترسی SQL) کاملاً کار می‌کند.';
+    noteEl.classList.remove('d-none');
+
+    ['api-panel-label', 'api-panel-seller-code', 'api-panel-user-agent', 'api-panel-token'].forEach(id => {
+        document.getElementById(id).disabled = false;
+    });
+    document.getElementById('btn-save-api-panel').classList.remove('d-none');
+    document.getElementById('btn-delete-api-panel').classList.add('d-none');
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('apiPanelModal')).show();
+}
+
+function openApiPanelModal(panelId) {
+    const p = (allPanelsCache || []).find(item => item.id === panelId);
+    if (!p) {
+        openNewApiPanelModal();
+        return;
+    }
+
+    const isWscManaged = (p.managed_by === 'wsc_vendors');
+    document.getElementById('apiPanelModalLabel').innerHTML = `<i class="bi bi-plug-fill text-success fs-5"></i><span>مشخصات پنل: ${escapeHtml(p.panel_label || p.seller_code)}</span>`;
+    document.getElementById('api-panel-id').value = p.id;
+    document.getElementById('api-panel-label').value = p.panel_label || '';
+    document.getElementById('api-panel-seller-code').value = p.seller_code || '';
+    document.getElementById('api-panel-user-agent').value = p.api_user_agent || '';
+    document.getElementById('api-panel-token').value = '';
+    document.getElementById('api-panel-token').required = false;
+
+    const noteEl = document.getElementById('api-panel-sync-note');
+    const saveBtn = document.getElementById('btn-save-api-panel');
+    const delBtn = document.getElementById('btn-delete-api-panel');
+
+    if (isWscManaged) {
+        noteEl.className = 'alert alert-info py-2 px-3 small rounded-3 mb-3';
+        noteEl.innerHTML = 'این پنل به‌صورت خودکار از دیتابیس ووکامرس همگام و در کش محلی ذخیره شده است. اگر ووکامرس روی هاست دیگری منتقل شود، به‌طور خودکار در حالت مستقل قابل ویرایش خواهد شد. <div class="mt-2"><a href="../wp-admin/admin.php?page=wsc-vendors" target="_blank" class="fw-bold">مدیریت در ووکامرس</a> یا <button type="button" class="btn btn-link btn-sm p-0 fw-bold" onclick="openNewApiPanelModal()">افزودن پنل مستقل جدید</button></div>';
+        noteEl.classList.remove('d-none');
+        ['api-panel-label', 'api-panel-seller-code', 'api-panel-user-agent', 'api-panel-token'].forEach(id => {
+            document.getElementById(id).disabled = true;
+        });
+        saveBtn.classList.add('d-none');
+        delBtn.classList.add('d-none');
+    } else {
+        noteEl.className = 'alert alert-secondary py-2 px-3 small rounded-3 mb-3';
+        noteEl.innerHTML = 'حالت مستقل: اطلاعات این پنل در <code>snapp_config.json</code> نگهداری می‌شود و بدون نیاز به SQL ووکامرس قابل ویرایش است.';
+        noteEl.classList.remove('d-none');
+        ['api-panel-label', 'api-panel-seller-code', 'api-panel-user-agent', 'api-panel-token'].forEach(id => {
+            document.getElementById(id).disabled = false;
+        });
+        saveBtn.classList.remove('d-none');
+        if ((allPanelsCache || []).length > 1) {
+            delBtn.classList.remove('d-none');
+        } else {
+            delBtn.classList.add('d-none');
+        }
+    }
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('apiPanelModal')).show();
+}
+
+function saveApiPanelSettings(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btn-save-api-panel');
+    const panelId = document.getElementById('api-panel-id').value.trim();
+    const label = document.getElementById('api-panel-label').value.trim();
+    const sellerCode = document.getElementById('api-panel-seller-code').value.trim();
+    const userAgent = document.getElementById('api-panel-user-agent').value.trim();
+    const token = document.getElementById('api-panel-token').value.trim();
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> در حال ذخیره...';
+
+    const fd = new FormData();
+    if (panelId) fd.append('panel_id', panelId);
+    fd.append('panel_label', label);
+    fd.append('seller_code', sellerCode);
+    fd.append('api_user_agent', userAgent);
+    if (token) fd.append('token', token);
+
+    fetch('snapp_action.php?action=save_panel', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-check-lg"></i> ذخیره پنل';
+            if (res.success) {
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('apiPanelModal')).hide();
+                if (res.panel_id) currentActivePanelId = res.panel_id;
+                checkTokenStatus();
+                loadExpressOrdersList();
+            } else {
+                alert(res.message || 'خطا در ذخیره پنل.');
+            }
+        })
+        .catch(() => {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-check-lg"></i> ذخیره پنل';
+            alert('خطا در ارتباط با سرور.');
+        });
+}
+
+function deleteApiPanel() {
+    const panelId = document.getElementById('api-panel-id').value.trim();
+    if (!panelId || !confirm('آیا از حذف این پنل مستقل اطمینان دارید؟')) return;
+
+    const fd = new FormData();
+    fd.append('panel_id', panelId);
+    fetch('snapp_action.php?action=delete_panel', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.success) {
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('apiPanelModal')).hide();
+                checkTokenStatus();
+                loadExpressOrdersList();
+            } else {
+                alert(res.message || 'خطا در حذف پنل.');
+            }
         });
 }
 
