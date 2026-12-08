@@ -249,7 +249,7 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
 
 .crm-main-card {
     border-radius: 18px !important;
-    overflow: hidden !important;
+    overflow: visible !important;
     background: #ffffff !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -358,9 +358,9 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
 
 .crm-responsive-table {
     width: 100%;
-    min-width: 1050px; /* تضمین خوانایی و پهنای مناسب در تمام اندازه‌ها بدون فشرده‌شدن */
+    table-layout: auto;
     margin-bottom: 0 !important;
-    font-size: 0.86rem;
+    font-size: 0.8rem;
     border-collapse: separate;
     border-spacing: 0;
 }
@@ -369,17 +369,19 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
     background: #f8fafc !important;
     color: #475569 !important;
     font-weight: 700 !important;
-    font-size: 0.82rem !important;
-    padding: 12px 10px !important;
-    white-space: nowrap !important;
+    font-size: 0.76rem !important;
+    padding: 9px 6px !important;
+    white-space: normal !important;
+    line-height: 1.3 !important;
     border-bottom: 2px solid #e2e8f0 !important;
     vertical-align: middle !important;
 }
 
 .crm-responsive-table tbody td {
-    padding: 10px 8px !important;
+    padding: 7px 6px !important;
     vertical-align: middle !important;
-    white-space: nowrap;
+    white-space: normal;
+    font-size: 0.79rem;
     border-bottom: 1px solid #f1f5f9 !important;
 }
 
@@ -389,19 +391,19 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
 
 .crm-col-area {
     white-space: normal !important;
-    max-width: 180px !important;
-    min-width: 120px !important;
+    max-width: 145px !important;
+    min-width: 85px !important;
     line-height: 1.35 !important;
-    font-size: 0.8rem !important;
+    font-size: 0.76rem !important;
     word-break: break-word !important;
 }
 
 .crm-col-items {
     white-space: normal !important;
-    max-width: 220px !important;
-    min-width: 160px !important;
+    max-width: 170px !important;
+    min-width: 110px !important;
     line-height: 1.35 !important;
-    font-size: 0.8rem !important;
+    font-size: 0.76rem !important;
     text-align: right !important;
     word-break: break-word !important;
 }
@@ -1072,6 +1074,26 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                         </div>
                         <!-- Action Buttons -->
                         <div class="d-flex align-items-center gap-1 flex-wrap">
+                            <!-- انتخاب ستون‌های نمایشی جدول -->
+                            <div class="dropdown">
+                                <button class="btn btn-sm btn-outline-dark rounded-pill px-3 dropdown-toggle d-inline-flex align-items-center gap-1"
+                                        type="button" id="crmColumnsDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                                        title="انتخاب ستون‌های جدول">
+                                    <i class="bi bi-layout-three-columns"></i>
+                                    <span>ستون‌ها</span>
+                                    <span class="badge bg-secondary-subtle text-dark rounded-pill" id="crm-visible-cols-badge"></span>
+                                </button>
+                                <div class="dropdown-menu dropdown-menu-end shadow-lg border-0 p-3" style="min-width: 250px; border-radius: 14px; z-index: 2050;" dir="rtl">
+                                    <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                        <span class="fw-bold small text-dark"><i class="bi bi-ui-checks-grid text-success me-1"></i> ستون‌های جدول CRM</span>
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <button type="button" class="btn btn-outline-secondary py-0 px-2" style="font-size: 0.72rem;" onclick="setCrmColumnsPreset('compact')" title="نمایش خلاصه و ساده">ساده</button>
+                                            <button type="button" class="btn btn-outline-secondary py-0 px-2" style="font-size: 0.72rem;" onclick="setCrmColumnsPreset('all')" title="نمایش تمام ستون‌ها">همه</button>
+                                        </div>
+                                    </div>
+                                    <div id="crm-columns-checklist" class="d-flex flex-column gap-1"></div>
+                                </div>
+                            </div>
                             <a href="crm_action.php?action=export_csv&channel=snapp_shop" class="btn btn-sm btn-success rounded-pill px-3 shadow-sm d-inline-flex align-items-center gap-1" title="دانلود اکسل مشتریان">
                                 <i class="bi bi-file-earmark-excel-fill"></i>
                                 <span>دانلود اکسل</span>
@@ -1087,6 +1109,7 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                     </div>
                 </div>
 
+                <style id="crm-column-visibility-style"></style>
                 <div class="card-body p-3 p-md-4">
                     <!-- راهنمای اسکرول در صفحات کوچک/موبایل -->
                     <div class="d-flex d-xl-none align-items-center justify-content-between p-2 px-3 mb-2 rounded-3 crm-mobile-swipe-hint">
@@ -1099,22 +1122,22 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
 
                     <!-- Responsive Table Wrapper -->
                     <div class="crm-table-responsive-wrapper">
-                        <table class="table table-hover align-middle mb-0 text-center crm-responsive-table">
+                        <table id="crm-customers-table" class="table table-hover align-middle mb-0 text-center crm-responsive-table">
                             <thead class="table-light">
                                 <tr>
-                                    <th style="width: 50px;">#</th>
-                                    <th style="min-width: 110px;">شماره سفارش</th>
-                                    <th style="min-width: 120px;">نام خریدار</th>
-                                    <th style="min-width: 125px;">شماره موبایل مشتری</th>
-                                    <th style="min-width: 125px;">محدوده آدرس / محله</th>
-                                    <th style="min-width: 130px;">نام و شماره پیک</th>
+                                    <th data-crm-col="row_index" style="width: 38px;">#</th>
+                                    <th data-crm-col="order_number">شماره سفارش</th>
+                                    <th data-crm-col="customer_name">نام خریدار</th>
+                                    <th data-crm-col="customer_phone">شماره موبایل مشتری</th>
+                                    <th data-crm-col="address_area">محدوده آدرس / محله</th>
+                                    <th data-crm-col="biker_info">نام و شماره پیک</th>
                                     <?php if ($can_view_prices): ?>
-                                    <th style="min-width: 110px;">مبلغ فاکتور</th>
+                                    <th data-crm-col="total_price">مبلغ فاکتور</th>
                                     <?php endif; ?>
-                                    <th style="min-width: 180px; max-width: 250px;">اقلام سفارش</th>
-                                    <th style="min-width: 110px;">پنل اسنپ</th>
-                                    <th style="min-width: 120px;">تاریخ ثبت</th>
-                                    <th style="min-width: 90px;">عملیات</th>
+                                    <th data-crm-col="items_summary">اقلام سفارش</th>
+                                    <th data-crm-col="panel_label">پنل اسنپ</th>
+                                    <th data-crm-col="created_at">تاریخ ثبت</th>
+                                    <th data-crm-col="actions">عملیات</th>
                                 </tr>
                             </thead>
                             <tbody id="saved-customers-tbody">
@@ -1300,6 +1323,7 @@ function escapeHtml(str) {
 
 document.addEventListener('DOMContentLoaded', function() {
     initViewModePreference();
+    initCrmColumnsControl();
     checkTokenStatus();
     loadExpressOrdersList();
     loadSavedCustomersList(1);
@@ -2602,6 +2626,107 @@ function selectOrderForDelivery(orderNumber) {
  * پشتیبانی از چندپنل: نام و کد پنل در هر ردیف نمایش داده می‌شود
  */
 let currentCrmPage = 1;
+const CRM_COLUMNS_STORAGE_KEY = 'snapp_crm_visible_columns_v1';
+const CRM_COLUMNS_DEF = [
+    { key: 'row_index', label: 'ردیف (#)', compact: false },
+    { key: 'order_number', label: 'شماره سفارش', compact: true },
+    { key: 'customer_name', label: 'نام خریدار', compact: true },
+    { key: 'customer_phone', label: 'شماره موبایل مشتری', compact: true },
+    { key: 'address_area', label: 'محدوده آدرس / محله', compact: true },
+    { key: 'biker_info', label: 'نام و شماره پیک', compact: false },
+    ...(CAN_VIEW_PRICES ? [{ key: 'total_price', label: 'مبلغ فاکتور', compact: true }] : []),
+    { key: 'items_summary', label: 'اقلام سفارش', compact: false },
+    { key: 'panel_label', label: 'پنل اسنپ', compact: false },
+    { key: 'created_at', label: 'تاریخ ثبت', compact: false },
+    { key: 'actions', label: 'عملیات (ویرایش)', compact: true }
+];
+let crmVisibleColumns = new Set(CRM_COLUMNS_DEF.map(c => c.key));
+
+function initCrmColumnsControl() {
+    try {
+        const raw = localStorage.getItem(CRM_COLUMNS_STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                const validKeys = new Set(CRM_COLUMNS_DEF.map(c => c.key));
+                const filtered = parsed.filter(k => validKeys.has(k));
+                if (filtered.length > 0) {
+                    crmVisibleColumns = new Set(filtered);
+                }
+            }
+        }
+    } catch (e) {}
+
+    renderCrmColumnsChecklist();
+    applyCrmColumnVisibility();
+}
+
+function getVisibleCrmColumnsCount() {
+    return Math.max(1, crmVisibleColumns.size);
+}
+
+function renderCrmColumnsChecklist() {
+    const container = document.getElementById('crm-columns-checklist');
+    if (!container) return;
+
+    container.innerHTML = CRM_COLUMNS_DEF.map(col => {
+        const checked = crmVisibleColumns.has(col.key) ? 'checked' : '';
+        const inputId = `crm-col-chk-${col.key}`;
+        return `
+            <label class="form-check d-flex align-items-center justify-content-between py-1 px-2 rounded-2 mb-0"
+                   for="${inputId}" style="cursor: pointer; background: ${checked ? '#f0fdf4' : 'transparent'};">
+                <span class="form-check-label small text-dark">${escapeHtml(col.label)}</span>
+                <input class="form-check-input m-0" type="checkbox" id="${inputId}" value="${col.key}"
+                       ${checked} onchange="toggleCrmColumn('${col.key}', this.checked)">
+            </label>
+        `;
+    }).join('');
+}
+
+function toggleCrmColumn(colKey, isChecked) {
+    if (!isChecked && crmVisibleColumns.size <= 1) {
+        renderCrmColumnsChecklist();
+        return;
+    }
+    if (isChecked) {
+        crmVisibleColumns.add(colKey);
+    } else {
+        crmVisibleColumns.delete(colKey);
+    }
+    saveAndApplyCrmColumns();
+}
+
+function setCrmColumnsPreset(mode) {
+    if (mode === 'compact') {
+        crmVisibleColumns = new Set(CRM_COLUMNS_DEF.filter(c => c.compact).map(c => c.key));
+    } else {
+        crmVisibleColumns = new Set(CRM_COLUMNS_DEF.map(c => c.key));
+    }
+    saveAndApplyCrmColumns();
+}
+
+function saveAndApplyCrmColumns() {
+    try {
+        localStorage.setItem(CRM_COLUMNS_STORAGE_KEY, JSON.stringify(Array.from(crmVisibleColumns)));
+    } catch (e) {}
+    renderCrmColumnsChecklist();
+    applyCrmColumnVisibility();
+}
+
+function applyCrmColumnVisibility() {
+    const styleEl = document.getElementById('crm-column-visibility-style');
+    if (styleEl) {
+        const hiddenRules = CRM_COLUMNS_DEF
+            .filter(c => !crmVisibleColumns.has(c.key))
+            .map(c => `#crm-customers-table [data-crm-col="${c.key}"] { display: none !important; }`);
+        styleEl.textContent = hiddenRules.join('\n');
+    }
+
+    const badgeEl = document.getElementById('crm-visible-cols-badge');
+    if (badgeEl) {
+        badgeEl.innerText = `${crmVisibleColumns.size}/${CRM_COLUMNS_DEF.length}`;
+    }
+}
 
 function loadSavedCustomersList(page = 1) {
     currentCrmPage = page;
@@ -2613,7 +2738,7 @@ function loadSavedCustomersList(page = 1) {
     const countText = document.getElementById('customers-total-count-text');
     const mobCountText = document.getElementById('mobile-customers-total-count-text');
     const mobContainer = document.getElementById('mobile-saved-customers-container');
-    const totalCols = CAN_VIEW_PRICES ? 11 : 10;
+    const totalCols = getVisibleCrmColumnsCount();
 
     if (tbody) {
         tbody.innerHTML = `
@@ -2673,7 +2798,7 @@ function loadSavedCustomersList(page = 1) {
 
             res.data.forEach((row, index) => {
                 const phone = row.customer_phone
-                    ? `<span class="badge bg-light text-dark border font-monospace fs-6">${escapeHtml(row.customer_phone)}</span>`
+                    ? `<span class="badge bg-light text-dark border font-monospace" style="font-size: 0.78rem;">${escapeHtml(row.customer_phone)}</span>`
                     : '<span class="text-muted small">ثبت نشده</span>';
 
                 const rawArea = (row.address_area || row.destination_address || '').trim();
@@ -2696,12 +2821,12 @@ function loadSavedCustomersList(page = 1) {
                 const date = row.created_at ? row.created_at.substring(0, 16) : '-';
 
                 const itemsDesktop = row.items_summary
-                    ? `<small class="text-truncate d-inline-block" style="max-width: 200px;" title="${escapeHtml(row.items_summary)}">${escapeHtml(row.items_summary)}</small>`
+                    ? `<small class="text-truncate d-inline-block" style="max-width: 155px;" title="${escapeHtml(row.items_summary)}">${escapeHtml(row.items_summary)}</small>`
                     : '-';
 
                 // نمایش پنل: badge رنگی بر اساس seller_code
                 const panelBadge = row.panel_label
-                    ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 small">
+                    ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1" style="font-size: 0.73rem;">
                            <i class="bi bi-shop"></i> ${escapeHtml(row.panel_label)}
                        </span>`
                     : '<span class="text-muted small">-</span>';
@@ -2711,24 +2836,24 @@ function loadSavedCustomersList(page = 1) {
                 const safePhone = JSON.stringify(row.customer_phone || '');
                 const safeArea = JSON.stringify(row.address_area || row.destination_address || '');
 
-                const priceCol = CAN_VIEW_PRICES ? `<td class="fw-bold font-monospace text-secondary">${price}</td>` : '';
+                const priceCol = CAN_VIEW_PRICES ? `<td data-crm-col="total_price" class="fw-bold font-monospace text-secondary text-nowrap">${price}</td>` : '';
 
                 // ردیف جدول دسکتاپ
                 if (tbody) {
                     tbody.innerHTML += `
                         <tr>
-                            <td class="text-muted small">${(page - 1) * 20 + index + 1}</td>
-                            <td class="fw-bold font-monospace text-primary">${escapeHtml(row.order_number || '-')}</td>
-                            <td class="fw-bold text-dark">${escapeHtml(row.customer_name || 'مشتری اسنپ')}</td>
-                            <td>${phone}</td>
-                            <td class="crm-col-area">${areaBadgeDesktop}</td>
-                            <td class="small">${bikerDesktop}</td>
+                            <td data-crm-col="row_index" class="text-muted small">${(page - 1) * 20 + index + 1}</td>
+                            <td data-crm-col="order_number" class="fw-bold font-monospace text-primary text-nowrap">${escapeHtml(row.order_number || '-')}</td>
+                            <td data-crm-col="customer_name" class="fw-bold text-dark">${escapeHtml(row.customer_name || 'مشتری اسنپ')}</td>
+                            <td data-crm-col="customer_phone" class="text-nowrap">${phone}</td>
+                            <td data-crm-col="address_area" class="crm-col-area">${areaBadgeDesktop}</td>
+                            <td data-crm-col="biker_info" class="small">${bikerDesktop}</td>
                             ${priceCol}
-                            <td class="crm-col-items text-end">${itemsDesktop}</td>
-                            <td>${panelBadge}</td>
-                            <td class="small text-muted font-monospace">${date}</td>
-                            <td>
-                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 shadow-sm d-inline-flex align-items-center gap-1 fw-bold"
+                            <td data-crm-col="items_summary" class="crm-col-items text-end">${itemsDesktop}</td>
+                            <td data-crm-col="panel_label">${panelBadge}</td>
+                            <td data-crm-col="created_at" class="small text-muted font-monospace text-nowrap">${date}</td>
+                            <td data-crm-col="actions">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1 shadow-sm d-inline-flex align-items-center gap-1 fw-bold"
                                         onclick='openEditCustomerModal(${safeOrderNum}, ${safeCustName}, ${safePhone}, ${safeArea})'
                                         title="ویرایش شماره تماس و محدوده آدرس">
                                     <i class="bi bi-pencil-square"></i>
