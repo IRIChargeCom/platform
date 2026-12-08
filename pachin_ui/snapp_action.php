@@ -1,7 +1,8 @@
 <?php
 /**
  * pachin_ui/snapp_action.php
- * موتور پردازش و ارتباط با وب‌سرویس اسنپ‌شاپ (POP - Proof of Pickup)
+ * موتور پردازش و ارتباط با وب‌سرویس رسمی اتوماسیون اسنپ‌شاپ (SnappShop Seller API v2.5.0)
+ * (کدهای قدیمی توکن وب ۷ روزه جهت نگهداری در snapp_web_legacy.php آرشیو شده‌اند)
  */
 
 session_start();
@@ -19,8 +20,8 @@ require_once 'config.php';
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
-// بررسی دسترسی (عملیات ذخیره توکن از بوک‌مارکلت معاف است اگر توکن معتبر باشد)
-if ($action !== 'save_config' && !isset($_SESSION['user_id']) && !isset($_SESSION['user_role'])) {
+// بررسی دسترسی
+if (!isset($_SESSION['user_id']) && !isset($_SESSION['user_role'])) {
     $apiKey = $_SERVER['HTTP_X_API_KEY'] ?? '';
     if ($apiKey !== UI_API_KEY) {
         http_response_code(401);
@@ -29,23 +30,8 @@ if ($action !== 'save_config' && !isset($_SESSION['user_id']) && !isset($_SESSIO
     }
 }
 
-
 /**
- * تولید شناسه تصادفی UUID v4
- */
-function generate_uuid() {
-    return sprintf(
-        '%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
-        mt_rand(0, 0xffff), mt_rand(0, 0xffff),
-        mt_rand(0, 0xffff),
-        mt_rand(0, 0x0fff) | 0x4000,
-        mt_rand(0, 0x3fff) | 0x8000,
-        mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
-    );
-}
-
-/**
- * دیکود کردن اطلاعات Payload از JWT
+ * دیکود کردن اطلاعات Payload از JWT (در صورت JWT بودن توکن API)
  */
 function decode_jwt_payload($jwt) {
     if (empty($jwt)) return null;
@@ -56,33 +42,29 @@ function decode_jwt_payload($jwt) {
 }
 
 /**
- * ارسال درخواست به سرور اسنپ‌شاپ با cURL
+ * ارسال درخواست به API رسمی اتوماسیون اسنپ‌شاپ با cURL
  */
-function snapp_http_request($method, $path, $data = null) {
-    $config = get_snapp_config();
+function snapp_http_request($method, $path, $data = null, $panelId = null) {
+    $config = get_snapp_config($panelId ?: null);
     $token = trim($config['token'] ?? '');
-    $sellerCode = trim($config['seller_code'] ?? 'DoG2mo');
-    
+    $userAgent = trim($config['api_user_agent'] ?? '');
+
     if (empty($token)) {
         return [
             'status' => 401,
             'success' => false,
-            'message' => 'توکن اسنپ‌شاپ تنظیم نشده است. لطفاً از دکمه تنظیمات توکن را وارد نمایید.'
+            'message' => 'توکن API اتوماسیون برای این پنل تنظیم نشده است. لطفاً از بخش تنظیمات فروشگاه‌های اسنپ‌شاپ در ووکامرس بررسی کنید.'
         ];
     }
 
-    $url = rtrim(SNAPPSHOP_API_BASE, '/') . '/' . ltrim($path, '/');
-    
+    $base = defined('SNAPPSHOP_AUTOMATION_API_BASE') ? SNAPPSHOP_AUTOMATION_API_BASE : SNAPPSHOP_API_BASE;
+    $url = rtrim($base, '/') . '/' . ltrim($path, '/');
+
     $headers = [
         'Accept: application/json',
         'Content-Type: application/json',
         'Authorization: Bearer ' . $token,
-        'snappshop-seller-code: ' . $sellerCode,
-        'x-client-type: seller',
-        'uuid: ' . generate_uuid(),
-        'Origin: https://seller.snappshop.ir',
-        'Referer: https://seller.snappshop.ir/',
-        'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+        'User-Agent: ' . ($userAgent !== '' ? $userAgent : 'SnappShop-Automation/2.5')
     ];
 
     $ch = curl_init();
@@ -91,15 +73,14 @@ function snapp_http_request($method, $path, $data = null) {
     curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
     curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 25);
 
-    if (strtoupper($method) === 'POST') {
+    $upperMethod = strtoupper($method);
+    if ($upperMethod === 'POST') {
         curl_setopt($ch, CURLOPT_POST, true);
-        if ($data !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, is_string($data) ? $data : json_encode($data));
-        }
-    } elseif (strtoupper($method) === 'PUT') {
-        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PUT');
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $data !== null ? (is_string($data) ? $data : json_encode($data)) : '{}');
+    } elseif (in_array($upperMethod, ['PUT', 'PATCH', 'DELETE'], true)) {
+        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $upperMethod);
         if ($data !== null) {
             curl_setopt($ch, CURLOPT_POSTFIELDS, is_string($data) ? $data : json_encode($data));
         }
@@ -225,180 +206,94 @@ function enrich_batch_data_with_pachin_names($batchData) {
 
 switch ($action) {
 
-    // دریافت وضعیت تمام پنل‌ها و پنل فعال فعلی
+    // دریافت وضعیت تمام پنل‌ها و پنل فعال فعلی (متصل به API اتوماسیون ووکامرس)
     case 'get_config':
     case 'get_panels':
         $full = get_snapp_full_config();
-        $activePanelId = $full['active_panel'] ?? 'panel_default';
+        $activePanelId = $full['active_panel'] ?? array_key_first($full['panels']);
         $activeConfig = get_snapp_config($activePanelId);
-        
-        $panelsList = [];
-        foreach ($full['panels'] as $pId => $pCfg) {
-            $token = $pCfg['token'] ?? '';
+
+        $buildPanelStatus = function($pId, $pCfg, $isActive) {
+            $token = trim($pCfg['token'] ?? '');
             $payload = decode_jwt_payload($token);
-            $pStatus = 'not_set';
-            $pRemainingDays = 0;
+            $pStatus = empty($token) ? 'not_set' : 'active';
+            $pRemainingDays = null;
             $pRemainingHours = 0;
-            $pExpiresFormatted = '-';
+            $pExpiresFormatted = 'بلندمدت (API رسمی)';
 
             if (!empty($token) && $payload && isset($payload['exp'])) {
-                $exp = $payload['exp'];
+                $exp = intval($payload['exp']);
                 $diff = $exp - time();
                 $pExpiresFormatted = date('Y/m/d H:i', $exp);
                 if ($diff > 0) {
-                    $pStatus = 'active';
-                    $pRemainingDays = floor($diff / 86400);
-                    $pRemainingHours = floor(($diff % 86400) / 3600);
+                    $pRemainingDays = intval(floor($diff / 86400));
+                    $pRemainingHours = intval(floor(($diff % 86400) / 3600));
                 } else {
                     $pStatus = 'expired';
+                    $pRemainingDays = 0;
                 }
-            } elseif (!empty($token)) {
-                $pStatus = 'active_unknown_exp';
             }
 
-            $panelsList[] = [
-                'id' => $pId,
-                'is_active' => ($pId === $activePanelId),
-                'seller_code' => $pCfg['seller_code'] ?? 'DoG2mo',
-                'panel_label' => $pCfg['panel_label'] ?? 'پنل اسنپ‌شاپ',
-                'status' => $pStatus,
-                'expires_at' => $pExpiresFormatted,
-                'remaining_days' => $pRemainingDays,
+            return [
+                'id'              => $pId,
+                'is_active'       => $isActive,
+                'seller_code'     => $pCfg['seller_code'] ?? 'DoG2mo',
+                'panel_label'     => $pCfg['panel_label'] ?? 'پنل اسنپ‌شاپ',
+                'status'          => $pStatus,
+                'expires_at'      => $pExpiresFormatted,
+                'remaining_days'  => $pRemainingDays,
                 'remaining_hours' => $pRemainingHours,
-                'updated_at' => $pCfg['token_updated_at'] ?? '-',
-                'masked_token' => !empty($token) ? substr($token, 0, 15) . '...' . substr($token, -10) : ''
+                'has_user_agent'  => !empty($pCfg['api_user_agent']),
+                'updated_at'      => $pCfg['token_updated_at'] ?? '-',
             ];
-        }
+        };
 
-        // اطلاعات پنل فعال برای سازگاری عقب‌رو
-        $activeToken = $activeConfig['token'] ?? '';
-        $activePayload = decode_jwt_payload($activeToken);
-        $status = 'not_set';
-        $remainingDays = 0;
-        $remainingHours = 0;
-        $expiresFormatted = '-';
-
-        if (!empty($activeToken) && $activePayload && isset($activePayload['exp'])) {
-            $exp = $activePayload['exp'];
-            $diff = $exp - time();
-            $expiresFormatted = date('Y/m/d H:i', $exp);
-            if ($diff > 0) {
-                $status = 'active';
-                $remainingDays = floor($diff / 86400);
-                $remainingHours = floor(($diff % 86400) / 3600);
-            } else {
-                $status = 'expired';
+        $panelsList = [];
+        $activeSummary = null;
+        foreach ($full['panels'] as $pId => $pCfg) {
+            $item = $buildPanelStatus($pId, $pCfg, $pId === $activePanelId);
+            $panelsList[] = $item;
+            if ($pId === $activePanelId) {
+                $activeSummary = $item;
             }
-        } elseif (!empty($activeToken)) {
-            $status = 'active_unknown_exp';
+        }
+        if (!$activeSummary) {
+            $activeSummary = $buildPanelStatus($activePanelId, $activeConfig, true);
         }
 
         echo json_encode([
-            'success' => true,
-            'active_panel' => $activePanelId,
-            'panels' => $panelsList,
-            'seller_code' => $activeConfig['seller_code'] ?? 'DoG2mo',
-            'panel_label' => $activeConfig['panel_label'] ?? 'پنل اسنپ‌شاپ اصلی',
-            'status' => $status,
-            'expires_at' => $expiresFormatted,
-            'remaining_days' => $remainingDays,
-            'remaining_hours' => $remainingHours,
-            'updated_at' => $activeConfig['token_updated_at'] ?? '-',
-            'masked_token' => !empty($activeToken) ? substr($activeToken, 0, 15) . '...' . substr($activeToken, -10) : ''
+            'success'         => true,
+            'auth_mode'       => 'automation_api',
+            'source'          => $full['source'] ?? 'wsc_vendors',
+            'active_panel'    => $activePanelId,
+            'panels'          => $panelsList,
+            'seller_code'     => $activeSummary['seller_code'],
+            'panel_label'     => $activeSummary['panel_label'],
+            'status'          => $activeSummary['status'],
+            'expires_at'      => $activeSummary['expires_at'],
+            'remaining_days'  => $activeSummary['remaining_days'],
+            'remaining_hours' => $activeSummary['remaining_hours'],
+            'updated_at'      => $activeSummary['updated_at'],
         ]);
         break;
 
-    // تغییر پنل فعال
+    // تغییر پنل فعال (ذخیره انتخاب پنل بدون تغییر توکن‌های ووکامرس)
     case 'set_active_panel':
         $targetPanelId = trim($_POST['panel_id'] ?? $_GET['panel_id'] ?? '');
         $full = get_snapp_full_config();
         if (isset($full['panels'][$targetPanelId])) {
-            $full['active_panel'] = $targetPanelId;
-            save_snapp_full_config($full);
+            $configFile = __DIR__ . '/snapp_config.json';
+            $rawJson = file_exists($configFile) ? json_decode(@file_get_contents($configFile), true) : [];
+            if (!is_array($rawJson)) $rawJson = [];
+            $rawJson['active_panel'] = $targetPanelId;
+            @file_put_contents($configFile, json_encode($rawJson, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
             echo json_encode(['success' => true, 'message' => 'پنل فعال تغییر یافت.', 'active_panel' => $targetPanelId]);
         } else {
             echo json_encode(['success' => false, 'message' => 'شناسه پنل یافت نشد.']);
         }
         break;
 
-    // حذف یک پنل
-    case 'delete_panel':
-        $targetPanelId = trim($_POST['panel_id'] ?? '');
-        $full = get_snapp_full_config();
-        if (count($full['panels']) <= 1) {
-            echo json_encode(['success' => false, 'message' => 'حداقل یک پنل باید در سیستم باقی بماند.']);
-            exit();
-        }
-        if (isset($full['panels'][$targetPanelId])) {
-            unset($full['panels'][$targetPanelId]);
-            if ($full['active_panel'] === $targetPanelId) {
-                $full['active_panel'] = array_key_first($full['panels']);
-            }
-            save_snapp_full_config($full);
-            echo json_encode(['success' => true, 'message' => 'پنل با موفقیت حذف شد.']);
-        } else {
-            echo json_encode(['success' => false, 'message' => 'پنل موردنظر یافت نشد.']);
-        }
-        break;
-
-    // ذخیره، ایجاد یا به‌روزرسانی پنل
-    case 'save_config':
-        $panelId = trim($_POST['panel_id'] ?? '');
-        $token = trim($_POST['token'] ?? '');
-        $sellerCode = trim($_POST['seller_code'] ?? 'DoG2mo');
-        $panelLabel = trim($_POST['panel_label'] ?? '');
-
-        if (empty($panelId)) {
-            // ساخت شناسه جدید برای پنل تازه
-            $panelId = 'panel_' . substr(md5(uniqid(rand(), true)), 0, 8);
-        }
-
-        if (empty($token)) {
-            echo json_encode(['success' => false, 'message' => 'توکن نمی‌تواند خالی باشد.']);
-            exit();
-        }
-
-        // پاکسازی کلمه Bearer در صورت کپی شدن
-        if (stripos($token, 'Bearer ') === 0) {
-            $token = trim(substr($token, 7));
-        }
-
-        $payload = decode_jwt_payload($token);
-        $expiresAt = $payload['exp'] ?? null;
-
-        $saveData = [
-            'id' => $panelId,
-            'seller_code' => $sellerCode,
-            'token' => $token,
-            'token_updated_at' => date('Y-m-d H:i:s'),
-            'token_expires_at' => $expiresAt
-        ];
-        if (!empty($panelLabel)) {
-            $saveData['panel_label'] = $panelLabel;
-        }
-
-        $full = get_snapp_full_config();
-        $full['panels'][$panelId] = array_merge($full['panels'][$panelId] ?? [], $saveData);
-        // اگر پنل جدید است یا کاربر خواسته، به عنوان فعال ست می‌شود
-        if (!empty($_POST['make_active']) || empty($full['active_panel'])) {
-            $full['active_panel'] = $panelId;
-        }
-
-        $saved = save_snapp_full_config($full);
-
-        if ($saved) {
-            echo json_encode([
-                'success' => true,
-                'message' => 'اطلاعات پنل با موفقیت ذخیره شد.',
-                'panel_id' => $panelId,
-                'expires_at' => $expiresAt ? date('Y/m/d H:i', $expiresAt) : 'نامشخص'
-            ]);
-        } else {
-            echo json_encode(['success' => false, 'message' => 'خطا در ذخیره فایل تنظیمات.']);
-        }
-        break;
-
-    // استعلام و جستجوی بسته / سفارش برای تحویل (با منطق فال‌بک هوشمند)
+    // استعلام و جستجوی سفارش اکسپرس از API اتوماسیون (بر اساس شماره سفارش یا کد رهگیری)
     case 'search_batch':
         $query = trim($_POST['query'] ?? $_GET['query'] ?? '');
         $panelId = trim($_POST['panel_id'] ?? $_GET['panel_id'] ?? '');
@@ -406,66 +301,74 @@ switch ($action) {
         $sellerCode = $config['seller_code'] ?? 'DoG2mo';
 
         if (empty($query)) {
-            echo json_encode(['success' => false, 'message' => 'شماره سفارش الزامی است.']);
+            echo json_encode(['success' => false, 'message' => 'شماره سفارش یا کد رهگیری الزامی است.']);
             exit();
         }
 
-        // مرحله ۱: استعلام مستقیم از اندپوینت دسته‌ای تحویل پیک (POP Batches)
-        $path = "{$sellerCode}/orders/express/pop/batches/?query=" . urlencode($query);
-        $result = snapp_http_request('GET', $path);
+        // مرحله ۱: استعلام مستقیم جزئیات سفارش اکسپرس از API اتوماسیون با order_number
+        $detailPath = "vendors/{$sellerCode}/orders/express/" . urlencode($query);
+        $result = snapp_http_request('GET', $detailPath, null, $panelId);
 
         if ($result['status'] === 401) {
             echo json_encode([
                 'success' => false,
                 'is_unauthorized' => true,
-                'message' => 'توکن اسنپ‌شاپ منقضی شده است. لطفاً توکن جدید را در بخش تنظیمات وارد کنید.'
+                'message' => 'توکن API اتوماسیون نامعتبر یا منقضی شده است. لطفاً تنظیمات پنل را در ووکامرس بررسی کنید.'
             ]);
             exit();
         }
 
-        // اگر نتیجه در pop batches یافت شد و آرایه خالی نبود
         $batchData = null;
-        if ($result['success'] && !empty($result['data'])) {
-            $raw = $result['data'];
-            $itemsArr = is_array($raw) ? (isset($raw[0]) ? $raw : ($raw['data'] ?? [])) : [];
-            if (!empty($itemsArr)) {
-                $batchData = $raw;
-            }
+        if ($result['success'] && !empty($result['data']['data']) && is_array($result['data']['data'])) {
+            $batchData = $result['data']['data'];
         }
 
-        // مرحله ۲: اگر در POP Batches نبود (مثلاً سفارش قبلاً تحویل شده یا فرمت بازگشتی تفاوت دارد)
-        // از لیست سفارشات اکسپرس فروشگاه استعلام می‌کنیم
+        // مرحله ۲: اگر کاربر کد رهگیری (tracking_id) اسکن کرده باشد، در صفحات لیست سفارش‌های اکسپرس جستجو و سپس جزئیات کامل را می‌گیریم
         if (empty($batchData)) {
-            $expOrdersRes = snapp_http_request('GET', "{$sellerCode}/orders/express?page=1");
-            if ($expOrdersRes['success'] && !empty($expOrdersRes['data']['data'])) {
-                foreach ($expOrdersRes['data']['data'] as $order) {
+            for ($pageNum = 1; $pageNum <= 3; $pageNum++) {
+                $listRes = snapp_http_request('GET', "vendors/{$sellerCode}/orders/express?page={$pageNum}&per_page=50", null, $panelId);
+                if ($listRes['status'] === 401) {
+                    echo json_encode([
+                        'success' => false,
+                        'is_unauthorized' => true,
+                        'message' => 'توکن API اتوماسیون نامعتبر است.'
+                    ]);
+                    exit();
+                }
+                $listData = $listRes['data']['data'] ?? [];
+                if (empty($listData)) break;
+
+                foreach ($listData as $order) {
                     $orderNum = (string)($order['order_number'] ?? '');
                     $trackingId = (string)($order['tracking_id'] ?? '');
                     if ($orderNum === $query || $trackingId === $query) {
-                        // استعلام جزئیات کامل این سفارش با ID داخلی اسنپ
-                        $orderInternalId = $order['id'] ?? '';
-                        $detailRes = snapp_http_request('GET', "{$sellerCode}/orders/express/{$orderInternalId}");
-                        if ($detailRes['success'] && !empty($detailRes['data'])) {
-                            $batchData = $detailRes['data'];
+                        if ($orderNum !== '') {
+                            $fullDetail = snapp_http_request('GET', "vendors/{$sellerCode}/orders/express/" . urlencode($orderNum), null, $panelId);
+                            $batchData = ($fullDetail['success'] && !empty($fullDetail['data']['data']))
+                                ? $fullDetail['data']['data']
+                                : $order;
                         } else {
-                            $batchData = $order; // دیتای موجود از لیست
+                            $batchData = $order;
                         }
-                        break;
+                        break 2;
                     }
                 }
+
+                $hasNext = !empty($listRes['data']['meta']['pagination']['links']['next']);
+                if (!$hasNext) break;
             }
         }
 
         if (empty($batchData)) {
             echo json_encode([
                 'success' => false,
-                'message' => 'سفارش یا مرسوله‌ای با شماره ' . htmlspecialchars($query) . ' در اسنپ‌شاپ یافت نشد.',
+                'message' => 'سفارشی با شماره ' . htmlspecialchars($query) . ' در سفارش‌های اکسپرس این پنل یافت نشد.',
                 'raw' => $result
             ]);
             exit();
         }
 
-        // تطبیق کد SKU اقلام با دیتابیس پاچین و الصاق نام‌های تعریف‌شده در پاچین
+        // تطبیق کد SKU اقلام با دیتابیس پاچین و الصاق نام‌های تعریف‌شده در پاچین (نام پاچین + نام اسنپ)
         $batchData = enrich_batch_data_with_pachin_names($batchData);
 
         // استخراج اطلاعات ذخیره‌شده قبلی مشتری (از جدول اختصاصی و CRM مرکزی)
@@ -494,38 +397,81 @@ switch ($action) {
         ]);
         break;
 
-    // ثبت و تایید کد تحویل به پیک (Verify POP Code)
-    case 'verify_pickup':
-        $batchToken = trim($_POST['batch_token'] ?? '');
-        $code = trim($_POST['code'] ?? '');
+    // تایید سفارش اکسپرس و درخواست پیک از طریق API اتوماسیون
+    case 'approve_express_order':
+        $orderNumber = trim($_POST['order_number'] ?? '');
+        $pickupTime = trim($_POST['pickup_time'] ?? '');
         $panelId = trim($_POST['panel_id'] ?? '');
         $config = get_snapp_config($panelId ?: null);
         $sellerCode = $config['seller_code'] ?? 'DoG2mo';
 
-        if (empty($batchToken) || empty($code)) {
-            echo json_encode(['success' => false, 'message' => 'شناسه مرسوله (Batch) یا کد تحویل خالی است.']);
+        if (empty($orderNumber)) {
+            echo json_encode(['success' => false, 'message' => 'شماره سفارش الزامی است.']);
             exit();
         }
 
-        $path = "{$sellerCode}/orders/express/{$batchToken}/pop/verify";
-        $payload = ['code' => (string)$code];
-
-        $result = snapp_http_request('POST', $path, $payload);
+        $path = "vendors/{$sellerCode}/orders/express/" . urlencode($orderNumber) . "/approve";
+        $payload = ($pickupTime !== '') ? ['pickup_time' => $pickupTime] : null;
+        $result = snapp_http_request('POST', $path, $payload, $panelId);
 
         if ($result['status'] === 401) {
             echo json_encode([
                 'success' => false,
                 'is_unauthorized' => true,
-                'message' => 'توکن اسنپ‌شاپ نامعتبر یا منقضی شده است.'
+                'message' => 'توکن API اتوماسیون نامعتبر است.'
+            ]);
+            exit();
+        }
+
+        if ($result['success']) {
+            $assignedTime = $result['data']['data']['pickup_time'] ?? ($pickupTime ?: '');
+            echo json_encode([
+                'success' => true,
+                'message' => 'سفارش با موفقیت تایید و پیک درخواست شد.' . ($assignedTime ? " (زمان تحویل به پیک: {$assignedTime})" : ''),
+                'data' => $result['data']['data'] ?? []
+            ]);
+        } else {
+            $errMsg = $result['data']['message'] ?? $result['message'] ?? 'خطا در تایید سفارش اکسپرس.';
+            echo json_encode([
+                'success' => false,
+                'message' => $errMsg,
+                'status_code' => $result['status'],
+                'data' => $result['data'] ?? null
+            ]);
+        }
+        break;
+
+    // ثبت و تایید کد تحویل به پیک (Verify POP Code) از طریق API اتوماسیون
+    case 'verify_pickup':
+        $orderNumber = trim($_POST['order_number'] ?? $_POST['batch_token'] ?? '');
+        $code = trim($_POST['code'] ?? '');
+        $panelId = trim($_POST['panel_id'] ?? '');
+        $config = get_snapp_config($panelId ?: null);
+        $sellerCode = $config['seller_code'] ?? 'DoG2mo';
+
+        if (empty($orderNumber) || empty($code)) {
+            echo json_encode(['success' => false, 'message' => 'شماره سفارش یا کد تحویل پیک خالی است.']);
+            exit();
+        }
+
+        $path = "vendors/{$sellerCode}/orders/express/" . urlencode($orderNumber) . "/verify-pop";
+        $payload = ['code' => (string)$code];
+
+        $result = snapp_http_request('POST', $path, $payload, $panelId);
+
+        if ($result['status'] === 401) {
+            echo json_encode([
+                'success' => false,
+                'is_unauthorized' => true,
+                'message' => 'توکن API اتوماسیون نامعتبر یا منقضی شده است.'
             ]);
             exit();
         }
 
         if ($result['status'] === 200 || $result['status'] === 204) {
-            // ذخیره اطلاعات مشتری و پیک در دیتابیس (بانک اطلاعات مشتریان)
+            // ذخیره اطلاعات مشتری و پیک در دیتابیس (بانک اطلاعات مشتریان و CRM مرکزی)
             try {
                 $db = get_snapp_db();
-                $orderNumber = trim($_POST['order_number'] ?? '');
                 $trackingId = trim($_POST['tracking_id'] ?? '');
                 $customerName = trim($_POST['customer_name'] ?? '');
                 $customerPhone = trim($_POST['customer_phone'] ?? '');
@@ -556,7 +502,6 @@ switch ($action) {
                     ]);
                 }
             } catch (Exception $e) {
-                // خطای ذخیره در دیتابیس مانع از پاسخ تایید تحویل اسنپ نمی‌شود
                 error_log("Snapp CRM DB Error: " . $e->getMessage());
             }
 
@@ -640,27 +585,50 @@ switch ($action) {
         break;
 
 
-    // دریافت لیست سفارش‌های اکسپرس اخیر و در انتظار تحویل
+    // دریافت لیست سفارش‌های اکسپرس از API اتوماسیون (با پشتیبانی فیلتر وضعیت و تعداد در صفحه)
     case 'get_express_orders':
-        $page = intval($_GET['page'] ?? 1);
+        $page = max(1, intval($_GET['page'] ?? 1));
+        $perPage = min(50, max(10, intval($_GET['per_page'] ?? 30)));
+        $statusFilter = trim($_GET['status'] ?? '');
+        $pickupTime = trim($_GET['pickup_time'] ?? '');
         $panelId = trim($_GET['panel_id'] ?? $_POST['panel_id'] ?? '');
         $config = get_snapp_config($panelId ?: null);
         $sellerCode = $config['seller_code'] ?? 'DoG2mo';
 
-        $path = "{$sellerCode}/orders/express?page=" . $page;
-        $result = snapp_http_request('GET', $path);
+        $queryParts = [
+            'page=' . $page,
+            'per_page=' . $perPage,
+        ];
+        $allowedStatuses = ['pending', 'approved', 'delivered', 'canceled', 'nfc', 'auto_nfc'];
+        if ($statusFilter !== '' && $statusFilter !== 'all') {
+            foreach (explode(',', $statusFilter) as $st) {
+                $st = trim($st);
+                if (in_array($st, $allowedStatuses, true)) {
+                    $queryParts[] = 'status[]=' . urlencode($st);
+                }
+            }
+        }
+        if ($pickupTime !== '') {
+            $queryParts[] = 'pickup_time=' . urlencode($pickupTime);
+        }
+
+        $path = "vendors/{$sellerCode}/orders/express?" . implode('&', $queryParts);
+        $result = snapp_http_request('GET', $path, null, $panelId);
 
         if ($result['status'] === 401) {
             echo json_encode([
                 'success' => false,
                 'is_unauthorized' => true,
-                'message' => 'توکن اسنپ‌شاپ منقضی شده است.'
+                'message' => 'توکن API اتوماسیون نامعتبر یا منقضی شده است.'
             ]);
             exit();
         }
 
         if (!$result['success']) {
-            echo json_encode(['success' => false, 'message' => 'خطا در دریافت لیست سفارش‌ها از اسنپ‌شاپ.']);
+            echo json_encode([
+                'success' => false,
+                'message' => $result['data']['message'] ?? $result['message'] ?? 'خطا در دریافت لیست سفارش‌ها از اسنپ‌شاپ.'
+            ]);
             exit();
         }
 

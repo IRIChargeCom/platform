@@ -462,10 +462,10 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                 <button type="button" class="btn btn-sm btn-light bg-white text-dark rounded-pill py-1 px-2 border-0 shadow-sm" style="font-size: 0.72rem;" onclick="toggleForceViewMode('desktop')" title="مشاهده نسخه دسکتاپ">
                     <i class="bi bi-display"></i> دسکتاپ
                 </button>
-                <!-- دکمه باز کردن تنظیمات توکن در موبایل -->
-                <button type="button" class="btn btn-sm btn-light bg-white text-success rounded-circle p-2 border-0 shadow-sm" onclick="openEditActivePanelModal()" title="تنظیمات توکن">
+                <!-- لینک مدیریت پنل‌ها در ووکامرس -->
+                <a href="../wp-admin/admin.php?page=wsc-vendors" target="_blank" class="btn btn-sm btn-light bg-white text-success rounded-circle p-2 border-0 shadow-sm" title="مدیریت پنل‌های API در ووکامرس">
                     <i class="bi bi-gear-fill"></i>
-                </button>
+                </a>
             </div>
         </div>
 
@@ -477,14 +477,14 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                     <span id="mobile-current-active-panel-name">پنل اسنپ اصلی</span>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-2" id="mobile-panels-dropdown-list" style="border-radius: 14px; min-width: 240px; z-index: 2000;">
-                    <li><h6 class="dropdown-header text-muted small">انتخاب پنل کاری اسنپ:</h6></li>
+                    <li><h6 class="dropdown-header text-muted small">انتخاب پنل کاری اسنپ (API رسمی):</h6></li>
                     <div id="mobile-panels-list-items"></div>
                     <li><hr class="dropdown-divider my-2"></li>
                     <li>
-                        <button class="dropdown-item d-flex align-items-center gap-2 text-success fw-bold py-2 rounded-3" onclick="openNewPanelModal()">
-                            <i class="bi bi-plus-circle-fill"></i>
-                            <span>+ افزودن پنل اسنپ جدید</span>
-                        </button>
+                        <a class="dropdown-item d-flex align-items-center gap-2 text-success fw-bold py-2 rounded-3" href="../wp-admin/admin.php?page=wsc-vendors" target="_blank">
+                            <i class="bi bi-gear-fill"></i>
+                            <span>مدیریت پنل‌ها در ووکامرس</span>
+                        </a>
                     </li>
                 </ul>
             </div>
@@ -676,7 +676,7 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
     <!-- تب ۲: لیست سفارش‌های اکسپرس اخیر اسنپ (Orders Tab) -->
     <div id="mobile-tab-content-orders" class="mobile-tab-pane d-none">
         
-        <div class="d-flex justify-content-between align-items-center mb-3 px-1">
+        <div class="d-flex justify-content-between align-items-center mb-2 px-1">
             <div>
                 <h6 class="fw-bold mb-0 text-dark">سفارش‌های اکسپرس اسنپ</h6>
                 <small class="text-muted" id="mobile-express-count-text">در حال بارگذاری...</small>
@@ -684,6 +684,14 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm" onclick="loadExpressOrdersList()">
                 <i class="bi bi-arrow-clockwise"></i> به‌روزرسانی
             </button>
+        </div>
+
+        <!-- فیلتر وضعیت سفارش‌ها در موبایل -->
+        <div class="d-flex gap-1 overflow-auto pb-2 mb-2" style="scrollbar-width: none;">
+            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap express-status-pill" data-status="all" onclick="setExpressStatusFilter('all')">همه</button>
+            <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill px-3 text-nowrap express-status-pill" data-status="pending" onclick="setExpressStatusFilter('pending')">در انتظار تایید</button>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 text-nowrap express-status-pill" data-status="approved" onclick="setExpressStatusFilter('approved')">آماده تحویل به پیک</button>
+            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 text-nowrap express-status-pill" data-status="delivered" onclick="setExpressStatusFilter('delivered')">تحویل شده</button>
         </div>
 
         <!-- فیلتر جستجوی محلی سفارش‌ها در موبایل -->
@@ -789,15 +797,15 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                         <i class="bi bi-shop text-success"></i>
                         <span id="current-active-panel-name">پنل اسنپ اصلی</span>
                     </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-2" id="panels-dropdown-list" style="border-radius: 14px; min-width: 250px; z-index: 2000; box-shadow: 0 10px 30px rgba(0,0,0,0.18) !important;">
-                        <li><h6 class="dropdown-header text-muted small">انتخاب پنل کاری اسنپ:</h6></li>
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-2" id="panels-dropdown-list" style="border-radius: 14px; min-width: 260px; z-index: 2000; box-shadow: 0 10px 30px rgba(0,0,0,0.18) !important;">
+                        <li><h6 class="dropdown-header text-muted small">انتخاب پنل کاری اسنپ (API اتوماسیون):</h6></li>
                         <div id="panels-list-items"></div>
                         <li><hr class="dropdown-divider my-2"></li>
                         <li>
-                            <button class="dropdown-item d-flex align-items-center gap-2 text-success fw-bold py-2 rounded-3" onclick="openNewPanelModal()">
-                                <i class="bi bi-plus-circle-fill"></i>
-                                <span>+ افزودن پنل اسنپ جدید</span>
-                            </button>
+                            <a class="dropdown-item d-flex align-items-center gap-2 text-success fw-bold py-2 rounded-3" href="../wp-admin/admin.php?page=wsc-vendors" target="_blank">
+                                <i class="bi bi-gear-fill"></i>
+                                <span>مدیریت پنل‌ها و توکن در ووکامرس</span>
+                            </a>
                         </li>
                     </ul>
                 </div>
@@ -805,13 +813,13 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                 <!-- Status Badge -->
                 <div id="token-status-badge" class="badge bg-white text-dark py-2 px-3 rounded-pill d-flex align-items-center gap-2 shadow-sm">
                     <span class="spinner-border spinner-border-sm text-success" role="status"></span>
-                    <span>در حال بررسی اتصال...</span>
+                    <span>در حال بررسی اتصال API...</span>
                 </div>
-                <!-- Settings Button -->
-                <button class="btn btn-light text-success fw-bold rounded-pill px-3 shadow-sm d-flex align-items-center gap-1" onclick="openEditActivePanelModal()">
-                    <i class="bi bi-gear-fill"></i>
-                    <span>تنظیمات توکن</span>
-                </button>
+                <!-- WooCommerce Panel Settings Link -->
+                <a href="../wp-admin/admin.php?page=wsc-vendors" target="_blank" class="btn btn-light text-success fw-bold rounded-pill px-3 shadow-sm d-flex align-items-center gap-1" title="مدیریت فروشگاه‌ها و توکن API اتوماسیون در وردپرس">
+                    <i class="bi bi-plug-fill"></i>
+                    <span>پنل‌های ووکامرس</span>
+                </a>
             </div>
         </div>
     </div>
@@ -1012,7 +1020,13 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
                         </h5>
                         <small class="text-muted">مشاهده وضعیت، مشخصات پیک و انتخاب سریع برای تحویل کالا</small>
                     </div>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="فیلتر وضعیت سفارش‌ها">
+                            <button type="button" class="btn btn-primary express-status-pill" data-status="all" onclick="setExpressStatusFilter('all')">همه</button>
+                            <button type="button" class="btn btn-outline-warning text-dark express-status-pill" data-status="pending" onclick="setExpressStatusFilter('pending')">در انتظار تایید</button>
+                            <button type="button" class="btn btn-outline-primary express-status-pill" data-status="approved" onclick="setExpressStatusFilter('approved')">آماده تحویل به پیک</button>
+                            <button type="button" class="btn btn-outline-success express-status-pill" data-status="delivered" onclick="setExpressStatusFilter('delivered')">تحویل شده</button>
+                        </div>
                         <span id="express-orders-count-badge" class="badge bg-secondary-subtle text-secondary border px-3 py-2 rounded-pill">
                             ۰ سفارش
                         </span>
@@ -1166,80 +1180,6 @@ body.snapp-force-mobile #snapp-mobile-view-container { display: block !important
 <!-- ======================================================== -->
 <!-- پایان بخش نسخه دسکتاپ اصلی اسنپ‌شاپ (Desktop View)          -->
 <!-- ======================================================== -->
-
-<!-- Modal: Snapp Settings & Token -->
-<div class="modal fade" id="snappSettingsModal" tabindex="-1" aria-labelledby="snappSettingsModalLabel" aria-hidden="true" dir="rtl">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow" style="border-radius: 16px;">
-            <div class="modal-header bg-light border-0 py-3 px-4">
-                <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="snappSettingsModalLabel">
-                    <i class="bi bi-key-fill text-success"></i>
-                    <span>تنظیمات اتصال و توکن اسنپ‌شاپ</span>
-                </h5>
-                <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-4">
-                
-                <!-- Token Status Box inside Modal -->
-                <div class="alert alert-secondary d-flex justify-content-between align-items-center py-2 px-3 mb-4 rounded-3">
-                    <div>
-                        <span class="fw-bold">وضعیت فعلی:</span>
-                        <span id="modal-status-text" class="ms-2 badge bg-success">معتبر</span>
-                    </div>
-                    <div>
-                        <span class="text-muted small">انقضا: </span>
-                        <span id="modal-expires-text" class="fw-bold small">-</span>
-                    </div>
-                </div>
-
-                <form id="save-token-form" onsubmit="saveTokenSettings(event)">
-                    <input type="hidden" id="input-panel-id" value="">
-                    
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">نام نمایشی پنل:</label>
-                        <input type="text" id="input-panel-label" class="form-control form-control-lg" placeholder="مثال: فروشگاه اسنپ اصلی، شعبه ۲..." required>
-                        <div class="form-text">یک نام دلخواه برای تشخیص این پنل در لیست سفارش‌ها و باشگاه مشتریان</div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">کد فروشندگی (`seller-code`):</label>
-                        <input type="text" id="input-seller-code" class="form-control" value="DoG2mo" required>
-                        <div class="form-text">کد اختصاصی فروشگاه در پنل وب اسنپ‌شاپ (پیش‌فرض: DoG2mo)</div>
-                    </div>
-
-                    <div class="mb-4">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label fw-bold mb-0">توکن لاگین (`Bearer Token / JWT`):</label>
-                            <button type="button" class="btn btn-link btn-sm text-decoration-none p-0" onclick="pasteFromClipboard()">
-                                <i class="bi bi-clipboard"></i> چسباندن از حافظه (Paste)
-                            </button>
-                        </div>
-                        <textarea id="input-token" class="form-control font-monospace" rows="5" 
-                                  placeholder="توکن JWT یا Bearer کپی شده از مرورگر را اینجا قرار دهید..." 
-                                  style="direction: ltr; font-size: 0.82rem;" required></textarea>
-                        <div class="form-text">این توکن به مدت ۷ روز معتبر است و برای ارتباط با وب‌سرویس اسنپ‌شاپ استفاده می‌شود.</div>
-                    </div>
-
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <button type="button" id="btn-delete-panel" class="btn btn-outline-danger rounded-pill px-3 d-none" onclick="deleteCurrentPanel()">
-                                <i class="bi bi-trash"></i> حذف این پنل
-                            </button>
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">انصراف</button>
-                            <button type="submit" id="btn-save-token" class="btn btn-success rounded-pill px-4 fw-bold">
-                                <i class="bi bi-check-lg"></i> ذخیره اطلاعات پنل
-                            </button>
-                        </div>
-                    </div>
-
-                </form>
-
-            </div>
-        </div>
-    </div>
-</div>
 
 <!-- Modal ویرایش اطلاعات مشتری (تلفن و محدوده آدرس) -->
 <div class="modal fade" id="editCustomerModal" tabindex="-1" aria-labelledby="editCustomerModalLabel" aria-hidden="true" dir="rtl">
@@ -1404,7 +1344,7 @@ function clearMobileOrderSearch() {
 }
 
 /**
- * بررسی وضعیت توکن و بارگذاری لیست تمام پنل‌ها
+ * بررسی وضعیت اتصال API اتوماسیون و بارگذاری لیست پنل‌های ووکامرس
  */
 function checkTokenStatus() {
     fetch('snapp_action.php?action=get_panels')
@@ -1427,36 +1367,31 @@ function checkTokenStatus() {
             }
 
             // به‌روزرسانی دراپ‌داون پنل‌ها
-            const displayLabel = data.panel_label || 'پنل اسنپ اصلی';
+            const displayLabel = data.panel_label ? `${data.panel_label} (${data.seller_code || ''})` : 'پنل اسنپ اصلی';
             if (activeNameSpan) activeNameSpan.innerText = displayLabel;
-            if (mobileActiveNameSpan) mobileActiveNameSpan.innerText = displayLabel;
+            if (mobileActiveNameSpan) mobileActiveNameSpan.innerText = data.panel_label || 'پنل اسنپ اصلی';
 
             const renderPanelsListHtml = () => {
                 let html = '';
                 allPanelsCache.forEach(p => {
                     const isActive = p.id === currentActivePanelId;
-                    const statusDot = p.status === 'active' 
-                        ? '<span class="badge bg-success-subtle text-success border border-success-subtle px-1 small">متصل</span>' 
-                        : (p.status === 'expired' 
-                            ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-1 small">منقضی</span>' 
-                            : '<span class="badge bg-warning-subtle text-dark border border-warning-subtle px-1 small">تنظیم‌نشده</span>');
+                    const statusDot = p.status === 'active'
+                        ? '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 small">API متصل</span>'
+                        : (p.status === 'expired'
+                            ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 small">منقضی</span>'
+                            : '<span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 small">تنظیم‌نشده</span>');
 
                     html += `
                         <li>
-                            <div class="dropdown-item d-flex align-items-center justify-content-between py-2 rounded-2 ${isActive ? 'bg-light fw-bold' : ''}" style="cursor: pointer;">
-                                <div class="d-flex align-items-center gap-2 flex-grow-1" onclick="switchActivePanel('${p.id}')">
+                            <div class="dropdown-item d-flex align-items-center justify-content-between py-2 rounded-2 ${isActive ? 'bg-light fw-bold' : ''}" style="cursor: pointer;" onclick="switchActivePanel('${p.id}')">
+                                <div class="d-flex align-items-center gap-2 flex-grow-1">
                                     <i class="bi ${isActive ? 'bi-check-circle-fill text-success' : 'bi-circle text-muted'}"></i>
                                     <div>
-                                        <div class="small">${p.panel_label || 'پنل بدون نام'}</div>
-                                        <div class="font-monospace text-muted" style="font-size: 11px;">${p.seller_code}</div>
+                                        <div class="small">${escapeHtml(p.panel_label || 'پنل بدون نام')}</div>
+                                        <div class="font-monospace text-muted" style="font-size: 11px;">${escapeHtml(p.seller_code)}</div>
                                     </div>
                                 </div>
-                                <div class="d-flex align-items-center gap-1">
-                                    ${statusDot}
-                                    <button class="btn btn-sm btn-link text-secondary p-0 ms-1" title="ویرایش" onclick="event.stopPropagation(); openEditPanelModal('${p.id}')">
-                                        <i class="bi bi-pencil-square"></i>
-                                    </button>
-                                </div>
+                                <div>${statusDot}</div>
                             </div>
                         </li>
                     `;
@@ -1470,17 +1405,17 @@ function checkTokenStatus() {
 
             // وضعیت پنل فعال در Header Badge
             if (data.status === 'active') {
-                const badgeHtml = `<i class="bi bi-circle-fill text-success" style="font-size: 8px;"></i><span>متصل (${data.remaining_days} روز و ${data.remaining_hours} ساعت مانده)</span>`;
+                const badgeHtml = `<i class="bi bi-check-circle-fill text-success"></i><span>API اتوماسیون متصل (${escapeHtml(data.seller_code || '')})</span>`;
                 if (badge) {
                     badge.className = 'badge bg-white text-success py-2 px-3 rounded-pill d-flex align-items-center gap-2 shadow-sm border border-success-subtle';
                     badge.innerHTML = badgeHtml;
                 }
                 if (mobileBadge) {
                     mobileBadge.className = 'badge bg-white text-success py-1 px-2 rounded-pill d-flex align-items-center gap-1 shadow-sm border border-success-subtle';
-                    mobileBadge.innerHTML = `<i class="bi bi-circle-fill text-success" style="font-size: 7px;"></i><span>متصل (${data.remaining_days} روز)</span>`;
+                    mobileBadge.innerHTML = `<i class="bi bi-check-circle-fill text-success"></i><span>API متصل</span>`;
                 }
             } else if (data.status === 'expired') {
-                const badgeHtml = `<i class="bi bi-exclamation-triangle-fill text-danger"></i><span>توکن منقضی شده است!</span>`;
+                const badgeHtml = `<i class="bi bi-exclamation-triangle-fill text-danger"></i><span>توکن API منقضی شده!</span>`;
                 if (badge) {
                     badge.className = 'badge bg-white text-danger py-2 px-3 rounded-pill d-flex align-items-center gap-2 shadow-sm border border-danger-subtle';
                     badge.innerHTML = badgeHtml;
@@ -1490,7 +1425,7 @@ function checkTokenStatus() {
                     mobileBadge.innerHTML = badgeHtml;
                 }
             } else {
-                const badgeHtml = `<i class="bi bi-question-circle-fill text-warning"></i><span>توکن تنظیم نشده</span>`;
+                const badgeHtml = `<i class="bi bi-question-circle-fill text-warning"></i><span>توکن API در ووکامرس تنظیم نشده</span>`;
                 if (badge) {
                     badge.className = 'badge bg-white text-warning py-2 px-3 rounded-pill d-flex align-items-center gap-2 shadow-sm border border-warning-subtle';
                     badge.innerHTML = badgeHtml;
@@ -1524,149 +1459,6 @@ function switchActivePanel(panelId) {
                 alert('خطا در تغییر پنل: ' + res.message);
             }
         });
-}
-
-/**
- * باز کردن فرم ایجاد پنل جدید
- */
-function openNewPanelModal() {
-    document.getElementById('snappSettingsModalLabel').innerHTML = '<i class="bi bi-plus-circle-fill text-success"></i> <span>افزودن پنل اسنپ‌شاپ جدید</span>';
-    document.getElementById('input-panel-id').value = '';
-    document.getElementById('input-panel-label').value = '';
-    document.getElementById('input-seller-code').value = '';
-    document.getElementById('input-token').value = '';
-    document.getElementById('btn-delete-panel').classList.add('d-none');
-    document.getElementById('modal-status-text').className = 'badge bg-secondary ms-2';
-    document.getElementById('modal-status-text').innerText = 'پنل جدید';
-    document.getElementById('modal-expires-text').innerText = '-';
-
-    new bootstrap.Modal(document.getElementById('snappSettingsModal')).show();
-}
-
-/**
- * باز کردن فرم ویرایش پنل با شناسه مشخص
- */
-function openEditPanelModal(panelId) {
-    const p = allPanelsCache.find(item => item.id === panelId);
-    if (!p) return;
-
-    document.getElementById('snappSettingsModalLabel').innerHTML = '<i class="bi bi-pencil-square text-success"></i> <span>ویرایش پنل اسنپ: ' + (p.panel_label || p.seller_code) + '</span>';
-    document.getElementById('input-panel-id').value = p.id;
-    document.getElementById('input-panel-label').value = p.panel_label || '';
-    document.getElementById('input-seller-code').value = p.seller_code || '';
-    document.getElementById('input-token').value = ''; // خالی می‌ماند تا اگر مایل به تغییر نبودند دست نخورد
-    document.getElementById('input-token').required = false;
-
-    const modalStatus = document.getElementById('modal-status-text');
-    const modalExpires = document.getElementById('modal-expires-text');
-    if (p.status === 'active') {
-        modalStatus.className = 'badge bg-success ms-2';
-        modalStatus.innerText = 'فعال و معتبر';
-    } else if (p.status === 'expired') {
-        modalStatus.className = 'badge bg-danger ms-2';
-        modalStatus.innerText = 'منقضی شده';
-    } else {
-        modalStatus.className = 'badge bg-warning text-dark ms-2';
-        modalStatus.innerText = 'تنظیم نشده';
-    }
-    modalExpires.innerText = p.expires_at || '-';
-
-    // دکمه حذف فقط زمانی که بیش از یک پنل باشد نمایش داده می‌شود
-    const deleteBtn = document.getElementById('btn-delete-panel');
-    if (allPanelsCache.length > 1) {
-        deleteBtn.classList.remove('d-none');
-    } else {
-        deleteBtn.classList.add('d-none');
-    }
-
-    new bootstrap.Modal(document.getElementById('snappSettingsModal')).show();
-}
-
-/**
- * باز کردن فرم ویرایش پنل فعال فعلی
- */
-function openEditActivePanelModal() {
-    openEditPanelModal(currentActivePanelId);
-}
-
-/**
- * حذف پنل انتخاب‌شده
- */
-function deleteCurrentPanel() {
-    const panelId = document.getElementById('input-panel-id').value;
-    if (!panelId) return;
-
-    if (!confirm('آیا از حذف این پنل اسنپ اطمینان دارید؟')) return;
-
-    const formData = new FormData();
-    formData.append('panel_id', panelId);
-
-    fetch('snapp_action.php?action=delete_panel', {
-        method: 'POST',
-        body: formData
-    })
-    .then(res => res.json())
-    .then(res => {
-        if (res.success) {
-            bootstrap.Modal.getInstance(document.getElementById('snappSettingsModal')).hide();
-            checkTokenStatus();
-            loadExpressOrdersList();
-        } else {
-            alert('خطا: ' + res.message);
-        }
-    });
-}
-
-/**
- * ذخیره تنظیمات پنل (ایجاد یا ویرایش)
- */
-function saveTokenSettings(e) {
-    e.preventDefault();
-    const btn = document.getElementById('btn-save-token');
-    const panelId = document.getElementById('input-panel-id').value.trim();
-    const token = document.getElementById('input-token').value.trim();
-    const sellerCode = document.getElementById('input-seller-code').value.trim();
-    const panelLabel = document.getElementById('input-panel-label').value.trim();
-
-    if (!token && !panelId) {
-        alert('لطفاً توکن را وارد کنید.');
-        return;
-    }
-
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> در حال ذخیره...';
-
-    const formData = new FormData();
-    if (panelId) formData.append('panel_id', panelId);
-    if (token) formData.append('token', token);
-    formData.append('seller_code', sellerCode);
-    formData.append('panel_label', panelLabel);
-
-    fetch('snapp_action.php?action=save_config', {
-        method: 'POST',
-        body: formData
-    })
-    .then(res => res.json())
-    .then(data => {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-check-lg"></i> ذخیره اطلاعات پنل';
-
-        if (data.success) {
-            alert('اطلاعات پنل با موفقیت ذخیره شد.');
-            bootstrap.Modal.getInstance(document.getElementById('snappSettingsModal')).hide();
-            checkTokenStatus();
-            document.getElementById('input-token').value = '';
-            document.getElementById('input-token').required = true;
-            loadExpressOrdersList();
-        } else {
-            alert('خطا: ' + data.message);
-        }
-    })
-    .catch(err => {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-check-lg"></i> ذخیره اطلاعات پنل';
-        alert('خطای سیستمی در ارتباط.');
-    });
 }
 
 /**
@@ -1733,10 +1525,9 @@ function searchOrder(e, source = 'desktop', explicitQuery = null) {
             if (mobLoadingState) mobLoadingState.classList.add('d-none');
 
             if (res.is_unauthorized) {
-                const unauthMsg = `<div class="alert alert-danger py-2 small mb-3">${res.message}</div>`;
+                const unauthMsg = `<div class="alert alert-danger py-2 small mb-3">${res.message} <a href="../wp-admin/admin.php?page=wsc-vendors" target="_blank" class="alert-link">بررسی پنل در ووکامرس</a></div>`;
                 if (feedback) feedback.innerHTML = unauthMsg;
                 if (mobFeedback) mobFeedback.innerHTML = unauthMsg;
-                openEditActivePanelModal();
                 return;
             }
 
@@ -2074,6 +1865,33 @@ function renderOrderDetails(data, query) {
 
     const deskFeedback = document.getElementById('search-feedback');
     const mobFeedback = document.getElementById('mobile-search-feedback');
+    const isPendingApproval = (batchData.status === 'pending') && !isAlreadyDelivered;
+
+    if (isPendingApproval) {
+        const pickupTimes = Array.isArray(batchData.pickup_times) ? batchData.pickup_times : [];
+        const buildApproveBox = (selectId, btnId) => {
+            const slotsHtml = pickupTimes.length > 0
+                ? `<select id="${selectId}" class="form-select form-select-sm mb-2">
+                       <option value="">انتخاب خودکار بهترین زمان توسط اسنپ‌شاپ</option>
+                       ${pickupTimes.map(pt => `<option value="${escapeHtml(pt)}">${escapeHtml(pt)}</option>`).join('')}
+                   </select>`
+                : '';
+            return `
+                <div class="alert alert-warning border-0 shadow-sm p-3 rounded-3 mt-3 animate__animated animate__fadeIn">
+                    <h6 class="fw-bold mb-1"><i class="bi bi-hourglass-top"></i> این سفارش در انتظار تایید فروشگاه و درخواست پیک است</h6>
+                    <p class="small mb-2">پس از بررسی اقلام، سفارش را تایید کنید تا پیک اسنپ‌شاپ اختصاص داده شود.</p>
+                    ${slotsHtml}
+                    <button type="button" id="${btnId}" class="btn btn-warning fw-bold w-100 rounded-3 d-flex align-items-center justify-content-center gap-2"
+                            onclick="approveExpressOrder('${escapeHtml(orderNumber)}', '${selectId}', this)">
+                        <i class="bi bi-check2-circle"></i>
+                        <span>تایید سفارش و درخواست پیک</span>
+                    </button>
+                </div>
+            `;
+        };
+        if (deskFeedback) deskFeedback.innerHTML = buildApproveBox('desk-pickup-time-select', 'desk-btn-approve-order');
+        if (mobFeedback) mobFeedback.innerHTML = buildApproveBox('mob-pickup-time-select', 'mob-btn-approve-order');
+    }
 
     if (isAlreadyDelivered) {
         const crmStatusNote = hasSavedCrm
@@ -2109,7 +1927,7 @@ function renderOrderDetails(data, query) {
             mobCodeInput.value = 'تایید شده';
         }
     } else {
-        if (hasSavedCrm) {
+        if (!isPendingApproval && hasSavedCrm) {
             const prefillHint = `
                 <div class="alert alert-info border-0 shadow-sm py-2 px-3 rounded-3 mt-3 small">
                     <i class="bi bi-database-check"></i> اطلاعات قبلی از CRM بارگذاری شد: <strong class="font-monospace" dir="ltr">${escapeHtml(savedPhone || '-')}</strong>
@@ -2241,11 +2059,7 @@ function submitDeliveryCode(e, isMobile = false) {
         mobBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> در حال تایید با اسنپ‌شاپ...';
     }
 
-    // اگر token موجود نبود، از trackingId یا id سفارش استفاده می‌کنیم
-    const batchTokenToSend = currentLoadedBatch.token || currentLoadedBatch.trackingId || currentLoadedBatch.orderNumber;
-
     const formData = new FormData();
-    formData.append('batch_token', batchTokenToSend);
     formData.append('code', code);
     formData.append('order_number', currentLoadedBatch.orderNumber);
     formData.append('tracking_id', currentLoadedBatch.trackingId);
@@ -2349,14 +2163,6 @@ function submitDeliveryCode(e, isMobile = false) {
     });
 }
 
-function pasteFromClipboard() {
-    navigator.clipboard.readText().then(text => {
-        document.getElementById('input-token').value = text;
-    }).catch(err => {
-        alert('دسترسی به کلیپ‌بورد مقدور نیست. لطفاً دستی Paste کنید.');
-    });
-}
-
 function playSuccessBeep() {
     try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -2376,8 +2182,79 @@ function refreshActiveBatches() {
     loadExpressOrdersList();
 }
 
+let currentExpressStatusFilter = 'all';
+
+function setExpressStatusFilter(statusKey) {
+    currentExpressStatusFilter = statusKey || 'all';
+    document.querySelectorAll('.express-status-pill').forEach(btn => {
+        const st = btn.getAttribute('data-status');
+        const active = (st === currentExpressStatusFilter);
+        btn.classList.remove('btn-primary', 'btn-warning', 'btn-success', 'btn-outline-primary', 'btn-outline-warning', 'btn-outline-success');
+        if (st === 'pending') {
+            btn.classList.add(active ? 'btn-warning' : 'btn-outline-warning', 'text-dark');
+        } else if (st === 'delivered') {
+            btn.classList.add(active ? 'btn-success' : 'btn-outline-success');
+        } else {
+            btn.classList.add(active ? 'btn-primary' : 'btn-outline-primary');
+        }
+    });
+    loadExpressOrdersList();
+}
+
 /**
- * دریافت لیست سفارش‌های اکسپرس اخیر از اسنپ‌شاپ
+ * تایید سفارش اکسپرس و درخواست پیک از طریق API اتوماسیون
+ */
+function approveExpressOrder(orderNumber, pickupSelectId = null, btnEl = null) {
+    if (!orderNumber) return;
+    let pickupTime = '';
+    if (pickupSelectId) {
+        const sel = document.getElementById(pickupSelectId);
+        if (sel) pickupTime = sel.value.trim();
+    }
+
+    const prevHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<span class="spinner-border spinner-border-sm"></span> در حال تایید...';
+    }
+
+    const formData = new FormData();
+    formData.append('order_number', orderNumber);
+    if (pickupTime) formData.append('pickup_time', pickupTime);
+    formData.append('panel_id', currentActivePanelId);
+
+    fetch('snapp_action.php?action=approve_express_order', {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(res => {
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.innerHTML = prevHtml;
+        }
+        if (res.success) {
+            playSuccessBeep();
+            alert('✅ ' + (res.message || 'سفارش تایید و پیک درخواست شد.'));
+            loadExpressOrdersList();
+            if (currentLoadedBatch && String(currentLoadedBatch.orderNumber) === String(orderNumber)) {
+                searchOrder(null, 'desktop', orderNumber);
+            }
+        } else {
+            alert('❌ ' + (res.message || 'خطا در تایید سفارش.'));
+        }
+    })
+    .catch(() => {
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.innerHTML = prevHtml;
+        }
+        alert('خطا در ارتباط با سرور.');
+    });
+}
+
+/**
+ * دریافت لیست سفارش‌های اکسپرس از API اتوماسیون اسنپ‌شاپ
  */
 function loadExpressOrdersList() {
     const tbody = document.getElementById('express-orders-tbody');
@@ -2406,7 +2283,11 @@ function loadExpressOrdersList() {
         `;
     }
 
-    fetch(`snapp_action.php?action=get_express_orders&page=1&panel_id=${encodeURIComponent(currentActivePanelId)}`)
+    const statusParam = currentExpressStatusFilter && currentExpressStatusFilter !== 'all'
+        ? `&status=${encodeURIComponent(currentExpressStatusFilter)}`
+        : '';
+
+    fetch(`snapp_action.php?action=get_express_orders&page=1${statusParam}&panel_id=${encodeURIComponent(currentActivePanelId)}`)
         .then(res => res.json())
         .then(res => {
             if (!res.success || !res.data || res.data.length === 0) {
@@ -2464,21 +2345,23 @@ function loadExpressOrdersList() {
                 let statusBadge = '<span class="badge bg-secondary">نامشخص</span>';
                 let mobStatusBadge = '<span class="badge bg-secondary small">نامشخص</span>';
                 let isDelivered = false;
+                let isPendingApproval = false;
 
-                if (order.shipment && order.shipment.status === 'delivered_to_the_biker') {
-                    statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="bi bi-check-all"></i> تحویل شده به پیک</span>';
-                    mobStatusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 small"><i class="bi bi-check-all"></i> تحویل پیک</span>';
+                if ((order.shipment && order.shipment.status === 'delivered_to_the_biker') || order.pop_code_verified_at || order.status === 'delivered') {
+                    statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="bi bi-check-all"></i> تحویل شده</span>';
+                    mobStatusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 small"><i class="bi bi-check-all"></i> تحویل شده</span>';
                     isDelivered = true;
-                } else if (order.status === 'delivered') {
-                    statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="bi bi-check-circle"></i> تحویل مشتری</span>';
-                    mobStatusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 small">تحویل مشتری</span>';
-                    isDelivered = true;
-                } else if (order.status === 'canceled') {
-                    statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">لغو شده</span>';
-                    mobStatusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 small">لغو شده</span>';
+                } else if (order.status === 'canceled' || order.status === 'nfc' || order.status === 'auto_nfc') {
+                    const cancelText = order.status === 'canceled' ? 'لغو شده' : 'عدم تامین';
+                    statusBadge = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">${cancelText}</span>`;
+                    mobStatusBadge = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 small">${cancelText}</span>`;
+                } else if (order.status === 'pending') {
+                    statusBadge = '<span class="badge bg-warning text-dark px-2 py-1"><i class="bi bi-bell-fill"></i> در انتظار تایید</span>';
+                    mobStatusBadge = '<span class="badge bg-warning text-dark px-2 py-1 small">در انتظار تایید</span>';
+                    isPendingApproval = true;
                 } else {
-                    statusBadge = '<span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 py-1"><i class="bi bi-hourglass-split"></i> در انتظار پیک</span>';
-                    mobStatusBadge = '<span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 py-1 small">در انتظار پیک</span>';
+                    statusBadge = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1"><i class="bi bi-hourglass-split"></i> آماده تحویل به پیک</span>';
+                    mobStatusBadge = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 small">آماده تحویل پیک</span>';
                 }
 
                 const deliveryTime = order.created_at ? order.created_at.substring(0, 16) : '-';
@@ -2491,6 +2374,13 @@ function loadExpressOrdersList() {
 
                 // ردیف دسکتاپ
                 if (tbody) {
+                    const approveBtnDesk = isPendingApproval
+                        ? `<button type="button" class="btn btn-sm btn-warning rounded-pill px-3 fw-bold"
+                                   onclick="approveExpressOrder('${orderNum}', null, this)"
+                                   title="تایید سفارش و درخواست پیک">
+                               <i class="bi bi-check2-circle"></i> تایید و درخواست پیک
+                           </button>`
+                        : '';
                     tbody.innerHTML += `
                         <tr>
                             <td class="text-muted small">${index + 1}</td>
@@ -2503,6 +2393,7 @@ function loadExpressOrdersList() {
                             <td class="small text-muted">${deliveryTime}</td>
                             <td>
                                 <div class="d-flex flex-wrap justify-content-center gap-1">
+                                    ${approveBtnDesk}
                                     <button class="btn btn-sm ${isDelivered ? 'btn-outline-secondary' : 'btn-success'} rounded-pill px-3" 
                                             onclick="selectOrderForDelivery('${orderNum}')">
                                         <i class="bi ${isDelivered ? 'bi-eye' : 'bi-box-seam'}"></i>
@@ -2522,6 +2413,13 @@ function loadExpressOrdersList() {
 
                 // کارت لمسی نسخه موبایل
                 if (mobContainer) {
+                    const approveBtnMob = isPendingApproval
+                        ? `<button type="button" class="btn btn-sm btn-warning w-100 py-2 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-1"
+                                   onclick="approveExpressOrder('${orderNum}', null, this)">
+                               <i class="bi bi-check2-circle"></i>
+                               <span>تایید و درخواست پیک</span>
+                           </button>`
+                        : '';
                     mobContainer.innerHTML += `
                         <div class="mobile-card mobile-express-order-card" data-order-number="${orderNum}" data-customer-name="${customerName}">
                             <div class="mobile-card-header bg-light bg-opacity-50">
@@ -2550,6 +2448,7 @@ function loadExpressOrdersList() {
                                     <span class="fw-bold text-secondary small">${price}</span>
                                 </div>
                                 <div class="d-flex flex-column gap-2">
+                                    ${approveBtnMob}
                                     <button class="btn btn-sm ${isDelivered ? 'btn-outline-secondary' : 'btn-success'} w-100 py-2 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-1"
                                             onclick="selectOrderForDelivery('${orderNum}')">
                                         <i class="bi ${isDelivered ? 'bi-eye' : 'bi-box-seam'}"></i>
@@ -2970,9 +2869,12 @@ function buildExpressOrderMeta(order) {
     const itemsList = [];
     if (Array.isArray(order.items)) {
         order.items.forEach(it => {
-            const snappTitle = it.title || it.product_name || (it.vendor_inventory ? it.vendor_inventory.title : '') || it.name || 'کالا';
+            const snappTitle = it.title || it.product_name || (it.vendor_inventory ? it.vendor_inventory.title : '') || it.name || '';
             const pachinTitle = it.pachin_title ? String(it.pachin_title).trim() : '';
-            const title = pachinTitle ? `${pachinTitle} (نام محصول در اسنپ: ${snappTitle})` : snappTitle;
+            if (!snappTitle && !pachinTitle) return;
+            const title = (pachinTitle && snappTitle)
+                ? `${pachinTitle} (نام محصول در اسنپ: ${snappTitle})`
+                : (pachinTitle || snappTitle);
             const qty = it.quantity || it.count || 1;
             itemsList.push(`${title} (${qty} عدد)`);
         });
