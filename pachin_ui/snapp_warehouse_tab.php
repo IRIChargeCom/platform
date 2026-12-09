@@ -6,6 +6,7 @@
  * چاپ مدل ۱ (وب) و چاپ مدل ۲ (صف پرینتر حرارتی مامور محلی + تنظیمات متغیر رول/لیبل)
  */
 ?>
+<link rel="stylesheet" href="assets/css/persian-datepicker.min.css"/>
 <div id="warehouse-normal-module" dir="rtl">
 
     <!-- نوار ابزار و فیلتر تاریخ تحویل به انبار -->
@@ -36,19 +37,22 @@
             <hr class="my-3 opacity-10">
 
             <div class="row g-3 align-items-end">
-                <div class="col-md-4 col-lg-3">
+                <div class="col-md-5 col-lg-4">
                     <label class="form-label fw-bold small text-secondary mb-1">
                         <i class="bi bi-calendar-event text-success"></i> تاریخ تحویل به انبار (`pickup_time`):
                     </label>
                     <div class="input-group input-group-sm">
-                        <input type="date" id="wh-pickup-date" class="form-control fw-bold text-center" onchange="onWarehouseDateChanged()">
+                        <span class="input-group-text bg-white"><i class="bi bi-calendar3 text-success"></i></span>
+                        <input type="text" id="wh-pickup-date-jalali" class="form-control fw-bold text-center bg-white" readonly style="cursor:pointer;" placeholder="انتخاب تاریخ شمسی...">
+                        <input type="hidden" id="wh-pickup-date" value="">
                         <button type="button" class="btn btn-outline-success" onclick="setWarehouseQuickDate(0)">امروز</button>
                         <button type="button" class="btn btn-outline-secondary" onclick="setWarehouseQuickDate(1)">فردا</button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="setWarehouseQuickDate(2)">پس‌فردا</button>
                     </div>
                     <div class="form-text small text-muted" id="wh-jalali-date-label">-</div>
                 </div>
 
-                <div class="col-md-5 col-lg-4">
+                <div class="col-md-4 col-lg-4">
                     <label class="form-label fw-bold small text-secondary mb-1">
                         <i class="bi bi-search text-primary"></i> جستجوی نام کالا یا SKU (حداقل ۲ حرف):
                     </label>
@@ -58,7 +62,7 @@
                     </div>
                 </div>
 
-                <div class="col-md-3 col-lg-5 d-flex flex-wrap justify-content-lg-end gap-2">
+                <div class="col-md-3 col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
                     <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-bold" onclick="batchPrintSelectedProducts('web')" id="btn-wh-batch-web" disabled>
                         <i class="bi bi-printer"></i> چاپ وب انتخاب‌شده‌ها (<span id="wh-selected-count">0</span>)
                     </button>
@@ -288,6 +292,8 @@
     <input type="hidden" name="payload" id="wh-print-post-payload" value="">
 </form>
 
+<script src="assets/js/persian-date.min.js"></script>
+<script src="assets/js/persian-datepicker.min.js"></script>
 <script src="assets/js/JsBarcode.all.min.js"></script>
 <script>
 let whTabInitialized = false;
@@ -295,6 +301,7 @@ let whCommitmentsCache = [];
 let whRtsStatusesCache = {};
 let whSelectedIndices = new Set();
 let whModalCurrentContext = null;
+let whDatepickerInstance = null;
 
 function formatLocalDateYmd(d) {
     const y = d.getFullYear();
@@ -314,11 +321,28 @@ function updateWarehouseJalaliLabel() {
     try {
         const parts = val.split('-').map(Number);
         const dt = new Date(parts[0], parts[1] - 1, parts[2]);
-        lbl.textContent = 'تاریخ شمسی: ' + new Intl.DateTimeFormat('fa-IR', {
+        const jalaliText = new Intl.DateTimeFormat('fa-IR', {
             weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
         }).format(dt);
+        lbl.textContent = `${jalaliText} (${val})`;
     } catch (e) {
         lbl.textContent = val;
+    }
+}
+
+function syncJalaliInputDisplay(d) {
+    const jalaliInp = document.getElementById('wh-pickup-date-jalali');
+    if (!jalaliInp) return;
+    if (typeof persianDate !== 'undefined') {
+        try {
+            const pd = new persianDate(d);
+            pd.toCalendar('persian');
+            jalaliInp.value = pd.format('YYYY/MM/DD');
+        } catch (e) {
+            jalaliInp.value = new Intl.DateTimeFormat('fa-IR-u-nu-latn').format(d);
+        }
+    } else {
+        jalaliInp.value = new Intl.DateTimeFormat('fa-IR-u-nu-latn').format(d);
     }
 }
 
@@ -328,8 +352,12 @@ function setWarehouseQuickDate(offsetDays) {
     const inp = document.getElementById('wh-pickup-date');
     if (inp) {
         inp.value = formatLocalDateYmd(d);
-        onWarehouseDateChanged();
     }
+    if (whDatepickerInstance && typeof whDatepickerInstance.setDate === 'function') {
+        whDatepickerInstance.setDate(d.getTime());
+    }
+    syncJalaliInputDisplay(d);
+    onWarehouseDateChanged();
 }
 
 function onWarehouseDateChanged() {
@@ -337,13 +365,43 @@ function onWarehouseDateChanged() {
     loadNormalCommitments();
 }
 
+function initWarehousePersianDatepicker(defaultDate) {
+    if (typeof $ === 'undefined' || typeof $.fn.persianDatepicker !== 'function') {
+        syncJalaliInputDisplay(defaultDate);
+        return;
+    }
+    if (!whDatepickerInstance) {
+        whDatepickerInstance = $('#wh-pickup-date-jalali').persianDatepicker({
+            format: 'YYYY/MM/DD',
+            autoClose: true,
+            initialValue: true,
+            initialValueType: 'gregorian',
+            persianDigit: false,
+            calendar: {
+                persian: { locale: 'fa' }
+            },
+            onSelect: function(unix) {
+                const selectedDate = new Date(unix);
+                const hiddenInp = document.getElementById('wh-pickup-date');
+                if (hiddenInp) {
+                    hiddenInp.value = formatLocalDateYmd(selectedDate);
+                }
+                onWarehouseDateChanged();
+            }
+        });
+    }
+    syncJalaliInputDisplay(defaultDate);
+}
+
 function initWarehouseTabIfNeeded() {
     if (!whTabInitialized) {
         whTabInitialized = true;
+        const today = new Date();
         const inp = document.getElementById('wh-pickup-date');
         if (inp && !inp.value) {
-            inp.value = formatLocalDateYmd(new Date());
+            inp.value = formatLocalDateYmd(today);
         }
+        initWarehousePersianDatepicker(today);
         updateWarehouseJalaliLabel();
         loadNormalCommitments();
     }
