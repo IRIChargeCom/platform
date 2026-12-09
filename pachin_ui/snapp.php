@@ -87,360 +87,9 @@ $can_view_prices = $is_admin || in_array('snapp_view_prices', $user_permissions)
 $can_view_customers = $is_admin || in_array('snapp_view_customers', $user_permissions);
 ?>
 
-<!-- استایل‌های اختصاصی نسخه موبایل و سوئیچ حالت دسکتاپ/موبایل -->
-<style>
-/* تفکیک واکنش‌گرای صفحه به صورت پیش‌فرض */
-@media (max-width: 991.98px) {
-    #snapp-desktop-view-container { display: none !important; }
-    #snapp-mobile-view-container { display: block !important; }
-}
-@media (min-width: 992px) {
-    #snapp-desktop-view-container { display: block !important; }
-    #snapp-mobile-view-container { display: none !important; }
-}
-
-/* حالت‌های اجباری انتخابی توسط کاربر (Force View Mode) */
-body.snapp-force-desktop #snapp-desktop-view-container { display: block !important; }
-body.snapp-force-desktop #snapp-mobile-view-container { display: none !important; }
-body.snapp-force-mobile #snapp-desktop-view-container { display: none !important; }
-body.snapp-force-mobile #snapp-mobile-view-container { display: block !important; }
-
-/* استایل‌های اختصاصی نسخه موبایل */
-.snapp-mobile-app {
-    max-width: 600px;
-    margin: 0 auto;
-    padding-bottom: 70px;
-}
-.mobile-app-header {
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-    border-radius: 18px;
-    color: white;
-    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.22);
-}
-.mobile-nav-tabs-wrapper {
-    position: sticky;
-    top: 65px;
-    z-index: 1040;
-    background: rgba(240, 242, 245, 0.95);
-    backdrop-filter: blur(10px);
-    padding: 8px 0;
-    margin-bottom: 12px;
-}
-.mobile-nav-tabs {
-    display: flex;
-    background: #ffffff;
-    border-radius: 14px;
-    padding: 4px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-    border: 1px solid rgba(0,0,0,0.06);
-}
-.mobile-nav-tab-btn {
-    flex: 1;
-    border: none;
-    background: transparent;
-    padding: 10px 4px;
-    border-radius: 10px;
-    font-size: 0.82rem;
-    font-weight: 700;
-    color: #64748b;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    transition: all 0.2s ease;
-    text-decoration: none;
-}
-.mobile-nav-tab-btn.active {
-    background: #10b981;
-    color: #ffffff !important;
-    box-shadow: 0 3px 8px rgba(16, 185, 129, 0.35);
-}
-.mobile-card {
-    background: #ffffff;
-    border-radius: 16px;
-    border: 1px solid rgba(0,0,0,0.06);
-    box-shadow: 0 4px 14px rgba(0,0,0,0.03);
-    margin-bottom: 14px;
-    overflow: hidden;
-}
-.mobile-card-header {
-    padding: 12px 16px;
-    border-bottom: 1px solid #f1f5f9;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-.mobile-card-body {
-    padding: 14px 16px;
-}
-.mobile-code-input {
-    font-size: 1.85rem !important;
-    letter-spacing: 6px !important;
-    font-weight: 800 !important;
-    text-align: center !important;
-    height: 62px;
-    border-radius: 14px !important;
-    border: 2px solid #10b981 !important;
-    background: #f0fdf4 !important;
-    color: #065f46 !important;
-}
-.mobile-code-input:focus {
-    background: #ffffff !important;
-    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.25) !important;
-}
-.mobile-item-row {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 10px 12px;
-    margin-bottom: 8px;
-}
-.mobile-call-pill {
-    background: #ecfdf5;
-    color: #059669;
-    border: 1px solid #a7f3d0;
-    border-radius: 20px;
-    padding: 3px 10px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-.mobile-call-pill:hover, .mobile-call-pill:focus {
-    background: #10b981;
-    color: white;
-}
-
-/* هایلایت اخطار برای فیلد محدوده آدرس در صورت خالی بودن */
-.address-area-highlight {
-    border: 3px solid #f59e0b !important;
-    background-color: #fffbeb !important;
-    font-size: 1.15rem !important;
-    font-weight: 700 !important;
-    color: #92400e !important;
-    box-shadow: 0 0 16px rgba(245, 158, 11, 0.55) !important;
-    transition: all 0.25s ease-in-out !important;
-}
-.address-label-highlight {
-    color: #d97706 !important;
-    font-size: 1rem !important;
-    font-weight: 800 !important;
-    transition: all 0.25s ease-in-out !important;
-}
-
-/* ======================================================== */
-/* استایل‌های جامع ریسپانسیو برای بانک اطلاعات مشتریان CRM     */
-/* ======================================================== */
-#crm-customers-section {
-    width: 100% !important;
-    max-width: 100% !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-}
-
-#crm-customers-section > .col-12 {
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-    width: 100% !important;
-    max-width: 100% !important;
-}
-
-.crm-main-card {
-    border-radius: 18px !important;
-    overflow: visible !important;
-    background: #ffffff !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05) !important;
-    border: 1px solid rgba(0, 0, 0, 0.06) !important;
-}
-
-.crm-main-card .card-body {
-    width: 100% !important;
-    max-width: 100% !important;
-    overflow: hidden !important;
-    padding: 14px 12px !important;
-}
-
-@media (min-width: 768px) {
-    .crm-main-card .card-body {
-        padding: 22px 24px !important;
-    }
-}
-
-.crm-main-card-header {
-    background: #ffffff !important;
-    padding: 14px 16px !important;
-    border-bottom: 1px solid #f1f5f9 !important;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    width: 100% !important;
-}
-
-@media (min-width: 992px) {
-    .crm-main-card-header {
-        flex-direction: row !important;
-        align-items: center !important;
-        justify-content: space-between !important;
-        padding: 18px 24px !important;
-        gap: 16px;
-    }
-}
-
-.crm-header-title-box {
-    min-width: 0;
-    flex: 1 1 auto;
-}
-
-.crm-header-actions-box {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-}
-
-@media (min-width: 992px) {
-    .crm-header-actions-box {
-        width: auto !important;
-        justify-content: flex-end !important;
-        flex: 0 0 auto;
-    }
-}
-
-.crm-search-input-group {
-    flex: 1 1 200px;
-    min-width: 180px;
-    max-width: 320px;
-}
-
-@media (max-width: 767.98px) {
-    .crm-search-input-group {
-        max-width: 100% !important;
-        width: 100% !important;
-        flex: 1 1 100% !important;
-    }
-}
-
-/* جدول ریسپانسیو اختصاصی با اسکرول افقی بسیار روان */
-.crm-table-responsive-wrapper {
-    width: 100% !important;
-    max-width: 100% !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    -webkit-overflow-scrolling: touch;
-    border: 1px solid #e2e8f0;
-    border-radius: 14px;
-    background: #ffffff;
-    position: relative;
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.02);
-    margin-bottom: 14px;
-}
-
-/* اسکرول‌بار نرم و مدرن افقی */
-.crm-table-responsive-wrapper::-webkit-scrollbar {
-    height: 8px;
-}
-.crm-table-responsive-wrapper::-webkit-scrollbar-track {
-    background: #f8fafc;
-    border-radius: 10px;
-}
-.crm-table-responsive-wrapper::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 10px;
-}
-.crm-table-responsive-wrapper::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
-}
-
-.crm-responsive-table {
-    width: 100%;
-    table-layout: auto;
-    margin-bottom: 0 !important;
-    font-size: 0.8rem;
-    border-collapse: separate;
-    border-spacing: 0;
-}
-
-.crm-responsive-table thead th {
-    background: #f8fafc !important;
-    color: #475569 !important;
-    font-weight: 700 !important;
-    font-size: 0.76rem !important;
-    padding: 9px 6px !important;
-    white-space: normal !important;
-    line-height: 1.3 !important;
-    border-bottom: 2px solid #e2e8f0 !important;
-    vertical-align: middle !important;
-}
-
-.crm-responsive-table tbody td {
-    padding: 7px 6px !important;
-    vertical-align: middle !important;
-    white-space: normal;
-    font-size: 0.79rem;
-    border-bottom: 1px solid #f1f5f9 !important;
-}
-
-.crm-responsive-table tbody tr:hover td {
-    background-color: #f0fdf4 !important;
-}
-
-.crm-col-area {
-    white-space: normal !important;
-    max-width: 145px !important;
-    min-width: 85px !important;
-    line-height: 1.35 !important;
-    font-size: 0.76rem !important;
-    word-break: break-word !important;
-}
-
-.crm-col-items {
-    white-space: normal !important;
-    max-width: 170px !important;
-    min-width: 110px !important;
-    line-height: 1.35 !important;
-    font-size: 0.76rem !important;
-    text-align: right !important;
-    word-break: break-word !important;
-}
-
-.crm-badge-wrap {
-    white-space: normal !important;
-    text-align: right !important;
-    line-height: 1.35 !important;
-    display: inline-block !important;
-    max-width: 100% !important;
-    word-break: break-word !important;
-}
-
-.crm-mobile-swipe-hint {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    font-size: 0.78rem;
-}
-
-.crm-mobile-card {
-    width: 100% !important;
-    max-width: 100% !important;
-    overflow: hidden !important;
-    word-break: break-word;
-    border-radius: 16px;
-    border: 1px solid rgba(0,0,0,0.07);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
-    background: #ffffff;
-    margin-bottom: 14px;
-}
-
-#mobile-saved-customers-container {
-    width: 100% !important;
-    max-width: 100% !important;
-    overflow: hidden !important;
-}
-</style>
+<!-- استایل‌های اختصاصی صفحه اسنپ‌شاپ و تقویم شمسی (بارگذاری از فایل‌های مجزا) -->
+<link rel="stylesheet" href="assets/css/persian-datepicker.min.css"/>
+<link rel="stylesheet" href="assets/css/snapp.css?v=<?= filemtime(__DIR__ . '/assets/css/snapp.css') ?>"/>
 
 <!-- ======================================================== -->
 <!-- شروع بخش اختصاصی نسخه موبایل (Mobile View)                -->
@@ -1874,6 +1523,32 @@ function searchOrder(e, source = 'desktop', explicitQuery = null, explicitPanelI
 }
 
 /**
+ * تشخیص دقیق وضعیت سفارش اکسپرس مطابق API اتوماسیون اسنپ‌شاپ v2.5.0
+ */
+function getExpressOrderState(orderObj) {
+    const rawStatus = String(orderObj?.status || '').trim().toLowerCase();
+    const shipmentStatus = String(orderObj?.shipment?.status || '').trim().toLowerCase();
+    const isCanceled = ['canceled', 'nfc', 'auto_nfc'].includes(rawStatus);
+    const isDelivered = !isCanceled && (
+        rawStatus === 'delivered'
+        || shipmentStatus === 'delivered_to_the_biker'
+        || shipmentStatus === 'delivered'
+        || Boolean(orderObj?.pop_code_verified_at)
+    );
+    const isPending = (rawStatus === 'pending') && !isDelivered && !isCanceled;
+    const isApproved = !isDelivered && !isCanceled && !isPending;
+    return {
+        rawStatus,
+        shipmentStatus,
+        isCanceled,
+        isDelivered,
+        isPending,
+        isApproved,
+        popEnabled: orderObj?.pop_enabled
+    };
+}
+
+/**
  * رندر اطلاعات سفارش و اقلام
  */
 function renderOrderDetails(data, query) {
@@ -1911,11 +1586,11 @@ function renderOrderDetails(data, query) {
         bikerPhone = batchData.shipment.biker_info.mobile || '';
     }
 
-    // بررسی وضعیت تحویل (آیا قبلاً تحویل شده؟)
-    const isAlreadyDelivered = (batchData.shipment && batchData.shipment.status === 'delivered_to_the_biker')
-        || (batchData.status === 'delivered')
-        || (batchData.pop_code_verified_at)
-        || (batchData.show_pop_box === false);
+    // بررسی وضعیت واقعی سفارش مطابق API اتوماسیون v2.5.0
+    const orderState = getExpressOrderState(batchData);
+    const isAlreadyDelivered = orderState.isDelivered;
+    const isCanceledOrNfc = orderState.isCanceled;
+    const isPendingApproval = orderState.isPending;
 
     const verifiedAtText = batchData.pop_code_verified_at ? batchData.pop_code_verified_at : '';
 
@@ -1941,6 +1616,7 @@ function renderOrderDetails(data, query) {
         bikerPhone: bikerPhone,
         itemsSummary: itemsSummaryList.join(' | '),
         isDelivered: isAlreadyDelivered,
+        isCanceled: isCanceledOrNfc,
         panelId: batchData._panel_id || (currentActivePanelId !== 'all' ? currentActivePanelId : ''),
         panelLabel: batchData._panel_label || ''
     };
@@ -1954,7 +1630,10 @@ function renderOrderDetails(data, query) {
         : '';
     if (deskOrderNum) deskOrderNum.innerHTML = escapeHtml(orderNumber) + panelTagHtml;
     if (deskCustName) deskCustName.innerText = customerName;
-    if (deskBatchToken) deskBatchToken.innerText = batchToken ? `شناسه مرسوله: ${batchToken}` : `کد رهگیری: ${trackingId || orderNumber}`;
+    if (deskBatchToken) {
+        const baseRef = batchToken ? `شناسه مرسوله: ${batchToken}` : `کد رهگیری: ${trackingId || orderNumber}`;
+        deskBatchToken.innerText = bikerName ? `${baseRef} | پیک: ${bikerName}` : baseRef;
+    }
 
     // به‌روزرسانی متن‌ها در موبایل
     const mobOrderNum = document.getElementById('mobile-detail-order-number');
@@ -1988,8 +1667,31 @@ function renderOrderDetails(data, query) {
             mobStatusBadge.className = 'badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill';
             mobStatusBadge.innerHTML = deliveredHtml;
         }
+    } else if (isCanceledOrNfc) {
+        const cancelText = orderState.rawStatus === 'canceled' ? 'لغو شده' : 'عدم تامین';
+        const cancelHtml = `<i class="bi bi-x-octagon-fill"></i> ${cancelText}`;
+        if (statusBadge) {
+            statusBadge.className = 'badge bg-danger rounded-pill px-3 py-2';
+            statusBadge.innerHTML = cancelHtml;
+        }
+        if (mobStatusBadge) {
+            mobStatusBadge.className = 'badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill';
+            mobStatusBadge.innerHTML = cancelHtml;
+        }
+    } else if (isPendingApproval) {
+        const pendingHtml = `<i class="bi bi-bell-fill"></i> در انتظار تایید فروشگاه`;
+        if (statusBadge) {
+            statusBadge.className = 'badge bg-warning text-dark rounded-pill px-3 py-2';
+            statusBadge.innerHTML = pendingHtml;
+        }
+        if (mobStatusBadge) {
+            mobStatusBadge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 rounded-pill';
+            mobStatusBadge.innerHTML = pendingHtml;
+        }
     } else {
-        const readyHtml = `<i class="bi bi-hourglass-split"></i> آماده تحویل به پیک`;
+        const readyHtml = orderState.popEnabled === false
+            ? `<i class="bi bi-hourglass-split"></i> تایید شده — در انتظار پیک`
+            : `<i class="bi bi-hourglass-split"></i> تایید شده — آماده تحویل به پیک`;
         if (statusBadge) {
             statusBadge.className = 'badge bg-primary rounded-pill px-3 py-2';
             statusBadge.innerHTML = readyHtml;
@@ -2188,7 +1890,8 @@ function renderOrderDetails(data, query) {
 
     const deskFeedback = document.getElementById('search-feedback');
     const mobFeedback = document.getElementById('mobile-search-feedback');
-    const isPendingApproval = (batchData.status === 'pending') && !isAlreadyDelivered;
+    if (deskFeedback) deskFeedback.innerHTML = '';
+    if (mobFeedback) mobFeedback.innerHTML = '';
 
     if (isPendingApproval) {
         const pickupTimes = Array.isArray(batchData.pickup_times) ? batchData.pickup_times : [];
@@ -2249,15 +1952,52 @@ function renderOrderDetails(data, query) {
             mobCodeInput.disabled = true;
             mobCodeInput.value = 'تایید شده';
         }
+    } else if (isCanceledOrNfc) {
+        const cancelAlert = `
+            <div class="alert alert-danger border-0 shadow-sm p-3 rounded-3 mt-3 animate__animated animate__fadeIn">
+                <h6 class="fw-bold mb-1"><i class="bi bi-x-octagon-fill"></i> این سفارش لغو شده یا در وضعیت عدم تامین است</h6>
+                <p class="small mb-0">وضعیت فعلی در اسنپ‌شاپ: <strong>${escapeHtml(orderState.rawStatus)}</strong></p>
+            </div>
+        `;
+        if (deskFeedback) deskFeedback.innerHTML = cancelAlert;
+        if (mobFeedback) mobFeedback.innerHTML = cancelAlert;
+
+        if (btnSubmit) {
+            btnSubmit.disabled = true;
+            btnSubmit.className = 'btn btn-secondary btn-lg w-100 py-3 fw-bold';
+            btnSubmit.innerHTML = '<i class="bi bi-x-circle fs-5"></i><span>سفارش لغو / عدم تامین شده است</span>';
+        }
+        if (codeInput) {
+            codeInput.disabled = true;
+            codeInput.value = 'لغو شده';
+        }
+        if (mobBtnSubmit) {
+            mobBtnSubmit.disabled = true;
+            mobBtnSubmit.className = 'btn btn-secondary btn-lg w-100 py-3 fw-bold rounded-3';
+            mobBtnSubmit.innerHTML = '<i class="bi bi-x-circle fs-5"></i><span>سفارش لغو / عدم تامین شده است</span>';
+        }
+        if (mobCodeInput) {
+            mobCodeInput.disabled = true;
+            mobCodeInput.value = 'لغو شده';
+        }
     } else {
-        if (!isPendingApproval && hasSavedCrm) {
-            const prefillHint = `
-                <div class="alert alert-info border-0 shadow-sm py-2 px-3 rounded-3 mt-3 small">
-                    <i class="bi bi-database-check"></i> اطلاعات قبلی از CRM بارگذاری شد: <strong class="font-monospace" dir="ltr">${escapeHtml(savedPhone || '-')}</strong>
-                </div>
-            `;
-            if (deskFeedback) deskFeedback.innerHTML = prefillHint;
-            if (mobFeedback) mobFeedback.innerHTML = prefillHint;
+        if (!isPendingApproval) {
+            const hints = [];
+            if (orderState.popEnabled === false) {
+                hints.push('<i class="bi bi-bicycle"></i> سفارش تایید شده و پیک درخواست شده است؛ به محض رسیدن پیک و اعلام کد، کد ۶ رقمی تحویل (POP) را ثبت کنید.');
+            }
+            if (hasSavedCrm) {
+                hints.push(`<i class="bi bi-database-check"></i> اطلاعات قبلی از CRM بارگذاری شد: <strong class="font-monospace" dir="ltr">${escapeHtml(savedPhone || '-')}</strong>`);
+            }
+            if (hints.length > 0) {
+                const hintHtml = `
+                    <div class="alert alert-info border-0 shadow-sm py-2 px-3 rounded-3 mt-3 small">
+                        ${hints.join('<br>')}
+                    </div>
+                `;
+                if (deskFeedback) deskFeedback.innerHTML = hintHtml;
+                if (mobFeedback) mobFeedback.innerHTML = hintHtml;
+            }
         }
         if (btnSubmit) {
             btnSubmit.disabled = false;
@@ -2295,6 +2035,10 @@ function submitDeliveryCode(e, isMobile = false) {
 
     if (currentLoadedBatch.isDelivered) {
         alert('این سفارش قبلاً تحویل داده شده است و نیازی به ثبت مجدد کد ندارد.');
+        return;
+    }
+    if (currentLoadedBatch.isCanceled) {
+        alert('این سفارش لغو شده یا در وضعیت عدم تامین است و امکان ثبت کد تحویل ندارد.');
         return;
     }
 
@@ -2671,24 +2415,23 @@ function loadExpressOrdersList() {
                     bikerText = `<div class="fw-bold text-dark small">${bikerRawName}</div><div class="text-muted small font-monospace">${bikerRawPhone}</div>`;
                 }
 
-                // وضعیت سفارش و پیک
+                // وضعیت سفارش و پیک (هماهنگ با getExpressOrderState)
+                const listState = getExpressOrderState(order);
                 let statusBadge = '<span class="badge bg-secondary">نامشخص</span>';
                 let mobStatusBadge = '<span class="badge bg-secondary small">نامشخص</span>';
-                let isDelivered = false;
-                let isPendingApproval = false;
+                let isDelivered = listState.isDelivered;
+                let isPendingApproval = listState.isPending;
 
-                if ((order.shipment && order.shipment.status === 'delivered_to_the_biker') || order.pop_code_verified_at || order.status === 'delivered') {
+                if (listState.isDelivered) {
                     statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="bi bi-check-all"></i> تحویل شده</span>';
                     mobStatusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 small"><i class="bi bi-check-all"></i> تحویل شده</span>';
-                    isDelivered = true;
-                } else if (order.status === 'canceled' || order.status === 'nfc' || order.status === 'auto_nfc') {
-                    const cancelText = order.status === 'canceled' ? 'لغو شده' : 'عدم تامین';
+                } else if (listState.isCanceled) {
+                    const cancelText = listState.rawStatus === 'canceled' ? 'لغو شده' : 'عدم تامین';
                     statusBadge = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">${cancelText}</span>`;
                     mobStatusBadge = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 small">${cancelText}</span>`;
-                } else if (order.status === 'pending') {
+                } else if (listState.isPending) {
                     statusBadge = '<span class="badge bg-warning text-dark px-2 py-1"><i class="bi bi-bell-fill"></i> در انتظار تایید</span>';
                     mobStatusBadge = '<span class="badge bg-warning text-dark px-2 py-1 small">در انتظار تایید</span>';
-                    isPendingApproval = true;
                 } else {
                     statusBadge = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1"><i class="bi bi-hourglass-split"></i> آماده تحویل به پیک</span>';
                     mobStatusBadge = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 small">آماده تحویل پیک</span>';

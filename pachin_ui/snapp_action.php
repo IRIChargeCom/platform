@@ -690,7 +690,10 @@ switch ($action) {
             exit();
         }
 
-        if ($result['status'] === 200 || $result['status'] === 204) {
+        $isApiVerified = ($result['status'] === 200 || $result['status'] === 204)
+            && (!is_array($result['data']) || !array_key_exists('status', $result['data']) || $result['data']['status'] !== false);
+
+        if ($isApiVerified) {
             // ذخیره اطلاعات مشتری و پیک در دیتابیس (بانک اطلاعات مشتریان و CRM مرکزی)
             try {
                 $db = get_snapp_db();

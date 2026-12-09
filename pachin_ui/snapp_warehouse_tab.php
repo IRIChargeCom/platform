@@ -6,7 +6,6 @@
  * چاپ مدل ۱ (وب) و چاپ مدل ۲ (صف پرینتر حرارتی مامور محلی + تنظیمات متغیر رول/لیبل)
  */
 ?>
-<link rel="stylesheet" href="assets/css/persian-datepicker.min.css"/>
 <div id="warehouse-normal-module" dir="rtl">
 
     <!-- نوار ابزار و فیلتر تاریخ تحویل به انبار -->
