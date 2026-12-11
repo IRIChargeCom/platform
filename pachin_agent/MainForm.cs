@@ -23,6 +23,13 @@ namespace pachin_agent
     public class MainForm : Form
     {
         private RichTextBox txtLog = null!;
+        private ListBox lstSimpleEvents = null!;
+        private Label lblCurrentStatus = null!;
+        private Label lblLastCheck = null!;
+        private Label lblNetBadge = null!;
+        private Label lblDbBadge = null!;
+        private Button btnToggleLogs = null!;
+        private Panel statusHeaderPanel = null!;
         private NotifyIcon notifyIcon = null!;
         private ContextMenuStrip contextMenu = null!;
         private System.Windows.Forms.Timer mainTimer;
@@ -77,10 +84,12 @@ namespace pachin_agent
             _pullService.OnCriticalTaskCompleted += ShowPopupAlert;
             _pullService.OnConnectivityIssue += HandleConnectivityIssue;
             _pullService.OnGeneralNotification += ShowBalloonTip;
+            _pullService.OnActivityStatus += (msg, busy) => SetUserStatus(msg, busy, logToFeed: !busy);
 
-            // اتصال رویدادهای چاپ فاکتور به بالن سیستم
+            // اتصال رویدادهای چاپ فاکتور به بالن سیستم و وضعیت کاربرپسند
             _printSyncService.OnPrintCompleted += (title, msg) => ShowBalloonTip(title, msg);
             _printSyncService.OnPrintError += (title, msg) => ShowBalloonTip(title, msg);
+            _printSyncService.OnActivityStatus += (msg, busy) => SetUserStatus(msg, busy, logToFeed: !busy);
 
             Task.Run(async () => { await Task.Delay(1000); await OrchestrateTasks(); });
 
@@ -129,7 +138,9 @@ namespace pachin_agent
                      notifyIcon.Icon = SystemIcons.Error;
                      notifyIcon.Text = "Pachin Agent - خطا در شبکه";
                      notifyIcon.ShowBalloonTip(3000, "خطای شبکه", message, ToolTipIcon.Error);
+                     AddSimpleFeed($"⚠️ خطای ارتباط با سرور: {message}");
                  }
+                 UpdateConnectionBadges();
              }
              else
              {
@@ -139,7 +150,9 @@ namespace pachin_agent
                      notifyIcon.Icon = SystemIcons.Application;
                      notifyIcon.Text = "Pachin Agent - متصل";
                      notifyIcon.ShowBalloonTip(3000, "اتصال مجدد", "ارتباط با مرکز برقرار شد.", ToolTipIcon.Info);
+                     AddSimpleFeed("✅ ارتباط با سرور مرکزی دوباره برقرار شد.");
                  }
+                 UpdateConnectionBadges();
              }
         }
 
@@ -150,8 +163,55 @@ namespace pachin_agent
         private void ShowPopupAlert(string title, string message)
         {
             if (this.InvokeRequired) { this.Invoke((MethodInvoker)(() => ShowPopupAlert(title, message))); return; }
-            RestoreWindow();
-            MessageBox.Show(this, message, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            AddSimpleFeed($"🔔 {title}: {message.Replace("\n", " | ")}");
+            StickyNotificationForm.ShowSticky(title, message);
+        }
+
+        private void SetUserStatus(string statusText, bool isBusy, bool logToFeed = false)
+        {
+            if (this.IsDisposed) return;
+            if (this.InvokeRequired) { this.Invoke((MethodInvoker)(() => SetUserStatus(statusText, isBusy, logToFeed))); return; }
+
+            if (lblCurrentStatus != null)
+            {
+                lblCurrentStatus.Text = isBusy ? $"⏳ {statusText}" : $"✅ {statusText}";
+                lblCurrentStatus.ForeColor = isBusy ? Color.FromArgb(180, 83, 9) : Color.FromArgb(15, 118, 110);
+            }
+            if (lblLastCheck != null)
+            {
+                lblLastCheck.Text = $"آخرین بروزرسانی: {DateTime.Now:HH:mm:ss}";
+            }
+            if (logToFeed)
+            {
+                AddSimpleFeed(statusText);
+            }
+        }
+
+        private void AddSimpleFeed(string text)
+        {
+            if (this.IsDisposed || lstSimpleEvents == null) return;
+            if (this.InvokeRequired) { this.Invoke((MethodInvoker)(() => AddSimpleFeed(text))); return; }
+
+            string line = $"[{DateTime.Now:HH:mm:ss}]  {text}";
+            lstSimpleEvents.Items.Insert(0, line);
+            while (lstSimpleEvents.Items.Count > 60)
+            {
+                lstSimpleEvents.Items.RemoveAt(lstSimpleEvents.Items.Count - 1);
+            }
+        }
+
+        private void UpdateConnectionBadges()
+        {
+            if (lblNetBadge != null)
+            {
+                lblNetBadge.Text = _isNetworkHealthy ? "● سرور مرکزی: متصل" : "● سرور مرکزی: قطع";
+                lblNetBadge.ForeColor = _isNetworkHealthy ? Color.FromArgb(21, 128, 61) : Color.FromArgb(185, 28, 28);
+            }
+            if (lblDbBadge != null)
+            {
+                lblDbBadge.Text = _isDbHealthy ? "● حسابداری: متصل" : "● حسابداری: خطا";
+                lblDbBadge.ForeColor = _isDbHealthy ? Color.FromArgb(21, 128, 61) : Color.FromArgb(185, 28, 28);
+            }
         }
 
         private async Task OrchestrateTasks()
@@ -159,6 +219,8 @@ namespace pachin_agent
             if (!await _semaphore.WaitAsync(0)) return; 
             try
             {
+                SetUserStatus("در حال بررسی سفارش‌ها و صف‌ها...", true);
+
                 if ((DateTime.Now - _lastHeartbeat).TotalHours >= 1)
                 {
                     _logger.LogInformation("مانیتورینگ: سیستم فعال است.");
@@ -178,14 +240,19 @@ namespace pachin_agent
                 }
                 
                 try {
+                    SetUserStatus("در حال بررسی اسناد جدید حسابداری...", true);
                     await ScanAccountingLogs();
                     await ProcessQueueBatch(20); // --- Send MAX 20 items per 1-minute cycle ---
                     if (!_isDbHealthy) _isDbHealthy = true;
+                    UpdateConnectionBadges();
+                    SetUserStatus("آماده و در حال پایش خودکار", false);
                 }
                 catch (Exception ex)
                 {
                     _isDbHealthy = false;
+                    UpdateConnectionBadges();
                     _logger.LogError(ex, "خطا در پردازش وظایف.");
+                    SetUserStatus("خطا در ارتباط با دیتابیس حسابداری", false, logToFeed: true);
                 }
             }
             finally { _semaphore.Release(); }
@@ -419,6 +486,14 @@ namespace pachin_agent
         private void InitializeComponent()
         {
             this.txtLog = new System.Windows.Forms.RichTextBox();
+            this.lstSimpleEvents = new System.Windows.Forms.ListBox();
+            this.statusHeaderPanel = new System.Windows.Forms.Panel();
+            this.lblCurrentStatus = new System.Windows.Forms.Label();
+            this.lblLastCheck = new System.Windows.Forms.Label();
+            this.lblNetBadge = new System.Windows.Forms.Label();
+            this.lblDbBadge = new System.Windows.Forms.Label();
+            this.btnToggleLogs = new System.Windows.Forms.Button();
+
             var bottomPanel = new System.Windows.Forms.FlowLayoutPanel();
             var btnManualSync = new System.Windows.Forms.Button();
             var btnRetryFailed = new System.Windows.Forms.Button();
@@ -428,31 +503,97 @@ namespace pachin_agent
 
             this.SuspendLayout();
 
+            this.RightToLeft = System.Windows.Forms.RightToLeft.Yes;
+            this.RightToLeftLayout = true;
+            this.BackColor = System.Drawing.Color.FromArgb(248, 250, 252);
+
+            //
+            // هدر وضعیت کاربرپسند بالای صفحه
+            //
+            this.statusHeaderPanel.Dock = System.Windows.Forms.DockStyle.Top;
+            this.statusHeaderPanel.Height = 76;
+            this.statusHeaderPanel.BackColor = System.Drawing.Color.White;
+            this.statusHeaderPanel.Padding = new System.Windows.Forms.Padding(14, 10, 14, 10);
+
+            this.lblCurrentStatus.Text = "⏳ در حال راه‌اندازی سرویس پاچین...";
+            this.lblCurrentStatus.Font = new System.Drawing.Font("Tahoma", 11F, System.Drawing.FontStyle.Bold);
+            this.lblCurrentStatus.ForeColor = System.Drawing.Color.FromArgb(15, 118, 110);
+            this.lblCurrentStatus.AutoSize = true;
+            this.lblCurrentStatus.Location = new System.Drawing.Point(16, 12);
+
+            this.lblLastCheck.Text = "آخرین بروزرسانی: --:--:--";
+            this.lblLastCheck.Font = new System.Drawing.Font("Tahoma", 8.5F, System.Drawing.FontStyle.Regular);
+            this.lblLastCheck.ForeColor = System.Drawing.Color.FromArgb(100, 116, 139);
+            this.lblLastCheck.AutoSize = true;
+            this.lblLastCheck.Location = new System.Drawing.Point(18, 44);
+
+            this.lblNetBadge.Text = "● سرور مرکزی: متصل";
+            this.lblNetBadge.Font = new System.Drawing.Font("Tahoma", 8.5F, System.Drawing.FontStyle.Bold);
+            this.lblNetBadge.ForeColor = System.Drawing.Color.FromArgb(21, 128, 61);
+            this.lblNetBadge.AutoSize = true;
+            this.lblNetBadge.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            this.lblNetBadge.Location = new System.Drawing.Point(560, 14);
+
+            this.lblDbBadge.Text = "● حسابداری: متصل";
+            this.lblDbBadge.Font = new System.Drawing.Font("Tahoma", 8.5F, System.Drawing.FontStyle.Bold);
+            this.lblDbBadge.ForeColor = System.Drawing.Color.FromArgb(21, 128, 61);
+            this.lblDbBadge.AutoSize = true;
+            this.lblDbBadge.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            this.lblDbBadge.Location = new System.Drawing.Point(560, 42);
+
+            this.statusHeaderPanel.Controls.Add(this.lblCurrentStatus);
+            this.statusHeaderPanel.Controls.Add(this.lblLastCheck);
+            this.statusHeaderPanel.Controls.Add(this.lblNetBadge);
+            this.statusHeaderPanel.Controls.Add(this.lblDbBadge);
+
+            //
+            // لیست رویدادهای ساده و قابل فهم برای اپراتور
+            //
+            this.lstSimpleEvents.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.lstSimpleEvents.BackColor = System.Drawing.Color.FromArgb(248, 250, 252);
+            this.lstSimpleEvents.ForeColor = System.Drawing.Color.FromArgb(30, 41, 59);
+            this.lstSimpleEvents.Font = new System.Drawing.Font("Tahoma", 9.5F, System.Drawing.FontStyle.Regular);
+            this.lstSimpleEvents.BorderStyle = System.Windows.Forms.BorderStyle.None;
+            this.lstSimpleEvents.ItemHeight = 26;
+            this.lstSimpleEvents.IntegralHeight = false;
+
             // 
-            // txtLog
+            // txtLog (مخفی به‌صورت پیش‌فرض؛ با دکمه جزئیات فنی باز می‌شود)
             // 
             this.txtLog.BackColor = System.Drawing.Color.Black;
-            this.txtLog.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.txtLog.Font = new System.Drawing.Font("Consolas", 10F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point);
+            this.txtLog.Dock = System.Windows.Forms.DockStyle.Bottom;
+            this.txtLog.Font = new System.Drawing.Font("Consolas", 9.5F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point);
             this.txtLog.ForeColor = System.Drawing.Color.Lime;
-            this.txtLog.Location = new System.Drawing.Point(0, 0);
+            this.txtLog.Height = 180;
             this.txtLog.Name = "txtLog";
             this.txtLog.ReadOnly = true;
-            this.txtLog.Size = new System.Drawing.Size(720, 360);
-            this.txtLog.TabIndex = 0;
+            this.txtLog.Visible = false;
             this.txtLog.Text = "";
 
             // 
             // bottomPanel
             // 
             bottomPanel.Dock = System.Windows.Forms.DockStyle.Bottom;
-            bottomPanel.Height = 42;
+            bottomPanel.Height = 46;
+            bottomPanel.BackColor = System.Drawing.Color.White;
             bottomPanel.FlowDirection = System.Windows.Forms.FlowDirection.RightToLeft;
-            bottomPanel.Padding = new System.Windows.Forms.Padding(5);
+            bottomPanel.Padding = new System.Windows.Forms.Padding(8, 6, 8, 6);
             bottomPanel.Controls.Add(btnManualSync);
             bottomPanel.Controls.Add(btnRetryFailed);
             bottomPanel.Controls.Add(btnReprintLast);
             bottomPanel.Controls.Add(btnTestPrinter);
+            bottomPanel.Controls.Add(this.btnToggleLogs);
+
+            //
+            // btnToggleLogs
+            //
+            this.btnToggleLogs.Text = "نمایش جزئیات فنی";
+            this.btnToggleLogs.AutoSize = true;
+            this.btnToggleLogs.Click += (s, e) =>
+            {
+                this.txtLog.Visible = !this.txtLog.Visible;
+                this.btnToggleLogs.Text = this.txtLog.Visible ? "مخفی کردن جزئیات فنی" : "نمایش جزئیات فنی";
+            };
 
             // 
             // btnManualSync
@@ -541,11 +682,13 @@ namespace pachin_agent
 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(720, 420);
+            this.ClientSize = new System.Drawing.Size(760, 460);
+            this.Controls.Add(this.lstSimpleEvents);
             this.Controls.Add(this.txtLog);
+            this.Controls.Add(this.statusHeaderPanel);
             this.Controls.Add(bottomPanel);
             this.Name = "MainForm";
-            this.Text = "Pachin Agent 3.6 (چاپ فاکتور ۵۷mm)"; // Version bump
+            this.Text = "Pachin Agent 3.7 (دستیار هوشمند پاچین)";
             this.ResumeLayout(false);
         }
     }
