@@ -293,20 +293,29 @@ class OrderPrintQueueRepository {
      */
     public function getDefaultLabelPrintSettings(): array {
         return [
-            'roll_mode'         => 'CONTINUOUS_ROLL', // CONTINUOUS_ROLL | DIE_CUT_LABEL
-            'paper_width_mm'    => 55.0,
-            'label_width_mm'    => 50.0,
-            'label_height_mm'   => 30.0,
-            'columns'           => 1,
-            'gap_x_mm'          => 2.0,
-            'gap_y_mm'          => 2.0,
-            'margin_top_mm'     => 1.0,
-            'margin_left_mm'    => 1.0,
-            'show_product_name' => true,
-            'show_sku'          => true,
-            'show_panel_label'  => false,
-            'font_size_pt'      => 7.5,
-            'barcode_height_px' => 54,
+            'roll_mode'                  => 'CONTINUOUS_ROLL', // CONTINUOUS_ROLL | DIE_CUT_LABEL
+            'paper_width_mm'             => 55.0,
+            'label_width_mm'             => 50.0,
+            'label_height_mm'            => 30.0,
+            'continuous_label_height_mm' => 30.0,
+            'columns'                    => 1,
+            'gap_x_mm'                   => 2.0,
+            'gap_y_mm'                   => 2.0,
+            'margin_top_mm'              => 1.0,
+            'margin_left_mm'             => 1.0,
+            'show_product_name'          => true,
+            'show_sku'                   => true,
+            'show_panel_label'           => true,
+            'panel_position'             => 'top',       // top | bottom
+            'panel_style'                => 'pill-dark', // pill-dark | pill-outline | bold-plain
+            'panel_font_size_pt'         => 8.5,
+            'panel_height_px'            => 28,
+            'font_size_pt'               => 7.5,
+            'title_height_px'            => 38,
+            'barcode_height_px'          => 54,
+            'barcode_module_px'          => 0,           // 0 = auto-fit, 1..3 = fixed px
+            'meta_height_px'             => 22,
+            'section_gap_px'             => 4,
         ];
     }
 
@@ -341,9 +350,20 @@ class OrderPrintQueueRepository {
             $rollMode = 'CONTINUOUS_ROLL';
         }
 
+        $panelPosition = strtolower(trim((string)($input['panel_position'] ?? $defaults['panel_position'])));
+        if (!in_array($panelPosition, ['top', 'bottom'], true)) {
+            $panelPosition = 'top';
+        }
+
+        $panelStyle = strtolower(trim((string)($input['panel_style'] ?? $defaults['panel_style'])));
+        if (!in_array($panelStyle, ['pill-dark', 'pill-outline', 'bold-plain'], true)) {
+            $panelStyle = 'pill-dark';
+        }
+
         $columns = max(1, min(3, (int)($input['columns'] ?? $defaults['columns'])));
         $labelW  = max(20.0, min(110.0, (float)($input['label_width_mm'] ?? $defaults['label_width_mm'])));
         $labelH  = max(15.0, min(120.0, (float)($input['label_height_mm'] ?? $defaults['label_height_mm'])));
+        $contH   = max(15.0, min(150.0, (float)($input['continuous_label_height_mm'] ?? $labelH)));
         $gapX    = max(0.0, min(15.0, (float)($input['gap_x_mm'] ?? $defaults['gap_x_mm'])));
         $gapY    = max(0.0, min(20.0, (float)($input['gap_y_mm'] ?? $defaults['gap_y_mm'])));
         $marginT = max(0.0, min(15.0, (float)($input['margin_top_mm'] ?? $defaults['margin_top_mm'])));
@@ -356,20 +376,29 @@ class OrderPrintQueueRepository {
         }
 
         $clean = [
-            'roll_mode'         => $rollMode,
-            'paper_width_mm'    => round($paperW, 1),
-            'label_width_mm'    => round($labelW, 1),
-            'label_height_mm'   => round($labelH, 1),
-            'columns'           => $columns,
-            'gap_x_mm'          => round($gapX, 1),
-            'gap_y_mm'          => round($gapY, 1),
-            'margin_top_mm'     => round($marginT, 1),
-            'margin_left_mm'    => round($marginL, 1),
-            'show_product_name' => !empty($input['show_product_name']),
-            'show_sku'          => !empty($input['show_sku']),
-            'show_panel_label'  => !empty($input['show_panel_label']),
-            'font_size_pt'      => max(5.5, min(12.0, round((float)($input['font_size_pt'] ?? $defaults['font_size_pt']), 1))),
-            'barcode_height_px' => max(32, min(120, (int)($input['barcode_height_px'] ?? $defaults['barcode_height_px']))),
+            'roll_mode'                  => $rollMode,
+            'paper_width_mm'             => round($paperW, 1),
+            'label_width_mm'             => round($labelW, 1),
+            'label_height_mm'            => round($labelH, 1),
+            'continuous_label_height_mm' => round($contH, 1),
+            'columns'                    => $columns,
+            'gap_x_mm'                   => round($gapX, 1),
+            'gap_y_mm'                   => round($gapY, 1),
+            'margin_top_mm'              => round($marginT, 1),
+            'margin_left_mm'             => round($marginL, 1),
+            'show_product_name'          => !empty($input['show_product_name']),
+            'show_sku'                   => !empty($input['show_sku']),
+            'show_panel_label'           => !empty($input['show_panel_label']),
+            'panel_position'             => $panelPosition,
+            'panel_style'                => $panelStyle,
+            'panel_font_size_pt'         => max(5.5, min(14.0, round((float)($input['panel_font_size_pt'] ?? $defaults['panel_font_size_pt']), 1))),
+            'panel_height_px'            => max(16, min(70, (int)($input['panel_height_px'] ?? $defaults['panel_height_px']))),
+            'font_size_pt'               => max(5.5, min(12.0, round((float)($input['font_size_pt'] ?? $defaults['font_size_pt']), 1))),
+            'title_height_px'            => max(18, min(90, (int)($input['title_height_px'] ?? $defaults['title_height_px']))),
+            'barcode_height_px'          => max(24, min(140, (int)($input['barcode_height_px'] ?? $defaults['barcode_height_px']))),
+            'barcode_module_px'          => max(0, min(3, (int)($input['barcode_module_px'] ?? $defaults['barcode_module_px']))),
+            'meta_height_px'             => max(14, min(50, (int)($input['meta_height_px'] ?? $defaults['meta_height_px']))),
+            'section_gap_px'             => max(0, min(20, (int)($input['section_gap_px'] ?? $defaults['section_gap_px']))),
         ];
 
         $sql = "INSERT INTO system_settings (setting_key, setting_value, description)

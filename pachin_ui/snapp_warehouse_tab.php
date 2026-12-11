@@ -194,78 +194,140 @@
 
 <!-- Modal تنظیمات متغیر چاپ لیبل حرارتی (مدل ۲ - ذخیره در سرور مرکزی) -->
 <div class="modal fade" id="warehouseLabelSettingsModal" tabindex="-1" aria-hidden="true" dir="rtl">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 18px;">
             <div class="modal-header bg-light border-0 py-3 px-4">
                 <h5 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2">
                     <i class="bi bi-sliders text-primary"></i>
-                    <span>تنظیمات چاپ لیبل روی پرینتر حرارتی (BIXOLON SLP-T400)</span>
+                    <span>تنظیمات و استایل چاپ لیبل روی پرینتر حرارتی (BIXOLON SLP-T400)</span>
                 </h5>
                 <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="بستن"></button>
             </div>
             <div class="modal-body p-4">
                 <div class="alert alert-info small py-2 rounded-3 mb-3">
-                    این تنظیمات در سرور مرکزی ذخیره می‌شوند و <strong>مامور محلی C#</strong> در چرخه بعدی به‌صورت خودکار مطابق همین ابعاد و حالت رول چاپ می‌کند.
+                    این تنظیمات در سرور مرکزی ذخیره می‌شوند و <strong>مامور محلی C#</strong> در چرخه بعدی به‌صورت خودکار مطابق همین ابعاد، ارتفاع بخش‌ها و استایل چاپ می‌کند. <span class="text-muted">(در وضوح 203 DPI هر ۸ پیکسل ≈ ۱ میلی‌متر است)</span>
                 </div>
                 <form id="wh-label-settings-form" onsubmit="saveWarehouseLabelSettings(event)">
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small">حالت کاغذ / رول داخل پرینتر:</label>
-                            <select id="lbl-set-roll-mode" class="form-select" onchange="onLabelRollModeChange()">
-                                <option value="CONTINUOUS_ROLL">رول کاغذی پیوسته (۵۵–۵۷mm فعلی با خط برش)</option>
-                                <option value="DIE_CUT_LABEL">رول برچسب پشت‌چسب‌دار برش‌خورده (تکی / دوتایی)</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small">تعداد برچسب در هر ردیف (ستون):</label>
-                            <select id="lbl-set-columns" class="form-select">
-                                <option value="1">۱ ستون (تکی)</option>
-                                <option value="2">۲ ستون (دوتایی کنار هم)</option>
-                            </select>
-                        </div>
+                    <div class="row g-4">
+                        <!-- ستون تنظیمات -->
+                        <div class="col-lg-8">
+                            <div class="row g-2">
+                                <div class="col-12"><h6 class="fw-bold text-primary border-bottom pb-1 mb-1 small">۱. ابعاد کاغذ و رول</h6></div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold small mb-1">حالت کاغذ / رول:</label>
+                                    <select id="lbl-set-roll-mode" class="form-select form-select-sm" onchange="onLabelRollModeChange(); renderWarehouseSettingsPreview();">
+                                        <option value="CONTINUOUS_ROLL">رول کاغذی پیوسته (۵۵–۵۷mm با خط برش)</option>
+                                        <option value="DIE_CUT_LABEL">رول برچسب پشت‌چسب‌دار برش‌خورده (تکی / دوتایی)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">تعداد ستون:</label>
+                                    <select id="lbl-set-columns" class="form-select form-select-sm" onchange="renderWarehouseSettingsPreview()">
+                                        <option value="1">۱ ستون (تکی)</option>
+                                        <option value="2">۲ ستون (دوتایی)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">عرض کل رول (mm):</label>
+                                    <input type="number" step="0.5" min="30" max="120" id="lbl-set-paper-width" class="form-control form-control-sm" value="55" oninput="renderWarehouseSettingsPreview()">
+                                </div>
 
-                        <div class="col-md-4">
-                            <label class="form-label fw-bold small">عرض کل رول (mm):</label>
-                            <input type="number" step="0.5" min="30" max="120" id="lbl-set-paper-width" class="form-control" value="55">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-bold small">عرض هر لیبل (mm):</label>
-                            <input type="number" step="0.5" min="20" max="110" id="lbl-set-label-width" class="form-control" value="50">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-bold small">ارتفاع هر لیبل (mm):</label>
-                            <input type="number" step="0.5" min="15" max="120" id="lbl-set-label-height" class="form-control" value="30">
-                        </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">ارتفاع لیبل پیوسته (mm):</label>
+                                    <input type="number" step="0.5" min="15" max="150" id="lbl-set-cont-height" class="form-control form-control-sm" value="30" oninput="renderWarehouseSettingsPreview()">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">عرض برچسب تکی (mm):</label>
+                                    <input type="number" step="0.5" min="20" max="110" id="lbl-set-label-width" class="form-control form-control-sm" value="50" oninput="renderWarehouseSettingsPreview()">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">ارتفاع برچسب تکی (mm):</label>
+                                    <input type="number" step="0.5" min="15" max="120" id="lbl-set-label-height" class="form-control form-control-sm" value="30" oninput="renderWarehouseSettingsPreview()">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">فاصله افقی / عمودی (mm):</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" step="0.5" min="0" max="15" id="lbl-set-gap-x" class="form-control" value="2" title="فاصله افقی">
+                                        <input type="number" step="0.5" min="0" max="20" id="lbl-set-gap-y" class="form-control" value="2" title="فاصله عمودی">
+                                    </div>
+                                </div>
 
-                        <div class="col-md-3">
-                            <label class="form-label fw-bold small">فاصله افقی بین لیبل (mm):</label>
-                            <input type="number" step="0.5" min="0" max="15" id="lbl-set-gap-x" class="form-control" value="2">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label fw-bold small">فاصله عمودی (mm):</label>
-                            <input type="number" step="0.5" min="0" max="20" id="lbl-set-gap-y" class="form-control" value="2">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label fw-bold small">فونت متن (pt):</label>
-                            <input type="number" step="0.5" min="5.5" max="12" id="lbl-set-font-size" class="form-control" value="7.5">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label fw-bold small">ارتفاع بارکد (px):</label>
-                            <input type="number" step="2" min="32" max="120" id="lbl-set-barcode-height" class="form-control" value="54">
-                        </div>
+                                <div class="col-12 mt-3"><h6 class="fw-bold text-primary border-bottom pb-1 mb-1 small">۲. استایل نام فروشگاه و بخش‌های لیبل</h6></div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">جایگاه نام فروشگاه:</label>
+                                    <select id="lbl-set-panel-pos" class="form-select form-select-sm" onchange="renderWarehouseSettingsPreview()">
+                                        <option value="top">بالای لیبل (هدر)</option>
+                                        <option value="bottom">پایین لیبل (کنار SKU)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">استایل نام فروشگاه:</label>
+                                    <select id="lbl-set-panel-style" class="form-select form-select-sm" onchange="renderWarehouseSettingsPreview()">
+                                        <option value="pill-dark">کادر مشکی بولد</option>
+                                        <option value="pill-outline">کادر خط‌دار بولد</option>
+                                        <option value="bold-plain">متن ساده بولد</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">فونت فروشگاه (pt):</label>
+                                    <input type="number" step="0.5" min="5.5" max="14" id="lbl-set-panel-font" class="form-control form-control-sm" value="8.5" oninput="renderWarehouseSettingsPreview()">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">ارتفاع بخش فروشگاه (px):</label>
+                                    <input type="number" step="2" min="16" max="70" id="lbl-set-panel-height" class="form-control form-control-sm" value="28" oninput="renderWarehouseSettingsPreview()">
+                                </div>
 
-                        <div class="col-12">
-                            <div class="d-flex flex-wrap gap-4 pt-2">
-                                <label class="form-check-label small fw-bold">
-                                    <input type="checkbox" class="form-check-input me-1" id="lbl-set-show-name" checked> نمایش نام کالا
-                                </label>
-                                <label class="form-check-label small fw-bold">
-                                    <input type="checkbox" class="form-check-input me-1" id="lbl-set-show-sku" checked> نمایش کد SKU
-                                </label>
-                                <label class="form-check-label small fw-bold">
-                                    <input type="checkbox" class="form-check-input me-1" id="lbl-set-show-panel"> نمایش نام پنل اسنپ
-                                </label>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">فونت نام کالا (pt):</label>
+                                    <input type="number" step="0.5" min="5.5" max="12" id="lbl-set-font-size" class="form-control form-control-sm" value="7.5" oninput="renderWarehouseSettingsPreview()">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">ارتفاع بخش کالا (px):</label>
+                                    <input type="number" step="2" min="18" max="90" id="lbl-set-title-height" class="form-control form-control-sm" value="38" oninput="renderWarehouseSettingsPreview()">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">ارتفاع بارکد (px):</label>
+                                    <input type="number" step="2" min="24" max="140" id="lbl-set-barcode-height" class="form-control form-control-sm" value="54" oninput="renderWarehouseSettingsPreview()">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">ضخامت خط بارکد:</label>
+                                    <select id="lbl-set-barcode-module" class="form-select form-select-sm" onchange="renderWarehouseSettingsPreview()">
+                                        <option value="0">خودکار (بهترین برازش)</option>
+                                        <option value="1">نازک (1px)</option>
+                                        <option value="2">متوسط (2px)</option>
+                                        <option value="3">ضخیم (3px)</option>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">ارتفاع بخش SKU (px):</label>
+                                    <input type="number" step="2" min="14" max="50" id="lbl-set-meta-height" class="form-control form-control-sm" value="22" oninput="renderWarehouseSettingsPreview()">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small mb-1">فاصله بین بخش‌ها (px):</label>
+                                    <input type="number" step="1" min="0" max="20" id="lbl-set-section-gap" class="form-control form-control-sm" value="4" oninput="renderWarehouseSettingsPreview()">
+                                </div>
+                                <div class="col-md-6 d-flex align-items-end">
+                                    <div class="d-flex flex-wrap gap-3 pb-1">
+                                        <label class="form-check-label small fw-bold">
+                                            <input type="checkbox" class="form-check-input me-1" id="lbl-set-show-panel" checked onchange="renderWarehouseSettingsPreview()"> نام فروشگاه
+                                        </label>
+                                        <label class="form-check-label small fw-bold">
+                                            <input type="checkbox" class="form-check-input me-1" id="lbl-set-show-name" checked onchange="renderWarehouseSettingsPreview()"> نام کالا
+                                        </label>
+                                        <label class="form-check-label small fw-bold">
+                                            <input type="checkbox" class="form-check-input me-1" id="lbl-set-show-sku" checked onchange="renderWarehouseSettingsPreview()"> کد SKU
+                                        </label>
+                                    </div>
+                                </div>
                             </div>
+                        </div>
+
+                        <!-- ستون پیش‌نمایش زنده -->
+                        <div class="col-lg-4 d-flex flex-column align-items-center justify-content-center bg-light rounded-4 p-3 border">
+                            <div class="small fw-bold text-secondary mb-2"><i class="bi bi-eye"></i> پیش‌نمایش تقریبی لیبل</div>
+                            <div id="wh-settings-live-preview" class="bg-white border border-dark-subtle shadow-sm d-flex flex-column align-items-center justify-content-between text-center p-2" style="width: 55mm; min-height: 30mm; overflow: hidden;"></div>
+                            <div class="small text-muted mt-2 text-center" id="wh-settings-preview-dim">-</div>
                         </div>
                     </div>
 
@@ -945,8 +1007,94 @@ function onLabelRollModeChange() {
     }
 }
 
+function collectWarehouseLabelSettingsForm() {
+    return {
+        roll_mode: document.getElementById('lbl-set-roll-mode').value,
+        columns: Number(document.getElementById('lbl-set-columns').value || 1),
+        paper_width_mm: Number(document.getElementById('lbl-set-paper-width').value || 55),
+        continuous_label_height_mm: Number(document.getElementById('lbl-set-cont-height').value || 30),
+        label_width_mm: Number(document.getElementById('lbl-set-label-width').value || 50),
+        label_height_mm: Number(document.getElementById('lbl-set-label-height').value || 30),
+        gap_x_mm: Number(document.getElementById('lbl-set-gap-x').value || 2),
+        gap_y_mm: Number(document.getElementById('lbl-set-gap-y').value || 2),
+        panel_position: document.getElementById('lbl-set-panel-pos').value,
+        panel_style: document.getElementById('lbl-set-panel-style').value,
+        panel_font_size_pt: Number(document.getElementById('lbl-set-panel-font').value || 8.5),
+        panel_height_px: Number(document.getElementById('lbl-set-panel-height').value || 28),
+        font_size_pt: Number(document.getElementById('lbl-set-font-size').value || 7.5),
+        title_height_px: Number(document.getElementById('lbl-set-title-height').value || 38),
+        barcode_height_px: Number(document.getElementById('lbl-set-barcode-height').value || 54),
+        barcode_module_px: Number(document.getElementById('lbl-set-barcode-module').value || 0),
+        meta_height_px: Number(document.getElementById('lbl-set-meta-height').value || 22),
+        section_gap_px: Number(document.getElementById('lbl-set-section-gap').value || 4),
+        show_product_name: document.getElementById('lbl-set-show-name').checked,
+        show_sku: document.getElementById('lbl-set-show-sku').checked,
+        show_panel_label: document.getElementById('lbl-set-show-panel').checked
+    };
+}
+
+function renderWarehouseSettingsPreview() {
+    const box = document.getElementById('wh-settings-live-preview');
+    const dim = document.getElementById('wh-settings-preview-dim');
+    if (!box) return;
+
+    const s = collectWarehouseLabelSettingsForm();
+    const isCont = s.roll_mode === 'CONTINUOUS_ROLL';
+    const wMm = isCont ? s.paper_width_mm : s.label_width_mm;
+    const hMm = isCont ? s.continuous_label_height_mm : s.label_height_mm;
+
+    box.style.width = `${Math.max(30, Math.min(90, wMm))}mm`;
+    box.style.minHeight = `${Math.max(15, Math.min(80, hMm))}mm`;
+    box.style.gap = `${Math.round(s.section_gap_px / 2)}px`;
+    if (dim) {
+        dim.textContent = `ابعاد لیبل: ${wMm} × ${hMm} mm (${isCont ? 'رول پیوسته' : `${s.columns} ستونه برچسبی`})`;
+    }
+
+    let panelBadgeStyle = `font-size:${s.panel_font_size_pt}pt; font-weight:900; line-height:1.2; padding:1px 7px; border-radius:3px; display:inline-block;`;
+    if (s.panel_style === 'pill-dark') {
+        panelBadgeStyle += 'background:#000; color:#fff;';
+    } else if (s.panel_style === 'pill-outline') {
+        panelBadgeStyle += 'background:#fff; color:#000; border:1.5px solid #000;';
+    } else {
+        panelBadgeStyle += 'background:transparent; color:#000;';
+    }
+
+    const panelHtml = s.show_panel_label
+        ? `<div style="min-height:${Math.round(s.panel_height_px / 2)}px;"><span style="${panelBadgeStyle}">ویانزا</span></div>`
+        : '';
+    const titleHtml = s.show_product_name
+        ? `<div style="font-size:${s.font_size_pt}pt; font-weight:700; max-height:${Math.round(s.title_height_px / 1.5)}px; overflow:hidden; line-height:1.25;">آریا فامیلی پولیشی اسماعیل زیتونی</div>`
+        : '';
+    const skuHtml = s.show_sku
+        ? `<span style="font-family:monospace; font-size:6.5pt; font-weight:700;">SKU: ARF-25-57-4243</span>`
+        : '';
+
+    const bottomMeta = (s.panel_position === 'bottom' ? panelHtml : '') + skuHtml;
+
+    box.innerHTML = `
+        ${s.panel_position === 'top' ? panelHtml : ''}
+        ${titleHtml}
+        <div class="w-100 d-flex flex-column align-items-center">
+            <svg id="wh-settings-prev-svg" style="max-width:100%;"></svg>
+            <div style="font-family:monospace; font-size:7.5pt; font-weight:900;">RDJTJ65B</div>
+        </div>
+        ${bottomMeta ? `<div class="d-flex align-items-center justify-content-center gap-1 flex-wrap" style="min-height:${Math.round(s.meta_height_px / 2)}px;">${bottomMeta}</div>` : ''}
+    `;
+
+    try {
+        JsBarcode('#wh-settings-prev-svg', 'RDJTJ65B', {
+            format: 'CODE128',
+            width: s.barcode_module_px > 0 ? s.barcode_module_px : 1.4,
+            height: Math.max(18, Math.round(s.barcode_height_px * 0.55)),
+            displayValue: false,
+            margin: 1
+        });
+    } catch (e) {}
+}
+
 async function openWarehouseLabelSettingsModal() {
     bootstrap.Modal.getOrCreateInstance(document.getElementById('warehouseLabelSettingsModal')).show();
+    renderWarehouseSettingsPreview();
     try {
         const res = await api_get_js(`/print_queue.php?mode=settings&_t=${Date.now()}`);
         if (res.success && res.settings) {
@@ -954,15 +1102,25 @@ async function openWarehouseLabelSettingsModal() {
             document.getElementById('lbl-set-roll-mode').value = s.roll_mode || 'CONTINUOUS_ROLL';
             document.getElementById('lbl-set-columns').value = String(s.columns || 1);
             document.getElementById('lbl-set-paper-width').value = s.paper_width_mm ?? 55;
+            document.getElementById('lbl-set-cont-height').value = s.continuous_label_height_mm ?? s.label_height_mm ?? 30;
             document.getElementById('lbl-set-label-width').value = s.label_width_mm ?? 50;
             document.getElementById('lbl-set-label-height').value = s.label_height_mm ?? 30;
             document.getElementById('lbl-set-gap-x').value = s.gap_x_mm ?? 2;
             document.getElementById('lbl-set-gap-y').value = s.gap_y_mm ?? 2;
+            document.getElementById('lbl-set-panel-pos').value = s.panel_position || 'top';
+            document.getElementById('lbl-set-panel-style').value = s.panel_style || 'pill-dark';
+            document.getElementById('lbl-set-panel-font').value = s.panel_font_size_pt ?? 8.5;
+            document.getElementById('lbl-set-panel-height').value = s.panel_height_px ?? 28;
             document.getElementById('lbl-set-font-size').value = s.font_size_pt ?? 7.5;
+            document.getElementById('lbl-set-title-height').value = s.title_height_px ?? 38;
             document.getElementById('lbl-set-barcode-height').value = s.barcode_height_px ?? 54;
+            document.getElementById('lbl-set-barcode-module').value = String(s.barcode_module_px ?? 0);
+            document.getElementById('lbl-set-meta-height').value = s.meta_height_px ?? 22;
+            document.getElementById('lbl-set-section-gap').value = s.section_gap_px ?? 4;
             document.getElementById('lbl-set-show-name').checked = s.show_product_name !== false;
             document.getElementById('lbl-set-show-sku').checked = s.show_sku !== false;
-            document.getElementById('lbl-set-show-panel').checked = !!s.show_panel_label;
+            document.getElementById('lbl-set-show-panel').checked = s.show_panel_label !== false;
+            renderWarehouseSettingsPreview();
         }
     } catch (err) {
         console.warn('Could not load label settings:', err);
@@ -977,20 +1135,7 @@ async function saveWarehouseLabelSettings(e) {
     btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> در حال ذخیره...';
 
     try {
-        const settings = {
-            roll_mode: document.getElementById('lbl-set-roll-mode').value,
-            columns: Number(document.getElementById('lbl-set-columns').value || 1),
-            paper_width_mm: Number(document.getElementById('lbl-set-paper-width').value || 55),
-            label_width_mm: Number(document.getElementById('lbl-set-label-width').value || 50),
-            label_height_mm: Number(document.getElementById('lbl-set-label-height').value || 30),
-            gap_x_mm: Number(document.getElementById('lbl-set-gap-x').value || 2),
-            gap_y_mm: Number(document.getElementById('lbl-set-gap-y').value || 2),
-            font_size_pt: Number(document.getElementById('lbl-set-font-size').value || 7.5),
-            barcode_height_px: Number(document.getElementById('lbl-set-barcode-height').value || 54),
-            show_product_name: document.getElementById('lbl-set-show-name').checked,
-            show_sku: document.getElementById('lbl-set-show-sku').checked,
-            show_panel_label: document.getElementById('lbl-set-show-panel').checked
-        };
+        const settings = collectWarehouseLabelSettingsForm();
 
         const res = await api_post_js('/print_queue.php', {
             action: 'save_settings',
