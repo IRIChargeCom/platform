@@ -106,6 +106,11 @@ define('CATEGORY_WAREHOUSE_FALLBACK', [
 // Only stock from these warehouses will be summed up and sent to the website.
 define('ALLOWED_WOO_WAREHOUSES', [2, 3, 1]);
 
+// Safety buffer subtracted from WH2 (Pezhvak) available stock before computing online_atp.
+if (!defined('PEZHVAK_SAFETY_BUFFER')) {
+    define('PEZHVAK_SAFETY_BUFFER', 0);
+}
+
 // --- تنظیمات پیام‌رسان‌های داخلی (بله، روبیکا، ایتا) ---
 define('TELEGRAM_BOT_USERNAME', 'Vianza_bot');
 define('BALE_BOT_USERNAME', 'Vianza_bot');

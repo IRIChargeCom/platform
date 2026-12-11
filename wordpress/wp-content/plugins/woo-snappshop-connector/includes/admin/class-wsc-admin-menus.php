@@ -570,6 +570,9 @@ class WSC_Admin_Menus {
 											'store_commission_percent' => $v['store_commission_percent'],
 											'buybox_undercut_step'     => $v['buybox_undercut_step'],
 											'anti_self_compete'        => $v['anti_self_compete'] ? 1 : 0,
+											'prefer_fbs_drain'         => ! empty( $v['prefer_fbs_drain'] ) ? 1 : 0,
+											'last_unit_guard_enabled'  => ! isset( $v['last_unit_guard_enabled'] ) || ! empty( $v['last_unit_guard_enabled'] ) ? 1 : 0,
+											'last_unit_threshold'      => isset( $v['last_unit_threshold'] ) ? (int) $v['last_unit_threshold'] : 1,
 										) ) ); ?>"><?php _e( '✏️ ویرایش', 'woo-snappshop-connector' ); ?></button>
 									<?php if ( empty( $v['is_primary'] ) ) : ?>
 										<button type="button" class="button button-small wsc-v-primary-btn" data-id="<?php echo (int) $v['id']; ?>" style="color:#0369a1;border-color:#7dd3fc;"><?php _e( '⭐ انتخاب به‌عنوان اصلی', 'woo-snappshop-connector' ); ?></button>
@@ -628,8 +631,14 @@ class WSC_Admin_Menus {
 						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'پله کاهش بای باکس (تومان):', 'woo-snappshop-connector' ); ?></label>
 						<input type="number" id="wsc-v-step" class="ltr" step="100" min="100" value="1000" style="width:100%;" />
 					</div>
+					<div>
+						<label style="display:block;font-weight:600;margin-bottom:4px;"><?php _e( 'حداقل موجودی نگه‌دارنده پنل فرعی (آستانه تک‌عددی):', 'woo-snappshop-connector' ); ?></label>
+						<input type="number" id="wsc-v-last-unit-thresh" class="ltr" step="1" min="0" max="50" value="1" style="width:100%;" />
+					</div>
 					<div style="display:flex; align-items:center; gap:14px; grid-column:1 / -1; flex-wrap:wrap;">
 						<label><input type="checkbox" id="wsc-v-anti-self" value="1" checked /> <?php _e( 'ضد خودرقابتی (اگر پنل دیگر ما برنده است رقابت نکن)', 'woo-snappshop-connector' ); ?></label>
+						<label><input type="checkbox" id="wsc-v-prefer-fbs-drain" value="1" /> <?php _e( 'اولویت تخلیه انبار امانی اسنپ (اگر warehouse_stock > 0 بود، موجودی آنلاین ۰ ارسال شود)', 'woo-snappshop-connector' ); ?></label>
+						<label><input type="checkbox" id="wsc-v-last-unit-guard" value="1" checked /> <?php _e( 'محافظت تک‌عددی در پنل فرعی (اگر موجودی ≤ آستانه بود فقط در پنل اصلی نمایش داده شود)', 'woo-snappshop-connector' ); ?></label>
 						<label><input type="checkbox" id="wsc-v-active" value="1" checked /> <?php _e( 'پنل فعال باشد', 'woo-snappshop-connector' ); ?></label>
 						<button type="submit" id="wsc-v-save-btn" class="button button-primary"><?php _e( '➕ افزودن / ذخیره پنل', 'woo-snappshop-connector' ); ?></button>
 						<button type="button" id="wsc-v-reset-btn" class="button" style="display:none;"><?php _e( 'انصراف از ویرایش', 'woo-snappshop-connector' ); ?></button>
@@ -666,7 +675,10 @@ class WSC_Admin_Menus {
 				$('#wsc-v-min-profit').val(v.min_net_profit_percent);
 				$('#wsc-v-store-comm').val(v.store_commission_percent);
 				$('#wsc-v-step').val(v.buybox_undercut_step);
+				$('#wsc-v-last-unit-thresh').val(typeof v.last_unit_threshold !== 'undefined' ? v.last_unit_threshold : 1);
 				$('#wsc-v-anti-self').prop('checked', !!v.anti_self_compete);
+				$('#wsc-v-prefer-fbs-drain').prop('checked', !!v.prefer_fbs_drain);
+				$('#wsc-v-last-unit-guard').prop('checked', typeof v.last_unit_guard_enabled === 'undefined' ? true : !!v.last_unit_guard_enabled);
 				$('#wsc-v-active').prop('checked', !!v.is_active);
 				$('#wsc-vendor-form-title').text('✏️ ویرایش پنل #' + v.id + ' (' + v.vendor_code + ')');
 				$('#wsc-v-save-btn').text('💾 ذخیره تغییرات پنل');
@@ -768,6 +780,9 @@ class WSC_Admin_Menus {
 					store_commission_percent: $('#wsc-v-store-comm').val(),
 					buybox_undercut_step: $('#wsc-v-step').val(),
 					anti_self_compete: $('#wsc-v-anti-self').is(':checked') ? 1 : 0,
+					prefer_fbs_drain: $('#wsc-v-prefer-fbs-drain').is(':checked') ? 1 : 0,
+					last_unit_guard_enabled: $('#wsc-v-last-unit-guard').is(':checked') ? 1 : 0,
+					last_unit_threshold: $('#wsc-v-last-unit-thresh').val(),
 					is_active: $('#wsc-v-active').is(':checked') ? 1 : 0
 				}, function(r){
 					$msg.css('color', r && r.success ? '#15803d' : '#b91c1c').text(r && r.data ? r.data.message : 'خطا');

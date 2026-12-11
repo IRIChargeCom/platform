@@ -19,6 +19,7 @@ require_once __DIR__ . '/../services/BrandService.php';
 require_once __DIR__ . '/../services/ModelService.php';
 require_once __DIR__ . '/../services/ColorService.php';
 require_once __DIR__ . '/../services/InventoryService.php';
+require_once __DIR__ . '/../services/AtpCalculator.php';
 require_once __DIR__ . '/../services/SkuGeneratorService.php';
 require_once __DIR__ . '/WooCommerceService.php';
 require_once __DIR__ . '/ActivityLogger.php';
@@ -199,7 +200,24 @@ class ProductService {
     }
 
     public function searchProducts(array $filters, int $limit = 100, int $offset = 0, array $allowed_category_ids = []): array {
-        return $this->productVariantRepository->search($filters, $limit, $offset, $allowed_category_ids);
+        $rows = $this->productVariantRepository->search($filters, $limit, $offset, $allowed_category_ids);
+        foreach ($rows as &$row) {
+            $invRows = [];
+            if (!empty($row['inventory'])) {
+                $decoded = json_decode((string)$row['inventory'], true);
+                if (is_array($decoded)) {
+                    $invRows = $decoded;
+                }
+            }
+            $atp = AtpCalculator::calculateFromInventoryRows($invRows);
+            $row['online_atp'] = $atp['online_atp'];
+            $row['wh1_raw'] = $atp['wh1_raw'];
+            $row['wh2_raw'] = $atp['wh2_raw'];
+            $row['wh1_avail'] = $atp['wh1_avail'];
+            $row['wh2_safe'] = $atp['wh2_safe'];
+        }
+        unset($row);
+        return $rows;
     }
 
     /**
@@ -802,14 +820,8 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
                 } else { 
                     $productPayload['regular_price'] = (string)($variant['base_selling_price'] ?? 0);
                     $inventoryData = $this->inventoryService->getStockBySku($variant['sku']);
-                    $totalStock = 0;
-                    if (is_array($inventoryData)) {
-                        foreach ($inventoryData as $inv) {
-                            if (isset($inv['warehouse_id']) && in_array((int)$inv['warehouse_id'], ALLOWED_WOO_WAREHOUSES)) {
-                                $totalStock += (int)($inv['quantity'] ?? 0);
-                            }
-                        }
-                    }
+                    $atp = AtpCalculator::calculateFromInventoryRows(is_array($inventoryData) ? $inventoryData : []);
+                    $totalStock = max(0, (int)$atp['online_atp']);
                     $productPayload['manage_stock'] = true;
                     $productPayload['stock_quantity'] = $totalStock;
                     $productPayload['attributes'] = $this->_prepareWooAttributes([$variant], $attributeMap, []);
@@ -817,6 +829,14 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
                         [
                             'key'   => '_wholesale_price',
                             'value' => (string)($variant['wholesale_selling_price'] ?? 0)
+                        ],
+                        [
+                            'key'   => '_pachin_wh1_raw',
+                            'value' => (string)$atp['wh1_raw']
+                        ],
+                        [
+                            'key'   => '_pachin_wh2_raw',
+                            'value' => (string)$atp['wh2_raw']
                         ]
                     ];
                 }
@@ -1100,14 +1120,8 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
             }
 
             $inventoryData = $this->inventoryService->getStockBySku($variantData['sku']);
-            $totalStock = 0;
-            if (is_array($inventoryData)) {
-                foreach ($inventoryData as $inv) {
-                    if (isset($inv['warehouse_id']) && in_array((int)$inv['warehouse_id'], ALLOWED_WOO_WAREHOUSES)) {
-                        $totalStock += (int)($inv['quantity'] ?? 0);
-                    }
-                }
-            }
+            $atp = AtpCalculator::calculateFromInventoryRows(is_array($inventoryData) ? $inventoryData : []);
+            $totalStock = max(0, (int)$atp['online_atp']);
 
             $variationData = [
                 'sku'            => $variantData['sku'],
@@ -1119,6 +1133,14 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
                     [
                         'key'   => '_wholesale_price',
                         'value' => (string)($variantData['wholesale_selling_price'] ?? 0)
+                    ],
+                    [
+                        'key'   => '_pachin_wh1_raw',
+                        'value' => (string)$atp['wh1_raw']
+                    ],
+                    [
+                        'key'   => '_pachin_wh2_raw',
+                        'value' => (string)$atp['wh2_raw']
                     ]
                 ]
             ];

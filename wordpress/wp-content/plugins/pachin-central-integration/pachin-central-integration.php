@@ -168,24 +168,54 @@ if (!class_exists('PachinCentralIntegration')) {
                  return false;
             }
 
-            if (!empty($body) && isset($body[0]['inventory'])) {
-                $inventory = json_decode($body[0]['inventory'], true);
-                $total_stock = 0;
-                $allowed_warehouses = [2, 3]; // انبار اصلی و مرکزی
+            if (!empty($body) && isset($body[0])) {
+                $row0 = $body[0];
+                $wh1_raw = isset($row0['wh1_raw']) ? (int)$row0['wh1_raw'] : null;
+                $wh2_raw = isset($row0['wh2_raw']) ? (int)$row0['wh2_raw'] : null;
 
-                foreach ($inventory as $inv) {
-                    if (in_array((int)$inv['warehouse_id'], $allowed_warehouses)) {
-                        $total_stock += (int)$inv['quantity'];
+                if (isset($row0['online_atp'])) {
+                    $total_stock = max(0, (int)$row0['online_atp']);
+                } else {
+                    $inventory = isset($row0['inventory']) ? json_decode($row0['inventory'], true) : [];
+                    $total_stock = 0;
+                    $allowed_warehouses = [1, 2, 3];
+                    if (is_array($inventory)) {
+                        foreach ($inventory as $inv) {
+                            if (!is_array($inv) || !isset($inv['warehouse_id'])) {
+                                continue;
+                            }
+                            $wid = (int)$inv['warehouse_id'];
+                            $qty = (int)($inv['quantity'] ?? 0);
+                            if ($wid === 1 && $wh1_raw === null) {
+                                $wh1_raw = $qty;
+                            } elseif ($wid === 2 && $wh2_raw === null) {
+                                $wh2_raw = $qty;
+                            }
+                            if (in_array($wid, $allowed_warehouses, true)) {
+                                $total_stock += max(0, $qty);
+                            }
+                        }
                     }
+                    $total_stock = max(0, (int)$total_stock);
                 }
 
                 set_transient($transient_key, $total_stock, 60);
 
                 /**
                  * بروزرسانی مخفی موجودی محلی (Lazy Sync)
-                 * برای اینکه دیتابیس وردپرس هم کم‌کم بروز شود بدون اینکه سرعت را بگیرد.
+                 * موجودی ووکامرس همیشه >= 0 ذخیره می‌شود؛ مقادیر خام signed فقط در متادیتای فقط-خواندنی نگه داشته می‌شوند.
                  */
-                if ($product->get_stock_quantity() !== $total_stock) {
+                $needs_save = ((int)$product->get_stock_quantity() !== $total_stock);
+                if ($wh1_raw !== null && (string)$product->get_meta('_pachin_wh1_raw') !== (string)$wh1_raw) {
+                    $product->update_meta_data('_pachin_wh1_raw', (string)$wh1_raw);
+                    $needs_save = true;
+                }
+                if ($wh2_raw !== null && (string)$product->get_meta('_pachin_wh2_raw') !== (string)$wh2_raw) {
+                    $product->update_meta_data('_pachin_wh2_raw', (string)$wh2_raw);
+                    $needs_save = true;
+                }
+
+                if ($needs_save) {
                     // موقتاً هوک‌های ذخیره را بردار تا لوپ ایجاد نشود
                     remove_action('save_post_product', [$this, 'sync_product_to_central'], 10);
                     $product->set_stock_quantity($total_stock);

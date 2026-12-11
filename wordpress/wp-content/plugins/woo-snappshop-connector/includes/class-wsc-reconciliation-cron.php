@@ -171,13 +171,19 @@ class WSC_Reconciliation_Cron {
             END
         ";
 
+        $raw_stock_sql     = 'IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0)';
+        $norm_wc_stock_sql = "GREATEST(0, {$raw_stock_sql})";
+        $desired_stock_sql = $has_vendors_tbl
+            ? WSC_Stock_Policy::build_desired_stock_sql( $raw_stock_sql, 'v', 'm' )
+            : $norm_wc_stock_sql;
+
         $expected_snapp_price_sql = "
             CASE
                 WHEN m.discount_enabled = 1
                      AND m.special_price > 0
                      AND (m.special_price_end_at IS NULL OR m.special_price_end_at >= %s)
                      AND m.discount_price_markup_percent > 0
-                     AND IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) > 0
+                     AND {$norm_wc_stock_sql} > 0
                     THEN ROUND(({$base_price_sql}) * (1 + (m.discount_price_markup_percent / 100)))
                 ELSE ({$base_price_sql})
             END
@@ -190,20 +196,21 @@ class WSC_Reconciliation_Cron {
         $sql = "
             SELECT 
                 p.ID,
-                IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) AS wc_stock,
+                {$norm_wc_stock_sql} AS wc_stock,
+                ({$desired_stock_sql}) AS desired_stock,
                 m.snapp_stock,
                 IFNULL(CAST(pm_price.meta_value AS DECIMAL(15,2)), 0) AS wc_price,
                 IFNULL(CAST(pm_manual.meta_value AS DECIMAL(15,2)), 0) AS manual_price,
                 m.snapp_price,
                 CASE 
-                    WHEN (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) <= 0 AND m.snapp_stock > 0) THEN 1
+                    WHEN (({$desired_stock_sql}) <= 0 AND GREATEST(0, m.snapp_stock) > 0) THEN 1
                     WHEN (
                         NOT {$exception_valid_sql}
                         AND m.snapp_price < ({$expected_snapp_price_sql})
-                        AND (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) > 0 OR m.snapp_stock > 0)
+                        AND (({$desired_stock_sql}) > 0 OR GREATEST(0, m.snapp_stock) > 0)
                     ) THEN 2
-                    WHEN (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) != m.snapp_stock) THEN 3
-                    WHEN (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) > 0 OR m.snapp_stock > 0) THEN 4
+                    WHEN (GREATEST(0, m.snapp_stock) != ({$desired_stock_sql})) THEN 3
+                    WHEN (({$desired_stock_sql}) > 0 OR GREATEST(0, m.snapp_stock) > 0) THEN 4
                     ELSE 5
                 END AS priority_level
             FROM {$wpdb->posts} p
@@ -218,7 +225,7 @@ class WSC_Reconciliation_Cron {
               AND m.snapp_shop_id IS NOT NULL
               AND m.snapp_shop_id != ''
               AND (
-                  (IFNULL(CAST(pm_stock.meta_value AS SIGNED), 0) != m.snapp_stock)
+                  (GREATEST(0, m.snapp_stock) != ({$desired_stock_sql}))
                   OR (
                       NOT {$exception_valid_sql}
                       AND m.snapp_price != ({$expected_snapp_price_sql})

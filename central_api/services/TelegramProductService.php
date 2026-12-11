@@ -10,6 +10,7 @@
 require_once __DIR__ . '/MessengerService.php';
 require_once __DIR__ . '/ImageProcessor.php';
 require_once __DIR__ . '/MessengerDebugLogger.php';
+require_once __DIR__ . '/AtpCalculator.php';
 require_once __DIR__ . '/../repositories/InventoryRepository.php';
 require_once __DIR__ . '/../repositories/TelegramPostRepository.php';
 require_once __DIR__ . '/../repositories/ProductImageRepository.php';
@@ -798,20 +799,12 @@ class TelegramProductService {
     }
 
     /**
-     * Calculates stock of a variant SKU, summing up only allowed warehouses and treating negatives as 0.
+     * Calculates stock of a variant SKU using per-warehouse zero-clamped ATP.
      */
     private function calculateSkuStock(string $sku): int {
         $inv = $this->inventoryRepository->getInventoryBySku($sku);
-        $stock = 0;
-        if ($inv) {
-            foreach ($inv as $warehouseInv) {
-                $whId = (int)$warehouseInv['warehouse_id'];
-                if (!defined('ALLOWED_WOO_WAREHOUSES') || in_array($whId, ALLOWED_WOO_WAREHOUSES)) {
-                    $stock += (int)$warehouseInv['quantity'];
-                }
-            }
-        }
-        return max(0, $stock);
+        $atp = AtpCalculator::calculateFromInventoryRows(is_array($inv) ? $inv : []);
+        return max(0, (int)$atp['online_atp']);
     }
 
     /**

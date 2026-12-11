@@ -40,8 +40,8 @@ class WSC_Mapping_Repository {
      */
     private function ensure_columns() {
         global $wpdb;
-        $cache_key = 'wsc_columns_checked_v9';
-        if ( wp_cache_get( $cache_key ) || get_option( 'wsc_mapping_discount_cols_v6' ) === '1' ) {
+        $cache_key = 'wsc_columns_checked_v11';
+        if ( wp_cache_get( $cache_key ) || get_option( 'wsc_mapping_discount_cols_v8' ) === '1' ) {
             return;
         }
         // بررسی وجود ستون snapp_product_name
@@ -66,6 +66,11 @@ class WSC_Mapping_Repository {
         }
 
         $discount_cols = array(
+            'snapp_warehouse_stock'         => "ALTER TABLE {$this->table_name} ADD COLUMN snapp_warehouse_stock int(11) DEFAULT 0 AFTER snapp_stock",
+            'warehouse_stock_updated_at'    => "ALTER TABLE {$this->table_name} ADD COLUMN warehouse_stock_updated_at datetime DEFAULT NULL AFTER buy_box_updated_at",
+            'last_pushed_stock'             => "ALTER TABLE {$this->table_name} ADD COLUMN last_pushed_stock int(11) DEFAULT NULL AFTER warehouse_stock_updated_at",
+            'last_remote_accepted_stock'    => "ALTER TABLE {$this->table_name} ADD COLUMN last_remote_accepted_stock int(11) DEFAULT NULL AFTER last_pushed_stock",
+            'last_pushed_at'                => "ALTER TABLE {$this->table_name} ADD COLUMN last_pushed_at datetime DEFAULT NULL AFTER last_remote_accepted_stock",
             'vendor_account_id'             => "ALTER TABLE {$this->table_name} ADD COLUMN vendor_account_id bigint(20) unsigned NOT NULL DEFAULT 1 AFTER id",
             'discount_enabled'              => "ALTER TABLE {$this->table_name} ADD COLUMN discount_enabled tinyint(1) DEFAULT 0 AFTER snapp_stock",
             'special_price'                 => "ALTER TABLE {$this->table_name} ADD COLUMN special_price bigint(20) unsigned DEFAULT 0 AFTER discount_enabled",
@@ -104,7 +109,7 @@ class WSC_Mapping_Repository {
         }
 
         wp_cache_set( $cache_key, true );
-        update_option( 'wsc_mapping_discount_cols_v6', '1', true );
+        update_option( 'wsc_mapping_discount_cols_v8', '1', true );
     }
 
     // ======================== متدهای اصلی (Upsert) ========================
@@ -203,6 +208,8 @@ class WSC_Mapping_Repository {
 
         $query = $wpdb->prepare(
             "SELECT IFNULL(vendor_account_id, 1) AS vendor_account_id, wc_variation_sku, snapp_shop_id, snapp_price, snapp_stock,
+                    snapp_warehouse_stock, warehouse_stock_updated_at,
+                    last_pushed_stock, last_remote_accepted_stock, last_pushed_at,
                     vendor_product_info_id, snapp_active,
                     discount_enabled, special_price, special_price_stock,
                     special_price_start_at, special_price_end_at, discount_price_markup_percent,
@@ -232,6 +239,11 @@ class WSC_Mapping_Repository {
                 'snapp_active'                  => isset( $row->snapp_active ) ? (int) $row->snapp_active : 1,
                 'snapp_price'                   => (int) $row->snapp_price,
                 'snapp_stock'                   => (int) $row->snapp_stock,
+                'snapp_warehouse_stock'         => isset( $row->snapp_warehouse_stock ) ? (int) $row->snapp_warehouse_stock : 0,
+                'warehouse_stock_updated_at'    => ! empty( $row->warehouse_stock_updated_at ) ? (string) $row->warehouse_stock_updated_at : '',
+                'last_pushed_stock'             => ( isset( $row->last_pushed_stock ) && $row->last_pushed_stock !== null ) ? (int) $row->last_pushed_stock : null,
+                'last_remote_accepted_stock'    => ( isset( $row->last_remote_accepted_stock ) && $row->last_remote_accepted_stock !== null ) ? (int) $row->last_remote_accepted_stock : null,
+                'last_pushed_at'                => ! empty( $row->last_pushed_at ) ? (string) $row->last_pushed_at : '',
                 'discount_enabled'              => (int) $row->discount_enabled,
                 'special_price'                 => (int) $row->special_price,
                 'special_price_stock'           => (int) $row->special_price_stock,
@@ -539,23 +551,41 @@ class WSC_Mapping_Repository {
     /**
      * به‌روزرسانی قیمت و موجودی اسنپ برای یک شناسه خاص
      * 
-     * @param string $snapp_id شناسه محصول در اسنپ
-     * @param int    $price    قیمت
-     * @param int    $stock    موجودی
+     * @param string   $snapp_id          شناسه محصول در اسنپ
+     * @param int      $price             قیمت
+     * @param int      $stock             موجودی ارسالی (desired_stock)
+     * @param int|null $accepted_stock    موجودی تاییدشده توسط پاسخ PATCH
+     * @param int|null $vendor_account_id شناسه پنل وندور (اختیاری)
      * @return bool
      */
-    public function update_snapp_price_stock( $snapp_id, $price, $stock ) {
+    public function update_snapp_price_stock( $snapp_id, $price, $stock, $accepted_stock = null, $vendor_account_id = null ) {
         global $wpdb;
+        $snapp_id = trim( (string) $snapp_id );
+        if ( $snapp_id === '' ) {
+            return false;
+        }
+        $pushed   = max( 0, (int) $stock );
+        $accepted = ( $accepted_stock === null ) ? $pushed : max( 0, (int) $accepted_stock );
+        $now      = current_time( 'mysql' );
+        $where    = array( 'snapp_shop_id' => $snapp_id );
+        $where_fmt = array( '%s' );
+        if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 ) {
+            $where['vendor_account_id'] = (int) $vendor_account_id;
+            $where_fmt[]                = '%d';
+        }
         $result = $wpdb->update(
             $this->table_name,
             array(
-                'snapp_price' => (int) $price,
-                'snapp_stock' => (int) $stock,
-                'last_synced' => current_time( 'mysql' )
+                'snapp_price'                => (int) $price,
+                'snapp_stock'                => $accepted,
+                'last_pushed_stock'          => $pushed,
+                'last_remote_accepted_stock' => $accepted,
+                'last_pushed_at'             => $now,
+                'last_synced'                => $now,
             ),
-            array( 'snapp_shop_id' => trim( $snapp_id ) ),
-            array( '%d', '%d', '%s' ),
-            array( '%s' )
+            $where,
+            array( '%d', '%d', '%d', '%d', '%s', '%s' ),
+            $where_fmt
         );
         return ( $result !== false );
     }
@@ -566,17 +596,19 @@ class WSC_Mapping_Repository {
      * @param string   $snapp_id
      * @param int      $stock
      * @param int|null $vendor_account_id
+     * @param int|null $accepted_stock
      * @return bool
      */
-    public function update_snapp_stock_only( $snapp_id, $stock, $vendor_account_id = null ) {
+    public function update_snapp_stock_only( $snapp_id, $stock, $vendor_account_id = null, $accepted_stock = null ) {
         global $wpdb;
         $snapp_id = trim( (string) $snapp_id );
         if ( $snapp_id === '' ) {
             return false;
         }
-        $stock      = max( 0, (int) $stock );
+        $pushed     = max( 0, (int) $stock );
+        $accepted   = ( $accepted_stock === null ) ? $pushed : max( 0, (int) $accepted_stock );
         $now        = current_time( 'mysql' );
-        $params     = array( $stock, $stock, $stock, $now, $snapp_id );
+        $params     = array( $accepted, $pushed, $accepted, $now, $accepted, $accepted, $now, $snapp_id );
         $vendor_sql = '';
         if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 ) {
             $vendor_sql = ' AND vendor_account_id = %d';
@@ -586,12 +618,28 @@ class WSC_Mapping_Repository {
         $sql = $wpdb->prepare(
             "UPDATE {$this->table_name}
              SET snapp_stock = %d,
+                 last_pushed_stock = %d,
+                 last_remote_accepted_stock = %d,
+                 last_pushed_at = %s,
                  special_price_stock = CASE WHEN special_price_stock > %d THEN %d ELSE special_price_stock END,
                  last_synced = %s
              WHERE snapp_shop_id = %s{$vendor_sql}",
             $params
         );
         return $wpdb->query( $sql ) !== false;
+    }
+
+    /**
+     * ثبت رکورد آخرین موجودی ارسال‌شده و پذیرفته‌شده پس از PATCH موفق.
+     *
+     * @param string   $snapp_id
+     * @param int      $pushed_stock
+     * @param int|null $accepted_stock
+     * @param int|null $vendor_account_id
+     * @return bool
+     */
+    public function record_pushed_stock( $snapp_id, $pushed_stock, $accepted_stock = null, $vendor_account_id = null ) {
+        return $this->update_snapp_stock_only( $snapp_id, $pushed_stock, $vendor_account_id, $accepted_stock );
     }
 
     /**
@@ -1241,13 +1289,14 @@ class WSC_Mapping_Repository {
     }
 
     /**
-     * ذخیره اطلاعات بای باکس، قیمت مرجع، بلک‌لیست و شناسه‌های محصول دریافتی از API اسنپ
+     * ذخیره اطلاعات بای باکس، قیمت مرجع، بلک‌لیست، موجودی انبار اسنپ (warehouse_stock) و شناسه‌های محصول دریافتی از API اسنپ
      *
-     * @param string $snapp_id
-     * @param array  $api_product آرایه محصول دریافتی از API اسنپ
+     * @param string   $snapp_id
+     * @param array    $api_product آرایه محصول دریافتی از API اسنپ
+     * @param int|null $vendor_account_id
      * @return bool
      */
-    public function update_snapp_market_meta( $snapp_id, $api_product ) {
+    public function update_snapp_market_meta( $snapp_id, $api_product, $vendor_account_id = null ) {
         global $wpdb;
 
         $snapp_id = trim( (string) $snapp_id );
@@ -1265,6 +1314,8 @@ class WSC_Mapping_Repository {
         $ref_price   = isset( $api_product['reference_price']['price'] ) ? max( 0, (int) $api_product['reference_price']['price'] ) : 0;
         $has_active  = array_key_exists( 'active', $api_product );
         $active      = $has_active ? ( $api_product['active'] ? 1 : 0 ) : 1;
+        $has_wh      = array_key_exists( 'warehouse_stock', $api_product );
+        $wh_stock    = ( $has_wh && $api_product['warehouse_stock'] !== null ) ? max( 0, (int) $api_product['warehouse_stock'] ) : 0;
         $now         = current_time( 'mysql' );
 
         $set_parts = array();
@@ -1297,12 +1348,24 @@ class WSC_Mapping_Repository {
             $set_parts[] = 'snapp_active = %d';
             $params[]    = $active;
         }
+        if ( $has_wh ) {
+            $set_parts[] = 'snapp_warehouse_stock = %d';
+            $params[]    = $wh_stock;
+            $set_parts[] = 'warehouse_stock_updated_at = %s';
+            $params[]    = $now;
+        }
         $set_parts[] = 'buy_box_updated_at = %s';
         $params[]    = $now;
         $params[]    = $snapp_id;
 
+        $where_sql = 'snapp_shop_id = %s';
+        if ( $vendor_account_id !== null && (int) $vendor_account_id > 0 ) {
+            $where_sql .= ' AND vendor_account_id = %d';
+            $params[]   = (int) $vendor_account_id;
+        }
+
         $sql = $wpdb->prepare(
-            "UPDATE {$this->table_name} SET " . implode( ', ', $set_parts ) . " WHERE snapp_shop_id = %s",
+            "UPDATE {$this->table_name} SET " . implode( ', ', $set_parts ) . " WHERE {$where_sql}",
             $params
         );
 
@@ -1950,11 +2013,30 @@ class WSC_Mapping_Repository {
         $snapp_name   = isset( $product['name'] ) ? trim( (string) $product['name'] ) : ( isset( $product['title'] ) ? trim( (string) $product['title'] ) : '' );
         $live_price   = isset( $product['price'] ) ? (int) $product['price'] : 0;
         $live_stock   = isset( $product['stock'] ) ? (int) $product['stock'] : 0;
+        $live_wh_stock = array_key_exists( 'warehouse_stock', $product ) && $product['warehouse_stock'] !== null
+            ? max( 0, (int) $product['warehouse_stock'] )
+            : null;
         $api_discount = isset( $product['discount'] ) && is_array( $product['discount'] ) ? $product['discount'] : null;
         $wc_product_id = 0;
 
         if ( $full_mapping ) {
-            if ( $sku !== '' && function_exists( 'wc_get_product_id_by_sku' ) ) {
+            if ( $sku === '' ) {
+                global $wpdb;
+                $existing_row = $wpdb->get_row(
+                    $wpdb->prepare(
+                        "SELECT wc_product_id, wc_variation_sku FROM {$this->table_name} WHERE vendor_account_id = %d AND snapp_shop_id = %s LIMIT 1",
+                        $vendor_id,
+                        $snapp_id
+                    )
+                );
+                if ( $existing_row ) {
+                    if ( ! empty( $existing_row->wc_variation_sku ) && strpos( $existing_row->wc_variation_sku, '__no_sku__' ) !== 0 ) {
+                        $sku = (string) $existing_row->wc_variation_sku;
+                    }
+                    $wc_product_id = (int) $existing_row->wc_product_id;
+                }
+            }
+            if ( $wc_product_id <= 0 && $sku !== '' && function_exists( 'wc_get_product_id_by_sku' ) ) {
                 $wc_product_id = (int) wc_get_product_id_by_sku( $sku );
             }
             $this->update_or_replace_mapping( $wc_product_id, $sku, $snapp_id, $snapp_name, $live_price, $live_stock, $vendor_id );
@@ -1967,7 +2049,7 @@ class WSC_Mapping_Repository {
         }
 
         $this->sync_discount_from_api_payload( $snapp_id, $api_discount );
-        $this->update_snapp_market_meta( $snapp_id, $product );
+        $this->update_snapp_market_meta( $snapp_id, $product, $vendor_id );
 
         if ( $wc_product_id > 0 && isset( $product['buy_box'] ) && $product['buy_box'] !== null && (int) $product['buy_box'] > 0 && function_exists( 'update_post_meta' ) ) {
             update_post_meta( $wc_product_id, '_competitor_lowest_price_' . $vendor_id, (int) $product['buy_box'] );
@@ -1978,13 +2060,111 @@ class WSC_Mapping_Repository {
         }
 
         return array(
-            'snapp_id'      => $snapp_id,
-            'sku'           => $sku,
-            'snapp_name'    => $snapp_name,
-            'wc_product_id' => $wc_product_id,
-            'price'         => $live_price,
-            'stock'         => $live_stock,
+            'snapp_id'        => $snapp_id,
+            'sku'             => $sku,
+            'snapp_name'      => $snapp_name,
+            'wc_product_id'   => $wc_product_id,
+            'price'           => $live_price,
+            'stock'           => $live_stock,
+            'warehouse_stock' => $live_wh_stock,
         );
+    }
+
+    /**
+     * دریافت لیست کالاهایی که به روایت API اسنپ دارای موجودی انبار اسنپ (warehouse_stock > 0) هستند
+     *
+     * @param int $vendor_account_id 0 = همه پنل‌ها
+     * @return array
+     */
+    public function get_snapp_api_fbs_rows( $vendor_account_id = 0 ) {
+        global $wpdb;
+
+        $where  = array( "m.snapp_shop_id IS NOT NULL", "m.snapp_shop_id != ''", "m.snapp_warehouse_stock > 0" );
+        $params = array();
+        if ( (int) $vendor_account_id > 0 ) {
+            $where[]  = 'm.vendor_account_id = %d';
+            $params[] = (int) $vendor_account_id;
+        }
+
+        $where_sql = implode( ' AND ', $where );
+        $sql       = "
+            SELECT
+                m.id,
+                IFNULL(m.vendor_account_id, 1) AS vendor_account_id,
+                m.wc_product_id,
+                m.wc_variation_sku,
+                m.snapp_shop_id,
+                m.vendor_product_info_id,
+                m.snapp_product_name,
+                m.snapp_price,
+                m.snapp_stock,
+                m.snapp_warehouse_stock,
+                m.snapp_active,
+                m.warehouse_stock_updated_at,
+                p.post_title AS wc_title,
+                p.post_parent AS wc_parent_id,
+                pm_stock.meta_value AS wc_stock
+            FROM {$this->table_name} m
+            LEFT JOIN {$wpdb->posts} p ON m.wc_product_id = p.ID
+            LEFT JOIN {$wpdb->postmeta} pm_stock ON (m.wc_product_id = pm_stock.post_id AND pm_stock.meta_key = '_stock')
+            WHERE {$where_sql}
+            ORDER BY m.snapp_warehouse_stock DESC, m.vendor_account_id ASC, m.snapp_product_name ASC
+        ";
+
+        if ( ! empty( $params ) ) {
+            $rows = $wpdb->get_results( $wpdb->prepare( $sql, $params ) );
+        } else {
+            $rows = $wpdb->get_results( $sql );
+        }
+
+        return is_array( $rows ) ? $rows : array();
+    }
+
+    /**
+     * دریافت آخرین زمان استعلام موجودی انبار اسنپ (warehouse_stock)
+     *
+     * @param int $vendor_account_id
+     * @return string|null
+     */
+    public function get_warehouse_stock_last_scan_at( $vendor_account_id = 0 ) {
+        global $wpdb;
+        if ( (int) $vendor_account_id > 0 ) {
+            return $wpdb->get_var(
+                $wpdb->prepare(
+                    "SELECT MAX(warehouse_stock_updated_at) FROM {$this->table_name} WHERE vendor_account_id = %d",
+                    (int) $vendor_account_id
+                )
+            );
+        }
+        return $wpdb->get_var( "SELECT MAX(warehouse_stock_updated_at) FROM {$this->table_name}" );
+    }
+
+    /**
+     * صفر کردن رکوردهای قدیمی warehouse_stock یک پنل پس از اتمام اسکن کامل صفحات
+     *
+     * @param int    $vendor_account_id
+     * @param string $scan_started_at
+     * @return int
+     */
+    public function reset_stale_warehouse_stock( $vendor_account_id, $scan_started_at ) {
+        global $wpdb;
+        $vid = max( 1, (int) $vendor_account_id );
+        $ts  = trim( (string) $scan_started_at );
+        if ( $ts === '' ) {
+            return 0;
+        }
+        $res = $wpdb->query(
+            $wpdb->prepare(
+                "UPDATE {$this->table_name}
+                 SET snapp_warehouse_stock = 0
+                 WHERE vendor_account_id = %d
+                   AND snapp_warehouse_stock > 0
+                   AND (warehouse_stock_updated_at IS NULL OR warehouse_stock_updated_at < %s)",
+                $vid,
+                $ts
+            )
+        );
+        return $res === false ? 0 : (int) $res;
     }
 
     /**

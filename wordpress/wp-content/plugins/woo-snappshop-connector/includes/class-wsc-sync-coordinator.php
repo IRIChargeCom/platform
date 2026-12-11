@@ -168,14 +168,14 @@ error_log('[WSC Memory] Before payload build: ' . round(memory_get_usage(true)/1
                 $item_price = ! empty( $data['discounts'][ $snapp_id ]['effective_price'] )
                     ? (int) $data['discounts'][ $snapp_id ]['effective_price']
                     : $data['price'];
+                $item_stock = isset( $data['stock_by_snapp_id'][ $snapp_id ] )
+                    ? (int) $data['stock_by_snapp_id'][ $snapp_id ]
+                    : WSC_Stock_Policy::normalize_stock( $data['stock'] );
                 $item_payload = array(
                     'id'    => $snapp_id,
                     'price' => $item_price,
+                    'stock' => $item_stock,
                 );
-                // فقط اگر کالای امانی (FBS) نباشد، موجودی را ارسال کن
-                if ( empty( $data['is_fbs'] ) ) {
-                    $item_payload['stock'] = $data['stock'];
-                }
                 if ( ! empty( $data['clear_discounts'][ $snapp_id ] ) ) {
                     if ( ! empty( $data['clear_discounts'][ $snapp_id ]['send_null_special_price'] ) ) {
                         $item_payload['special_price'] = null;
@@ -453,9 +453,6 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
     $today         = current_time( 'Y-m-d' );
     $products_data = array();
 
-    require_once WSC_PLUGIN_DIR . 'includes/class-wsc-fbs-helper.php';
-    $fbs_inventory = WSC_FBS_Helper::get_fbs_inventory();
-
     foreach ( $valid_rows as $row ) {
         $sku          = trim( $row['sku'] );
         $mapping_rows = $snapp_map[ $sku ] ?? array();
@@ -485,16 +482,12 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
         $parent_id    = (int) $row['parent_id'];
         $raw_price    = (float) ( $row['price'] ?? 0 );
         $manual_price = isset( $row['manual_price'] ) ? (float) $row['manual_price'] : 0;
-
-        $is_fbs = isset( $fbs_inventory[ $sku ] ) && $fbs_inventory[ $sku ] > 0;
-        if ( $is_fbs ) {
-            $stock = (int) $fbs_inventory[ $sku ];
-        } else {
-            $stock = max( 0, (int) ( $row['stock'] ?? 0 ) );
-        }
+        $online_atp   = WSC_Stock_Policy::normalize_stock( $row['stock'] ?? 0 );
 
         $primary_vid = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
         foreach ( $rows_by_vendor as $vid => $mapping_by_id ) {
+            $vendor_cfg = isset( $active_vendors[ $vid ] ) ? $active_vendors[ $vid ] : array( 'is_primary' => ( (int) $vid === $primary_vid ) );
+            $stock      = WSC_Stock_Policy::compute_desired_stock( $online_atp, 0, $vendor_cfg );
             $v_pct        = isset( $active_vendors[ $vid ]['default_price_percent'] ) ? (float) $active_vendors[ $vid ]['default_price_percent'] : 0.0;
             $v_manual_key = '_snappshop_manual_price_' . $vid;
             $v_manual     = isset( $vendor_manual_prices[ $wc_pid ][ $v_manual_key ] ) ? (float) $vendor_manual_prices[ $wc_pid ][ $v_manual_key ] : 0.0;
@@ -514,11 +507,16 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
                 continue;
             }
 
-            $snapp_ids       = array_keys( $mapping_by_id );
-            $discounts       = array();
-            $clear_discounts = array();
+            $snapp_ids         = array_keys( $mapping_by_id );
+            $discounts         = array();
+            $clear_discounts   = array();
+            $stock_by_snapp_id = array();
             foreach ( $mapping_by_id as $sid => $m_row ) {
-                $has_discount_record  = ! empty( $m_row['discount_enabled'] );
+                $api_wh_stock             = isset( $m_row['snapp_warehouse_stock'] ) ? (int) $m_row['snapp_warehouse_stock'] : 0;
+                $sid_desired_stock        = WSC_Stock_Policy::compute_desired_stock( $online_atp, $api_wh_stock, $vendor_cfg );
+                $stock_by_snapp_id[ $sid ] = $sid_desired_stock;
+                $stock                    = $sid_desired_stock;
+                $has_discount_record      = ! empty( $m_row['discount_enabled'] );
                 $has_exception_record = ! empty( $m_row['discount_exception_approved'] );
 
                 if ( $has_discount_record || $has_exception_record ) {
@@ -563,9 +561,9 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
 
                 $sp_stock = isset( $m_row['special_price_stock'] ) ? (int) $m_row['special_price_stock'] : 0;
                 if ( $sp_stock <= 0 ) {
-                    $sp_stock = $stock;
+                    $sp_stock = $sid_desired_stock;
                 } else {
-                    $sp_stock = min( $sp_stock, $stock );
+                    $sp_stock = min( $sp_stock, $sid_desired_stock );
                 }
 
                 $discounts[ $sid ] = array(
@@ -585,7 +583,8 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
                 'snapp_ids'         => $snapp_ids,
                 'price'             => $price,
                 'stock'             => $stock,
-                'is_fbs'            => $is_fbs,
+                'stock_by_snapp_id' => $stock_by_snapp_id,
+                'is_fbs'            => false,
                 'discounts'         => $discounts,
                 'clear_discounts'   => $clear_discounts,
             );
@@ -638,10 +637,14 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
         }
 
         foreach ( $products_data as $data ) {
+            $vid = isset( $data['vendor_account_id'] ) ? max( 1, (int) $data['vendor_account_id'] ) : 1;
             foreach ( $data['snapp_ids'] as $snapp_id ) {
                 $sent_price = ! empty( $data['discounts'][ $snapp_id ]['effective_price'] )
                     ? (int) $data['discounts'][ $snapp_id ]['effective_price']
                     : $data['price'];
+                $sent_stock = isset( $data['stock_by_snapp_id'][ $snapp_id ] )
+                    ? (int) $data['stock_by_snapp_id'][ $snapp_id ]
+                    : WSC_Stock_Policy::normalize_stock( $data['stock'] );
                 $resp = isset( $response_by_id[ $snapp_id ] ) ? $response_by_id[ $snapp_id ] : null;
                 $is_success = $resp && isset( $resp['status'] ) && $resp['status'] === true;
                 $error_msg = '';
@@ -652,16 +655,17 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
                     if ( ! empty( $data['clear_discounts'][ $snapp_id ] ) ) {
                         $this->mapping_repo->clear_snapp_discount( $snapp_id );
                     }
-                    $this->mapping_repo->update_snapp_price_stock( $snapp_id, $sent_price, $data['stock'] );
+                    $accepted_stock = WSC_Stock_Policy::resolve_accepted_stock( (array) $resp, $sent_stock );
+                    $this->mapping_repo->update_snapp_price_stock( $snapp_id, $sent_price, $sent_stock, $accepted_stock, $vid );
                 }
                 $details[] = array(
-                    'vendor_account_id' => isset( $data['vendor_account_id'] ) ? (int) $data['vendor_account_id'] : 1,
+                    'vendor_account_id' => $vid,
                     'product_id'        => $data['product_id'],
                     'parent_id'         => $data['parent_id'],
                     'sku'               => $data['sku'],
                     'snapp_id'          => $snapp_id,
                     'price_sent'        => $sent_price,
-                    'stock_sent'        => $data['stock'],
+                    'stock_sent'        => $sent_stock,
                     'status'            => $is_success ? 'success' : 'failed',
                     'error_message'     => $error_msg,
                     'created_at'        => $sync_time,
@@ -819,27 +823,24 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
      * @return array ['price' => int, 'stock' => int, 'is_fbs' => bool, 'parent_id' => int]
      */
     public function resolve_mapping_price_stock( $mapping_row, $fbs_inventory = null ) {
-        if ( $fbs_inventory === null ) {
-            require_once WSC_PLUGIN_DIR . 'includes/class-wsc-fbs-helper.php';
-            $fbs_inventory = WSC_FBS_Helper::get_fbs_inventory();
-        }
-
         $sku       = isset( $mapping_row->wc_variation_sku ) ? trim( (string) $mapping_row->wc_variation_sku ) : '';
         $wc_id     = isset( $mapping_row->wc_product_id ) ? (int) $mapping_row->wc_product_id : 0;
         $vid       = isset( $mapping_row->vendor_account_id ) ? max( 1, (int) $mapping_row->vendor_account_id ) : 1;
         $parent_id = 0;
 
-        $is_fbs            = ( $sku !== '' && isset( $fbs_inventory[ $sku ] ) && $fbs_inventory[ $sku ] > 0 );
-        $price             = 0;
-        $stock             = 0;
-        $wc_stock_resolved = false;
+        $api_warehouse_stock = isset( $mapping_row->snapp_warehouse_stock ) ? WSC_Stock_Policy::normalize_stock( $mapping_row->snapp_warehouse_stock ) : 0;
+        $is_fbs              = ( $api_warehouse_stock > 0 );
+        $price               = 0;
+        $online_atp          = 0;
+        $wc_stock_resolved   = false;
+        $vendors             = $this->get_active_vendors_map();
+        $primary_vid         = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
+        $vendor_cfg          = isset( $vendors[ $vid ] ) ? $vendors[ $vid ] : array( 'is_primary' => ( $vid === $primary_vid ) );
 
         if ( $wc_id > 0 && function_exists( 'wc_get_product' ) ) {
             $product = wc_get_product( $wc_id );
             if ( $product ) {
                 $parent_id   = (int) $product->get_parent_id();
-                $vendors     = $this->get_active_vendors_map();
-                $primary_vid = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
                 $v_manual    = (float) $product->get_meta( '_snappshop_manual_price_' . $vid );
                 $g_manual    = (float) $product->get_meta( '_snappshop_manual_price' );
                 if ( $v_manual > 0 ) {
@@ -856,7 +857,7 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
 
                 $wc_stock = $product->get_stock_quantity();
                 if ( $wc_stock !== null ) {
-                    $stock             = max( 0, (int) $wc_stock );
+                    $online_atp        = WSC_Stock_Policy::normalize_stock( $wc_stock );
                     $wc_stock_resolved = true;
                 }
             }
@@ -871,18 +872,19 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
             }
         }
 
-        if ( $is_fbs ) {
-            $snapp_stock = isset( $mapping_row->snapp_stock ) ? (int) $mapping_row->snapp_stock : 0;
-            $stock       = $snapp_stock > 0 ? $snapp_stock : (int) $fbs_inventory[ $sku ];
-        } elseif ( ! $wc_stock_resolved && isset( $mapping_row->snapp_stock ) ) {
-            $stock = max( 0, (int) $mapping_row->snapp_stock );
+        if ( ! $wc_stock_resolved && isset( $mapping_row->snapp_stock ) ) {
+            $online_atp = WSC_Stock_Policy::normalize_stock( $mapping_row->snapp_stock );
         }
 
+        $stock = WSC_Stock_Policy::compute_desired_stock( $online_atp, $api_warehouse_stock, $vendor_cfg );
+
         return array(
-            'price'     => $price,
-            'stock'     => $stock,
-            'is_fbs'    => $is_fbs,
-            'parent_id' => $parent_id,
+            'price'               => $price,
+            'stock'               => $stock,
+            'online_atp'          => $online_atp,
+            'api_warehouse_stock' => $api_warehouse_stock,
+            'is_fbs'              => $is_fbs,
+            'parent_id'           => $parent_id,
         );
     }
 
@@ -1395,24 +1397,18 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
             $active_vendors = array( (int) $target_vendor_id => $active_vendors[ (int) $target_vendor_id ] );
         }
 
-        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-fbs-helper.php';
-        $fbs_inventory = WSC_FBS_Helper::get_fbs_inventory();
-
         $payload_by_vendor = array();
         $meta_by_key       = array();
+        $skipped_synced    = 0;
 
         foreach ( $rows as $r ) {
             $sku = trim( (string) ( $r['sku'] ?? '' ) );
             if ( $sku === '' || empty( $snapp_map[ $sku ] ) ) {
                 continue;
             }
-            // کالاهای امانی (FBS) نباید با موجودی ووکامرس در اسنپ همگام شوند
-            if ( isset( $fbs_inventory[ $sku ] ) && $fbs_inventory[ $sku ] > 0 ) {
-                continue;
-            }
-            $wc_stock = max( 0, (int) ( $r['stock'] ?? 0 ) );
-            $wc_pid   = (int) $r['product_id'];
-            $par_id   = (int) $r['parent_id'];
+            $online_atp = WSC_Stock_Policy::normalize_stock( $r['stock'] ?? 0 );
+            $wc_pid     = (int) $r['product_id'];
+            $par_id     = (int) $r['parent_id'];
 
             foreach ( $snapp_map[ $sku ] as $m_row ) {
                 $vid = isset( $m_row['vendor_account_id'] ) ? max( 1, (int) $m_row['vendor_account_id'] ) : 1;
@@ -1427,9 +1423,20 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
                 if ( isset( $meta_by_key[ $key ] ) ) {
                     continue;
                 }
+
+                $api_wh_stock  = isset( $m_row['snapp_warehouse_stock'] ) ? (int) $m_row['snapp_warehouse_stock'] : 0;
+                $desired_stock = WSC_Stock_Policy::compute_desired_stock( $online_atp, $api_wh_stock, $active_vendors[ $vid ] );
+                $last_accepted = array_key_exists( 'last_remote_accepted_stock', $m_row ) ? $m_row['last_remote_accepted_stock'] : null;
+                $remote_stock  = isset( $m_row['snapp_stock'] ) ? (int) $m_row['snapp_stock'] : null;
+
+                if ( ! WSC_Stock_Policy::should_push_stock( $desired_stock, $last_accepted, $remote_stock ) ) {
+                    $skipped_synced++;
+                    continue;
+                }
+
                 $payload_by_vendor[ $vid ][] = array(
                     'id'    => $sid,
-                    'stock' => $wc_stock,
+                    'stock' => $desired_stock,
                 );
                 $meta_by_key[ $key ] = array(
                     'vendor_account_id' => $vid,
@@ -1437,13 +1444,21 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
                     'parent_id'         => $par_id,
                     'sku'               => $sku,
                     'snapp_id'          => $sid,
-                    'stock'             => $wc_stock,
+                    'stock'             => $desired_stock,
                     'snapp_price'       => (int) ( $m_row['snapp_price'] ?? 0 ),
                 );
             }
         }
 
         if ( empty( $meta_by_key ) ) {
+            if ( $skipped_synced > 0 ) {
+                return array(
+                    'success' => true,
+                    'message' => sprintf( __( 'تمام %d مورد انتخاب‌شده با موجودی پذیرفته‌شده اسنپ‌شاپ هم‌تراز بودند (بدون نیاز به ارسال PATCH).', 'woo-snappshop-connector' ), $skipped_synced ),
+                    'details' => array(),
+                    'stats'   => array( 'total' => 0, 'success' => 0, 'failed' => 0, 'skipped_synced' => $skipped_synced ),
+                );
+            }
             return array(
                 'success' => false,
                 'message' => __( 'هیچ نگاشت فعالی برای همگام‌سازی موجودی یافت نشد.', 'woo-snappshop-connector' ),
@@ -1498,7 +1513,8 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
 
                     if ( $is_success ) {
                         $success_count++;
-                        $this->mapping_repo->update_snapp_stock_only( $sid, $meta['stock'], $vid );
+                        $accepted_stock = WSC_Stock_Policy::resolve_accepted_stock( (array) $resp, (int) $meta['stock'] );
+                        $this->mapping_repo->update_snapp_stock_only( $sid, $meta['stock'], $vid, $accepted_stock );
                     } else {
                         $failed_count++;
                         $err_msg = $chunk_err !== ''
@@ -1709,6 +1725,76 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
                 'success' => $success_count,
                 'failed'  => $failed_count,
             ),
+        );
+    }
+
+    /**
+     * ابزار تشخیصی امن برای خواندن وضعیت زنده یک محصول از API اسنپ‌شاپ (فقط خواندنی؛ بدون تغییر در اسنپ یا ووکامرس).
+     * پیش از فعال‌سازی prefer_fbs_drain=true برای بررسی stock، warehouse_stock و active استفاده می‌شود.
+     *
+     * @param int    $vendor_account_id      شناسه پنل وندور در جدول wp_wsc_vendors
+     * @param string $vendor_product_info_id شناسه VPI (یا snapp_shop_id)
+     * @return array
+     */
+    public function probe_single_product( $vendor_account_id, $vendor_product_info_id ) {
+        $vid = max( 1, (int) $vendor_account_id );
+        $vpi = trim( (string) $vendor_product_info_id );
+        if ( $vpi === '' ) {
+            return array(
+                'success' => false,
+                'message' => __( 'شناسه vendor_product_info_id الزامی است.', 'woo-snappshop-connector' ),
+            );
+        }
+
+        $api = $this->get_api_for_vendor( $vid );
+        $res = $api->get_product_details_by_vpi( $vpi );
+        if ( is_wp_error( $res ) ) {
+            $res = $api->get_product_details( $vpi, 1, $vpi );
+        }
+
+        if ( is_wp_error( $res ) ) {
+            WSC_Logger::log( "Live Probe failed [vendor={$vid}, vpi={$vpi}]: " . $res->get_error_message(), 'warning' );
+            return array(
+                'success' => false,
+                'vendor'  => $vid,
+                'vpi'     => $vpi,
+                'message' => $res->get_error_message(),
+            );
+        }
+
+        $product = isset( $res['data']['product'] ) && is_array( $res['data']['product'] )
+            ? $res['data']['product']
+            : ( isset( $res['data'] ) && is_array( $res['data'] ) ? $res['data'] : (array) $res );
+
+        $stock           = isset( $product['stock'] ) ? (int) $product['stock'] : null;
+        $warehouse_stock = isset( $product['warehouse_stock'] ) ? (int) $product['warehouse_stock'] : 0;
+        $active          = isset( $product['active'] ) ? (bool) $product['active'] : null;
+
+        WSC_Logger::log(
+            sprintf(
+                'Live Probe OK [vendor=%d, vpi=%s]: stock=%s, warehouse_stock=%d, active=%s',
+                $vid,
+                $vpi,
+                $stock === null ? 'null' : (string) $stock,
+                $warehouse_stock,
+                $active === null ? 'null' : ( $active ? 'true' : 'false' )
+            ),
+            'info'
+        );
+
+        return array(
+            'success'         => true,
+            'vendor'          => $vid,
+            'vpi'             => $vpi,
+            'id'              => isset( $product['id'] ) ? (string) $product['id'] : '',
+            'sku'             => isset( $product['sku'] ) ? (string) $product['sku'] : '',
+            'title'           => isset( $product['title'] ) ? (string) $product['title'] : '',
+            'stock'           => $stock,
+            'warehouse_stock' => $warehouse_stock,
+            'active'          => $active,
+            'price'           => isset( $product['price'] ) ? (int) $product['price'] : 0,
+            'special_price'   => isset( $product['special_price'] ) ? $product['special_price'] : null,
+            'raw'             => $product,
         );
     }
 }

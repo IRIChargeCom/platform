@@ -10,6 +10,7 @@ require_once __DIR__ . '/../repositories/InventoryRepository.php';
 require_once __DIR__ . '/../repositories/ProductSyncQueueRepository.php'; // Added
 require_once __DIR__ . '/../repositories/WooCommerceSyncQueueRepository.php'; // Added for Real-time WC Sync
 require_once __DIR__ . '/../repositories/ProductVariantRepository.php'; // Added for Telegram update
+require_once __DIR__ . '/AtpCalculator.php';
 require_once __DIR__ . '/ActivityLogger.php'; // Added
 require_once __DIR__ . '/TelegramProductService.php'; // Added
 
@@ -344,6 +345,14 @@ class InventoryService {
      */
     public function getStockBySku(string $sku): ?array {
         return $this->inventoryRepository->getInventoryBySku($sku);
+    }
+
+    /**
+     * Compute clamped per-warehouse ATP breakdown for a SKU without mutating raw signed balances.
+     */
+    public function getAtpBySku(string $sku, ?int $pezhvakSafetyBuffer = null): array {
+        $rows = $this->inventoryRepository->getInventoryBySku($sku);
+        return AtpCalculator::calculateFromInventoryRows(is_array($rows) ? $rows : [], $pezhvakSafetyBuffer);
     }
 
     /**

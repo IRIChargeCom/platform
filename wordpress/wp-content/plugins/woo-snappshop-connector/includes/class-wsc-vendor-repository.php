@@ -33,7 +33,7 @@ class WSC_Vendor_Repository {
     public function ensure_multi_vendor_schema() {
         global $wpdb;
 
-        if ( wp_cache_get( 'wsc_mv_schema_v4' ) && get_option( 'wsc_mv_schema_v4_migrated' ) === '1' ) {
+        if ( wp_cache_get( 'wsc_mv_schema_v5' ) && get_option( 'wsc_mv_schema_v5_migrated' ) === '1' ) {
             return;
         }
 
@@ -63,6 +63,9 @@ class WSC_Vendor_Repository {
                 reprice_discount_days int(11) DEFAULT 7,
                 reprice_batch_limit int(11) DEFAULT 20,
                 anti_self_compete tinyint(1) DEFAULT 1,
+                prefer_fbs_drain tinyint(1) DEFAULT 0,
+                last_unit_guard_enabled tinyint(1) DEFAULT 1,
+                last_unit_threshold int(11) DEFAULT 1,
                 last_order_cursor varchar(100) DEFAULT '',
                 bb_cron_next_page int(11) DEFAULT 1,
                 last_reprice_report longtext,
@@ -146,6 +149,9 @@ class WSC_Vendor_Repository {
                     'reprice_discount_days'              => isset( $opts['reprice_discount_days'] ) ? max( 1, (int) $opts['reprice_discount_days'] ) : 7,
                     'reprice_batch_limit'                => isset( $opts['reprice_batch_limit'] ) ? max( 1, (int) $opts['reprice_batch_limit'] ) : 20,
                     'anti_self_compete'                  => 1,
+                    'prefer_fbs_drain'                   => 0,
+                    'last_unit_guard_enabled'            => 1,
+                    'last_unit_threshold'                => 1,
                     'last_order_cursor'                  => (string) get_option( 'wsc_last_order_cursor', '' ),
                     'bb_cron_next_page'                  => max( 1, (int) get_option( 'wsc_bb_cron_next_page', 1 ) ),
                     'last_reprice_report'                => $legacy_report ? wp_json_encode( $legacy_report ) : '',
@@ -153,8 +159,21 @@ class WSC_Vendor_Repository {
             );
         }
 
-        wp_cache_set( 'wsc_mv_schema_v4', true );
-        update_option( 'wsc_mv_schema_v4_migrated', '1', true );
+        // ۵) افزودن ستون‌های سیاست موجودی روی جداول موجود
+        $vendor_policy_cols = array(
+            'prefer_fbs_drain'        => "ALTER TABLE {$this->table_name} ADD COLUMN prefer_fbs_drain tinyint(1) DEFAULT 0 AFTER anti_self_compete",
+            'last_unit_guard_enabled' => "ALTER TABLE {$this->table_name} ADD COLUMN last_unit_guard_enabled tinyint(1) DEFAULT 1 AFTER prefer_fbs_drain",
+            'last_unit_threshold'     => "ALTER TABLE {$this->table_name} ADD COLUMN last_unit_threshold int(11) DEFAULT 1 AFTER last_unit_guard_enabled",
+        );
+        foreach ( $vendor_policy_cols as $col_name => $alter_sql ) {
+            $col_exists = $wpdb->get_results( $wpdb->prepare( "SHOW COLUMNS FROM {$this->table_name} LIKE %s", $col_name ) );
+            if ( empty( $col_exists ) ) {
+                $wpdb->query( $alter_sql );
+            }
+        }
+
+        wp_cache_set( 'wsc_mv_schema_v5', true );
+        update_option( 'wsc_mv_schema_v5_migrated', '1', true );
     }
 
     /**
@@ -195,6 +214,9 @@ class WSC_Vendor_Repository {
             'reprice_discount_days'              => max( 1, (int) ( $r['reprice_discount_days'] ?? 7 ) ),
             'reprice_batch_limit'                => max( 1, min( 50, (int) ( $r['reprice_batch_limit'] ?? 20 ) ) ),
             'anti_self_compete'                  => ! isset( $r['anti_self_compete'] ) || ! empty( $r['anti_self_compete'] ),
+            'prefer_fbs_drain'                   => ! empty( $r['prefer_fbs_drain'] ),
+            'last_unit_guard_enabled'            => ! isset( $r['last_unit_guard_enabled'] ) || ! empty( $r['last_unit_guard_enabled'] ),
+            'last_unit_threshold'                => isset( $r['last_unit_threshold'] ) ? max( 0, (int) $r['last_unit_threshold'] ) : 1,
             'last_order_cursor'                  => (string) ( $r['last_order_cursor'] ?? '' ),
             'bb_cron_next_page'                  => max( 1, (int) ( $r['bb_cron_next_page'] ?? 1 ) ),
             'last_reprice_report'                => $report,
@@ -313,6 +335,15 @@ class WSC_Vendor_Repository {
         }
         if ( isset( $data['anti_self_compete'] ) ) {
             $out['anti_self_compete'] = ! empty( $data['anti_self_compete'] ) ? 1 : 0;
+        }
+        if ( isset( $data['prefer_fbs_drain'] ) ) {
+            $out['prefer_fbs_drain'] = ! empty( $data['prefer_fbs_drain'] ) ? 1 : 0;
+        }
+        if ( isset( $data['last_unit_guard_enabled'] ) ) {
+            $out['last_unit_guard_enabled'] = ! empty( $data['last_unit_guard_enabled'] ) ? 1 : 0;
+        }
+        if ( isset( $data['last_unit_threshold'] ) ) {
+            $out['last_unit_threshold'] = max( 0, min( 50, (int) $data['last_unit_threshold'] ) );
         }
 
         return $out;

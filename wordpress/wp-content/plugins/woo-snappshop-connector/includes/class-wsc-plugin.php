@@ -46,6 +46,7 @@ final class WSC_Plugin {
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-settings.php';
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-logger.php';
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-license-manager.php';
+        require_once WSC_PLUGIN_DIR . 'includes/class-wsc-stock-policy.php';
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-vendor-repository.php';
     }
 

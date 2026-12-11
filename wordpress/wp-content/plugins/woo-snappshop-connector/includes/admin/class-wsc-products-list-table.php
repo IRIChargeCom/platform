@@ -274,22 +274,30 @@ class WSC_Products_List_Table extends WP_List_Table {
 
         if ( ! empty( $item['mappings'] ) ) {
             $snapp_stocks = array();
+            $online_atp   = WSC_Stock_Policy::normalize_stock( $woo_stock );
             foreach ( $item['mappings'] as $map ) {
-                $vid         = isset( $map['vendor_account_id'] ) ? (int) $map['vendor_account_id'] : 1;
-                $v_lbl       = isset( $this->vendor_map[ $vid ] ) ? $this->vendor_map[ $vid ]['label'] : '#' . $vid;
-                $snapp_stock = $map['snapp_stock'];
-                
-                if ( $has_fbs ) {
-                    $style = 'color: #d97706; font-weight: bold; background-color: #fffbeb; padding: 2px 6px; border-radius: 4px; display: inline-block; border: 1px solid #ffe8cc;';
-                } else {
-                    $has_mismatch = ( (int) $snapp_stock !== (int) $woo_stock );
-                    $style = $has_mismatch ? 'color: #d63638; font-weight: bold; background-color: #fcf0f1; padding: 2px 6px; border-radius: 4px; display: inline-block;' : '';
-                }
-                
+                $vid          = isset( $map['vendor_account_id'] ) ? (int) $map['vendor_account_id'] : 1;
+                $v_cfg        = isset( $this->vendor_map[ $vid ] ) ? $this->vendor_map[ $vid ] : array();
+                $v_lbl        = ! empty( $v_cfg['label'] ) ? $v_cfg['label'] : '#' . $vid;
+                $snapp_stock  = WSC_Stock_Policy::normalize_stock( $map['snapp_stock'] ?? 0 );
+                $api_wh_stock = isset( $map['snapp_warehouse_stock'] ) ? WSC_Stock_Policy::normalize_stock( $map['snapp_warehouse_stock'] ) : 0;
+                $desired      = WSC_Stock_Policy::compute_desired_stock( $online_atp, $api_wh_stock, $v_cfg );
+
+                $has_mismatch = WSC_Stock_Policy::is_stock_mismatch( $desired, $snapp_stock );
+                $style        = $has_mismatch
+                    ? 'color: #d63638; font-weight: bold; background-color: #fcf0f1; padding: 2px 6px; border-radius: 4px; display: inline-block;'
+                    : '';
+
                 $v_tag = ( count( $this->vendor_map ) > 1 && $this->vendor_id === 0 )
                     ? '<span style="color:#1d4ed8; font-weight:600;">[' . esc_html( $v_lbl ) . ']</span> '
                     : '';
-                $snapp_stocks[] = $v_tag . '<span style="' . $style . '">' . (int) $snapp_stock . '</span>';
+                $wh_badge = ( $api_wh_stock > 0 )
+                    ? ' <span style="color:#0369a1; background:#e0f2fe; border:1px solid #bae6fd; padding:1px 5px; border-radius:3px; font-size:10px; font-weight:600;" title="' . esc_attr__( 'موجودی در انبار اسنپ طبق API (warehouse_stock)', 'woo-snappshop-connector' ) . '">' . sprintf( __( 'انبار اسنپ (API): %d', 'woo-snappshop-connector' ), $api_wh_stock ) . '</span>'
+                    : '';
+                $target_note = ( $desired !== $online_atp )
+                    ? ' <span style="color:#64748b; font-size:10px;" title="' . esc_attr__( 'موجودی هدف طبق سیاست پنل (prefer_fbs_drain / تک‌عددی)', 'woo-snappshop-connector' ) . '">(' . sprintf( __( 'هدف: %d', 'woo-snappshop-connector' ), $desired ) . ')</span>'
+                    : '';
+                $snapp_stocks[] = $v_tag . '<span style="' . $style . '">' . (int) $snapp_stock . '</span>' . $target_note . $wh_badge;
             }
             $output .= '<div style="margin-top: 4px; font-size: 11px; color: #666;"><strong>' . __( 'اسنپ:', 'woo-snappshop-connector' ) . '</strong><br>' . implode( '<br>', $snapp_stocks ) . '</div>';
         }
@@ -386,7 +394,8 @@ class WSC_Products_List_Table extends WP_List_Table {
                 <option value="never_synced" <?php selected( $filter_status, 'never_synced' ); ?>><?php _e( 'هرگز همگام‌سازی نشده', 'woo-snappshop-connector' ); ?></option>
                 <option value="mismatch" <?php selected( $filter_status, 'mismatch' ); ?>><?php _e( 'دارای مغایرت (قیمت/موجودی)', 'woo-snappshop-connector' ); ?></option>
                 <option value="snapp_inactive" <?php selected( $filter_status, 'snapp_inactive' ); ?>><?php _e( 'غیرفعال در اسنپ', 'woo-snappshop-connector' ); ?></option>
-                <option value="fbs" <?php selected( $filter_status, 'fbs' ); ?>><?php _e( 'کالاهای امانی (FBS)', 'woo-snappshop-connector' ); ?></option>
+                <option value="fbs" <?php selected( $filter_status, 'fbs' ); ?>><?php _e( 'کالاهای امانی (کاردکس FBS)', 'woo-snappshop-connector' ); ?></option>
+                <option value="snapp_api_fbs" <?php selected( $filter_status, 'snapp_api_fbs' ); ?>><?php _e( 'موجود در انبار اسنپ (API: warehouse_stock > 0)', 'woo-snappshop-connector' ); ?></option>
             </select>
             <?php submit_button( __( 'فیلتر', 'woo-snappshop-connector' ), 'button', 'filter_action', false ); ?>
         </div>
@@ -398,6 +407,7 @@ class WSC_Products_List_Table extends WP_List_Table {
 
     public function filter_join_mappings( $join ) {
         global $wpdb;
+        $vendors_table = $wpdb->prefix . ( defined( 'WSC_VENDORS_TABLE' ) ? WSC_VENDORS_TABLE : 'wsc_vendors' );
         if ( $this->vendor_id > 0 ) {
             $join .= $wpdb->prepare(
                 " LEFT JOIN {$wpdb->prefix}wsc_snappshop_mapping AS wsc_map ON {$wpdb->posts}.ID = wsc_map.wc_product_id AND wsc_map.vendor_account_id = %d",
@@ -405,6 +415,9 @@ class WSC_Products_List_Table extends WP_List_Table {
             );
         } else {
             $join .= " LEFT JOIN {$wpdb->prefix}wsc_snappshop_mapping AS wsc_map ON {$wpdb->posts}.ID = wsc_map.wc_product_id";
+        }
+        if ( class_exists( 'WSC_Vendor_Repository' ) ) {
+            $join .= " LEFT JOIN {$vendors_table} AS wsc_v ON wsc_v.id = IFNULL(wsc_map.vendor_account_id, 1)";
         }
         return $join;
     }
@@ -421,6 +434,11 @@ class WSC_Products_List_Table extends WP_List_Table {
 
     public function filter_where_snapp_inactive( $where ) {
         $where .= " AND wsc_map.snapp_shop_id IS NOT NULL AND wsc_map.snapp_active = 0";
+        return $where;
+    }
+
+    public function filter_where_snapp_api_fbs( $where ) {
+        $where .= " AND wsc_map.snapp_shop_id IS NOT NULL AND wsc_map.snapp_warehouse_stock > 0";
         return $where;
     }
 
@@ -443,15 +461,20 @@ class WSC_Products_List_Table extends WP_List_Table {
             : (float) WSC_Settings::get( 'default_price_percent', 0 );
         $today           = current_time( 'Y-m-d' );
         
+        $norm_wc_stock_sql = "GREATEST(0, {$stock_subquery})";
+        $desired_stock_sql = class_exists( 'WSC_Vendor_Repository' )
+            ? WSC_Stock_Policy::build_desired_stock_sql( $stock_subquery, 'wsc_v', 'wsc_map' )
+            : $norm_wc_stock_sql;
+
         // فرمول محاسبه قیمت مورد انتظار با احتساب قیمت دستی، درصد سراسری و گرد کردن به نزدیک‌ترین ۱۰۰
         $base_price_formula = "IF({$manual_price_subquery} > 0, ROUND({$manual_price_subquery}, -2), IF({$default_percent} > 0, ROUND({$price_subquery} * (1 + ({$default_percent} / 100)), -2), ROUND({$price_subquery}, -2)))";
         $expected_price_formula = $wpdb->prepare(
-            "IF(wsc_map.discount_enabled = 1 AND wsc_map.special_price > 0 AND (wsc_map.special_price_end_at IS NULL OR wsc_map.special_price_end_at >= %s) AND wsc_map.discount_price_markup_percent > 0 AND {$stock_subquery} > 0, ROUND(({$base_price_formula}) * (1 + (wsc_map.discount_price_markup_percent / 100))), {$base_price_formula})",
+            "IF(wsc_map.discount_enabled = 1 AND wsc_map.special_price > 0 AND (wsc_map.special_price_end_at IS NULL OR wsc_map.special_price_end_at >= %s) AND wsc_map.discount_price_markup_percent > 0 AND {$norm_wc_stock_sql} > 0, ROUND(({$base_price_formula}) * (1 + (wsc_map.discount_price_markup_percent / 100))), {$base_price_formula})",
             $today
         );
         
         $where .= " AND (
-            wsc_map.snapp_stock != {$stock_subquery}
+            GREATEST(0, wsc_map.snapp_stock) != ({$desired_stock_sql})
             OR (
                 NOT (wsc_map.discount_exception_approved = 1 AND wsc_map.discount_base_price > 0 AND wsc_map.discount_base_price = ({$base_price_formula}))
                 AND wsc_map.snapp_price != {$expected_price_formula}
@@ -473,9 +496,9 @@ class WSC_Products_List_Table extends WP_List_Table {
 
         $filter_status = isset( $_REQUEST['filter_status'] ) ? $_REQUEST['filter_status'] : 'has_snapp';
 
-        // واکشی لیست کالاهای امانی
+        // واکشی لیست کالاهای امانی (بر اساس پنل فیلترشده)
         require_once WSC_PLUGIN_DIR . 'includes/class-wsc-fbs-helper.php';
-        $this->fbs_inventory = WSC_FBS_Helper::get_fbs_inventory();
+        $this->fbs_inventory = WSC_FBS_Helper::get_fbs_inventory( $this->vendor_id );
 
         $args = array(
             'post_type'      => array( 'product', 'product_variation' ),
@@ -557,6 +580,10 @@ class WSC_Products_List_Table extends WP_List_Table {
             add_filter( 'posts_join', array( $this, 'filter_join_mappings' ) );
             add_filter( 'posts_where', array( $this, 'filter_where_snapp_inactive' ) );
             $this->using_snapp_filter = true;
+        } elseif ( $filter_status === 'snapp_api_fbs' ) {
+            add_filter( 'posts_join', array( $this, 'filter_join_mappings' ) );
+            add_filter( 'posts_where', array( $this, 'filter_where_snapp_api_fbs' ) );
+            $this->using_snapp_filter = true;
         } elseif ( $filter_status === 'fbs' ) {
             $fbs_skus = array_keys( $this->fbs_inventory );
             if ( empty( $fbs_skus ) ) {
@@ -579,6 +606,7 @@ class WSC_Products_List_Table extends WP_List_Table {
             remove_filter( 'posts_where', array( $this, 'filter_where_no_snapp' ) );
             remove_filter( 'posts_where', array( $this, 'filter_where_mismatch' ) );
             remove_filter( 'posts_where', array( $this, 'filter_where_snapp_inactive' ) );
+            remove_filter( 'posts_where', array( $this, 'filter_where_snapp_api_fbs' ) );
             $this->using_snapp_filter = false;
         }
 

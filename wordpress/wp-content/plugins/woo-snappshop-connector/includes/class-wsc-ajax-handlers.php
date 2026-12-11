@@ -55,6 +55,10 @@ class WSC_Ajax_Handlers {
         add_action( 'wp_ajax_wsc_save_order_claim', array( $this, 'handle_save_order_claim' ) );
         add_action( 'wp_ajax_wsc_update_claim_status', array( $this, 'handle_update_claim_status' ) );
 
+        // FBS Snapp API Warehouse Stock Scanner
+        add_action( 'wp_ajax_wsc_fbs_scan_page', array( $this, 'handle_fbs_scan_page' ) );
+        add_action( 'wp_ajax_wsc_probe_single_product', array( $this, 'handle_probe_single_product' ) );
+
         // Store Settlement & Accounting
         add_action( 'wp_ajax_wsc_toggle_store_settled', array( $this, 'handle_toggle_store_settled' ) );
 
@@ -269,9 +273,17 @@ class WSC_Ajax_Handlers {
         $today           = current_time( 'Y-m-d' );
         $vendor_filter   = $vendor_id > 0 ? $wpdb->prepare( ' AND wsc_map.vendor_account_id = %d', $vendor_id ) : '';
         
+        $has_vendors_tbl   = class_exists( 'WSC_Vendor_Repository' );
+        $vendors_table     = $wpdb->prefix . ( defined( 'WSC_VENDORS_TABLE' ) ? WSC_VENDORS_TABLE : 'wsc_vendors' );
+        $vendors_join      = $has_vendors_tbl ? "LEFT JOIN {$vendors_table} wsc_v ON wsc_v.id = IFNULL(wsc_map.vendor_account_id, 1)" : '';
+        $norm_wc_stock_sql = "GREATEST(0, {$stock_subquery})";
+        $desired_stock_sql = $has_vendors_tbl
+            ? WSC_Stock_Policy::build_desired_stock_sql( $stock_subquery, 'wsc_v', 'wsc_map' )
+            : $norm_wc_stock_sql;
+
         $base_price_formula = "IF({$manual_price_subquery} > 0, ROUND({$manual_price_subquery}, -2), IF({$default_percent} > 0, ROUND({$price_subquery} * (1 + ({$default_percent} / 100)), -2), ROUND({$price_subquery}, -2)))";
         $expected_price_formula = $wpdb->prepare(
-            "IF(wsc_map.discount_enabled = 1 AND wsc_map.special_price > 0 AND (wsc_map.special_price_end_at IS NULL OR wsc_map.special_price_end_at >= %s) AND wsc_map.discount_price_markup_percent > 0 AND {$stock_subquery} > 0, ROUND(({$base_price_formula}) * (1 + (wsc_map.discount_price_markup_percent / 100))), {$base_price_formula})",
+            "IF(wsc_map.discount_enabled = 1 AND wsc_map.special_price > 0 AND (wsc_map.special_price_end_at IS NULL OR wsc_map.special_price_end_at >= %s) AND wsc_map.discount_price_markup_percent > 0 AND {$norm_wc_stock_sql} > 0, ROUND(({$base_price_formula}) * (1 + (wsc_map.discount_price_markup_percent / 100))), {$base_price_formula})",
             $today
         );
 
@@ -279,13 +291,14 @@ class WSC_Ajax_Handlers {
             SELECT DISTINCT p.ID 
             FROM {$wpdb->posts} p
             INNER JOIN {$table} wsc_map ON p.ID = wsc_map.wc_product_id
+            {$vendors_join}
             WHERE p.post_type IN ('product', 'product_variation')
               AND p.post_status = 'publish'
               AND wsc_map.snapp_shop_id IS NOT NULL 
               AND wsc_map.snapp_shop_id != ''
               {$vendor_filter}
               AND (
-                  wsc_map.snapp_stock != {$stock_subquery}
+                  GREATEST(0, wsc_map.snapp_stock) != ({$desired_stock_sql})
                   OR (
                       NOT (wsc_map.discount_exception_approved = 1 AND wsc_map.discount_base_price > 0 AND wsc_map.discount_base_price = ({$base_price_formula}))
                       AND wsc_map.snapp_price != {$expected_price_formula}
@@ -585,7 +598,7 @@ class WSC_Ajax_Handlers {
                     define( 'DOING_WSC_SYNC', true );
                 }
 
-                $product->set_stock_quantity( $primary_stock );
+                $product->set_stock_quantity( max( 0, (int) $primary_stock ) );
                 if ( $woo_price > 0 && ( $target_vid === 0 || $primary_vid === $default_primary_vid ) ) {
                     $product->set_regular_price( $woo_price );
                     $product->set_price( $woo_price );
@@ -1628,6 +1641,9 @@ class WSC_Ajax_Handlers {
             'store_commission_percent'           => isset( $_POST['store_commission_percent'] ) ? (float) $_POST['store_commission_percent'] : 14,
             'buybox_undercut_step'               => isset( $_POST['buybox_undercut_step'] ) ? (int) $_POST['buybox_undercut_step'] : 1000,
             'anti_self_compete'                  => isset( $_POST['anti_self_compete'] ) ? ( ! empty( $_POST['anti_self_compete'] ) ? 1 : 0 ) : 1,
+            'prefer_fbs_drain'                   => ! empty( $_POST['prefer_fbs_drain'] ) ? 1 : 0,
+            'last_unit_guard_enabled'            => isset( $_POST['last_unit_guard_enabled'] ) ? ( ! empty( $_POST['last_unit_guard_enabled'] ) ? 1 : 0 ) : 1,
+            'last_unit_threshold'                => isset( $_POST['last_unit_threshold'] ) ? max( 0, (int) $_POST['last_unit_threshold'] ) : 1,
         );
 
         if ( $vendor_id > 0 ) {
@@ -2236,6 +2252,100 @@ class WSC_Ajax_Handlers {
             'message' => $msg,
             'result'  => isset( $res['data'] ) ? $res['data'] : $res,
         ) );
+    }
+
+    /**
+     * اسکن صفحه‌به‌صفحه محصولات از API اسنپ‌شاپ برای استعلام موجودی واقعی انبار امانی (warehouse_stock)
+     * بدون تغییر موجودی ووکامرس
+     */
+    public function handle_fbs_scan_page() {
+        if ( ! current_user_can( 'manage_woocommerce' ) && ! current_user_can( 'edit_shop_orders' ) ) {
+            wp_send_json_error( array( 'message' => __( 'شما مجوز انجام این عملیات را ندارید.', 'woo-snappshop-connector' ) ) );
+        }
+        if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( $_POST['nonce'], 'wsc_fbs_nonce' ) ) {
+            wp_send_json_error( array( 'message' => __( 'خطای امنیتی. لطفاً صفحه را مجدداً بارگذاری کنید.', 'woo-snappshop-connector' ) ) );
+        }
+        $this->require_feature( 'reports_accounting' );
+
+        $vendor_id       = $this->get_requested_vendor_id();
+        $page            = isset( $_POST['page'] ) ? max( 1, (int) $_POST['page'] ) : 1;
+        $scan_started_at = isset( $_POST['scan_started_at'] ) ? sanitize_text_field( wp_unslash( $_POST['scan_started_at'] ) ) : '';
+        if ( $scan_started_at === '' ) {
+            $scan_started_at = wp_date( 'Y-m-d H:i:s', current_time( 'timestamp' ) - 2 );
+        }
+
+        $plugin       = WSC_Plugin::get_instance();
+        $api_service  = $plugin->get_api_service( $vendor_id );
+        $mapping_repo = new WSC_Mapping_Repository();
+
+        $res = $api_service->get_products_page( $page, 1, 50 );
+        if ( is_wp_error( $res ) ) {
+            wp_send_json_error( array(
+                'message'           => $res->get_error_message(),
+                'page'              => $page,
+                'vendor_account_id' => $vendor_id,
+            ) );
+        }
+
+        $products          = isset( $res['data'] ) && is_array( $res['data'] ) ? $res['data'] : array();
+        $processed         = 0;
+        $fbs_items_on_page = 0;
+        $fbs_units_on_page = 0;
+
+        foreach ( $products as $product ) {
+            $product_arr = (array) $product;
+            $ingested    = $mapping_repo->ingest_api_product_item( $product_arr, true, $vendor_id );
+            if ( $ingested ) {
+                $processed++;
+                if ( ! empty( $ingested['warehouse_stock'] ) && (int) $ingested['warehouse_stock'] > 0 ) {
+                    $fbs_items_on_page++;
+                    $fbs_units_on_page += (int) $ingested['warehouse_stock'];
+                }
+            }
+        }
+
+        $pagination   = isset( $res['meta']['pagination'] ) && is_array( $res['meta']['pagination'] ) ? $res['meta']['pagination'] : array();
+        $current_page = isset( $pagination['current_page'] ) ? (int) $pagination['current_page'] : $page;
+        $total_pages  = isset( $pagination['total_pages'] ) ? max( 1, (int) $pagination['total_pages'] ) : $current_page;
+        $total_items  = isset( $pagination['total'] ) ? (int) $pagination['total'] : $processed;
+
+        $stale_cleared = 0;
+        if ( $current_page >= $total_pages || empty( $products ) ) {
+            $stale_cleared = $mapping_repo->reset_stale_warehouse_stock( $vendor_id, $scan_started_at );
+        }
+
+        wp_send_json_success( array(
+            'vendor_account_id' => $vendor_id,
+            'scan_started_at'   => $scan_started_at,
+            'current_page'      => $current_page,
+            'total_pages'       => $total_pages,
+            'total_items'       => $total_items,
+            'page_count'        => $processed,
+            'fbs_items_count'   => $fbs_items_on_page,
+            'fbs_units_count'   => $fbs_units_on_page,
+            'stale_cleared'     => $stale_cleared,
+        ) );
+    }
+
+    /**
+     * ابزار تشخیصی امن برای خواندن وضعیت زنده یک محصول (stock, warehouse_stock, active) از API اسنپ‌شاپ.
+     */
+    public function handle_probe_single_product() {
+        $this->check_permission_and_nonce();
+
+        $vendor_id = isset( $_POST['vendor_account_id'] ) ? max( 1, (int) $_POST['vendor_account_id'] ) : 1;
+        $vpi       = isset( $_POST['vendor_product_info_id'] ) ? sanitize_text_field( wp_unslash( $_POST['vendor_product_info_id'] ) ) : '';
+
+        if ( $vpi === '' ) {
+            wp_send_json_error( array( 'message' => __( 'شناسه vendor_product_info_id را وارد کنید.', 'woo-snappshop-connector' ) ) );
+        }
+
+        $res = $this->sync_coordinator->probe_single_product( $vendor_id, $vpi );
+        if ( empty( $res['success'] ) ) {
+            wp_send_json_error( array( 'message' => $res['message'] ?? __( 'خطا در استعلام محصول', 'woo-snappshop-connector' ) ) );
+        }
+
+        wp_send_json_success( $res );
     }
 
 }

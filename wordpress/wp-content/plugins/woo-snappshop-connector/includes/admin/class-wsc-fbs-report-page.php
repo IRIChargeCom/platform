@@ -102,8 +102,9 @@ class WSC_FBS_Report_Page {
         }
 
         // ۳. پردازش و محاسبه لایو موجودی امانی انبار اسنپ
-        $inventory = array();
-        $transactions = array();
+        $inventory              = array();
+        $local_by_vendor_sku    = array();
+        $transactions           = array();
 
         // الف) پردازش کالاهای وارد شده به انبار اسنپ (لغو شده / مرجوع شده)
         foreach ( $cancelled_orders as $ord ) {
@@ -112,6 +113,7 @@ class WSC_FBS_Report_Page {
                 continue;
             }
 
+            $ord_vid = isset( $ord->vendor_account_id ) ? max( 1, (int) $ord->vendor_account_id ) : 1;
             $date = $ord->local_status === 'returned' ? $ord->return_confirmed_date : $ord->cancel_date;
             if ( empty( $date ) ) {
                 $date = $ord->order_date;
@@ -147,6 +149,11 @@ class WSC_FBS_Report_Page {
 
                 if ( $is_returned_to_store ) {
                     $inventory[ $sku ]['returned_to_store'] += $qty;
+                } else {
+                    if ( ! isset( $local_by_vendor_sku[ $ord_vid ][ $sku ] ) ) {
+                        $local_by_vendor_sku[ $ord_vid ][ $sku ] = 0;
+                    }
+                    $local_by_vendor_sku[ $ord_vid ][ $sku ] += $qty;
                 }
 
                 // محاسبه خودکار خالص خسارت
@@ -201,6 +208,10 @@ class WSC_FBS_Report_Page {
                 }
 
                 $inventory[ $sku ]['sold'] += $qty;
+                if ( ! isset( $local_by_vendor_sku[ $o_vid ][ $sku ] ) ) {
+                    $local_by_vendor_sku[ $o_vid ][ $sku ] = 0;
+                }
+                $local_by_vendor_sku[ $o_vid ][ $sku ] -= $qty;
 
                 // ثبت تراکنش
                 $transactions[] = array(
@@ -244,6 +255,51 @@ class WSC_FBS_Report_Page {
         usort( $transactions, function( $a, $b ) {
             return strtotime( $b['date'] ) - strtotime( $a['date'] );
         } );
+
+        // د) واکشی لیست واقعی کالاهای انبار اسنپ به روایت API (warehouse_stock > 0)
+        $mapping_repo       = new WSC_Mapping_Repository();
+        $api_fbs_rows       = $mapping_repo->get_snapp_api_fbs_rows( $vendor_id );
+        $last_api_scan_at   = $mapping_repo->get_warehouse_stock_last_scan_at( $vendor_id );
+        $api_fbs_by_sku     = array();
+        $api_fbs_total_qty  = 0;
+        foreach ( $api_fbs_rows as $ar ) {
+            $a_sku = trim( (string) $ar->wc_variation_sku );
+            $a_qty = (int) $ar->snapp_warehouse_stock;
+            $api_fbs_total_qty += $a_qty;
+            if ( $a_sku !== '' && strpos( $a_sku, '__no_sku__' ) !== 0 ) {
+                if ( ! isset( $api_fbs_by_sku[ $a_sku ] ) ) {
+                    $api_fbs_by_sku[ $a_sku ] = 0;
+                }
+                $api_fbs_by_sku[ $a_sku ] += $a_qty;
+            }
+        }
+
+        // لیست پنل‌های قابل اسکن با API
+        $scan_vendors = array();
+        $mv_ok        = ! class_exists( 'WSC_License_Manager' ) || WSC_License_Manager::is_feature_enabled( 'multi_vendor' );
+        $prim_vid     = $v_repo ? (int) $v_repo->get_default_vendor_id() : 1;
+        foreach ( $vendors as $v ) {
+            $vid_i = (int) $v['id'];
+            if ( empty( $v['is_active'] ) ) {
+                continue;
+            }
+            if ( ! $mv_ok && $vid_i !== $prim_vid ) {
+                continue;
+            }
+            if ( $vendor_id > 0 && $vid_i !== $vendor_id ) {
+                continue;
+            }
+            $scan_vendors[] = array(
+                'id'    => $vid_i,
+                'label' => $v['label'] . ' (' . $v['vendor_code'] . ')',
+            );
+        }
+        if ( empty( $scan_vendors ) ) {
+            $scan_vendors[] = array(
+                'id'    => $vendor_id > 0 ? $vendor_id : $prim_vid,
+                'label' => __( 'پنل اصلی', 'woo-snappshop-connector' ),
+            );
+        }
 
         ?>
         <style>
@@ -337,10 +393,130 @@ class WSC_FBS_Report_Page {
                 </div>
             </div>
 
+            <!-- بخش کالاهای امانی واقعی به روایت API اسنپ (warehouse_stock) -->
+            <div class="wsc-card" style="border-right: 4px solid #0284c7;">
+                <div class="wsc-card-header" style="flex-wrap:wrap; gap:10px;">
+                    <div>
+                        <h2 class="wsc-card-title">🏬 لیست کالاهای موجود در انبار اسنپ به روایت API (<code>warehouse_stock</code>)</h2>
+                        <div style="font-size:12px; color:#64748b; margin-top:4px;">
+                            این لیست مستقیماً از فیلد <code>warehouse_stock</code> در وب‌سرویس اسنپ‌شاپ خوانده می‌شود (بدون تغییر موجودی ووکامرس).
+                            <?php if ( ! empty( $last_api_scan_at ) ) : ?>
+                                &nbsp;|&nbsp; <strong>آخرین استعلام:</strong> <span dir="ltr"><?php echo esc_html( $last_api_scan_at ); ?></span>
+                            <?php else : ?>
+                                &nbsp;|&nbsp; <span style="color:#b45309;">هنوز استعلام لایو از API انجام نشده است.</span>
+                            <?php endif; ?>
+                            &nbsp;|&nbsp; <strong>تعداد ردیف:</strong> <?php echo number_format_i18n( count( $api_fbs_rows ) ); ?>
+                            &nbsp;|&nbsp; <strong>جمع واحد در انبار اسنپ:</strong> <span style="color:#0369a1; font-weight:bold;"><?php echo number_format_i18n( $api_fbs_total_qty ); ?></span>
+                        </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <button type="button" id="wsc-scan-snapp-fbs-btn" class="button button-primary" style="background:#0284c7; border-color:#0369a1;">
+                            🔍 استعلام لایو از API اسنپ (warehouse_stock)
+                        </button>
+                    </div>
+                </div>
+                <div class="wsc-card-body">
+                    <div id="wsc-fbs-scan-progress" style="display:none; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; padding:10px 14px; margin-bottom:15px; font-size:13px; color:#0c4a6e;">
+                        <span class="spinner is-active" style="float:none; margin:0 0 0 8px;"></span>
+                        <span id="wsc-fbs-scan-status-text">در حال دریافت اطلاعات از API اسنپ‌شاپ...</span>
+                    </div>
+
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; margin-bottom:15px;">
+                        <strong style="font-size:12px;">🧪 تست تکی Live API (فقط خواندنی):</strong>
+                        <select id="wsc-probe-vendor-id">
+                            <?php foreach ( $scan_vendors as $sv ) : ?>
+                                <option value="<?php echo (int) $sv['id']; ?>"><?php echo esc_html( $sv['label'] ); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <input type="text" id="wsc-probe-vpi" class="ltr" placeholder="vendor_product_info_id یا Snapp ID" style="min-width:220px;" />
+                        <button type="button" id="wsc-probe-single-btn" class="button"><?php _e( 'استعلام تکی (stock / warehouse_stock)', 'woo-snappshop-connector' ); ?></button>
+                        <span id="wsc-probe-result" style="font-size:12px; font-weight:600; color:#334155;"></span>
+                    </div>
+
+                    <table class="wp-list-table widefat fixed striped">
+                        <thead>
+                            <tr>
+                                <th style="width:110px;"><?php _e( 'پنل فروش', 'woo-snappshop-connector' ); ?></th>
+                                <th style="width:130px;"><?php _e( 'SKU', 'woo-snappshop-connector' ); ?></th>
+                                <th style="width:95px;"><?php _e( 'Snapp ID', 'woo-snappshop-connector' ); ?></th>
+                                <th><?php _e( 'نام محصول', 'woo-snappshop-connector' ); ?></th>
+                                <th class="wsc-text-center" style="width:115px; background:#f0f9ff;"><?php _e( 'انبار اسنپ (API)', 'woo-snappshop-connector' ); ?></th>
+                                <th class="wsc-text-center" style="width:105px;"><?php _e( 'فروشنده در اسنپ (stock)', 'woo-snappshop-connector' ); ?></th>
+                                <th class="wsc-text-center" style="width:105px;"><?php _e( 'کاردکس محلی', 'woo-snappshop-connector' ); ?></th>
+                                <th class="wsc-text-center" style="width:90px;"><?php _e( 'ووکامرس', 'woo-snappshop-connector' ); ?></th>
+                                <th style="width:170px;"><?php _e( 'وضعیت تطابق', 'woo-snappshop-connector' ); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if ( empty( $api_fbs_rows ) ) : ?>
+                                <tr>
+                                    <td colspan="9" class="wsc-text-center">
+                                        <?php if ( empty( $last_api_scan_at ) ) : ?>
+                                            برای دریافت لیست واقعی کالاهای موجود در انبار اسنپ، روی دکمه <strong>«استعلام لایو از API اسنپ»</strong> کلیک کنید.
+                                        <?php else : ?>
+                                            طبق آخرین استعلام API، هیچ کالایی با <code>warehouse_stock &gt; 0</code> در انبار اسنپ یافت نشد.
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php else : ?>
+                                <?php foreach ( $api_fbs_rows as $ar ) :
+                                    $ar_vid       = (int) $ar->vendor_account_id;
+                                    $ar_v         = isset( $vendor_map[ $ar_vid ] ) ? $vendor_map[ $ar_vid ] : null;
+                                    $ar_sku       = (string) $ar->wc_variation_sku;
+                                    $is_no_sku    = ( strpos( $ar_sku, '__no_sku__' ) === 0 );
+                                    $sku_disp     = $is_no_sku ? '—' : $ar_sku;
+                                    $local_qty    = ( ! $is_no_sku && isset( $local_by_vendor_sku[ $ar_vid ][ $ar_sku ] ) ) ? max( 0, (int) $local_by_vendor_sku[ $ar_vid ][ $ar_sku ] ) : 0;
+                                    $wh_qty       = (int) $ar->snapp_warehouse_stock;
+                                    $vendor_stock = (int) $ar->snapp_stock;
+                                    $wc_qty       = ( $ar->wc_stock !== null && $ar->wc_stock !== '' ) ? (int) $ar->wc_stock : '—';
+                                    $title_disp   = ! empty( $ar->wc_title ) ? $ar->wc_title : $ar->snapp_product_name;
+                                    $edit_target  = ! empty( $ar->wc_parent_id ) ? (int) $ar->wc_parent_id : (int) $ar->wc_product_id;
+                                    $edit_url     = $edit_target > 0 ? get_edit_post_link( $edit_target ) : '';
+                                ?>
+                                <tr>
+                                    <td>
+                                        <span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; padding:2px 6px; font-size:11px; font-weight:600;">
+                                            <?php echo $ar_v ? esc_html( $ar_v['label'] ) : '#' . $ar_vid; ?>
+                                        </span>
+                                    </td>
+                                    <td><strong><?php echo esc_html( $sku_disp ); ?></strong></td>
+                                    <td><code><?php echo esc_html( $ar->snapp_shop_id ); ?></code></td>
+                                    <td>
+                                        <?php if ( $edit_url ) : ?>
+                                            <a href="<?php echo esc_url( $edit_url ); ?>"><?php echo esc_html( $title_disp ); ?></a>
+                                        <?php else : ?>
+                                            <?php echo esc_html( $title_disp ); ?>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="wsc-text-center" style="background:#f0f9ff;">
+                                        <span style="background:#0284c7; color:#fff; padding:3px 9px; border-radius:10px; font-weight:bold; font-size:13px;">
+                                            <?php echo number_format_i18n( $wh_qty ); ?>
+                                        </span>
+                                    </td>
+                                    <td class="wsc-text-center"><?php echo number_format_i18n( $vendor_stock ); ?></td>
+                                    <td class="wsc-text-center"><?php echo number_format_i18n( $local_qty ); ?></td>
+                                    <td class="wsc-text-center"><?php echo is_numeric( $wc_qty ) ? number_format_i18n( $wc_qty ) : '—'; ?></td>
+                                    <td>
+                                        <?php if ( $local_qty === $wh_qty ) : ?>
+                                            <span class="wsc-badge sold-fbs">✓ مطابق کاردکس</span>
+                                        <?php elseif ( $local_qty === 0 ) : ?>
+                                            <span class="wsc-badge in-snapp">در اسنپ هست (خارج از کاردکس)</span>
+                                        <?php else : ?>
+                                            <span class="wsc-badge damaged">اختلاف (اسنپ: <?php echo $wh_qty; ?> / کاردکس: <?php echo $local_qty; ?>)</span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
             <!-- جدول موجودی امانی بر اساس کالا -->
             <div class="wsc-card">
                 <div class="wsc-card-header">
-                    <h2 class="wsc-card-title">📦 لیست موجودی امانی کالاها در اسنپ</h2>
+                    <h2 class="wsc-card-title">📦 لیست موجودی امانی کالاها در اسنپ (محاسبه کاردکس محلی)</h2>
                 </div>
                 <div class="wsc-card-body">
                     <table class="wp-list-table widefat fixed striped">
@@ -351,16 +527,19 @@ class WSC_FBS_Report_Page {
                                 <th class="wsc-text-center"><?php _e( 'کل وارد شده به اسنپ', 'woo-snappshop-connector' ); ?></th>
                                 <th class="wsc-text-center"><?php _e( 'برگشتی به مغازه', 'woo-snappshop-connector' ); ?></th>
                                 <th class="wsc-text-center"><?php _e( 'فروخته شده از اسنپ', 'woo-snappshop-connector' ); ?></th>
-                                <th class="wsc-text-center" style="background-color: #fafafa; font-weight: bold;"><?php _e( 'موجودی فعلی در اسنپ', 'woo-snappshop-connector' ); ?></th>
+                                <th class="wsc-text-center" style="background-color: #fafafa; font-weight: bold;"><?php _e( 'موجودی کاردکس محلی', 'woo-snappshop-connector' ); ?></th>
+                                <th class="wsc-text-center" style="background-color: #f0f9ff; font-weight: bold;"><?php _e( 'انبار اسنپ (API)', 'woo-snappshop-connector' ); ?></th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if ( empty( $inventory ) ) : ?>
                                 <tr>
-                                    <td colspan="6" class="wsc-text-center"><?php _e( 'هیچ کالای امانی در انبار اسنپ یافت نشد.', 'woo-snappshop-connector' ); ?></td>
+                                    <td colspan="7" class="wsc-text-center"><?php _e( 'هیچ کالای امانی در کاردکس محلی یافت نشد.', 'woo-snappshop-connector' ); ?></td>
                                 </tr>
                             <?php else : ?>
-                                <?php foreach ( $inventory as $sku => $data ) : ?>
+                                <?php foreach ( $inventory as $sku => $data ) :
+                                    $api_wh_qty = isset( $api_fbs_by_sku[ $sku ] ) ? (int) $api_fbs_by_sku[ $sku ] : 0;
+                                ?>
                                 <tr>
                                     <td><strong><?php echo esc_html( $sku ); ?></strong></td>
                                     <td><?php echo esc_html( $data['name'] ); ?></td>
@@ -372,6 +551,17 @@ class WSC_FBS_Report_Page {
                                             <span style="color: #ff9800; font-size: 15px;"><?php echo $data['current']; ?> عدد</span>
                                         <?php else : ?>
                                             <span style="color: #999;">0</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="wsc-text-center" style="background-color: #f0f9ff; font-weight: bold;">
+                                        <?php if ( empty( $last_api_scan_at ) ) : ?>
+                                            <span style="color:#94a3b8; font-size:11px;">استعلام نشده</span>
+                                        <?php elseif ( $api_wh_qty > 0 ) : ?>
+                                            <span style="color:#0369a1; font-size:15px;"><?php echo $api_wh_qty; ?> عدد</span>
+                                        <?php elseif ( $data['current'] > 0 ) : ?>
+                                            <span style="color:#dc2626; font-size:12px;" title="کاردکس محلی می‌گوید در اسنپ موجود است، اما API اسنپ می‌گوید 0!">0 ⚠️</span>
+                                        <?php else : ?>
+                                            <span style="color:#999;">0</span>
                                         <?php endif; ?>
                                     </td>
                                 </tr>
@@ -540,6 +730,111 @@ class WSC_FBS_Report_Page {
 
         <script>
         jQuery(document).ready(function($) {
+            var scanVendors = <?php echo wp_json_encode( $scan_vendors ); ?>;
+            var fbsNonce    = <?php echo wp_json_encode( wp_create_nonce( 'wsc_fbs_nonce' ) ); ?>;
+
+            $('#wsc-scan-snapp-fbs-btn').on('click', function() {
+                var $btn = $(this);
+                var $box = $('#wsc-fbs-scan-progress');
+                var $txt = $('#wsc-fbs-scan-status-text');
+
+                if (!scanVendors || !scanVendors.length) {
+                    alert('هیچ پنل فعالی برای استعلام یافت نشد.');
+                    return;
+                }
+
+                $btn.prop('disabled', true);
+                $box.show();
+
+                var vendorIdx     = 0;
+                var totalFbsItems = 0;
+                var totalFbsUnits = 0;
+
+                function scanNextPage(page, scanStartedAt) {
+                    if (vendorIdx >= scanVendors.length) {
+                        $txt.text('استعلام تکمیل شد! (' + totalFbsItems + ' ردیف / ' + totalFbsUnits + ' عدد در انبار اسنپ) — در حال بارگذاری مجدد...');
+                        location.reload();
+                        return;
+                    }
+
+                    var v = scanVendors[vendorIdx];
+                    $txt.text('در حال استعلام پنل «' + v.label + '» — صفحه ' + page + '...');
+
+                    $.post(ajaxurl, {
+                        action: 'wsc_fbs_scan_page',
+                        nonce: fbsNonce,
+                        vendor_account_id: v.id,
+                        page: page,
+                        scan_started_at: scanStartedAt || ''
+                    }, function(res) {
+                        if (!res || !res.success) {
+                            var msg = (res && res.data && res.data.message) ? res.data.message : 'خطا در ارتباط با API اسنپ‌شاپ';
+                            alert('خطا در استعلام پنل «' + v.label + '»: ' + msg);
+                            $btn.prop('disabled', false);
+                            $box.hide();
+                            return;
+                        }
+
+                        var d = res.data || {};
+                        totalFbsItems += parseInt(d.fbs_items_count || 0, 10);
+                        totalFbsUnits += parseInt(d.fbs_units_count || 0, 10);
+
+                        var curPage    = parseInt(d.current_page || page, 10);
+                        var totalPages = parseInt(d.total_pages || curPage, 10);
+                        $txt.text('پنل «' + v.label + '» — صفحه ' + curPage + ' از ' + totalPages + ' (موارد امانی یافت‌شده تا الان: ' + totalFbsItems + ' ردیف / ' + totalFbsUnits + ' عدد)');
+
+                        if (curPage < totalPages && parseInt(d.page_count || 0, 10) > 0) {
+                            scanNextPage(curPage + 1, d.scan_started_at || scanStartedAt);
+                        } else {
+                            vendorIdx++;
+                            scanNextPage(1, '');
+                        }
+                    }).fail(function() {
+                        alert('خطا در برقراری ارتباط با سرور هنگام استعلام پنل «' + v.label + '».');
+                        $btn.prop('disabled', false);
+                        $box.hide();
+                    });
+                }
+
+                scanNextPage(1, '');
+            });
+
+            // تست تکی Live API (فقط خواندنی) برای بررسی stock / warehouse_stock / active پیش از فعال‌سازی prefer_fbs_drain
+            $('#wsc-probe-single-btn').on('click', function() {
+                var $btn = $(this);
+                var $out = $('#wsc-probe-result');
+                var vpi  = $('#wsc-probe-vpi').val().trim();
+                var vid  = $('#wsc-probe-vendor-id').val();
+                if (!vpi) {
+                    $out.css('color', '#b91c1c').text('لطفاً شناسه VPI یا Snapp ID را وارد کنید.');
+                    return;
+                }
+                $btn.prop('disabled', true);
+                $out.css('color', '#334155').text('در حال استعلام از API اسنپ...');
+                $.post(ajaxurl, {
+                    action: 'wsc_probe_single_product',
+                    nonce: '<?php echo wp_create_nonce( "wsc_sync_nonce" ); ?>',
+                    vendor_account_id: vid,
+                    vendor_product_info_id: vpi
+                }, function(res) {
+                    if (res && res.success && res.data) {
+                        var d = res.data;
+                        $out.css('color', '#0369a1').text(
+                            'SKU: ' + (d.sku || '-') +
+                            ' | stock: ' + d.stock +
+                            ' | warehouse_stock: ' + d.warehouse_stock +
+                            ' | active: ' + (d.active === null ? '—' : (d.active ? 'true' : 'false'))
+                        );
+                    } else {
+                        $out.css('color', '#b91c1c').text((res && res.data && res.data.message) ? res.data.message : 'خطا در استعلام');
+                    }
+                }).fail(function() {
+                    $out.css('color', '#b91c1c').text('خطا در ارتباط با سرور');
+                }).always(function() {
+                    $btn.prop('disabled', false);
+                });
+            });
+
             var snappCommPct  = <?php echo json_encode( floatval( WSC_Settings::get( 'snapp_commission_percent', 15 ) ) / 100 ); ?>;
             var snappVatPct   = <?php echo json_encode( floatval( WSC_Settings::get( 'snapp_vat_commission_percent', 10 ) ) / 100 ); ?>;
             var snappShipPct  = <?php echo json_encode( floatval( WSC_Settings::get( 'snapp_shipping_percent', 7 ) ) / 100 ); ?>;
