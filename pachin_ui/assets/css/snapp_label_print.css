@@ -3,6 +3,13 @@
    استایل‌های صفحه چاپ لیبل وب اسنپ‌شاپ (مدل ۱: برچسب ۵۰×۳۰، رول ۵۷mm و A4)
    ========================================================================== */
 
+:root {
+    --lbl-panel-size: 8.5pt;
+    --lbl-title-size: 7.5pt;
+    --lbl-title-weight: 700;
+    --lbl-code-size: 8pt;
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
     font-family: 'Vazirmatn', 'Tahoma', Arial, sans-serif;
@@ -12,47 +19,82 @@ body {
 .toolbar {
     background: #ffffff;
     border-bottom: 1px solid #e2e8f0;
-    padding: 12px 20px;
+    padding: 10px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+}
+.toolbar-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    position: sticky;
-    top: 0;
-    z-index: 100;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+    gap: 10px;
+}
+.toolbar-style-row {
+    padding-top: 8px;
+    border-top: 1px dashed #e2e8f0;
+    justify-content: flex-start;
+    font-size: 12px;
+    color: #334155;
+}
+.toolbar-style-row.d-none {
+    display: none;
 }
 .toolbar-group {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
-.toolbar select, .toolbar button {
+.toolbar select,
+.toolbar input[type="number"],
+.toolbar input[type="range"] {
+    font-family: inherit;
+    font-size: 12.5px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #0f172a;
+}
+.toolbar button {
     font-family: inherit;
     font-size: 13px;
     padding: 8px 14px;
     border-radius: 10px;
-    border: 1px solid #cbd5e1;
-    background: #fff;
-}
-.toolbar button {
     cursor: pointer;
     font-weight: 700;
     border: none;
+    transition: opacity 0.15s ease;
 }
-.btn-print {
+.toolbar button:hover { opacity: 0.92; }
+.toolbar .btn-print {
     background: #059669;
     color: #fff;
 }
-.btn-print:hover { background: #047857; }
-.btn-thermal {
+.toolbar .btn-thermal {
     background: #7c3aed;
     color: #fff;
 }
-.btn-thermal:hover { background: #6d28d9; }
-.btn-close-win {
+.toolbar .btn-style-toggle {
+    background: #f1f5f9;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    font-size: 12px;
+    padding: 6px 12px;
+}
+.toolbar .btn-reset-style {
+    background: #fee2e2;
+    color: #b91c1c;
+    font-size: 12px;
+    padding: 5px 10px;
+}
+.toolbar .btn-close-win {
     background: #e2e8f0;
     color: #334155;
 }
@@ -64,6 +106,15 @@ body {
     cursor: pointer;
     user-select: none;
 }
+.style-ctrl {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 4px 8px;
+}
 
 .labels-stage {
     padding: 20px;
@@ -73,12 +124,12 @@ body {
     justify-content: center;
 }
 
-/* قالب پیش‌فرض: برچسب 50x30mm */
+/* قالب پایه لیبل */
 .wh-label {
     background: #ffffff;
     border: 1px dashed #94a3b8;
     border-radius: 4px;
-    padding: 2mm 2.5mm;
+    padding: 1.8mm 2.2mm;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -100,11 +151,11 @@ body.preset-roll57 .labels-stage {
 }
 body.preset-roll57 .wh-label {
     width: 55mm;
-    min-height: 28mm;
+    min-height: 29mm;
     border: none;
     border-bottom: 1px dashed #000;
     border-radius: 0;
-    padding: 2.5mm 2mm;
+    padding: 2.2mm 2mm;
 }
 body.preset-a4-3col .labels-stage {
     display: grid;
@@ -115,7 +166,7 @@ body.preset-a4-3col .labels-stage {
 }
 body.preset-a4-3col .wh-label {
     width: 100%;
-    min-height: 33mm;
+    min-height: 34mm;
     border: 1px solid #cbd5e1;
 }
 body.preset-a4-4col .labels-stage {
@@ -127,13 +178,45 @@ body.preset-a4-4col .labels-stage {
 }
 body.preset-a4-4col .wh-label {
     width: 100%;
-    min-height: 27mm;
+    min-height: 28mm;
     border: 1px solid #cbd5e1;
 }
 
+/* نام فروشگاه / پنل با ۳ استایل قابل انتخاب */
+.lbl-panel-badge {
+    font-family: 'Vazirmatn', 'Tahoma', Arial, sans-serif;
+    font-size: var(--lbl-panel-size);
+    font-weight: 900;
+    line-height: 1.2;
+    letter-spacing: 0.2px;
+    display: inline-block;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+body.panel-style-pill-dark .lbl-panel-badge {
+    background: #000;
+    color: #fff;
+    padding: 1px 7px;
+    border-radius: 3px;
+}
+body.panel-style-pill-outline .lbl-panel-badge {
+    background: #fff;
+    color: #000;
+    border: 1.5px solid #000;
+    padding: 0.5px 6px;
+    border-radius: 3px;
+}
+body.panel-style-bold-plain .lbl-panel-badge {
+    background: transparent;
+    color: #000;
+    padding: 0 2px;
+}
+
 .lbl-title {
-    font-size: 7.5pt;
-    font-weight: 700;
+    font-size: var(--lbl-title-size);
+    font-weight: var(--lbl-title-weight);
     line-height: 1.25;
     max-height: 2.5em;
     overflow: hidden;
@@ -142,13 +225,17 @@ body.preset-a4-4col .wh-label {
 }
 .lbl-meta {
     font-size: 6.5pt;
-    color: #334155;
+    color: #1e293b;
     font-family: 'Courier New', monospace;
     font-weight: 700;
     width: 100%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
 }
 .lbl-barcode-wrap {
     width: 100%;
@@ -163,7 +250,7 @@ body.preset-a4-4col .wh-label {
 }
 .lbl-code-text {
     font-family: 'Courier New', monospace;
-    font-size: 8pt;
+    font-size: var(--lbl-code-size);
     font-weight: 900;
     letter-spacing: 0.8px;
     color: #000;
@@ -172,7 +259,7 @@ body.preset-a4-4col .wh-label {
 
 .hide-title .lbl-title { display: none; }
 .hide-sku .lbl-sku { display: none; }
-.hide-panel .lbl-panel { display: none; }
+.hide-panel .lbl-panel-badge { display: none; }
 
 .status-msg {
     margin: 30px auto;
@@ -200,4 +287,8 @@ body.preset-a4-4col .wh-label {
     }
     body.preset-a4-3col .labels-stage { gap: 3mm !important; }
     body.preset-a4-4col .labels-stage { gap: 2mm !important; }
+    body.panel-style-pill-dark .lbl-panel-badge {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
 }

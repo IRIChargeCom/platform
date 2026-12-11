@@ -39,26 +39,64 @@ $getSku     = trim($_GET['sku'] ?? '');
     </style>
     <link rel="stylesheet" href="assets/css/snapp_label_print.css?v=<?= filemtime(__DIR__ . '/assets/css/snapp_label_print.css') ?>">
 </head>
-<body class="preset-50x30">
+<body class="preset-50x30 panel-style-pill-dark">
 
 <div class="toolbar">
-    <div class="toolbar-group">
-        <strong>🖨️ چاپ لیبل انبار اسنپ</strong>
-        <span id="labels-count-badge" style="background:#ecfdf5;color:#047857;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700;">۰ لیبل</span>
-        <select id="preset-select" onchange="applyPreset(this.value)">
-            <option value="50x30">برچسب حرارتی ۵۰×۳۰mm (تکی)</option>
-            <option value="roll57">رول حرارتی ۵۷mm پیوسته</option>
-            <option value="a4-3col">برگه A4 (۳ ستونه)</option>
-            <option value="a4-4col">برگه A4 (۴ ستونه)</option>
-        </select>
-        <label class="chk-label"><input type="checkbox" id="chk-show-title" checked onchange="toggleField('title', this.checked)"> نام کالا</label>
-        <label class="chk-label"><input type="checkbox" id="chk-show-sku" checked onchange="toggleField('sku', this.checked)"> SKU</label>
-        <label class="chk-label"><input type="checkbox" id="chk-show-panel" onchange="toggleField('panel', this.checked)"> نام پنل</label>
+    <div class="toolbar-row">
+        <div class="toolbar-group">
+            <strong>🖨️ چاپ لیبل انبار اسنپ</strong>
+            <span id="labels-count-badge" style="background:#ecfdf5;color:#047857;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700;">۰ لیبل</span>
+            <select id="preset-select" onchange="onStyleSettingChange()">
+                <option value="50x30">برچسب حرارتی ۵۰×۳۰mm (تکی)</option>
+                <option value="roll57">رول حرارتی ۵۷mm پیوسته</option>
+                <option value="a4-3col">برگه A4 (۳ ستونه)</option>
+                <option value="a4-4col">برگه A4 (۴ ستونه)</option>
+            </select>
+            <label class="chk-label"><input type="checkbox" id="chk-show-panel" checked onchange="onStyleSettingChange()"> نام فروشگاه</label>
+            <label class="chk-label"><input type="checkbox" id="chk-show-title" checked onchange="onStyleSettingChange()"> نام کالا</label>
+            <label class="chk-label"><input type="checkbox" id="chk-show-sku" checked onchange="onStyleSettingChange()"> SKU</label>
+            <button type="button" class="btn-style-toggle" onclick="toggleStylePanel()">🎨 شخصی‌سازی استایل</button>
+        </div>
+        <div class="toolbar-group">
+            <button type="button" class="btn-thermal" onclick="sendToThermalQueue()" id="btn-send-thermal">⚡ ارسال به پرینتر حرارتی (مامور محلی)</button>
+            <button type="button" class="btn-print" onclick="window.print()">🖨️ پرینت مستقیم مرورگر</button>
+            <button type="button" class="btn-close-win" onclick="window.close()">بستن</button>
+        </div>
     </div>
-    <div class="toolbar-group">
-        <button type="button" class="btn-thermal" onclick="sendToThermalQueue()" id="btn-send-thermal">⚡ ارسال به پرینتر حرارتی (مامور محلی)</button>
-        <button type="button" class="btn-print" onclick="window.print()">🖨️ پرینت مستقیم مرورگر</button>
-        <button type="button" class="btn-close-win" onclick="window.close()">بستن</button>
+
+    <div id="toolbar-style-row" class="toolbar-row toolbar-style-row d-none">
+        <div class="style-ctrl">
+            <span>جایگاه فروشگاه:</span>
+            <select id="st-panel-pos" onchange="onStyleSettingChange()">
+                <option value="top">بالای لیبل (هدر)</option>
+                <option value="bottom">پایین لیبل (کنار SKU)</option>
+            </select>
+        </div>
+        <div class="style-ctrl">
+            <span>استایل فروشگاه:</span>
+            <select id="st-panel-style" onchange="onStyleSettingChange()">
+                <option value="pill-dark">کادر مشکی بولد</option>
+                <option value="pill-outline">کادر خط‌دار بولد</option>
+                <option value="bold-plain">متن ساده بولد</option>
+            </select>
+        </div>
+        <div class="style-ctrl">
+            <span>فونت فروشگاه (pt):</span>
+            <input type="number" id="st-panel-size" min="6.5" max="13" step="0.5" value="8.5" style="width:62px;" onchange="onStyleSettingChange()">
+        </div>
+        <div class="style-ctrl">
+            <span>فونت کالا (pt):</span>
+            <input type="number" id="st-title-size" min="6" max="11" step="0.5" value="7.5" style="width:62px;" onchange="onStyleSettingChange()">
+        </div>
+        <div class="style-ctrl">
+            <span>ارتفاع بارکد:</span>
+            <input type="number" id="st-bc-height" min="24" max="58" step="2" value="36" style="width:62px;" onchange="onStyleSettingChange()">
+        </div>
+        <div class="style-ctrl">
+            <span>ضخامت خط:</span>
+            <input type="number" id="st-bc-width" min="1.1" max="2.2" step="0.1" value="1.5" style="width:62px;" onchange="onStyleSettingChange()">
+        </div>
+        <button type="button" class="btn-reset-style" onclick="resetWebPrintStyle()">بازنشانی پیش‌فرض</button>
     </div>
 </div>
 
@@ -80,7 +118,22 @@ const GET_PARAMS = {
 const CENTRAL_API_BASE = <?= json_encode(rtrim(API_BASE_URL, '/')) ?>;
 const UI_KEY = <?= json_encode(defined('UI_API_KEY') ? UI_API_KEY : '') ?>;
 
+const WEB_STYLE_STORAGE_KEY = 'snapp_web_label_style_v1';
+const DEFAULT_WEB_STYLE = {
+    preset: '50x30',
+    showPanel: true,
+    showTitle: true,
+    showSku: true,
+    panelPos: 'top',
+    panelStyle: 'pill-dark',
+    panelSize: 8.5,
+    titleSize: 7.5,
+    bcHeight: 36,
+    bcWidth: 1.5
+};
+
 let loadedItems = [];
+let currentWebStyle = { ...DEFAULT_WEB_STYLE };
 
 function escapeHtml(str) {
     if (str === null || str === undefined) return '';
@@ -90,6 +143,32 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+}
+
+function toggleStylePanel() {
+    document.getElementById('toolbar-style-row')?.classList.toggle('d-none');
+}
+
+function loadSavedWebStyle() {
+    try {
+        const raw = localStorage.getItem(WEB_STYLE_STORAGE_KEY);
+        if (raw) {
+            currentWebStyle = { ...DEFAULT_WEB_STYLE, ...JSON.parse(raw) };
+        }
+    } catch (e) {}
+
+    document.getElementById('preset-select').value = currentWebStyle.preset;
+    document.getElementById('chk-show-panel').checked = !!currentWebStyle.showPanel;
+    document.getElementById('chk-show-title').checked = !!currentWebStyle.showTitle;
+    document.getElementById('chk-show-sku').checked = !!currentWebStyle.showSku;
+    document.getElementById('st-panel-pos').value = currentWebStyle.panelPos;
+    document.getElementById('st-panel-style').value = currentWebStyle.panelStyle;
+    document.getElementById('st-panel-size').value = currentWebStyle.panelSize;
+    document.getElementById('st-title-size').value = currentWebStyle.titleSize;
+    document.getElementById('st-bc-height').value = currentWebStyle.bcHeight;
+    document.getElementById('st-bc-width').value = currentWebStyle.bcWidth;
+
+    applyWebStyleToDom();
 }
 
 function applyPreset(preset) {
@@ -107,8 +186,51 @@ function applyPreset(preset) {
     }
 }
 
-function toggleField(field, visible) {
-    document.body.classList.toggle('hide-' + field, !visible);
+function applyWebStyleToDom() {
+    applyPreset(currentWebStyle.preset);
+    document.body.classList.toggle('hide-panel', !currentWebStyle.showPanel);
+    document.body.classList.toggle('hide-title', !currentWebStyle.showTitle);
+    document.body.classList.toggle('hide-sku', !currentWebStyle.showSku);
+
+    document.body.classList.remove('panel-style-pill-dark', 'panel-style-pill-outline', 'panel-style-bold-plain');
+    document.body.classList.add('panel-style-' + currentWebStyle.panelStyle);
+
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--lbl-panel-size', `${currentWebStyle.panelSize}pt`);
+    rootStyle.setProperty('--lbl-title-size', `${currentWebStyle.titleSize}pt`);
+}
+
+function onStyleSettingChange() {
+    const prevPos = currentWebStyle.panelPos;
+    const prevBcH = currentWebStyle.bcHeight;
+    const prevBcW = currentWebStyle.bcWidth;
+
+    currentWebStyle = {
+        preset: document.getElementById('preset-select').value,
+        showPanel: document.getElementById('chk-show-panel').checked,
+        showTitle: document.getElementById('chk-show-title').checked,
+        showSku: document.getElementById('chk-show-sku').checked,
+        panelPos: document.getElementById('st-panel-pos').value,
+        panelStyle: document.getElementById('st-panel-style').value,
+        panelSize: Math.max(6.5, Math.min(13, Number(document.getElementById('st-panel-size').value) || 8.5)),
+        titleSize: Math.max(6, Math.min(11, Number(document.getElementById('st-title-size').value) || 7.5)),
+        bcHeight: Math.max(24, Math.min(58, Number(document.getElementById('st-bc-height').value) || 36)),
+        bcWidth: Math.max(1.1, Math.min(2.2, Number(document.getElementById('st-bc-width').value) || 1.5))
+    };
+
+    try { localStorage.setItem(WEB_STYLE_STORAGE_KEY, JSON.stringify(currentWebStyle)); } catch (e) {}
+    applyWebStyleToDom();
+
+    if (loadedItems.length > 0 && (prevPos !== currentWebStyle.panelPos || prevBcH !== currentWebStyle.bcHeight || prevBcW !== currentWebStyle.bcWidth)) {
+        renderLabels(loadedItems);
+    }
+}
+
+function resetWebPrintStyle() {
+    currentWebStyle = { ...DEFAULT_WEB_STYLE };
+    try { localStorage.removeItem(WEB_STYLE_STORAGE_KEY); } catch (e) {}
+    loadSavedWebStyle();
+    if (loadedItems.length > 0) renderLabels(loadedItems);
 }
 
 function renderLabels(items) {
@@ -123,23 +245,28 @@ function renderLabels(items) {
     }
 
     stage.innerHTML = '';
+    const panelOnTop = currentWebStyle.panelPos !== 'bottom';
+
     loadedItems.forEach((item, idx) => {
         const barcode = String(item.barcode || item.label || '').trim();
         const title = String(item.product_name || item.snapp_title || 'کالای انبار اسنپ').trim();
         const sku = String(item.sku || '').trim();
         const panel = String(item.panel_label || '').trim();
 
+        const panelHtml = panel ? `<span class="lbl-panel-badge">${escapeHtml(panel)}</span>` : '';
+
         const div = document.createElement('div');
         div.className = 'wh-label';
         div.innerHTML = `
+            ${panelOnTop ? panelHtml : ''}
             <div class="lbl-title">${escapeHtml(title)}</div>
             <div class="lbl-barcode-wrap">
                 <svg id="bc-${idx}"></svg>
                 <div class="lbl-code-text">${escapeHtml(barcode)}</div>
             </div>
             <div class="lbl-meta">
+                ${!panelOnTop ? panelHtml : ''}
                 ${sku ? `<span class="lbl-sku">SKU: ${escapeHtml(sku)}</span>` : ''}
-                ${panel ? `<span class="lbl-panel">${sku ? ' | ' : ''}${escapeHtml(panel)}</span>` : ''}
             </div>
         `;
         stage.appendChild(div);
@@ -147,8 +274,8 @@ function renderLabels(items) {
         try {
             JsBarcode(`#bc-${idx}`, barcode, {
                 format: 'CODE128',
-                width: 1.5,
-                height: 36,
+                width: currentWebStyle.bcWidth,
+                height: currentWebStyle.bcHeight,
                 displayValue: false,
                 margin: 2
             });
@@ -160,9 +287,7 @@ function renderLabels(items) {
         }
     });
 
-    if (!document.getElementById('chk-show-panel').checked) {
-        document.body.classList.add('hide-panel');
-    }
+    applyWebStyleToDom();
 }
 
 async function sendToThermalQueue() {
@@ -209,6 +334,7 @@ async function sendToThermalQueue() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+    loadSavedWebStyle();
     if (POSTED_PAYLOAD && Array.isArray(POSTED_PAYLOAD.labels)) {
         renderLabels(POSTED_PAYLOAD.labels);
         return;
