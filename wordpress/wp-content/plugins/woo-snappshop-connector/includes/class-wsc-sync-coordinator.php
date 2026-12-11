@@ -837,15 +837,16 @@ protected function prepare_products_data( $product_ids, $target_vendor_id = null
         if ( $wc_id > 0 && function_exists( 'wc_get_product' ) ) {
             $product = wc_get_product( $wc_id );
             if ( $product ) {
-                $parent_id = (int) $product->get_parent_id();
-                $vendors   = $this->get_active_vendors_map();
-                $v_manual  = (float) $product->get_meta( '_snappshop_manual_price_' . $vid );
-                $g_manual  = (float) $product->get_meta( '_snappshop_manual_price' );
+                $parent_id   = (int) $product->get_parent_id();
+                $vendors     = $this->get_active_vendors_map();
+                $primary_vid = class_exists( 'WSC_Vendor_Repository' ) ? (int) ( new WSC_Vendor_Repository() )->get_default_vendor_id() : 1;
+                $v_manual    = (float) $product->get_meta( '_snappshop_manual_price_' . $vid );
+                $g_manual    = (float) $product->get_meta( '_snappshop_manual_price' );
                 if ( $v_manual > 0 ) {
                     $price = (int) round( $v_manual, -2 );
-                } elseif ( $g_manual > 0 ) {
+                } elseif ( $vid === $primary_vid && $g_manual > 0 ) {
                     $price = (int) round( $g_manual, -2 );
-                } elseif ( $vid > 1 && isset( $vendors[ $vid ] ) ) {
+                } elseif ( isset( $vendors[ $vid ] ) ) {
                     $raw_wc_price = (float) $product->get_price();
                     $v_pct        = (float) $vendors[ $vid ]['default_price_percent'];
                     $price        = $v_pct > 0 ? (int) round( $raw_wc_price * ( 1 + ( $v_pct / 100 ) ), -2 ) : (int) round( $raw_wc_price, -2 );
