@@ -1,0 +1,10 @@
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^snapp/events/?$ events_ingest.php [L,QSA]
+RewriteRule ^snapp/order-details/?$ snapp_order_details.php [L,QSA]
+RewriteRule ^snapp/vpi-map/sync/?$ vpi_map_sync.php [L,QSA]
+RewriteRule ^dead-letter/?$ dead_letter.php [L,QSA]
+RewriteRule ^dead-letter/([0-9]+)/replay/?$ dead_letter.php?id=$1&action=replay [L,QSA]
+RewriteRule ^push-queue/?$ outbox.php [L,QSA]
+RewriteRule ^push-queue/ack/?$ outbox.php?action=ack [L,QSA]
+</IfModule>

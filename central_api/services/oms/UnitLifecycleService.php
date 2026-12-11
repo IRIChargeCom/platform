@@ -1,0 +1,1501 @@
+<?php
+/**
+ * Service C: UnitLifecycleService
+ *
+ * Strict state machine and unit-level operations for physical shoe pairs (oms_units).
+ * Enforces:
+ * - Explicit transition guard map
+ * - Hard block on substitution in NORMAL SnappShop orders
+ * - Pezhvak 14% buyout payable triggered ONLY on physical PICK from W2 (never on RESERVED)
+ * - Post-pick cancellation always restocks into W1 while keeping W2 payable OPEN
+ * - Urgent FBS recall alert on RETURN_CONFIRMED for substituted units
+ * - Self-healing return reconciliation (POST_RETURN_FIXED) when unrecorded size mismatch returns
+ * - FIFO AT_FBS deduction on item_origin = 'WAREHOUSE' (never touching W1/W3/W2)
+ * - Label reprint voiding old active serial cleanly without unique key collision
+ */
+
+require_once __DIR__ . '/OmsDb.php';
+require_once __DIR__ . '/OmsExceptions.php';
+require_once __DIR__ . '/OmsLocationService.php';
+require_once __DIR__ . '/LedgerService.php';
+require_once __DIR__ . '/OutboxService.php';
+
+class UnitLifecycleService
+{
+    public const SUBSTITUTION_ALLOWED_SHIPPING_TYPES = ['EXPRESS', 'FBM', 'SBS', 'HEAVY'];
+    public const VALID_SHIPPING_TYPES = ['NORMAL', 'EXPRESS', 'FBM', 'SBS', 'HEAVY', 'NEXT_DAY'];
+    public const DEFAULT_PEZH_FEE_RATE = 0.1400;
+
+    public const ALLOWED_TRANSITIONS = [
+        'RESERVED' => ['PICKED_AND_PACKED', 'CANCELLED_PRE_PICK'],
+        'CANCELLED_PRE_PICK' => [],
+        'PICKED_AND_PACKED' => [
+            'CANCELLED_POST_PICK_RESTOCKED_W1',
+            'HANDOVER_PENDING_VERIFICATION',
+            'WITH_COURIER',
+            'IN_TRANSIT_TO_SNAPP',
+        ],
+        'CANCELLED_POST_PICK_RESTOCKED_W1' => [],
+        'HANDOVER_PENDING_VERIFICATION' => ['WITH_COURIER', 'RETURN_REQUESTED', 'RETURNED_TO_SNAPP', 'DELIVERED'],
+        'IN_TRANSIT_TO_SNAPP' => ['AT_FBS', 'DELIVERED', 'RETURNED_TO_SNAPP', 'LOST_SUSPECTED', 'SNAPP_UNEXPLAINED'],
+        'WITH_COURIER' => ['DELIVERED', 'RETURN_REQUESTED', 'RETURNED_TO_SNAPP', 'LOST_SUSPECTED'],
+        'AT_FBS' => [
+            'FBS_SOLD',
+            'RETURN_REQUESTED',
+            'RETURNED_TO_SNAPP',
+            'RECEIVED_OK_W1',
+            'RECEIVED_DAMAGED',
+            'RECEIVED_QC',
+            'LOST_SUSPECTED',
+            'SNAPP_UNEXPLAINED',
+        ],
+        'FBS_SOLD' => ['DELIVERED', 'RETURN_REQUESTED', 'RETURNED_TO_SNAPP', 'LOST_SUSPECTED'],
+        'DELIVERED' => ['RETURN_REQUESTED', 'RETURNED_TO_SNAPP'],
+        'RETURN_REQUESTED' => ['RETURNED_TO_SNAPP', 'DELIVERED', 'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC', 'LOST_SUSPECTED'],
+        'RETURNED_TO_SNAPP' => ['FBS_SOLD', 'AT_FBS', 'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC', 'LOST_SUSPECTED', 'SNAPP_UNEXPLAINED'],
+        'SNAPP_UNEXPLAINED' => ['AT_FBS', 'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC', 'LOST_SUSPECTED'],
+        'RECEIVED_OK_W1' => [],
+        'RECEIVED_DAMAGED' => ['CLAIM_REQUESTED', 'RECEIVED_OK_W1', 'RECEIVED_QC'],
+        'RECEIVED_QC' => ['RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'CLAIM_REQUESTED'],
+        'LOST_SUSPECTED' => ['CLAIM_REQUESTED', 'FOUND_RETURNED_W1', 'AT_FBS'],
+        'CLAIM_REQUESTED' => ['CLAIM_APPROVED', 'FOUND_RETURNED_W1'],
+        'CLAIM_APPROVED' => ['CLAIM_PAID', 'FOUND_RETURNED_W1'],
+        'CLAIM_PAID' => ['FOUND_RETURNED_W1'],
+        'FOUND_RETURNED_W1' => [],
+    ];
+
+    private PDO $db;
+    private OmsLocationService $locationService;
+    private LedgerService $ledgerService;
+    private OutboxService $outboxService;
+
+    public function __construct(PDO $db)
+    {
+        $this->db = $db;
+        $this->locationService = new OmsLocationService($db);
+        $this->ledgerService = new LedgerService($db);
+        $this->outboxService = new OutboxService($db);
+    }
+
+    /**
+     * Pick & pack a physical shoe pair via barcode scan.
+     */
+    public function scanPickUnit(array $params): array
+    {
+        $unitId = (int) ($params['unit_id'] ?? 0);
+        $scannedSku = trim((string) ($params['scanned_sku'] ?? ''));
+        $sourceLocationId = isset($params['source_location_id']) ? (int) $params['source_location_id'] : 0;
+        $sourceLocationCode = isset($params['source_location_code']) ? trim((string) $params['source_location_code']) : '';
+        $substitutionType = strtoupper(trim((string) ($params['substitution_type'] ?? 'NONE')));
+        $substitutionNote = isset($params['substitution_note']) ? trim((string) $params['substitution_note']) : null;
+        $labelSerial = isset($params['label_serial']) ? trim((string) $params['label_serial']) : null;
+        $actorId = isset($params['actor_id']) ? (int) $params['actor_id'] : null;
+        $actorSource = strtoupper(trim((string) ($params['actor_source'] ?? 'PACHIN')));
+        $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ''));
+        $pricingBasis = strtoupper(trim((string) ($params['pricing_basis'] ?? 'CONTRACT_BASE')));
+        $unitCostOverride = isset($params['unit_cost']) ? (float) $params['unit_cost'] : null;
+
+        if ($unitId <= 0 || $scannedSku === '' || $idempotencyKey === '') {
+            throw new OmsValidationException('unit_id, scanned_sku, and idempotency_key are required.');
+        }
+
+        if ($sourceLocationId <= 0) {
+            if ($sourceLocationCode === '') {
+                throw new OmsValidationException('source_location_id or source_location_code is required.');
+            }
+            $sourceLoc = $this->locationService->getByCode($sourceLocationCode);
+            $sourceLocationId = $sourceLoc['id'];
+        } else {
+            $sourceLoc = $this->locationService->getById($sourceLocationId);
+        }
+
+        if ((int) $sourceLoc['is_sellable_online'] !== 1) {
+            throw new OmsValidationException("Source location {$sourceLoc['code']} is not a sellable physical warehouse.");
+        }
+
+        $pickMoveKey = "pick:{$idempotencyKey}";
+
+        return OmsDb::transactional($this->db, function () use (
+            $unitId,
+            $scannedSku,
+            $sourceLocationId,
+            $sourceLoc,
+            $substitutionType,
+            $substitutionNote,
+            $labelSerial,
+            $actorId,
+            $actorSource,
+            $idempotencyKey,
+            $pickMoveKey,
+            $pricingBasis,
+            $unitCostOverride
+        ): array {
+            $unit = $this->lockUnit($unitId);
+
+            // Idempotent replay check inside locked transaction (current read)
+            $existingMov = $this->ledgerService->findByIdempotencyKey($pickMoveKey, true);
+            if ($existingMov !== null) {
+                $payable = $this->findPayableByUnitId($unitId);
+                return [
+                    'idempotent_replay' => true,
+                    'unit' => $unit,
+                    'movement' => $existingMov,
+                    'payable' => $payable,
+                ];
+            }
+
+            $this->assertTransition($unit['state'], 'PICKED_AND_PACKED');
+
+            $orderItem = null;
+            $shippingType = 'EXPRESS';
+            if ($unit['channel'] === 'SNAPP' && $unit['order_item_id'] !== null) {
+                $oiStmt = $this->db->prepare("SELECT * FROM oms_snapp_order_items WHERE id = :id FOR UPDATE");
+                $oiStmt->execute([':id' => (int) $unit['order_item_id']]);
+                $orderItem = $oiStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                if ($orderItem) {
+                    $shippingType = (string) $orderItem['shipping_type'];
+                }
+            }
+
+            $orderedSku = (string) $unit['ordered_sku'];
+            $isSubstitution = ($scannedSku !== $orderedSku);
+
+            if ($isSubstitution) {
+                // HARD CODE-LEVEL GUARD: Never allow substituting sizes in NORMAL!
+                if ($shippingType === 'NORMAL') {
+                    throw new SubstitutionForbiddenInNormalException(
+                        "Substitution forbidden for NORMAL order: ordered {$orderedSku}, scanned {$scannedSku}.",
+                        ['unit_id' => $unitId, 'ordered_sku' => $orderedSku, 'scanned_sku' => $scannedSku]
+                    );
+                }
+                if (!in_array($shippingType, self::SUBSTITUTION_ALLOWED_SHIPPING_TYPES, true)) {
+                    throw new SubstitutionNotAllowedException(
+                        "Substitution is not allowed for shipping_type={$shippingType}.",
+                        ['unit_id' => $unitId, 'shipping_type' => $shippingType]
+                    );
+                }
+                if (!in_array($substitutionType, ['AGREED', 'STOCKOUT'], true)) {
+                    throw new OmsValidationException(
+                        'substitution_type must be AGREED or STOCKOUT when scanned_sku differs from ordered_sku.'
+                    );
+                }
+            } else {
+                $substitutionType = 'NONE';
+            }
+
+            // Lock all involved SKUs and physical locations in sorted order
+            $skusToLock = array_values(array_unique([$orderedSku, $scannedSku]));
+            $locsToLock = [$sourceLocationId];
+            if ($unit['source_location_id'] !== null) {
+                $locsToLock[] = (int) $unit['source_location_id'];
+            }
+            OmsDb::lockSkusAndBalances($this->db, $skusToLock, $locsToLock);
+
+            // Handle reservation (consume on exact pick, release on substitution)
+            $resIdToAttach = $unit['reservation_id'] !== null ? (int) $unit['reservation_id'] : null;
+            if ($resIdToAttach !== null) {
+                $resStmt = $this->db->prepare("SELECT * FROM oms_reservations WHERE id = :id FOR UPDATE");
+                $resStmt->execute([':id' => $resIdToAttach]);
+                $res = $resStmt->fetch(PDO::FETCH_ASSOC);
+
+                if ($res && $res['status'] === 'ACTIVE') {
+                    $targetResStatus = $isSubstitution ? 'RELEASED' : 'CONSUMED';
+                    $resQty = (int) $res['qty'];
+                    if ($resQty === 1) {
+                        $updRes = $this->db->prepare("UPDATE oms_reservations SET status = :st WHERE id = :id");
+                        $updRes->execute([':st' => $targetResStatus, ':id' => $resIdToAttach]);
+                    } else {
+                        $decRes = $this->db->prepare("UPDATE oms_reservations SET qty = qty - 1 WHERE id = :id");
+                        $decRes->execute([':id' => $resIdToAttach]);
+
+                        $insSplit = $this->db->prepare(
+                            "INSERT INTO oms_reservations
+                                (channel, vendor_id, order_number, order_item_id, sku, location_id, qty, reservation_kind, status, request_key, idempotency_key)
+                             VALUES
+                                (:channel, :vendor_id, :order_number, :order_item_id, :sku, :location_id, 1, :kind, :st, :rkey, :ikey)"
+                        );
+                        $insSplit->execute([
+                            ':channel' => $res['channel'],
+                            ':vendor_id' => $res['vendor_id'],
+                            ':order_number' => $res['order_number'],
+                            ':order_item_id' => $res['order_item_id'],
+                            ':sku' => $res['sku'],
+                            ':location_id' => (int) $res['location_id'],
+                            ':kind' => $res['reservation_kind'],
+                            ':st' => $targetResStatus,
+                            ':rkey' => $res['request_key'],
+                            ':ikey' => "{$idempotencyKey}:res:{$targetResStatus}:u{$unitId}",
+                        ]);
+                        $resIdToAttach = (int) $this->db->lastInsertId();
+                    }
+                }
+            }
+
+            // Physical stock deduction from $sourceLocationId
+            $moveReason = $isSubstitution ? 'SUBSTITUTE_PICK' : 'SALE_PICK';
+            $movement = $this->ledgerService->move(
+                $scannedSku,
+                $sourceLocationId,
+                null,
+                1,
+                $moveReason,
+                $pickMoveKey,
+                $unitId,
+                null,
+                'UNIT_PICK',
+                $unit['order_number'] ?? (string) $unitId,
+                $actorId,
+                $isSubstitution ? "Substituted {$orderedSku} -> {$scannedSku} ({$substitutionType})" : "Picked {$scannedSku} from {$sourceLoc['code']}",
+                $actorSource,
+                false // Flush outbox once below for all affected SKUs
+            );
+
+            // Resolve purchase price snapshot
+            $pvStmt = $this->db->prepare("SELECT purchase_price FROM product_variants WHERE sku = :sku LIMIT 1");
+            $pvStmt->execute([':sku' => $scannedSku]);
+            $variantCost = (float) ($pvStmt->fetchColumn() ?: 0);
+            $unitCost = (string) round($unitCostOverride !== null ? $unitCostOverride : $variantCost, 0);
+
+            // PEZHVAQ BUYOUT TRIGGER: IF AND ONLY IF physically picked from W2
+            $payable = null;
+            if ($sourceLoc['location_type'] === 'PHYSICAL_CONSIGNMENT_IN' || $sourceLoc['code'] === OmsLocationService::CODE_W2) {
+                $payable = $this->createPezhvakPayable(
+                    $unit['vendor_id'] !== null ? (int) $unit['vendor_id'] : null,
+                    $unitId,
+                    $scannedSku,
+                    (float) $unitCost,
+                    $pricingBasis
+                );
+            }
+
+            // Update oms_units fields
+            $updUnit = $this->db->prepare(
+                "UPDATE oms_units
+                 SET reservation_id = :res_id,
+                     shipped_sku = :shipped_sku,
+                     substitution_type = :sub_type,
+                     substitution_note = :sub_note,
+                     source_location_id = :source_loc_id,
+                     current_location_id = :current_loc_id,
+                     state = 'PICKED_AND_PACKED',
+                     condition_status = 'SALABLE',
+                     unit_cost = :unit_cost
+                 WHERE id = :uid"
+            );
+            $updUnit->execute([
+                ':res_id' => $resIdToAttach,
+                ':shipped_sku' => $scannedSku,
+                ':sub_type' => $substitutionType,
+                ':sub_note' => $substitutionNote,
+                ':source_loc_id' => $sourceLocationId,
+                ':current_loc_id' => $sourceLocationId,
+                ':unit_cost' => $unitCost,
+                ':uid' => $unitId,
+            ]);
+
+            $this->logStateTransition(
+                $unitId,
+                $unit['state'],
+                'PICKED_AND_PACKED',
+                'BARCODE_SCAN',
+                $pickMoveKey,
+                $actorId,
+                $actorSource,
+                $isSubstitution ? "Picked {$scannedSku} instead of {$orderedSku} ({$substitutionType}) at {$sourceLoc['code']}" : "Picked {$scannedSku} at {$sourceLoc['code']}"
+            );
+
+            // Label assignment (voids previous active label if reprinting)
+            if ($labelSerial !== null && $labelSerial !== '') {
+                $this->applyLabelInternal($unitId, $labelSerial, $actorId, $actorSource, "pick_lbl:{$idempotencyKey}");
+            }
+
+            foreach ($skusToLock as $s) {
+                $this->outboxService->syncSkuPushTargets($s, true, OutboxService::PRIORITY_HIGH);
+            }
+
+            return [
+                'idempotent_replay' => false,
+                'unit' => $this->getUnit($unitId),
+                'movement' => $movement,
+                'payable' => $payable,
+            ];
+        });
+    }
+
+    /**
+     * Assign or reprint a Normal/FBM label serial on a unit.
+     * Voids any prior active label without causing unique-key collisions.
+     */
+    public function assignOrReprintLabel(
+        int $unitId,
+        string $newLabelSerial,
+        ?int $actorId = null,
+        ?string $idempotencyKey = null,
+        string $actorSource = 'PACHIN'
+    ): array {
+        $newLabelSerial = trim($newLabelSerial);
+        if ($unitId <= 0 || $newLabelSerial === '') {
+            throw new OmsValidationException('unit_id and label_serial are required.');
+        }
+
+        $refKey = $idempotencyKey !== null && trim($idempotencyKey) !== ''
+            ? 'LABEL:' . trim($idempotencyKey)
+            : null;
+
+        return OmsDb::transactional($this->db, function () use (
+            $unitId,
+            $newLabelSerial,
+            $actorId,
+            $actorSource,
+            $refKey
+        ): array {
+            $unit = $this->lockUnit($unitId);
+
+            if ($refKey !== null && $this->hasStateLogRef($unitId, $refKey)) {
+                return [
+                    'idempotent_replay' => true,
+                    'unit' => $unit,
+                    'voided_label' => null,
+                ];
+            }
+
+            if (!in_array($unit['state'], ['RESERVED', 'PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+                throw new InvalidStateTransitionException(
+                    "Cannot assign/reprint label in state {$unit['state']}.",
+                    ['unit_id' => $unitId, 'state' => $unit['state']]
+                );
+            }
+
+            $voidedLabel = $this->applyLabelInternal($unitId, $newLabelSerial, $actorId, $actorSource, $refKey);
+
+            return [
+                'idempotent_replay' => false,
+                'unit' => $this->getUnit($unitId),
+                'voided_label' => $voidedLabel,
+            ];
+        });
+    }
+
+    /**
+     * Explicitly mark a unit's current active label as VOID.
+     */
+    public function voidLabel(int $unitId, ?int $actorId = null, string $actorSource = 'PACHIN', ?string $reason = null): array
+    {
+        return OmsDb::transactional($this->db, function () use ($unitId, $actorId, $actorSource, $reason): array {
+            $unit = $this->lockUnit($unitId);
+            if ($unit['label_status'] !== 'ACTIVE') {
+                return ['unit' => $unit, 'voided_label' => null];
+            }
+            $oldLabel = $unit['label_serial'];
+            $stmt = $this->db->prepare(
+                "UPDATE oms_units SET label_status = 'VOID', active_label_serial = NULL WHERE id = :uid"
+            );
+            $stmt->execute([':uid' => $unitId]);
+
+            $this->logStateTransition(
+                $unitId,
+                $unit['state'],
+                $unit['state'],
+                'MANAGER_ACTION',
+                null,
+                $actorId,
+                $actorSource,
+                'LABEL_VOID:' . $oldLabel . ($reason ? " ({$reason})" : '')
+            );
+
+            return ['unit' => $this->getUnit($unitId), 'voided_label' => $oldLabel];
+        });
+    }
+
+    /**
+     * Cancel a unit according to its current stage:
+     * - RESERVED -> CANCELLED_PRE_PICK (zero movement, zero payable)
+     * - PICKED_AND_PACKED -> CANCELLED_POST_PICK_RESTOCKED_W1 (ALWAYS restocks into W1; keeps W2 payable OPEN!)
+     * - WITH_COURIER / IN_TRANSIT_TO_SNAPP -> RETURNED_TO_SNAPP (NEVER restocks W1 until physical scan!)
+     */
+    public function cancelUnit(
+        int $unitId,
+        string $idempotencyKey,
+        ?int $actorId = null,
+        ?string $note = null,
+        string $actorSource = 'PACHIN'
+    ): array {
+        $idempotencyKey = trim($idempotencyKey);
+        if ($unitId <= 0 || $idempotencyKey === '') {
+            throw new OmsValidationException('unit_id and idempotency_key are required.');
+        }
+
+        return OmsDb::transactional($this->db, function () use (
+            $unitId,
+            $idempotencyKey,
+            $actorId,
+            $note,
+            $actorSource
+        ): array {
+            $unit = $this->lockUnit($unitId);
+            $cancelRef = "CANCEL_UNIT:{$idempotencyKey}";
+
+            if ($this->hasStateLogRef($unitId, $cancelRef)) {
+                return [
+                    'idempotent_replay' => true,
+                    'unit' => $unit,
+                    'payable' => $this->findPayableByUnitId($unitId),
+                ];
+            }
+
+            $fromState = $unit['state'];
+
+            if ($fromState === 'RESERVED') {
+                $this->assertTransition($fromState, 'CANCELLED_PRE_PICK');
+                OmsDb::lockSkusAndBalances($this->db, [$unit['ordered_sku']], []);
+
+                if ($unit['reservation_id'] !== null) {
+                    $resId = (int) $unit['reservation_id'];
+                    $rStmt = $this->db->prepare("SELECT * FROM oms_reservations WHERE id = :id FOR UPDATE");
+                    $rStmt->execute([':id' => $resId]);
+                    $res = $rStmt->fetch(PDO::FETCH_ASSOC);
+                    if ($res && $res['status'] === 'ACTIVE') {
+                        if ((int) $res['qty'] === 1) {
+                            $this->db->prepare("UPDATE oms_reservations SET status = 'RELEASED' WHERE id = :id")->execute([':id' => $resId]);
+                        } else {
+                            $this->db->prepare("UPDATE oms_reservations SET qty = qty - 1 WHERE id = :id")->execute([':id' => $resId]);
+                            $insSplit = $this->db->prepare(
+                                "INSERT INTO oms_reservations
+                                    (channel, vendor_id, order_number, order_item_id, sku, location_id, qty, reservation_kind, status, request_key, idempotency_key)
+                                 VALUES
+                                    (:channel, :vendor_id, :order_number, :order_item_id, :sku, :location_id, 1, :kind, 'RELEASED', :rkey, :ikey)"
+                            );
+                            $insSplit->execute([
+                                ':channel' => $res['channel'],
+                                ':vendor_id' => $res['vendor_id'],
+                                ':order_number' => $res['order_number'],
+                                ':order_item_id' => $res['order_item_id'],
+                                ':sku' => $res['sku'],
+                                ':location_id' => (int) $res['location_id'],
+                                ':kind' => $res['reservation_kind'],
+                                ':rkey' => $res['request_key'],
+                                ':ikey' => "{$idempotencyKey}:cancel_res:u{$unitId}",
+                            ]);
+                            $resId = (int) $this->db->lastInsertId();
+                        }
+                        $this->db->prepare("UPDATE oms_units SET reservation_id = :rid WHERE id = :uid")->execute([':rid' => $resId, ':uid' => $unitId]);
+                    }
+                }
+
+                $this->db->prepare(
+                    "UPDATE oms_units
+                     SET state = 'CANCELLED_PRE_PICK',
+                         label_status = IF(label_status = 'ACTIVE', 'VOID', label_status),
+                         active_label_serial = NULL
+                     WHERE id = :uid"
+                )->execute([':uid' => $unitId]);
+
+                $this->logStateTransition($unitId, $fromState, 'CANCELLED_PRE_PICK', 'SNAPP_EVENT', $cancelRef, $actorId, $actorSource, $note ?? 'Cancelled pre-pick');
+                $this->outboxService->syncSkuPushTargets($unit['ordered_sku'], true, OutboxService::PRIORITY_HIGH);
+
+                return [
+                    'idempotent_replay' => false,
+                    'unit' => $this->getUnit($unitId),
+                    'movement' => null,
+                    'payable' => null,
+                ];
+            }
+
+            if ($fromState === 'PICKED_AND_PACKED') {
+                $this->assertTransition($fromState, 'CANCELLED_POST_PICK_RESTOCKED_W1');
+                $w1Loc = $this->locationService->getByCode(OmsLocationService::CODE_W1);
+                $restockSku = $unit['shipped_sku'] ?: $unit['ordered_sku'];
+
+                // Always restock into W1 (Vianza) even if picked from W2; NEVER touch oms_pezhvak_payables!
+                $movement = $this->ledgerService->move(
+                    $restockSku,
+                    null,
+                    $w1Loc['id'],
+                    1,
+                    'CANCEL_RESTOCK_W1',
+                    "cancel_post_pick:{$idempotencyKey}",
+                    $unitId,
+                    null,
+                    'CANCEL_POST_PICK',
+                    $unit['order_number'] ?? (string) $unitId,
+                    $actorId,
+                    $note ?? 'Post-pick pre-handover cancellation restocked to W1',
+                    $actorSource,
+                    true
+                );
+
+                $this->db->prepare(
+                    "UPDATE oms_units
+                     SET state = 'CANCELLED_POST_PICK_RESTOCKED_W1',
+                         current_location_id = :w1,
+                         condition_status = 'SALABLE',
+                         label_status = IF(label_status = 'ACTIVE', 'VOID', label_status),
+                         active_label_serial = NULL
+                     WHERE id = :uid"
+                )->execute([':w1' => $w1Loc['id'], ':uid' => $unitId]);
+
+                $this->logStateTransition($unitId, $fromState, 'CANCELLED_POST_PICK_RESTOCKED_W1', 'SNAPP_EVENT', $cancelRef, $actorId, $actorSource, $note ?? 'Cancelled post-pick; restocked W1');
+
+                return [
+                    'idempotent_replay' => false,
+                    'unit' => $this->getUnit($unitId),
+                    'movement' => $movement,
+                    'payable' => $this->findPayableByUnitId($unitId),
+                ];
+            }
+
+            if (in_array($fromState, ['WITH_COURIER', 'IN_TRANSIT_TO_SNAPP', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+                return $this->markReturnConfirmed($unitId, $idempotencyKey, $actorId, $note ?? 'Cancelled post-handover; routed to Snapp FBS', $actorSource);
+            }
+
+            throw new InvalidStateTransitionException(
+                "Unit #{$unitId} cannot be cancelled from state {$fromState}.",
+                ['unit_id' => $unitId, 'from_state' => $fromState]
+            );
+        });
+    }
+
+    /**
+     * Hand over unit to courier (Express/FBM/SBS/HEAVY/NEXT_DAY) or Normal hub batch (IN_TRANSIT_TO_SNAPP).
+     */
+    public function handoverUnit(array $params): array
+    {
+        $unitId = (int) ($params['unit_id'] ?? 0);
+        $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ''));
+        $popVerified = !empty($params['pop_verified']);
+        $popTimeout = !empty($params['pop_timeout']);
+        $batchConfirmed = !empty($params['batch_handover_confirmed']);
+        $actorId = isset($params['actor_id']) ? (int) $params['actor_id'] : null;
+        $actorSource = strtoupper(trim((string) ($params['actor_source'] ?? 'PACHIN')));
+        $note = isset($params['note']) ? trim((string) $params['note']) : null;
+
+        if ($unitId <= 0 || $idempotencyKey === '') {
+            throw new OmsValidationException('unit_id and idempotency_key are required.');
+        }
+
+        return OmsDb::transactional($this->db, function () use (
+            $unitId,
+            $idempotencyKey,
+            $popVerified,
+            $popTimeout,
+            $batchConfirmed,
+            $actorId,
+            $actorSource,
+            $note
+        ): array {
+            $unit = $this->lockUnit($unitId);
+            $handoverRef = "HANDOVER:{$idempotencyKey}";
+
+            if ($this->hasStateLogRef($unitId, $handoverRef)) {
+                return ['idempotent_replay' => true, 'unit' => $unit];
+            }
+
+            $vendorId = (int) ($unit['vendor_id'] ?? 1);
+            $vendorLocs = $this->locationService->ensureVendorLocations($vendorId);
+
+            $shippingType = 'EXPRESS';
+            $popEnabled = 0;
+            if ($unit['channel'] === 'SNAPP' && $unit['order_item_id'] !== null) {
+                $oiStmt = $this->db->prepare("SELECT shipping_type, pop_enabled FROM oms_snapp_order_items WHERE id = :id");
+                $oiStmt->execute([':id' => (int) $unit['order_item_id']]);
+                $oi = $oiStmt->fetch(PDO::FETCH_ASSOC);
+                if ($oi) {
+                    $shippingType = (string) $oi['shipping_type'];
+                    $popEnabled = (int) $oi['pop_enabled'];
+                }
+            }
+
+            $fromState = $unit['state'];
+            $movement = null;
+
+            if ($shippingType === 'NORMAL') {
+                if (!$batchConfirmed) {
+                    throw new OmsValidationException('NORMAL orders transition to IN_TRANSIT_TO_SNAPP ONLY on explicit batch handover confirmation.');
+                }
+                $this->assertTransition($fromState, 'IN_TRANSIT_TO_SNAPP');
+                $transitLoc = $vendorLocs['TRANSIT_TO_SNAPP'];
+                $sku = $unit['shipped_sku'] ?: $unit['ordered_sku'];
+
+                $movement = $this->ledgerService->move(
+                    $sku,
+                    null,
+                    $transitLoc['id'],
+                    1,
+                    'NORMAL_HANDOVER',
+                    "handover:{$idempotencyKey}",
+                    $unitId,
+                    null,
+                    'NORMAL_HANDOVER',
+                    $unit['order_number'] ?? (string) $unitId,
+                    $actorId,
+                    $note ?? 'Normal batch handover confirmed',
+                    $actorSource,
+                    false
+                );
+
+                $this->db->prepare(
+                    "UPDATE oms_units
+                     SET state = 'IN_TRANSIT_TO_SNAPP',
+                         current_location_id = :loc,
+                         handed_over_at = NOW()
+                     WHERE id = :uid"
+                )->execute([':loc' => $transitLoc['id'], ':uid' => $unitId]);
+
+                $this->logStateTransition($unitId, $fromState, 'IN_TRANSIT_TO_SNAPP', 'BARCODE_SCAN', $handoverRef, $actorId, $actorSource, $note ?? 'Normal batch handover');
+            } else {
+                if ($shippingType === 'EXPRESS' && $popEnabled === 1) {
+                    if ($popTimeout && !$popVerified) {
+                        $this->assertTransition($fromState, 'HANDOVER_PENDING_VERIFICATION');
+                        $this->db->prepare(
+                            "UPDATE oms_units SET state = 'HANDOVER_PENDING_VERIFICATION' WHERE id = :uid"
+                        )->execute([':uid' => $unitId]);
+                        $this->logStateTransition($unitId, $fromState, 'HANDOVER_PENDING_VERIFICATION', 'BARCODE_SCAN', $handoverRef, $actorId, $actorSource, $note ?? 'verify-pop timed out');
+
+                        return [
+                            'idempotent_replay' => false,
+                            'unit' => $this->getUnit($unitId),
+                            'movement' => null,
+                        ];
+                    }
+                    if (!$popVerified) {
+                        throw new OmsValidationException('EXPRESS handover with pop_enabled=1 requires pop_verified=true (or pop_timeout=true).');
+                    }
+                }
+
+                $this->assertTransition($fromState, 'WITH_COURIER');
+                $returnTransitLoc = $vendorLocs['RETURN_TRANSIT'];
+
+                $this->db->prepare(
+                    "UPDATE oms_units
+                     SET state = 'WITH_COURIER',
+                         current_location_id = :loc,
+                         handed_over_at = NOW()
+                     WHERE id = :uid"
+                )->execute([':loc' => $returnTransitLoc['id'], ':uid' => $unitId]);
+
+                $this->logStateTransition($unitId, $fromState, 'WITH_COURIER', 'BARCODE_SCAN', $handoverRef, $actorId, $actorSource, $note ?? "Handed over to courier ({$shippingType})");
+            }
+
+            return [
+                'idempotent_replay' => false,
+                'unit' => $this->getUnit($unitId),
+                'movement' => $movement,
+            ];
+        });
+    }
+
+    /**
+     * Confirm Normal Consignment unit arrival at Snapp FBS warehouse (IN_TRANSIT_TO_SNAPP -> AT_FBS).
+     */
+    public function confirmFbsArrival(int $unitId, string $idempotencyKey, ?int $actorId = null, string $actorSource = 'SYSTEM'): array
+    {
+        $idempotencyKey = trim($idempotencyKey);
+        if ($unitId <= 0 || $idempotencyKey === '') {
+            throw new OmsValidationException('unit_id and idempotency_key are required.');
+        }
+
+        return OmsDb::transactional($this->db, function () use ($unitId, $idempotencyKey, $actorId, $actorSource): array {
+            $unit = $this->lockUnit($unitId);
+            $ref = "FBS_ARRIVAL:{$idempotencyKey}";
+            if ($this->hasStateLogRef($unitId, $ref)) {
+                return ['idempotent_replay' => true, 'unit' => $unit];
+            }
+
+            $this->assertTransition($unit['state'], 'AT_FBS');
+
+            $vendorId = (int) ($unit['vendor_id'] ?? 1);
+            $vendorLocs = $this->locationService->ensureVendorLocations($vendorId);
+            $transitLoc = $vendorLocs['TRANSIT_TO_SNAPP'];
+            $fbsLoc = $vendorLocs['SNAPP_FBS'];
+            $fromLocId = ((int) $unit['current_location_id'] === $transitLoc['id']) ? $transitLoc['id'] : null;
+
+            $movement = $this->ledgerService->move(
+                $unit['ordered_sku'],
+                $fromLocId,
+                $fbsLoc['id'],
+                1,
+                'FBS_CONFIRMED',
+                "fbs_arrival:{$idempotencyKey}",
+                $unitId,
+                null,
+                'FBS_ARRIVAL',
+                $unit['order_number'] ?? (string) $unitId,
+                $actorId,
+                'Confirmed in Snapp FBS',
+                $actorSource,
+                false
+            );
+
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET state = 'AT_FBS',
+                     current_location_id = :fbs,
+                     fbs_entered_at = COALESCE(fbs_entered_at, NOW())
+                 WHERE id = :uid"
+            )->execute([':fbs' => $fbsLoc['id'], ':uid' => $unitId]);
+
+            $this->logStateTransition($unitId, $unit['state'], 'AT_FBS', 'SNAPSHOT_RECON', $ref, $actorId, $actorSource, 'Unit confirmed AT_FBS');
+
+            return ['idempotent_replay' => false, 'unit' => $this->getUnit($unitId), 'movement' => $movement];
+        });
+    }
+
+    /**
+     * Mark unit as DELIVERED.
+     */
+    public function markDelivered(int $unitId, string $idempotencyKey, ?int $actorId = null, string $actorSource = 'SNAPP_EVENT'): array
+    {
+        return OmsDb::transactional($this->db, function () use ($unitId, $idempotencyKey, $actorId, $actorSource): array {
+            $unit = $this->lockUnit($unitId);
+            $ref = "DELIVERED:{$idempotencyKey}";
+            if ($this->hasStateLogRef($unitId, $ref)) {
+                return ['idempotent_replay' => true, 'unit' => $unit];
+            }
+            $this->assertTransition($unit['state'], 'DELIVERED');
+
+            $this->db->prepare("UPDATE oms_units SET state = 'DELIVERED' WHERE id = :uid")->execute([':uid' => $unitId]);
+            $this->logStateTransition($unitId, $unit['state'], 'DELIVERED', 'SNAPP_EVENT', $ref, $actorId, $actorSource === 'SNAPP_EVENT' ? 'SYSTEM' : $actorSource, 'Order delivered');
+            return ['idempotent_replay' => false, 'unit' => $this->getUnit($unitId)];
+        });
+    }
+
+    /**
+     * Mark unit as RETURN_REQUESTED.
+     */
+    public function markReturnRequested(int $unitId, string $idempotencyKey, ?int $actorId = null, ?string $note = null, string $actorSource = 'SYSTEM'): array
+    {
+        $idempotencyKey = trim($idempotencyKey);
+        if ($unitId <= 0 || $idempotencyKey === '') {
+            throw new OmsValidationException('unit_id and idempotency_key are required.');
+        }
+
+        return OmsDb::transactional($this->db, function () use ($unitId, $idempotencyKey, $actorId, $note, $actorSource): array {
+            $unit = $this->lockUnit($unitId);
+            $ref = "RET_REQ:{$idempotencyKey}";
+            if ($this->hasStateLogRef($unitId, $ref)) {
+                return ['idempotent_replay' => true, 'unit' => $unit];
+            }
+            $this->assertTransition($unit['state'], 'RETURN_REQUESTED');
+
+            $this->db->prepare("UPDATE oms_units SET state = 'RETURN_REQUESTED' WHERE id = :uid")->execute([':uid' => $unitId]);
+            $this->logStateTransition($unitId, $unit['state'], 'RETURN_REQUESTED', 'SNAPP_EVENT', $ref, $actorId, $actorSource, $note ?? 'Return requested');
+            return ['idempotent_replay' => false, 'unit' => $this->getUnit($unitId)];
+        });
+    }
+
+    /**
+     * Handle Snapp RETURN_CONFIRMED event:
+     * - Transitions unit to RETURNED_TO_SNAPP (NEVER adds to W1!)
+     * - Sets requires_urgent_fbs_recall = 1 + enqueues alert if substitution_type !== 'NONE'
+     */
+    public function markReturnConfirmed(
+        int $unitId,
+        string $idempotencyKey,
+        ?int $actorId = null,
+        ?string $note = null,
+        string $actorSource = 'SYSTEM'
+    ): array {
+        $idempotencyKey = trim($idempotencyKey);
+        if ($unitId <= 0 || $idempotencyKey === '') {
+            throw new OmsValidationException('unit_id and idempotency_key are required.');
+        }
+
+        return OmsDb::transactional($this->db, function () use (
+            $unitId,
+            $idempotencyKey,
+            $actorId,
+            $note,
+            $actorSource
+        ): array {
+            $unit = $this->lockUnit($unitId);
+            $ref = "RET_CONF:{$idempotencyKey}";
+            if ($this->hasStateLogRef($unitId, $ref)) {
+                return [
+                    'idempotent_replay' => true,
+                    'unit' => $unit,
+                    'urgent_fbs_recall_alert' => ((int) $unit['requires_urgent_fbs_recall']) === 1,
+                ];
+            }
+
+            $fromState = $unit['state'];
+            $this->assertTransition($fromState, 'RETURNED_TO_SNAPP');
+
+            $vendorId = (int) ($unit['vendor_id'] ?? 1);
+            $vendorLocs = $this->locationService->ensureVendorLocations($vendorId);
+            $transitLoc = $vendorLocs['TRANSIT_TO_SNAPP'];
+            $fbsLoc = $vendorLocs['SNAPP_FBS'];
+
+            // Move unit into SNAPP_FBS (on ordered_sku, since Snapp indexes FBS under ordered VPI/SKU).
+            $fromLocId = ((int) $unit['current_location_id'] === $transitLoc['id']) ? $transitLoc['id'] : null;
+            $movement = null;
+            if ((int) $unit['current_location_id'] !== $fbsLoc['id']) {
+                $movement = $this->ledgerService->move(
+                    $unit['ordered_sku'],
+                    $fromLocId,
+                    $fbsLoc['id'],
+                    1,
+                    'FBS_CONFIRMED',
+                    "ret_conf:{$idempotencyKey}",
+                    $unitId,
+                    null,
+                    'RETURN_CONFIRMED',
+                    $unit['order_number'] ?? (string) $unitId,
+                    $actorId,
+                    $note ?? 'Return confirmed by Snapp; held in SNAPP_FBS (never restocked to W1 before physical scan)',
+                    $actorSource,
+                    false
+                );
+            }
+
+            $isSubstituted = ($unit['substitution_type'] !== 'NONE');
+            $urgentRecall = $isSubstituted ? 1 : (int) $unit['requires_urgent_fbs_recall'];
+
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET state = 'RETURNED_TO_SNAPP',
+                     current_location_id = :fbs,
+                     fbs_entered_at = COALESCE(fbs_entered_at, NOW()),
+                     requires_urgent_fbs_recall = :urgent
+                 WHERE id = :uid"
+            )->execute([
+                ':fbs' => $fbsLoc['id'],
+                ':urgent' => $urgentRecall,
+                ':uid' => $unitId,
+            ]);
+
+            $this->logStateTransition(
+                $unitId,
+                $fromState,
+                'RETURNED_TO_SNAPP',
+                'SNAPP_EVENT',
+                $ref,
+                $actorId,
+                $actorSource,
+                $isSubstituted
+                    ? "URGENT_FBS_RECALL: substituted unit ({$unit['ordered_sku']} -> {$unit['shipped_sku']}) returned to Snapp"
+                    : ($note ?? 'Return confirmed by Snapp')
+            );
+
+            if ($isSubstituted) {
+                $this->outboxService->enqueue(
+                    'SNAPP',
+                    'URGENT_FBS_RECALL_ALERT',
+                    "unit:{$unitId}",
+                    [
+                        'unit_id' => $unitId,
+                        'vendor_id' => $vendorId,
+                        'order_number' => $unit['order_number'],
+                        'ordered_sku' => $unit['ordered_sku'],
+                        'shipped_sku' => $unit['shipped_sku'],
+                        'substitution_type' => $unit['substitution_type'],
+                        'message' => 'CRITICAL: Substituted unit confirmed returned to Snapp FBS. Trigger immediate recall to prevent wrong-size resale!',
+                    ],
+                    "urgent_recall:{$unitId}:{$idempotencyKey}"
+                );
+            }
+
+            return [
+                'idempotent_replay' => false,
+                'unit' => $this->getUnit($unitId),
+                'movement' => $movement,
+                'urgent_fbs_recall_alert' => $isSubstituted,
+            ];
+        });
+    }
+
+    /**
+     * Physical shop return scan with condition routing, self-healing unrecorded substitution reconciliation,
+     * and manager-gated agreed Pezhvak return reversal.
+     */
+    public function receivePhysicalReturn(array $params): array
+    {
+        $unitId = (int) ($params['unit_id'] ?? 0);
+        $actualScannedSku = trim((string) ($params['actual_scanned_sku'] ?? ''));
+        $condition = strtoupper(trim((string) ($params['condition'] ?? 'SALABLE')));
+        $agreedPezhvakReturn = !empty($params['agreed_pezhvak_return']);
+        $refundPezhvakFee = !empty($params['refund_pezhvak_fee']);
+        $isManager = !empty($params['is_manager']);
+        $actorId = isset($params['actor_id']) ? (int) $params['actor_id'] : null;
+        $actorSource = strtoupper(trim((string) ($params['actor_source'] ?? 'PACHIN')));
+        $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ''));
+        $note = isset($params['note']) ? trim((string) $params['note']) : null;
+
+        if ($unitId <= 0 || $actualScannedSku === '' || $idempotencyKey === '') {
+            throw new OmsValidationException('unit_id, actual_scanned_sku, and idempotency_key are required.');
+        }
+        if (!in_array($condition, ['SALABLE', 'DAMAGED', 'QUARANTINE'], true)) {
+            throw new OmsValidationException("Invalid return condition: {$condition}");
+        }
+        if ($agreedPezhvakReturn && !$isManager) {
+            throw new UnauthorizedManagerActionException('agreed_pezhvak_return requires manager authorization.');
+        }
+        if ($agreedPezhvakReturn && $condition !== 'SALABLE') {
+            throw new OmsValidationException('agreed_pezhvak_return is only valid for SALABLE returns.');
+        }
+
+        return OmsDb::transactional($this->db, function () use (
+            $unitId,
+            $actualScannedSku,
+            $condition,
+            $agreedPezhvakReturn,
+            $refundPezhvakFee,
+            $actorId,
+            $actorSource,
+            $idempotencyKey,
+            $note
+        ): array {
+            $unit = $this->lockUnit($unitId);
+            $ref = "PHYS_RET:{$idempotencyKey}";
+
+            if ($this->hasStateLogRef($unitId, $ref)) {
+                return [
+                    'idempotent_replay' => true,
+                    'unit' => $unit,
+                    'payable' => $this->findPayableByUnitId($unitId),
+                ];
+            }
+
+            if ($condition === 'DAMAGED') {
+                $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W1_DAMAGED);
+                $targetState = 'RECEIVED_DAMAGED';
+                $restockReason = 'RETURN_RECEIVED_DAMAGED';
+            } elseif ($condition === 'QUARANTINE') {
+                $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W1_QC);
+                $targetState = 'RECEIVED_QC';
+                $restockReason = 'RETURN_RECEIVED_QC';
+            } else {
+                if ($agreedPezhvakReturn) {
+                    $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W2);
+                    $restockReason = 'PEZH_AGREED_RETURN';
+                } else {
+                    $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W1);
+                    $restockReason = 'RETURN_RECEIVED_W1';
+                }
+                $targetState = 'RECEIVED_OK_W1';
+            }
+
+            $fromState = $unit['state'];
+            $this->assertTransition($fromState, $targetState);
+
+            $orderedSku = (string) $unit['ordered_sku'];
+            $skusToLock = array_values(array_unique([$orderedSku, $actualScannedSku]));
+            $locsToLock = [$destLoc['id'], (int) $unit['current_location_id']];
+            OmsDb::lockSkusAndBalances($this->db, $skusToLock, $locsToLock);
+
+            // Check whether current_location_id is a balance-tracked FBS/transit/unexplained virtual pool
+            $currLoc = $this->locationService->getById((int) $unit['current_location_id']);
+            $hasVirtualPoolBalance = in_array($currLoc['location_type'], ['SNAPP_FBS', 'TRANSIT_OUT', 'UNEXPLAINED'], true);
+            $virtualFromLocId = $hasVirtualPoolBalance ? $currLoc['id'] : null;
+
+            $isSelfHealing = ($unit['substitution_type'] === 'NONE' && $actualScannedSku !== $orderedSku);
+            $isKnownSubstituted = ($unit['substitution_type'] !== 'NONE' && $actualScannedSku === $unit['shipped_sku'] && $actualScannedSku !== $orderedSku);
+
+            if ($unit['substitution_type'] !== 'NONE' && $actualScannedSku !== ($unit['shipped_sku'] ?: $orderedSku)) {
+                throw new ReturnSkuMismatchException(
+                    "Returned SKU {$actualScannedSku} does not match recorded shipped SKU " . ($unit['shipped_sku'] ?: $orderedSku) . ".",
+                    ['unit_id' => $unitId, 'expected' => $unit['shipped_sku'] ?: $orderedSku, 'scanned' => $actualScannedSku]
+                );
+            }
+
+            $reconcileMovement = null;
+            if ($isSelfHealing || $isKnownSubstituted) {
+                // Close virtual FBS/return liability on ordered_sku and restock actualScannedSku into destination.
+                if ($virtualFromLocId !== null) {
+                    $reconcileMovement = $this->ledgerService->move(
+                        $orderedSku,
+                        $virtualFromLocId,
+                        null,
+                        1,
+                        'SUBSTITUTION_RECONCILE',
+                        "ret_reconcile:{$idempotencyKey}",
+                        $unitId,
+                        null,
+                        'RETURN_RECONCILE',
+                        $unit['order_number'] ?? (string) $unitId,
+                        $actorId,
+                        "Closed return/FBS liability on ordered SKU {$orderedSku}; physically scanned {$actualScannedSku}",
+                        $actorSource,
+                        false
+                    );
+                } else {
+                    $reconcileMovement = $this->ledgerService->move(
+                        $orderedSku,
+                        null,
+                        $currLoc['id'],
+                        1,
+                        'SUBSTITUTION_RECONCILE',
+                        "ret_reconcile_audit:{$idempotencyKey}",
+                        $unitId,
+                        null,
+                        'RETURN_RECONCILE',
+                        $unit['order_number'] ?? (string) $unitId,
+                        $actorId,
+                        "Recorded unrecorded substitution audit ({$orderedSku} -> {$actualScannedSku})",
+                        $actorSource,
+                        false
+                    );
+                }
+
+                $restockMovement = $this->ledgerService->move(
+                    $actualScannedSku,
+                    null,
+                    $destLoc['id'],
+                    1,
+                    $restockReason,
+                    "ret_restock:{$idempotencyKey}",
+                    $unitId,
+                    null,
+                    'PHYSICAL_RETURN',
+                    $unit['order_number'] ?? (string) $unitId,
+                    $actorId,
+                    $note ?? "Physical return restock of {$actualScannedSku} to {$destLoc['code']}",
+                    $actorSource,
+                    false
+                );
+            } else {
+                $restockMovement = $this->ledgerService->move(
+                    $actualScannedSku,
+                    $virtualFromLocId,
+                    $destLoc['id'],
+                    1,
+                    $restockReason,
+                    "ret_restock:{$idempotencyKey}",
+                    $unitId,
+                    null,
+                    'PHYSICAL_RETURN',
+                    $unit['order_number'] ?? (string) $unitId,
+                    $actorId,
+                    $note ?? "Physical return restock of {$actualScannedSku} to {$destLoc['code']}",
+                    $actorSource,
+                    false
+                );
+            }
+
+            $newSubType = $isSelfHealing ? 'POST_RETURN_FIXED' : $unit['substitution_type'];
+            $newShippedSku = $isSelfHealing ? $actualScannedSku : ($unit['shipped_sku'] ?: $actualScannedSku);
+
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET state = :state,
+                     current_location_id = :dest_loc,
+                     condition_status = :cond,
+                     substitution_type = :sub_type,
+                     shipped_sku = :shipped_sku,
+                     requires_urgent_fbs_recall = 0
+                 WHERE id = :uid"
+            )->execute([
+                ':state' => $targetState,
+                ':dest_loc' => $destLoc['id'],
+                ':cond' => $condition,
+                ':sub_type' => $newSubType,
+                ':shipped_sku' => $newShippedSku,
+                ':uid' => $unitId,
+            ]);
+
+            if ($agreedPezhvakReturn) {
+                $this->db->prepare(
+                    "UPDATE oms_pezhvak_payables
+                     SET status = 'REVERSED_BY_AGREEMENT',
+                         return_fee_refunded = :fee_refunded
+                     WHERE unit_id = :uid AND status = 'OPEN'"
+                )->execute([
+                    ':fee_refunded' => $refundPezhvakFee ? 1 : 0,
+                    ':uid' => $unitId,
+                ]);
+            }
+
+            $this->logStateTransition(
+                $unitId,
+                $fromState,
+                $targetState,
+                'BARCODE_SCAN',
+                $ref,
+                $actorId,
+                $actorSource,
+                $isSelfHealing
+                    ? "Self-healed unrecorded substitution: ordered {$orderedSku}, scanned {$actualScannedSku} -> {$destLoc['code']} (POST_RETURN_FIXED)"
+                    : ($note ?? "Physical return received into {$destLoc['code']} ({$condition})")
+            );
+
+            foreach ($skusToLock as $s) {
+                $this->outboxService->syncSkuPushTargets($s, true, OutboxService::PRIORITY_HIGH);
+            }
+
+            return [
+                'idempotent_replay' => false,
+                'self_healed' => $isSelfHealing,
+                'unit' => $this->getUnit($unitId),
+                'restock_movement' => $restockMovement,
+                'reconcile_movement' => $reconcileMovement,
+                'payable' => $this->findPayableByUnitId($unitId),
+            ];
+        });
+    }
+
+    /**
+     * Handle SnappShop order with item_origin = 'WAREHOUSE' (FBS Sale):
+     * - NEVER deducts from W1, W3, or W2!
+     * - Matches oldest AT_FBS (or RETURNED_TO_SNAPP fallback) unit via FIFO and transitions FBS_SOLD -> DELIVERED.
+     */
+    public function processFbsWarehouseSale(
+        int $vendorId,
+        string $orderedSku,
+        string $orderNumber,
+        string $idempotencyKey,
+        bool $autoDeliver = true,
+        ?int $actorId = null,
+        string $actorSource = 'SYSTEM'
+    ): array {
+        $orderedSku = trim($orderedSku);
+        $orderNumber = trim($orderNumber);
+        $idempotencyKey = trim($idempotencyKey);
+
+        if ($vendorId <= 0 || $orderedSku === '' || $orderNumber === '' || $idempotencyKey === '') {
+            throw new OmsValidationException('vendor_id, ordered_sku, order_number, and idempotency_key are required.');
+        }
+
+        $fbsMoveKey = "fbs_sale:{$idempotencyKey}";
+
+        return OmsDb::transactional($this->db, function () use (
+            $vendorId,
+            $orderedSku,
+            $orderNumber,
+            $idempotencyKey,
+            $fbsMoveKey,
+            $autoDeliver,
+            $actorId,
+            $actorSource
+        ): array {
+            $existingMov = $this->ledgerService->findByIdempotencyKey($fbsMoveKey, true);
+            if ($existingMov !== null) {
+                return [
+                    'idempotent_replay' => true,
+                    'unit' => $existingMov['unit_id'] ? $this->getUnit($existingMov['unit_id']) : null,
+                    'movement' => $existingMov,
+                ];
+            }
+
+            $vendorLocs = $this->locationService->ensureVendorLocations($vendorId);
+            $fbsLoc = $vendorLocs['SNAPP_FBS'];
+
+            // FIFO lock of oldest AT_FBS unit (falling back to RETURNED_TO_SNAPP)
+            $uStmt = $this->db->prepare(
+                "SELECT * FROM oms_units
+                 WHERE vendor_id = :vid
+                   AND ordered_sku = :sku
+                   AND state IN ('AT_FBS', 'RETURNED_TO_SNAPP')
+                 ORDER BY FIELD(state, 'AT_FBS', 'RETURNED_TO_SNAPP') ASC,
+                          COALESCE(fbs_entered_at, created_at) ASC,
+                          id ASC
+                 LIMIT 1
+                 FOR UPDATE"
+            );
+            $uStmt->execute([':vid' => $vendorId, ':sku' => $orderedSku]);
+            $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$unit) {
+                throw new OmsNotFoundException(
+                    "No AT_FBS or RETURNED_TO_SNAPP unit available for FIFO FBS sale (vendor={$vendorId}, sku={$orderedSku}).",
+                    ['vendor_id' => $vendorId, 'ordered_sku' => $orderedSku]
+                );
+            }
+
+            $unitId = (int) $unit['id'];
+            $fromState = (string) $unit['state'];
+            $this->assertTransition($fromState, 'FBS_SOLD');
+
+            $movement = $this->ledgerService->move(
+                $orderedSku,
+                $fbsLoc['id'],
+                null,
+                1,
+                'FBS_SOLD',
+                $fbsMoveKey,
+                $unitId,
+                null,
+                'FBS_SALE',
+                $orderNumber,
+                $actorId,
+                "FBS warehouse sale for order {$orderNumber} (never deducts W1/W3/W2)",
+                $actorSource,
+                false
+            );
+
+            $finalState = $autoDeliver ? 'DELIVERED' : 'FBS_SOLD';
+            $this->db->prepare("UPDATE oms_units SET state = 'FBS_SOLD' WHERE id = :uid")->execute([':uid' => $unitId]);
+            $this->logStateTransition($unitId, $fromState, 'FBS_SOLD', 'SNAPP_EVENT', "FBS_SOLD:{$idempotencyKey}", $actorId, $actorSource, "Matched FIFO for FBS order {$orderNumber}");
+
+            if ($autoDeliver) {
+                $this->assertTransition('FBS_SOLD', 'DELIVERED');
+                $this->db->prepare("UPDATE oms_units SET state = 'DELIVERED' WHERE id = :uid")->execute([':uid' => $unitId]);
+                $this->logStateTransition($unitId, 'FBS_SOLD', 'DELIVERED', 'SNAPP_EVENT', "FBS_DELIV:{$idempotencyKey}", $actorId, $actorSource, "FBS order {$orderNumber} delivered");
+            }
+
+            return [
+                'idempotent_replay' => false,
+                'unit' => $this->getUnit($unitId),
+                'movement' => $movement,
+            ];
+        });
+    }
+
+    /**
+     * Consume $qty units from Snapp FBS via FIFO (AT_FBS -> RETURNED_TO_SNAPP) for
+     * item_origin = 'WAREHOUSE' orders. Never touches W1, W3, or W2.
+     */
+    public function consumeFbsOrderFifo(
+        int $vendorId,
+        string $orderedSku,
+        string $orderNumber,
+        int $qty,
+        string $idempotencyKey,
+        bool $autoDeliver = true,
+        ?int $actorId = null,
+        string $actorSource = 'SYSTEM'
+    ): array {
+        if ($qty <= 0) {
+            throw new OmsValidationException('qty must be greater than 0 for FBS FIFO consumption.');
+        }
+
+        return OmsDb::transactional($this->db, function () use (
+            $vendorId,
+            $orderedSku,
+            $orderNumber,
+            $qty,
+            $idempotencyKey,
+            $autoDeliver,
+            $actorId,
+            $actorSource
+        ): array {
+            $units = [];
+            $movements = [];
+            $allReplays = true;
+
+            for ($i = 0; $i < $qty; $i++) {
+                $res = $this->processFbsWarehouseSale(
+                    $vendorId,
+                    $orderedSku,
+                    $orderNumber,
+                    "{$idempotencyKey}:u{$i}",
+                    $autoDeliver,
+                    $actorId,
+                    $actorSource
+                );
+                if (empty($res['idempotent_replay'])) {
+                    $allReplays = false;
+                }
+                if (!empty($res['unit'])) {
+                    $units[] = $res['unit'];
+                }
+                if (!empty($res['movement'])) {
+                    $movements[] = $res['movement'];
+                }
+            }
+
+            return [
+                'idempotent_replay' => $allReplays,
+                'qty' => $qty,
+                'units' => $units,
+                'movements' => $movements,
+            ];
+        });
+    }
+
+    public function getUnit(int $unitId): array
+    {
+        $stmt = $this->db->prepare("SELECT * FROM oms_units WHERE id = :id LIMIT 1");
+        $stmt->execute([':id' => $unitId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            throw new OmsNotFoundException("OMS unit not found: {$unitId}");
+        }
+        $row['id'] = (int) $row['id'];
+        $row['vendor_id'] = $row['vendor_id'] !== null ? (int) $row['vendor_id'] : null;
+        $row['order_item_id'] = $row['order_item_id'] !== null ? (int) $row['order_item_id'] : null;
+        $row['reservation_id'] = $row['reservation_id'] !== null ? (int) $row['reservation_id'] : null;
+        $row['source_location_id'] = $row['source_location_id'] !== null ? (int) $row['source_location_id'] : null;
+        $row['current_location_id'] = (int) $row['current_location_id'];
+        $row['requires_urgent_fbs_recall'] = (int) $row['requires_urgent_fbs_recall'];
+        return $row;
+    }
+
+    public function findPayableByUnitId(int $unitId): ?array
+    {
+        $stmt = $this->db->prepare("SELECT * FROM oms_pezhvak_payables WHERE unit_id = :uid LIMIT 1");
+        $stmt->execute([':uid' => $unitId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    private function lockUnit(int $unitId): array
+    {
+        $stmt = $this->db->prepare("SELECT * FROM oms_units WHERE id = :id FOR UPDATE");
+        $stmt->execute([':id' => $unitId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            throw new OmsNotFoundException("OMS unit not found: {$unitId}");
+        }
+        return $row;
+    }
+
+    private function assertTransition(string $fromState, string $toState): void
+    {
+        $allowed = self::ALLOWED_TRANSITIONS[$fromState] ?? [];
+        if (!in_array($toState, $allowed, true)) {
+            throw new InvalidStateTransitionException(
+                "Invalid state transition: {$fromState} -> {$toState}.",
+                ['from_state' => $fromState, 'to_state' => $toState, 'allowed' => $allowed]
+            );
+        }
+    }
+
+    private function createPezhvakPayable(
+        ?int $vendorId,
+        int $unitId,
+        string $sku,
+        float $baseCost,
+        string $pricingBasis
+    ): array {
+        if (!in_array($pricingBasis, ['CONTRACT_BASE', 'EXIT_PRICE_PRE_DISCOUNT', 'EXIT_PRICE_POST_DISCOUNT'], true)) {
+            $pricingBasis = 'CONTRACT_BASE';
+        }
+
+        $feeRate = self::DEFAULT_PEZH_FEE_RATE;
+        if ($vendorId !== null) {
+            $vStmt = $this->db->prepare("SELECT store_commission_percent FROM oms_vendors WHERE id = :vid LIMIT 1");
+            $vStmt->execute([':vid' => $vendorId]);
+            $pct = $vStmt->fetchColumn();
+            if ($pct !== false && (float) $pct >= 0) {
+                $feeRate = round(((float) $pct) / 100, 4);
+            }
+        }
+
+        $baseRounded = round($baseCost, 0);
+        $feeAmount = round($baseRounded * $feeRate, 0);
+        $totalPayable = $baseRounded + $feeAmount;
+
+        $stmt = $this->db->prepare(
+            "INSERT INTO oms_pezhvak_payables
+                (vendor_id, unit_id, sku, base_cost, fee_rate, fee_amount, total_payable, pricing_basis, status)
+             VALUES
+                (:vendor_id, :unit_id, :sku, :base_cost, :fee_rate, :fee_amount, :total_payable, :pricing_basis, 'OPEN')"
+        );
+        $stmt->execute([
+            ':vendor_id' => $vendorId,
+            ':unit_id' => $unitId,
+            ':sku' => $sku,
+            ':base_cost' => (string) $baseRounded,
+            ':fee_rate' => number_format($feeRate, 4, '.', ''),
+            ':fee_amount' => (string) $feeAmount,
+            ':total_payable' => (string) $totalPayable,
+            ':pricing_basis' => $pricingBasis,
+        ]);
+
+        return $this->findPayableByUnitId($unitId);
+    }
+
+    private function applyLabelInternal(
+        int $unitId,
+        string $newLabelSerial,
+        ?int $actorId,
+        string $actorSource,
+        ?string $refKey
+    ): ?string {
+        $unit = $this->lockUnit($unitId);
+        $voidedLabel = null;
+
+        if ($unit['label_status'] === 'ACTIVE' && $unit['label_serial'] === $newLabelSerial) {
+            return null;
+        }
+
+        if ($unit['label_status'] === 'ACTIVE' && $unit['label_serial'] !== null) {
+            $voidedLabel = (string) $unit['label_serial'];
+            $this->db->prepare(
+                "UPDATE oms_units SET label_status = 'VOID', active_label_serial = NULL WHERE id = :uid"
+            )->execute([':uid' => $unitId]);
+
+            $this->logStateTransition(
+                $unitId,
+                $unit['state'],
+                $unit['state'],
+                'BARCODE_SCAN',
+                $refKey,
+                $actorId,
+                $actorSource,
+                "LABEL_VOID:{$voidedLabel}"
+            );
+        }
+
+        try {
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET label_serial = :lbl,
+                     label_status = 'ACTIVE',
+                     active_label_serial = :active_lbl
+                 WHERE id = :uid"
+            )->execute([
+                ':lbl' => $newLabelSerial,
+                ':active_lbl' => $newLabelSerial,
+                ':uid' => $unitId,
+            ]);
+        } catch (PDOException $e) {
+            if (OmsDb::isDuplicateKeyException($e)) {
+                throw new DuplicateLabelException(
+                    "Active label serial '{$newLabelSerial}' is already assigned to another unit.",
+                    ['label_serial' => $newLabelSerial]
+                );
+            }
+            throw $e;
+        }
+
+        $this->logStateTransition(
+            $unitId,
+            $unit['state'],
+            $unit['state'],
+            'BARCODE_SCAN',
+            $refKey,
+            $actorId,
+            $actorSource,
+            "LABEL_ACTIVE:{$newLabelSerial}"
+        );
+
+        return $voidedLabel;
+    }
+
+    private function logStateTransition(
+        int $unitId,
+        ?string $fromState,
+        string $toState,
+        string $triggerSource,
+        ?string $refId,
+        ?int $actorId,
+        string $actorSource,
+        ?string $note
+    ): void {
+        $stmt = $this->db->prepare(
+            "INSERT INTO oms_unit_state_logs
+                (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_source, note)
+             VALUES
+                (:uid, :from_st, :to_st, :trig, :ref, :actor, :asrc, :note)"
+        );
+        $stmt->execute([
+            ':uid' => $unitId,
+            ':from_st' => $fromState,
+            ':to_st' => $toState,
+            ':trig' => $triggerSource,
+            ':ref' => $refId,
+            ':actor' => $actorId,
+            ':asrc' => in_array($actorSource, ['PACHIN', 'WP', 'SYSTEM'], true) ? $actorSource : 'PACHIN',
+            ':note' => $note !== null ? mb_substr($note, 0, 255, 'UTF-8') : null,
+        ]);
+    }
+
+    private function hasStateLogRef(int $unitId, string $refId): bool
+    {
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM oms_unit_state_logs WHERE unit_id = :uid AND ref_id = :ref LIMIT 1 FOR UPDATE"
+        );
+        $stmt->execute([':uid' => $unitId, ':ref' => $refId]);
+        return (bool) $stmt->fetchColumn();
+    }
+}
