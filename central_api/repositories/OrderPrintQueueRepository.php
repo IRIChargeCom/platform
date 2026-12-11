@@ -391,14 +391,14 @@ class OrderPrintQueueRepository {
             'show_panel_label'           => !empty($input['show_panel_label']),
             'panel_position'             => $panelPosition,
             'panel_style'                => $panelStyle,
-            'panel_font_size_pt'         => max(5.5, min(14.0, round((float)($input['panel_font_size_pt'] ?? $defaults['panel_font_size_pt']), 1))),
-            'panel_height_px'            => max(16, min(70, (int)($input['panel_height_px'] ?? $defaults['panel_height_px']))),
+            'panel_font_size_pt'         => max(5.5, min(16.0, round((float)($input['panel_font_size_pt'] ?? $defaults['panel_font_size_pt']), 1))),
+            'panel_height_px'            => max(16, min(120, (int)($input['panel_height_px'] ?? $defaults['panel_height_px']))),
             'font_size_pt'               => max(5.5, min(12.0, round((float)($input['font_size_pt'] ?? $defaults['font_size_pt']), 1))),
-            'title_height_px'            => max(18, min(90, (int)($input['title_height_px'] ?? $defaults['title_height_px']))),
-            'barcode_height_px'          => max(24, min(140, (int)($input['barcode_height_px'] ?? $defaults['barcode_height_px']))),
+            'title_height_px'            => max(18, min(160, (int)($input['title_height_px'] ?? $defaults['title_height_px']))),
+            'barcode_height_px'          => max(24, min(200, (int)($input['barcode_height_px'] ?? $defaults['barcode_height_px']))),
             'barcode_module_px'          => max(0, min(3, (int)($input['barcode_module_px'] ?? $defaults['barcode_module_px']))),
-            'meta_height_px'             => max(14, min(50, (int)($input['meta_height_px'] ?? $defaults['meta_height_px']))),
-            'section_gap_px'             => max(0, min(20, (int)($input['section_gap_px'] ?? $defaults['section_gap_px']))),
+            'meta_height_px'             => max(14, min(100, (int)($input['meta_height_px'] ?? $defaults['meta_height_px']))),
+            'section_gap_px'             => max(0, min(24, (int)($input['section_gap_px'] ?? $defaults['section_gap_px']))),
         ];
 
         $sql = "INSERT INTO system_settings (setting_key, setting_value, description)

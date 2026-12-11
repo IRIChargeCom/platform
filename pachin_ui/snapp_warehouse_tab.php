@@ -270,11 +270,11 @@
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label fw-bold small mb-1">فونت فروشگاه (pt):</label>
-                                    <input type="number" step="0.5" min="5.5" max="14" id="lbl-set-panel-font" class="form-control form-control-sm" value="8.5" oninput="renderWarehouseSettingsPreview()">
+                                    <input type="number" step="0.5" min="5.5" max="16" id="lbl-set-panel-font" class="form-control form-control-sm" value="8.5" oninput="renderWarehouseSettingsPreview()">
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label fw-bold small mb-1">ارتفاع بخش فروشگاه (px):</label>
-                                    <input type="number" step="2" min="16" max="70" id="lbl-set-panel-height" class="form-control form-control-sm" value="28" oninput="renderWarehouseSettingsPreview()">
+                                    <input type="number" step="2" min="16" max="120" id="lbl-set-panel-height" class="form-control form-control-sm" value="28" oninput="renderWarehouseSettingsPreview()">
                                 </div>
 
                                 <div class="col-md-3">
@@ -283,11 +283,11 @@
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label fw-bold small mb-1">ارتفاع بخش کالا (px):</label>
-                                    <input type="number" step="2" min="18" max="90" id="lbl-set-title-height" class="form-control form-control-sm" value="38" oninput="renderWarehouseSettingsPreview()">
+                                    <input type="number" step="2" min="18" max="160" id="lbl-set-title-height" class="form-control form-control-sm" value="38" oninput="renderWarehouseSettingsPreview()">
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label fw-bold small mb-1">ارتفاع بارکد (px):</label>
-                                    <input type="number" step="2" min="24" max="140" id="lbl-set-barcode-height" class="form-control form-control-sm" value="54" oninput="renderWarehouseSettingsPreview()">
+                                    <input type="number" step="2" min="24" max="200" id="lbl-set-barcode-height" class="form-control form-control-sm" value="54" oninput="renderWarehouseSettingsPreview()">
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label fw-bold small mb-1">ضخامت خط بارکد:</label>
@@ -301,11 +301,11 @@
 
                                 <div class="col-md-3">
                                     <label class="form-label fw-bold small mb-1">ارتفاع بخش SKU (px):</label>
-                                    <input type="number" step="2" min="14" max="50" id="lbl-set-meta-height" class="form-control form-control-sm" value="22" oninput="renderWarehouseSettingsPreview()">
+                                    <input type="number" step="2" min="14" max="100" id="lbl-set-meta-height" class="form-control form-control-sm" value="22" oninput="renderWarehouseSettingsPreview()">
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label fw-bold small mb-1">فاصله بین بخش‌ها (px):</label>
-                                    <input type="number" step="1" min="0" max="20" id="lbl-set-section-gap" class="form-control form-control-sm" value="4" oninput="renderWarehouseSettingsPreview()">
+                                    <input type="number" step="1" min="0" max="24" id="lbl-set-section-gap" class="form-control form-control-sm" value="4" oninput="renderWarehouseSettingsPreview()">
                                 </div>
                                 <div class="col-md-6 d-flex align-items-end">
                                     <div class="d-flex flex-wrap gap-3 pb-1">

@@ -566,8 +566,8 @@ namespace pachin_agent.Services
             string panelName = !string.IsNullOrWhiteSpace(item.PanelLabel) ? item.PanelLabel!.Trim() : string.Empty;
 
             float fontPt = Math.Max(5.5f, Math.Min(12f, s.FontSizePt));
-            float panelPt = Math.Max(5.5f, Math.Min(14f, s.PanelFontSizePt > 0 ? s.PanelFontSizePt : 8.5f));
-            int gapPx = Math.Max(0, Math.Min(20, s.SectionGapPx));
+            float panelPt = Math.Max(5.5f, Math.Min(16f, s.PanelFontSizePt > 0 ? s.PanelFontSizePt : 8.5f));
+            int gapPx = Math.Max(0, Math.Min(24, s.SectionGapPx));
 
             using var fontTitle = new Font("Tahoma", fontPt, FontStyle.Bold);
             using var fontPanel = new Font("Tahoma", panelPt, FontStyle.Bold);
@@ -585,7 +585,7 @@ namespace pachin_agent.Services
             };
             using var sfRtlCenter = new StringFormat
             {
-                FormatFlags = StringFormatFlags.DirectionRightToLeft,
+                FormatFlags = StringFormatFlags.DirectionRightToLeft | StringFormatFlags.LineLimit,
                 Alignment = StringAlignment.Center,
                 LineAlignment = StringAlignment.Near,
                 Trimming = StringTrimming.EllipsisCharacter
@@ -598,51 +598,61 @@ namespace pachin_agent.Services
             bool showPanel = s.ShowPanelLabel && !string.IsNullOrEmpty(panelName);
             bool panelOnTop = !string.Equals(s.PanelPosition, "bottom", StringComparison.OrdinalIgnoreCase);
 
-            // ۱. نام فروشگاه در بالا (در صورت انتخاب جایگاه بالا)
+            float panelTextH = fontPanel.GetHeight(g) + 6f;
+            float skuTextH = fontMeta.GetHeight(g) + 4f;
+            float codeTextH = fontCode.GetHeight(g) + 2f;
+            const float minBarcodeH = 24f;
+
+            // ۱. نام فروشگاه در بالا (حداقل به اندازه ارتفاع واقعی فونت تا بریده نشود)
             if (showPanel && panelOnTop)
             {
-                float pH = Math.Max(16, Math.Min(70, s.PanelHeightPx > 0 ? s.PanelHeightPx : 28));
+                float reqPanelH = s.PanelHeightPx > 0 ? s.PanelHeightPx : panelTextH;
+                float pH = Math.Max(panelTextH, Math.Min(120f, reqPanelH));
                 DrawPanelBadge(g, new RectangleF(innerX, curY, innerW, pH), panelName, s.PanelStyle, fontPanel, brushBlack, brushWhite, penOutline, sfCenter);
                 curY += pH + gapPx;
             }
 
-            // ۲. نام محصول (حداکثر ارتفاع قابل تنظیم)
+            // ۲. محاسبه ارتفاع بخش‌های پایین قبل از نام کالا و بارکد تا همپوشانی رخ ندهد
+            bool showSku = s.ShowSku && !string.IsNullOrWhiteSpace(item.Sku);
+            bool showBottomPanel = showPanel && !panelOnTop;
+            float minMetaH = Math.Max(showBottomPanel ? panelTextH : 0f, showSku ? skuTextH : 0f);
+            float metaH = (showSku || showBottomPanel)
+                ? Math.Max(minMetaH, Math.Min(100f, s.MetaHeightPx > 0 ? s.MetaHeightPx : minMetaH))
+                : 0f;
+            float bottomReserved = codeTextH + (metaH > 0 ? metaH + Math.Max(1f, gapPx / 2f) : 0f) + 4f;
+
+            // ۳. نام محصول (متناسب با تعداد خط واقعی یا ارتفاع تنظیمی، بدون رفتن زیر بارکد)
             if (s.ShowProductName && !string.IsNullOrWhiteSpace(productName))
             {
-                float maxTitleH = Math.Max(18, Math.Min(90, s.TitleHeightPx > 0 ? s.TitleHeightPx : 38));
-                var measured = g.MeasureString(productName, fontTitle, (int)innerW, sfRtlCenter);
-                float titleH = Math.Min(maxTitleH, Math.Max(fontTitle.GetHeight(g), measured.Height + 2));
+                var measured = g.MeasureString(productName, fontTitle, new SizeF(innerW, 500f), sfRtlCenter);
+                float minOneLineH = fontTitle.GetHeight(g) + 2f;
+                float desiredTitleH = Math.Max(minOneLineH, Math.Max(s.TitleHeightPx, measured.Height + 4f));
+                float maxAllowedTitleH = Math.Max(minOneLineH, (box.Bottom - curY) - bottomReserved - minBarcodeH - gapPx);
+                float titleH = Math.Min(desiredTitleH, maxAllowedTitleH);
                 g.DrawString(productName, fontTitle, brushBlack, new RectangleF(innerX, curY, innerW, titleH), sfRtlCenter);
                 curY += titleH + gapPx;
             }
 
-            // ۳. محاسبه ارتفاع بخش‌های پایین (کد زیر بارکد + SKU + فروشگاه در پایین)
-            float codeTextH = fontCode.GetHeight(g) + 2;
-            bool showSku = s.ShowSku && !string.IsNullOrWhiteSpace(item.Sku);
-            bool showBottomPanel = showPanel && !panelOnTop;
-            float metaH = (showSku || showBottomPanel) ? Math.Max(14, Math.Min(50, s.MetaHeightPx > 0 ? s.MetaHeightPx : 22)) : 0;
-            float bottomReserved = codeTextH + (metaH > 0 ? metaH + gapPx : 0) + 4;
-
-            float availBarcodeH = Math.Max(22, (box.Bottom - curY) - bottomReserved);
-            float targetBarcodeH = Math.Min(availBarcodeH, Math.Max(24, s.BarcodeHeightPx));
+            float availBarcodeH = Math.Max(minBarcodeH, (box.Bottom - curY) - bottomReserved);
+            float targetBarcodeH = Math.Min(availBarcodeH, Math.Max(minBarcodeH, s.BarcodeHeightPx));
 
             // ۴. رسم بارکد Code128 شارپ
             var bcRect = new RectangleF(innerX, curY, innerW, targetBarcodeH);
             Code128BarcodeGenerator.DrawBarcode(g, barcodeValue, bcRect, s.BarcodeModulePx);
-            curY += targetBarcodeH + Math.Max(1, gapPx / 2f);
+            curY += targetBarcodeH + Math.Max(1f, gapPx / 2f);
 
             // ۵. متن کد زیر بارکد
             g.DrawString(barcodeValue, fontCode, brushBlack, new RectangleF(innerX, curY, innerW, codeTextH), sfCenter);
-            curY += codeTextH + (metaH > 0 ? Math.Max(1, gapPx / 2f) : 0);
+            curY += codeTextH + (metaH > 0 ? Math.Max(1f, gapPx / 2f) : 0f);
 
-            // ۶. سطر پایین: SKU و/یا نام فروشگاه (اگر پایین انتخاب شده باشد)
+            // ۶. سطر پایین: SKU و/یا نام فروشگاه (با عرض و ارتفاع متناسب با فونت فروشگاه)
             if (metaH > 0)
             {
                 if (showBottomPanel && showSku)
                 {
-                    float panelBoxW = Math.Min(innerW * 0.44f, g.MeasureString(panelName, fontPanel).Width + 18);
+                    float panelBoxW = Math.Min(innerW * 0.55f, g.MeasureString(panelName, fontPanel).Width + 18f);
                     var panelRect = new RectangleF(innerX + innerW - panelBoxW, curY, panelBoxW, metaH);
-                    var skuRect = new RectangleF(innerX, curY, innerW - panelBoxW - 4, metaH);
+                    var skuRect = new RectangleF(innerX, curY, innerW - panelBoxW - 4f, metaH);
                     DrawPanelBadge(g, panelRect, panelName, s.PanelStyle, fontPanel, brushBlack, brushWhite, penOutline, sfCenter);
                     g.DrawString($"SKU: {item.Sku}", fontMeta, brushBlack, skuRect, sfCenter);
                 }
