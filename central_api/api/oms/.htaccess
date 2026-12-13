@@ -5,6 +5,34 @@ RewriteRule ^snapp/order-details/?$ snapp_order_details.php [L,QSA]
 RewriteRule ^snapp/vpi-map/sync/?$ vpi_map_sync.php [L,QSA]
 RewriteRule ^dead-letter/?$ dead_letter.php [L,QSA]
 RewriteRule ^dead-letter/([0-9]+)/replay/?$ dead_letter.php?id=$1&action=replay [L,QSA]
+RewriteRule ^dead-letter/map-and-replay/?$ vpi_map_and_replay.php [L,QSA]
 RewriteRule ^push-queue/?$ outbox.php [L,QSA]
 RewriteRule ^push-queue/ack/?$ outbox.php?action=ack [L,QSA]
+
+# Phase 4 Online Operations Hub & Inventory Workbench routes
+RewriteRule ^hub-summary/?$ hub_summary.php [L,QSA]
+RewriteRule ^sku-search/?$ hub_summary.php?action=sku_search [L,QSA]
+RewriteRule ^urgent-recall/ack/?$ hub_summary.php?action=ack_recall [L,QSA]
+
+RewriteRule ^normal/queue/?$ normal_ops.php?action=queue [L,QSA]
+RewriteRule ^normal/print-status/?$ normal_ops.php?action=print_status [L,QSA]
+RewriteRule ^normal/scan-lock/?$ normal_ops.php?action=scan_lock [L,QSA]
+RewriteRule ^normal/confirm-print/?$ normal_ops.php?action=confirm_print [L,QSA]
+RewriteRule ^normal/rollback-print/?$ normal_ops.php?action=rollback_print [L,QSA]
+RewriteRule ^normal/reprint-label/?$ normal_ops.php?action=reprint_label [L,QSA]
+RewriteRule ^normal/batch-handover/?$ normal_ops.php?action=batch_handover [L,QSA]
+
+RewriteRule ^express/queue/?$ express_ops.php?action=queue [L,QSA]
+RewriteRule ^express/scan/?$ express_ops.php?action=scan [L,QSA]
+RewriteRule ^express/verify-pop/?$ express_ops.php?action=verify_pop [L,QSA]
+RewriteRule ^express/correct-mistake/?$ express_ops.php?action=correct_mistake [L,QSA]
+
+RewriteRule ^returns/queue/?$ returns_ops.php?action=queue [L,QSA]
+RewriteRule ^returns/lookup/?$ returns_ops.php?action=lookup [L,QSA]
+RewriteRule ^returns/receive/?$ returns_ops.php?action=receive [L,QSA]
+RewriteRule ^returns/mark-lost/?$ returns_ops.php?action=mark_lost [L,QSA]
+
+RewriteRule ^inventory/negative-workbench/?$ inventory_workbench.php?action=list [L,QSA]
+RewriteRule ^inventory/reconcile-sibling/?$ inventory_workbench.php?action=reconcile_sibling [L,QSA]
+RewriteRule ^inventory/manual-adjust/?$ inventory_workbench.php?action=manual_adjust [L,QSA]
 </IfModule>

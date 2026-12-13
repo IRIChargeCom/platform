@@ -70,8 +70,11 @@ $can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permi
 <!-- دکمه افزودن محصول جدید، نمایش موجودی منفی و چاپ لیست -->
 <div class="mb-4 d-flex gap-2 align-items-center flex-wrap">
     <a href="variant_form_legacy.php?action=create" class="btn btn-primary">افزودن محصول جدید</a>
-    <button type="button" id="btnShowNegativeStock" class="btn <?= $negative_stock ? 'btn-danger' : 'btn-outline-danger' ?>">نمایش موجودی منفی</button>
+    <button type="button" id="btnShowNegativeStock" class="btn <?= $negative_stock ? 'btn-danger' : 'btn-outline-danger' ?>">
+        <i class="bi bi-exclamation-octagon"></i> نمایش موجودی منفی (صف کار هوشمند)
+    </button>
     <button type="button" id="btnPrintList" class="btn btn-outline-secondary"><i class="bi bi-printer"></i> چاپ لیست</button>
+    <a href="online_ops_hub.php" class="btn btn-outline-primary ms-auto"><i class="bi bi-upc-scan"></i> مرکز عملیات سفارشات آنلاین</a>
 </div>
 
 <!-- فرم جستجو و فیلتر -->
@@ -156,8 +159,48 @@ $can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permi
     </div>
 </div>
 
+<!-- صف کار هوشمند موجودی منفی (Screen 4) -->
+<div id="negativeWorkbenchSection" class="mb-4" style="display: <?= $negative_stock ? 'block' : 'none'; ?>;">
+    <div class="card border-danger shadow-sm mb-3">
+        <div class="card-body py-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+                <h5 class="mb-1 fw-bold text-danger"><i class="bi bi-tools"></i> صف کار هوشمند مغایرت و موجودی منفی</h5>
+                <small class="text-muted">موجودی خام انبارهای ۱، ۳ و ۲ در کنار موجودی آنلاین غیرمنفی (ATP) و تشخیص خودکار مازاد سایز هم‌مدل</small>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="badge bg-danger fs-6 rounded-pill" id="wbCountNegative">0 ردیف منفی</span>
+                <span class="badge bg-success fs-6 rounded-pill" id="wbCountFixable">0 قابل اصلاح با سایز هم‌مدل</span>
+                <span class="badge bg-secondary rounded-pill" id="wbSourceMode">-</span>
+                <div class="form-check form-switch ms-2 mb-0">
+                    <input class="form-check-input" type="checkbox" id="wbFilterFixableOnly">
+                    <label class="form-check-label small fw-bold" for="wbFilterFixableOnly">فقط موارد قابل اصلاح هم‌مدل</label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>کالا / SKU / سایز منفی</th>
+                            <th>موجودی خام انبارها + ATP آنلاین</th>
+                            <th>تشخیص هوشمند سایز هم‌مدل / اقدام</th>
+                        </tr>
+                    </thead>
+                    <tbody id="negative-workbench-body">
+                        <tr><td colspan="3" class="text-center text-muted py-4">در حال بارگذاری صف کار هوشمند...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- جدول نتایج جستجو -->
-<div class="card">
+<div class="card" id="standardProductsCard" style="display: <?= $negative_stock ? 'none' : 'block'; ?>;">
     <div class="card-header bg-white border-bottom-0 fw-bold text-primary">نتایج جستجو</div>
     <div class="card-body p-0">
         <table class="table table-striped table-hover mb-0 table-responsive-card">
@@ -234,6 +277,56 @@ $can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permi
 </div>
 </div>
 
+<!-- مودال ثبت سند تعدیل انبارگردانی (نیازمند دلیل و تایید مدیر) -->
+<div class="modal fade" id="manualAuditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-warning-subtle">
+                <h5 class="modal-title fw-bold"><i class="bi bi-shield-lock"></i> ثبت سند تعدیل انبارگردانی</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="manualAuditForm">
+                <div class="modal-body">
+                    <div class="alert alert-warning small py-2">
+                        تغییر موجودی بدون رسید خرید یا اصلاح هم‌مدل نیازمند ثبت دلیل شفاف در دفترکل و تایید پین/رمز مدیر است.
+                    </div>
+                    <input type="hidden" id="auditSku">
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">کالا</label>
+                        <input type="text" class="form-control form-control-sm" id="auditProductLabel" readonly>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">انبار</label>
+                            <select class="form-select form-select-sm" id="auditLocationCode" required>
+                                <option value="W1">پاندا (W1)</option>
+                                <option value="W3">ویانزا (W3)</option>
+                                <option value="W2">پژواک (W2)</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">تعداد تعدیل (+ افزایش / - کاهش)</label>
+                            <input type="number" class="form-control form-control-sm" id="auditDeltaQty" required value="1">
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">دلیل الزامی تعدیل</label>
+                        <textarea class="form-control form-control-sm" id="auditReason" rows="2" required minlength="3" placeholder="مثال: شمارش انبارگردانی تایید شده / اصلاح ثبت نشده قبلی"></textarea>
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label small fw-bold">پین یا رمز تایید مدیر</label>
+                        <input type="password" class="form-control form-control-sm" id="auditManagerPin" required placeholder="پین مدیر">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">انصراف</button>
+                    <button type="submit" class="btn btn-warning btn-sm fw-bold" id="btnSubmitManualAudit">ثبت سند تعدیل در دفترکل</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- پنجره تنظیمات چاپ -->
 <div class="modal fade" id="printSettingsModal" tabindex="-1" aria-labelledby="printSettingsModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -285,6 +378,7 @@ $can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permi
     const initProductsPage = function() {
         const apiBaseUrl = '<?php echo API_BASE_URL; ?>';
         const apiKey = '<?php echo UI_API_KEY; ?>';
+        const currentUserId = <?php echo isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 'null'; ?>;
         const canViewPurchasePrice = <?php echo $can_view_purchase_price ? 'true' : 'false'; ?>;
         const totalColumns = canViewPurchasePrice ? 7 : 6;
         
@@ -451,7 +545,145 @@ $can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permi
         const checkAllSizesBtn = document.getElementById('checkAllSizes');
         const uncheckAllSizesBtn = document.getElementById('uncheckAllSizes');
 
+        const negWorkbenchSection = document.getElementById('negativeWorkbenchSection');
+        const standardProductsCard = document.getElementById('standardProductsCard');
+        const negWorkbenchBody = document.getElementById('negative-workbench-body');
+        const wbCountNegative = document.getElementById('wbCountNegative');
+        const wbCountFixable = document.getElementById('wbCountFixable');
+        const wbSourceMode = document.getElementById('wbSourceMode');
+        const wbFilterFixableOnly = document.getElementById('wbFilterFixableOnly');
+        let currentWorkbenchData = null;
+
+        function playWorkbenchBeep(ok = true) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = ok ? 'sine' : 'sawtooth';
+                osc.frequency.setValueAtTime(ok ? 880 : 210, ctx.currentTime);
+                gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (ok ? 0.16 : 0.32));
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + (ok ? 0.17 : 0.34));
+            } catch (e) {}
+        }
+
+        function fetchNegativeWorkbench() {
+            const params = new URLSearchParams();
+            if (searchInput.value) params.append('search', searchInput.value);
+            if (brandSelect.value) params.append('brand_id', brandSelect.value);
+            if (catSelect.value) params.append('category_id', catSelect.value);
+
+            negWorkbenchBody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm"></span> در حال تحلیل موجودی منفی و سایزهای هم‌مدل...</td></tr>';
+
+            fetch(`${apiBaseUrl}/oms/inventory_workbench.php?action=list&${params.toString()}`, {
+                headers: { 'X-Api-Key': apiKey }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (!data.success) throw new Error(data.message || 'خطا در دریافت صف کار');
+                currentWorkbenchData = data;
+                renderNegativeWorkbench();
+            })
+            .catch(err => {
+                negWorkbenchBody.innerHTML = `<tr><td colspan="3" class="text-center text-danger py-4">${escapeHtml(err.message)}</td></tr>`;
+            });
+        }
+
+        function renderNegativeWorkbench() {
+            if (!currentWorkbenchData) return;
+            const items = currentWorkbenchData.items || [];
+            const fixableOnly = wbFilterFixableOnly && wbFilterFixableOnly.checked;
+            const filtered = fixableOnly ? items.filter(it => (it.sibling_surpluses || []).length > 0) : items;
+
+            wbCountNegative.textContent = `${currentWorkbenchData.summary?.negative_rows ?? items.length} ردیف منفی`;
+            wbCountFixable.textContent = `${currentWorkbenchData.summary?.sibling_fixable ?? 0} قابل اصلاح با سایز هم‌مدل`;
+            wbSourceMode.textContent = currentWorkbenchData.source_mode === 'OMS_LEDGER' ? 'منبع: دفترکل OMS' : 'منبع: انبار پاچین (زنده)';
+
+            if (filtered.length === 0) {
+                negWorkbenchBody.innerHTML = '<tr><td colspan="3" class="text-center text-success py-4 fw-bold">هیچ مورد منفی مطابق فیلتر یافت نشد.</td></tr>';
+                return;
+            }
+
+            const fmtSigned = (n) => (n > 0 ? `+${n}` : String(n));
+            const whBadge = (label, qty, highlightNeg) => {
+                const cls = qty < 0 ? 'bg-danger' : (qty > 0 ? 'bg-success-subtle text-success border border-success' : 'bg-light text-muted border');
+                const ring = highlightNeg ? 'ring-2 fw-bold' : '';
+                return `<span class="badge ${cls} ${ring} px-2 py-1">${label}: ${fmtSigned(qty)}</span>`;
+            };
+
+            negWorkbenchBody.innerHTML = filtered.map(it => {
+                const siblings = it.sibling_surpluses || [];
+                let actionHtml = '';
+                if (siblings.length > 0) {
+                    actionHtml = siblings.map(sib => `
+                        <button type="button"
+                                class="btn btn-sm btn-success fw-bold mb-1 me-1 btn-reconcile-sibling"
+                                data-neg-sku="${escapeHtml(it.sku)}"
+                                data-sur-sku="${escapeHtml(sib.sku)}"
+                                data-loc="${escapeHtml(it.negative_location_code)}"
+                                data-neg-size="${escapeHtml(it.size || it.sku)}"
+                                data-sur-size="${escapeHtml(sib.size || sib.sku)}">
+                            <i class="bi bi-magic"></i>
+                            اصلاح جایگزینی ثبت‌نشده (تبدیل ۱ جفت ${escapeHtml(sib.size || sib.sku)} به ${escapeHtml(it.size || it.sku)} — مازاد: ${sib.surplus_qty})
+                        </button>
+                    `).join('');
+                } else {
+                    actionHtml = `
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="purchase_order_wizard.php?sku=${encodeURIComponent(it.sku)}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-bag-plus"></i> ثبت رسید خرید معوق
+                            </a>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-warning text-dark fw-bold btn-open-manual-audit"
+                                    data-sku="${escapeHtml(it.sku)}"
+                                    data-name="${escapeHtml(it.full_name)}"
+                                    data-loc="${escapeHtml(it.negative_location_code)}"
+                                    data-neg-qty="${Math.abs(parseInt(it.negative_qty || 1, 10))}">
+                                <i class="bi bi-shield-check"></i> ثبت سند تعدیل انبارگردانی (نیازمند دلیل و تایید مدیر)
+                            </button>
+                        </div>
+                    `;
+                }
+
+                return `
+                    <tr>
+                        <td>
+                            <div class="fw-bold">${escapeHtml(it.full_name)}</div>
+                            <div class="d-flex gap-2 align-items-center mt-1">
+                                <span class="badge bg-light text-dark border font-monospace">${escapeHtml(it.sku)}</span>
+                                ${it.size ? `<span class="badge bg-dark">سایز ${escapeHtml(it.size)}</span>` : ''}
+                                <span class="badge bg-danger-subtle text-danger border border-danger">منفی در ${escapeHtml(it.negative_location_label)}</span>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-1 align-items-center">
+                                ${whBadge('W1 پاندا', it.w1_on_hand, it.negative_location_code === 'W1')}
+                                ${whBadge('W3 ویانزا', it.w3_on_hand, it.negative_location_code === 'W3')}
+                                ${whBadge('W2 پژواک', it.w2_on_hand, it.negative_location_code === 'W2')}
+                                <span class="ms-1 text-muted">→</span>
+                                <span class="badge bg-primary fs-6">آنلاین (ATP): ${it.online_atp}</span>
+                            </div>
+                        </td>
+                        <td>${actionHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
         function fetchProducts() {
+            if (negativeStockActive) {
+                if (negWorkbenchSection) negWorkbenchSection.style.display = 'block';
+                if (standardProductsCard) standardProductsCard.style.display = 'none';
+                if (secondaryFiltersCard) secondaryFiltersCard.style.display = 'none';
+                fetchNegativeWorkbench();
+                return;
+            }
+            if (negWorkbenchSection) negWorkbenchSection.style.display = 'none';
+            if (standardProductsCard) standardProductsCard.style.display = 'block';
+
             const query = searchInput.value;
             const brand = brandSelect.value;
             const cat = catSelect.value;
@@ -672,6 +904,113 @@ $can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permi
                 }
                 fetchProducts();
             });
+        }
+
+        if (wbFilterFixableOnly) {
+            wbFilterFixableOnly.addEventListener('change', renderNegativeWorkbench);
+        }
+
+        if (negWorkbenchBody) {
+            negWorkbenchBody.addEventListener('click', async function(e) {
+                const recBtn = e.target.closest('.btn-reconcile-sibling');
+                if (recBtn) {
+                    const negSku = recBtn.dataset.negSku;
+                    const surSku = recBtn.dataset.surSku;
+                    const locCode = recBtn.dataset.loc;
+                    const prevHtml = recBtn.innerHTML;
+                    recBtn.disabled = true;
+                    recBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> در حال ثبت سند متوازن...';
+                    try {
+                        const res = await fetch(`${apiBaseUrl}/oms/inventory_workbench.php?action=reconcile_sibling`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-Api-Key': apiKey,
+                                ...(currentUserId ? { 'X-User-Id': String(currentUserId) } : {})
+                            },
+                            body: JSON.stringify({
+                                negative_sku: negSku,
+                                surplus_sku: surSku,
+                                location_code: locCode,
+                                qty: 1,
+                                actor_id: currentUserId,
+                                sync_legacy_inventory: true,
+                                note: `اصلاح جایگزینی ثبت‌نشده از صف کار منفی (${recBtn.dataset.surSize} -> ${recBtn.dataset.negSize})`
+                            })
+                        });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                            throw new Error(data.message || 'خطا در اصلاح هم‌مدل');
+                        }
+                        playWorkbenchBeep(true);
+                        fetchNegativeWorkbench();
+                    } catch (err) {
+                        playWorkbenchBeep(false);
+                        alert('❌ ' + err.message);
+                        recBtn.disabled = false;
+                        recBtn.innerHTML = prevHtml;
+                    }
+                    return;
+                }
+
+                const auditBtn = e.target.closest('.btn-open-manual-audit');
+                if (auditBtn) {
+                    document.getElementById('auditSku').value = auditBtn.dataset.sku;
+                    document.getElementById('auditProductLabel').value = `${auditBtn.dataset.name} (${auditBtn.dataset.sku})`;
+                    document.getElementById('auditLocationCode').value = auditBtn.dataset.loc || 'W1';
+                    document.getElementById('auditDeltaQty').value = auditBtn.dataset.negQty || '1';
+                    document.getElementById('auditReason').value = '';
+                    document.getElementById('auditManagerPin').value = '';
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('manualAuditModal')).show();
+                }
+            });
+        }
+
+        const manualAuditForm = document.getElementById('manualAuditForm');
+        if (manualAuditForm) {
+            manualAuditForm.addEventListener('submit', async function(e) {
+                e.preventDefault();
+                const btn = document.getElementById('btnSubmitManualAudit');
+                const prev = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> در حال ثبت...';
+                try {
+                    const res = await fetch(`${apiBaseUrl}/oms/inventory_workbench.php?action=manual_adjust`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Api-Key': apiKey,
+                            ...(currentUserId ? { 'X-User-Id': String(currentUserId) } : {})
+                        },
+                        body: JSON.stringify({
+                            sku: document.getElementById('auditSku').value,
+                            location_code: document.getElementById('auditLocationCode').value,
+                            delta_qty: parseInt(document.getElementById('auditDeltaQty').value, 10),
+                            reason: document.getElementById('auditReason').value.trim(),
+                            manager_pin: document.getElementById('auditManagerPin').value,
+                            actor_id: currentUserId,
+                            sync_legacy_inventory: true
+                        })
+                    });
+                    const data = await res.json();
+                    if (!res.ok || !data.success) {
+                        throw new Error(data.message || 'خطا در ثبت سند تعدیل');
+                    }
+                    playWorkbenchBeep(true);
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('manualAuditModal')).hide();
+                    fetchNegativeWorkbench();
+                } catch (err) {
+                    playWorkbenchBeep(false);
+                    alert('❌ ' + err.message);
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = prev;
+                }
+            });
+        }
+
+        if (negativeStockActive) {
+            fetchNegativeWorkbench();
         }
 
         // Stock filter toggle

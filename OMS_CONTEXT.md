@@ -67,3 +67,19 @@
   - `class-wsc-oms-client.php` (`WSC_OMS_Client`), `class-wsc-webhook-controller.php` (`WSC_Webhook_Controller`: `/wp-json/wsc/v1/snapp-webhook`, `/wp-json/wsc/v1/oms/push-wakeup`).
   - Feature flag `wsc_use_central_oms_ssot` in `class-wsc-settings.php` (defaults to `0`/`false` until Phase 4 & 5 Cutover).
 - **Phase 3 Tests:** `central_api/tests/test_phase3_snapp_thin_adapter.php` (isolated `pachin_oms_phase3_test` DB).
+
+## 6. Phase 4 Additions (Online Orders Operations Hub & Negative Stock Workbench)
+- **Migration 013:** `central_api/migrations/mig_013_oms_phase4_ops.sql`, `central_api/api/mig_013_oms_phase4_ops.php` (`oms_normal_print_locks` table + indexes `oms_stock_balances.idx_oms_sb_loc_on_hand` and `inventory.idx_inventory_wh_qty`).
+- **Services:** `central_api/services/oms/Phase4OpsService.php` (Hub summary & Urgent FBS Recall ack, DLQ VPI mapping + replay, Station 1 Normal BIXOLON print-confirmed commit/rollback/reprint & batch handover, Station 2 Express/FBM/SBS scan + rapid substitution + `verify-pop` timeout fallback + post-shipment `MISTAKE` correction, Station 3 Physical return self-healing + claim drafts, Screen 4 Smart Negative Stock Workbench + sibling-size reconciliation + audited manual adjust).
+- **Internal REST Routes (`central_api/api/oms/` + `.htaccess`):**
+  - `GET /api/oms/hub-summary`, `GET /api/oms/sku-search`, `POST /api/oms/urgent-recall/ack` (`hub_summary.php`)
+  - `POST /api/oms/dead-letter/map-and-replay` (`vpi_map_and_replay.php`)
+  - `GET /api/oms/normal/queue`, `GET /api/oms/normal/print-status`, `POST /api/oms/normal/scan-lock`, `POST /api/oms/normal/confirm-print`, `POST /api/oms/normal/rollback-print`, `POST /api/oms/normal/reprint-label`, `POST /api/oms/normal/batch-handover` (`normal_ops.php`)
+  - `GET /api/oms/express/queue`, `POST /api/oms/express/scan`, `POST /api/oms/express/verify-pop`, `POST /api/oms/express/correct-mistake` (`express_ops.php`)
+  - `GET /api/oms/returns/queue`, `GET /api/oms/returns/lookup`, `POST /api/oms/returns/receive`, `POST /api/oms/returns/mark-lost` (`returns_ops.php`)
+  - `GET /api/oms/inventory/negative-workbench`, `POST /api/oms/inventory/reconcile-sibling`, `POST /api/oms/inventory/manual-adjust` (`inventory_workbench.php`)
+- **Frontend (`pachin_ui/`):**
+  - `pachin_ui/online_ops_hub.php`, `pachin_ui/assets/js/online_ops_hub.js` (Zero-mouse barcode Operations Hub: Global Header + Stations 1, 2, 3)
+  - `pachin_ui/products.php` (Upgraded "نمایش موجودی منفی" to Smart Negative Stock Workbench)
+  - `pachin_ui/includes/header.php` (Sidebar link to `online_ops_hub.php`)
+- **Phase 4 Tests:** `central_api/tests/test_phase4_ops_hub.php` (Live DB `EXPLAIN` + `< 50ms` benchmarks + rolled-back transactional scenario suite).

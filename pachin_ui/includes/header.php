@@ -657,6 +657,13 @@ $menu_items = [
         'permission' => 'orders_manage'
     ],
     [
+        'href' => 'online_ops_hub.php',
+        'icon' => 'bi-upc-scan',
+        'title' => 'مرکز عملیات سفارشات آنلاین',
+        'permission' => 'snapp_orders',
+        'fallback_permissions' => ['orders_manage']
+    ],
+    [
         'href' => 'snapp.php', 
         'icon' => 'bi-bicycle', 
         'title' => 'تحویل سفارشات اسنپ', 
