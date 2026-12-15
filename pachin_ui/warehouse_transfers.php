@@ -152,21 +152,21 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
             </div>
             <div class="card-body">
                 <div class="row g-2 mb-3 align-items-end">
-                    <div class="col-md-2">
+                    <div class="col-6 col-md-2">
                         <label class="form-label small fw-bold">از تاریخ (شمسی)</label>
                         <input type="text" class="form-control form-control-sm" id="histDateFromShamsi" autocomplete="off" placeholder="۱۴۰۵/۰۱/۰۱">
                         <input type="hidden" id="histDateFromGreg">
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-6 col-md-2">
                         <label class="form-label small fw-bold">تا تاریخ (شمسی)</label>
                         <input type="text" class="form-control form-control-sm" id="histDateToShamsi" autocomplete="off" placeholder="۱۴۰۵/۱۲/۲۹">
                         <input type="hidden" id="histDateToGreg">
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-6 col-md-2">
                         <label class="form-label small fw-bold">فیلتر مبدا</label>
                         <select class="form-select form-select-sm" id="histFromFilter"><option value="">همه</option></select>
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-6 col-md-2">
                         <label class="form-label small fw-bold">فیلتر مقصد</label>
                         <select class="form-select form-select-sm" id="histToFilter"><option value="">همه</option></select>
                     </div>

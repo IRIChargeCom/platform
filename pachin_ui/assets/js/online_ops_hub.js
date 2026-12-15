@@ -1254,8 +1254,10 @@
         document.getElementById('s1DueCountBadge').textContent = dueAll.length;
         document.getElementById('s1DueTableBody').innerHTML = dueAll.length === 0
             ? '<tr><td colspan="4" class="text-center text-muted py-3">اقلام در انتظار اسکن برای این پنل وجود ندارد.</td></tr>'
-            : dueAll.map((r) => `
-                <tr class="${state.selectedExpectedUnitId === r.unit_id ? 'table-primary' : ''}">
+            : dueAll.map((r) => {
+                const isSel = state.selectedExpectedUnitId === r.unit_id;
+                return `
+                <tr class="oms-selectable-row ${isSel ? 'table-primary oms-row-selected' : ''}" onclick="OpsHub.selectNormalUnit(${r.unit_id})" title="برای هدف‌گذاری این ردیف کلیک کنید">
                     <td>
                         <div class="d-flex align-items-center gap-1">
                             ${thumbTag(r.image_url, 34)}
@@ -1263,19 +1265,23 @@
                         </div>
                     </td>
                     <td><div class="fw-bold font-monospace">${esc(r.order_number)}</div><small class="text-muted">${esc(r.ordered_sku)}</small></td>
-                    <td><div>${esc(r.full_name || r.ordered_sku)}</div><span class="badge bg-dark">سایز ${esc(r.size || '-')}</span></td>
                     <td>
-                        <div class="d-flex flex-column gap-1">
-                            <button type="button" class="btn btn-xs btn-warning fw-bold" onclick="OpsHub.stageNormalUnit(${r.unit_id})">
-                                کنار گذاشته شد
-                            </button>
-                            <button type="button" class="btn btn-xs ${state.selectedExpectedUnitId === r.unit_id ? 'btn-primary' : 'btn-outline-secondary'}" onclick="OpsHub.selectNormalUnit(${r.unit_id})">
-                                ${state.selectedExpectedUnitId === r.unit_id ? 'انتخاب‌شده' : 'هدف‌گذاری'}
+                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                            <span>${esc(r.full_name || r.ordered_sku)}</span>
+                            ${isSel ? '<span class="badge bg-primary">هدف</span>' : ''}
+                        </div>
+                        <span class="badge bg-dark">سایز ${esc(r.size || '-')}</span>
+                    </td>
+                    <td class="text-nowrap">
+                        <div class="oms-row-actions">
+                            <button type="button" class="btn btn-xs btn-warning text-dark fw-bold text-nowrap" onclick="event.stopPropagation(); OpsHub.stageNormalUnit(${r.unit_id})" data-bs-toggle="tooltip" title="کنارگذاری ۲۴ ساعته قبل از صدور بارکد اسنپ">
+                                <i class="bi bi-box-seam"></i> کنارگذاری
                             </button>
                         </div>
                     </td>
                 </tr>
-            `).join('');
+            `;
+            }).join('');
 
         const staged = q.staged_units || [];
         const stagedBadge = document.getElementById('s1StagedCountBadge');
@@ -1299,10 +1305,12 @@
                             <span class="badge bg-secondary">${esc(r.source_location_code || '-')}</span>
                             <div class="text-muted">${esc(r.staged_by_username || '')}</div>
                         </td>
-                        <td>
-                            <button type="button" class="btn btn-xs btn-success fw-bold" onclick="OpsHub.printStagedNormalUnit(${r.unit_id})">
-                                آماده چاپ لیبل BIXOLON
-                            </button>
+                        <td class="text-nowrap">
+                            <div class="oms-row-actions">
+                                <button type="button" class="btn btn-xs btn-success fw-bold text-nowrap" onclick="OpsHub.printStagedNormalUnit(${r.unit_id})" data-bs-toggle="tooltip" title="چاپ لیبل BIXOLON و ثبت آماده ارسال">
+                                    <i class="bi bi-printer-fill"></i> چاپ لیبل
+                                </button>
+                            </div>
                         </td>
                     </tr>
                 `).join('');
@@ -1330,14 +1338,28 @@
                         ${r.dispatched_at ? `<div class="small text-primary">خروج ثبت شد</div>` : ''}
                     </td>
                     <td><span class="badge bg-secondary">${esc(r.source_location_code || '-')}</span></td>
-                    <td>
-                        <div class="btn-group btn-group-sm">
-                            <button type="button" class="btn btn-outline-primary" onclick="OpsHub.reprintNormalLabel(${r.unit_id})" title="چاپ مجدد لیبل با همان سریال صادرشده اسنپ">
-                                <i class="bi bi-printer"></i> چاپ مجدد لیبل
-                            </button>
-                            <button type="button" class="btn btn-outline-secondary" onclick="OpsHub.printPackedWebLabel(${r.unit_id})" title="چاپ وب لیبل BIXOLON از طریق مرورگر">
-                                چاپ وب
-                            </button>
+                    <td class="text-nowrap">
+                        <div class="oms-row-actions">
+                            <div class="btn-group btn-group-sm oms-split-action">
+                                <button type="button" class="btn btn-outline-primary text-nowrap" onclick="OpsHub.reprintNormalLabel(${r.unit_id})" data-bs-toggle="tooltip" title="چاپ مجدد لیبل BIXOLON با همان سریال صادرشده اسنپ">
+                                    <i class="bi bi-printer-fill"></i> چاپ
+                                </button>
+                                <button type="button" class="btn btn-outline-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="گزینه‌های بیشتر چاپ">
+                                    <span class="visually-hidden">گزینه‌های چاپ</span>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                                    <li>
+                                        <a class="dropdown-item small fw-bold" href="#" onclick="event.preventDefault(); OpsHub.reprintNormalLabel(${r.unit_id})">
+                                            <i class="bi bi-printer me-1 text-primary"></i> چاپ مجدد BIXOLON (صف محلی)
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item small fw-bold" href="#" onclick="event.preventDefault(); OpsHub.printPackedWebLabel(${r.unit_id})">
+                                            <i class="bi bi-window-dock me-1 text-info"></i> چاپ وب از مرورگر
+                                        </a>
+                                    </li>
+                                </ul>
+                            </div>
                         </div>
                     </td>
                 </tr>
@@ -2366,7 +2388,7 @@
             const methodLabel = r.return_shipping_method ? (RETURN_METHOD_FA[r.return_shipping_method] || r.return_shipping_method) : '';
             const isInTransit = r.state === 'RETURN_IN_TRANSIT';
             return `
-                <tr class="${state.selectedReturnUnit && state.selectedReturnUnit.unit_id === r.unit_id ? 'table-primary' : ''}">
+                <tr class="oms-selectable-row ${state.selectedReturnUnit && state.selectedReturnUnit.unit_id === r.unit_id ? 'table-primary oms-row-selected' : ''}" onclick="OpsHub.selectReturnUnit(${r.unit_id})" title="برای انتخاب و دریافت فیزیکی این مرجوعی کلیک کنید">
                     <td>
                         <div class="d-flex align-items-center gap-2">
                             ${thumbTag(r.image_url, 32)}
@@ -2384,12 +2406,15 @@
                         <span class="badge ${isInTransit ? 'bg-warning text-dark' : 'bg-info text-dark'}">${esc(stateLabelFa(r.state))}</span>
                         ${(methodLabel || r.return_tracking_code) ? `<div class="small text-muted mt-1">${esc(methodLabel)} ${r.return_tracking_code ? `<span class="font-monospace">${esc(r.return_tracking_code)}</span>` : ''}</div>` : ''}
                     </td>
-                    <td>
-                        <div class="d-flex flex-wrap gap-1">
-                            <button type="button" class="btn btn-xs btn-outline-primary" onclick="OpsHub.selectReturnUnit(${r.unit_id})">انتخاب</button>
-                            <button type="button" class="btn btn-xs btn-outline-dark" onclick="OpsHub.openEditInTransitModal(${r.unit_id})" data-bs-toggle="tooltip" title="ویرایش کد رهگیری، روش برگشت و ثبت یادداشت با نام کاربر">ویرایش / یادداشت</button>
+                    <td class="text-nowrap">
+                        <div class="oms-row-actions d-inline-flex gap-1">
+                            <button type="button" class="btn btn-xs btn-outline-secondary" onclick="event.stopPropagation(); OpsHub.openEditInTransitModal(${r.unit_id})" data-bs-toggle="tooltip" title="ویرایش کد رهگیری، روش برگشت و ثبت یادداشت">
+                                <i class="bi bi-pencil-square"></i>
+                            </button>
                             ${isInTransit ? `
-                                <button type="button" class="btn btn-xs btn-outline-danger" onclick="OpsHub.openCancelReturnModal(${r.unit_id})" data-bs-toggle="tooltip" title="بازگرداندن سفارش به وضعیت قبلی بدون تغییر موجودی">انصراف از مرجوعی</button>
+                                <button type="button" class="btn btn-xs btn-outline-danger" onclick="event.stopPropagation(); OpsHub.openCancelReturnModal(${r.unit_id})" data-bs-toggle="tooltip" title="انصراف از مرجوعی و بازگشت به وضعیت قبلی">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
                             ` : ''}
                         </div>
                     </td>
@@ -3737,18 +3762,24 @@
                             <span class="badge bg-secondary">${esc(stateLabelFa(r.state))}</span>
                             <div class="text-muted">کاربر: ${esc(r.last_actor_username || r.order_actor_username || '-')}</div>
                         </td>
-                        <td>
-                            <div class="d-flex flex-wrap gap-1">
+                        <td class="text-nowrap">
+                            <div class="oms-row-actions d-inline-flex align-items-center gap-1">
                                 ${['PICKED_AND_PACKED', 'IN_TRANSIT_TO_SNAPP', 'WITH_COURIER', 'DELIVERED', 'HANDOVER_PENDING_VERIFICATION', 'FBS_SOLD'].includes(r.state) ? `
-                                    <button type="button" class="btn btn-xs btn-warning fw-bold" onclick="OpsHub.openDeclareReturnModal(${r.unit_id})" data-bs-toggle="tooltip" title="ثبت سفارش در لیست انتظار مرجوعی بدون کسر یا افزایش موجودی فعلی">
-                                        اعلام مرجوعی (در مسیر برگشت)
+                                    <button type="button" class="btn btn-xs btn-warning text-dark fw-bold text-nowrap" onclick="OpsHub.openDeclareReturnModal(${r.unit_id})" data-bs-toggle="tooltip" title="ثبت سفارش در لیست انتظار مرجوعی (در مسیر برگشت)">
+                                        <i class="bi bi-truck"></i> در مسیر
                                     </button>
                                 ` : ''}
-                                <div class="btn-group btn-group-sm">
-                                    <button type="button" class="btn btn-outline-success" onclick="OpsHub.processMcAction(${r.unit_id}, 'RETURN')">مرجوعی W1</button>
-                                    <button type="button" class="btn btn-outline-primary" onclick="OpsHub.openExchangeModal(${r.unit_id})">تعویض</button>
-                                    <button type="button" class="btn btn-outline-danger" onclick="OpsHub.processMcAction(${r.unit_id}, 'CANCEL')">کنسلی</button>
-                                    <button type="button" class="btn btn-outline-secondary" onclick="OpsHub.openUnitHistoryModal(${r.unit_id})"><i class="bi bi-clock-history"></i></button>
+                                <div class="dropdown d-inline-block">
+                                    <button type="button" class="btn btn-xs btn-outline-primary dropdown-toggle fw-bold" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">
+                                        عملیات
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                                        <li><a class="dropdown-item small fw-bold text-success" href="#" onclick="event.preventDefault(); OpsHub.processMcAction(${r.unit_id}, 'RETURN')"><i class="bi bi-box-arrow-in-down me-1"></i> مرجوعی سالم به انبار</a></li>
+                                        <li><a class="dropdown-item small fw-bold text-primary" href="#" onclick="event.preventDefault(); OpsHub.openExchangeModal(${r.unit_id})"><i class="bi bi-arrow-left-right me-1"></i> تعویض کالا</a></li>
+                                        <li><a class="dropdown-item small fw-bold text-danger" href="#" onclick="event.preventDefault(); OpsHub.processMcAction(${r.unit_id}, 'CANCEL')"><i class="bi bi-x-circle me-1"></i> کنسلی سفارش</a></li>
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        <li><a class="dropdown-item small" href="#" onclick="event.preventDefault(); OpsHub.openUnitHistoryModal(${r.unit_id})"><i class="bi bi-clock-history me-1"></i> تاریخچه عملیات</a></li>
+                                    </ul>
                                 </div>
                             </div>
                         </td>

@@ -367,48 +367,28 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
         </div>
     </div>
 
-    <!-- TAB 4: DYNAMIC SALES CHANNELS -->
+    <!-- TAB 4: DYNAMIC SALES CHANNELS (Full-Width Table + Collapsible Form Card — Zero Clipping) -->
     <div class="tab-pane fade" id="paneChannels">
-        <div class="row g-3">
-            <div class="col-lg-8">
-                <div class="card shadow-sm">
-                    <div class="card-header fw-bold">لیست کانال‌های فروش (oms_sales_channels)</div>
-                    <div class="card-body p-0 table-responsive">
-                        <table class="table table-sm table-hover align-middle mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>کد</th>
-                                    <th>نام فارسی</th>
-                                    <th>نوع</th>
-                                    <th>
-                                        متصل به API اسنپ‌شاپ
-                                        <i class="bi bi-info-circle-fill text-info ms-1" data-bs-toggle="tooltip" title="مشخص می‌کند آیا سفارش‌های این کانال با API اسنپ‌شاپ (دریافت لیبل، ثبت POP و تطبیق موجودی FBS) همگام‌سازی شوند یا خیر."></i>
-                                    </th>
-                                    <th>چاپ رسید ۵۷mm</th>
-                                    <th>وضعیت</th>
-                                    <th>ترتیب</th>
-                                    <th>ویرایش</th>
-                                </tr>
-                            </thead>
-                            <tbody id="channelsTableBody"></tbody>
-                        </table>
-                    </div>
-                </div>
+        <div class="card shadow-sm mb-3">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="fw-bold"><i class="bi bi-diagram-3-fill text-primary me-1"></i> لیست کانال‌های فروش (oms_sales_channels)</span>
+                <button type="button" class="btn btn-sm btn-primary fw-bold" data-bs-toggle="collapse" data-bs-target="#channelFormCollapse" aria-expanded="false" aria-controls="channelFormCollapse">
+                    <i class="bi bi-plus-circle me-1"></i> افزودن / ویرایش کانال فروش
+                </button>
             </div>
-            <div class="col-lg-4">
-                <div class="card shadow-sm border-primary">
-                    <div class="card-header bg-primary text-white fw-bold">افزودن / ویرایش کانال فروش</div>
-                    <div class="card-body">
-                        <form id="channelSaveForm">
-                            <div class="mb-2">
+            <div class="collapse border-bottom" id="channelFormCollapse">
+                <div class="p-3" style="background: var(--oms-surface-soft);">
+                    <form id="channelSaveForm">
+                        <div class="row g-3 align-items-end">
+                            <div class="col-sm-6 col-md-3">
                                 <label class="form-label small fw-bold">کد کانال (انگلیسی بزرگ)</label>
                                 <input type="text" id="chCode" class="form-control form-control-sm" style="direction:ltr;" placeholder="مثلاً DIGIKALA" required>
                             </div>
-                            <div class="mb-2">
+                            <div class="col-sm-6 col-md-3">
                                 <label class="form-label small fw-bold">نام فارسی</label>
                                 <input type="text" id="chName" class="form-control form-control-sm" placeholder="مثلاً دیجی‌کالا" required>
                             </div>
-                            <div class="mb-2">
+                            <div class="col-sm-6 col-md-3">
                                 <label class="form-label small fw-bold">نوع کانال</label>
                                 <select id="chType" class="form-select form-select-sm">
                                     <option value="MARKETPLACE">مارکت‌پلیس (MARKETPLACE)</option>
@@ -417,29 +397,56 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                                     <option value="OTHER">سایر (OTHER)</option>
                                 </select>
                             </div>
-                            <div class="mb-2">
+                            <div class="col-sm-6 col-md-3">
                                 <label class="form-label small fw-bold">ترتیب نمایش</label>
                                 <input type="number" id="chSort" class="form-control form-control-sm" value="70">
                             </div>
-                            <div class="form-check form-switch mb-1">
-                                <input class="form-check-input" type="checkbox" id="chActive" checked>
-                                <label class="form-check-label small" for="chActive">فعال</label>
+                            <div class="col-12 d-flex flex-wrap align-items-center justify-content-between gap-3 pt-1">
+                                <div class="d-flex flex-wrap gap-3">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" id="chActive" checked>
+                                        <label class="form-check-label small fw-bold" for="chActive">فعال</label>
+                                    </div>
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" id="chPrintReceipt" checked>
+                                        <label class="form-check-label small fw-bold" for="chPrintReceipt">چاپ خودکار رسید ۵۷mm</label>
+                                    </div>
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" id="chSnappSync">
+                                        <label class="form-check-label small fw-bold" for="chSnappSync">
+                                            متصل به API اسنپ‌شاپ
+                                            <i class="bi bi-question-circle-fill text-info ms-1" data-bs-toggle="tooltip" title="فعال‌سازی همگام‌سازی مستقیم لیبل، کد تحویل پیک (POP) و موجودی انبار اسنپ (FBS) از طریق API اسنپ‌شاپ"></i>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#channelFormCollapse">بستن فرم</button>
+                                    <button type="submit" class="btn btn-primary btn-sm px-4 fw-bold"><i class="bi bi-check2-circle me-1"></i> ذخیره کانال</button>
+                                </div>
                             </div>
-                            <div class="form-check form-switch mb-1">
-                                <input class="form-check-input" type="checkbox" id="chPrintReceipt" checked>
-                                <label class="form-check-label small" for="chPrintReceipt">چاپ خودکار رسید ۵۷mm</label>
-                            </div>
-                            <div class="form-check form-switch mb-3">
-                                <input class="form-check-input" type="checkbox" id="chSnappSync">
-                                <label class="form-check-label small fw-bold" for="chSnappSync">
-                                    متصل به API اسنپ‌شاپ
-                                    <i class="bi bi-question-circle-fill text-info ms-1" data-bs-toggle="tooltip" title="فعال‌سازی همگام‌سازی مستقیم لیبل، کد تحویل پیک (POP) و موجودی انبار اسنپ (FBS) از طریق API اسنپ‌شاپ"></i>
-                                </label>
-                            </div>
-                            <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">ذخیره کانال</button>
-                        </form>
-                    </div>
+                        </div>
+                    </form>
                 </div>
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>کد</th>
+                            <th>نام فارسی</th>
+                            <th>نوع</th>
+                            <th>
+                                متصل به API اسنپ‌شاپ
+                                <i class="bi bi-info-circle-fill text-info ms-1" data-bs-toggle="tooltip" title="مشخص می‌کند آیا سفارش‌های این کانال با API اسنپ‌شاپ (دریافت لیبل، ثبت POP و تطبیق موجودی FBS) همگام‌سازی شوند یا خیر."></i>
+                            </th>
+                            <th>چاپ رسید ۵۷mm</th>
+                            <th>وضعیت</th>
+                            <th>ترتیب</th>
+                            <th>ویرایش</th>
+                        </tr>
+                    </thead>
+                    <tbody id="channelsTableBody"></tbody>
+                </table>
             </div>
         </div>
     </div>
@@ -1020,6 +1027,11 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
         document.getElementById('chActive').checked = Number(c.is_active) === 1;
         document.getElementById('chPrintReceipt').checked = Number(c.default_print_receipt) === 1;
         document.getElementById('chSnappSync').checked = Number(c.requires_snapp_sync) === 1;
+        const collapseEl = document.getElementById('channelFormCollapse');
+        if (collapseEl && window.bootstrap && window.bootstrap.Collapse) {
+            bootstrap.Collapse.getOrCreateInstance(collapseEl).show();
+            collapseEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
     }
 
     function initTooltips() {

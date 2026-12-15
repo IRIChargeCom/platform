@@ -206,7 +206,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
             </div>
         </div>
 
-        <div class="d-flex flex-wrap gap-2 align-items-center">
+        <div class="d-flex flex-wrap gap-2 align-items-center oms-kpi-grid">
             <div class="ops-counter-pill" onclick="OpsHub.switchStation('<?= $can_st1 ? 'normal' : 'express' ?>')" title="پرش به صف بسته‌بندی">
                 <div class="small text-white-50">آماده بسته‌بندی</div>
                 <div class="fw-bold fs-5">
@@ -306,7 +306,8 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
 <?php endif; ?>
 
 <!-- STATION TABS -->
-<div class="d-flex flex-wrap gap-2 mb-3">
+<div class="oms-station-tabs-bar mb-3">
+    <div class="oms-station-tabs-scroll">
     <?php if ($can_st1): ?>
     <button type="button" class="btn btn-primary station-tab-btn" id="tabBtnNormal" data-rbac-section="oms_station_1" onclick="OpsHub.switchStation('normal')">
         <i class="bi bi-printer-fill"></i> ایستگاه ۱: تحویل Normal + چاپ BIXOLON
@@ -327,7 +328,8 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
         <i class="bi bi-shield-exclamation"></i> ایستگاه ۴: تطبیق و خسارت اسنپ
     </button>
     <?php endif; ?>
-    <div class="ms-auto d-flex align-items-center gap-2">
+    </div>
+    <div class="ms-auto d-flex align-items-center gap-2 oms-hub-actions">
         <?php if (!$is_sandbox_mode && $is_manager_user): ?>
         <form method="POST" action="sandbox_toggle.php" class="d-inline">
             <input type="hidden" name="enable" value="1">
@@ -454,7 +456,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                     <span><i class="bi bi-hourglass-split"></i> در انتظار بارکد اسنپ (کنارگذاری زودهنگام ۲۴ ساعته)</span>
                     <span class="badge bg-primary" id="s1DueCountBadge">0</span>
                 </div>
-                <div class="card-body p-0" style="max-height: 290px; overflow-y: auto;">
+                <div class="card-body p-0 table-responsive" style="max-height: 290px; overflow-y: auto;">
                     <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
@@ -474,7 +476,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                     <span><i class="bi bi-archive-fill"></i> کنارگذاشته‌شده (منتظر بارکد اسنپ برای چاپ BIXOLON)</span>
                     <span class="badge bg-warning text-dark" id="s1StagedCountBadge">0</span>
                 </div>
-                <div class="card-body p-0" style="max-height: 220px; overflow-y: auto;">
+                <div class="card-body p-0 table-responsive" style="max-height: 220px; overflow-y: auto;">
                     <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
@@ -495,7 +497,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                     <span><i class="bi bi-check2-square"></i> آماده چاپ / لیبل‌خورده BIXOLON (PICKED_AND_PACKED)</span>
                     <span class="badge bg-success" id="s1PackedCountBadge">0</span>
                 </div>
-                <div class="card-body p-0" style="max-height: 430px; overflow-y: auto;">
+                <div class="card-body p-0 table-responsive" style="max-height: 430px; overflow-y: auto;">
                     <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
@@ -844,7 +846,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                     <span>اقلام در انتظار مرجوعی فیزیکی</span>
                     <span class="badge bg-secondary" id="s3QueueCountBadge">0</span>
                 </div>
-                <div class="card-body p-0" style="max-height: 520px; overflow-y: auto;">
+                <div class="card-body p-0 table-responsive" style="max-height: 520px; overflow-y: auto;">
                     <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
@@ -1000,7 +1002,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
 
     <!-- Ready for Claim Table -->
     <div id="s4PaneReady" class="card shadow-sm">
-        <div class="card-body p-0" style="max-height: 520px; overflow-y: auto;">
+        <div class="card-body p-0 table-responsive" style="max-height: 520px; overflow-y: auto;">
             <table class="table table-sm table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
@@ -1020,7 +1022,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
 
     <!-- Claims Lifecycle Table -->
     <div id="s4PaneClaims" class="card shadow-sm d-none">
-        <div class="card-body p-0" style="max-height: 520px; overflow-y: auto;">
+        <div class="card-body p-0 table-responsive" style="max-height: 520px; overflow-y: auto;">
             <table class="table table-sm table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
@@ -1041,7 +1043,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
 
     <!-- Discrepancies & Shadow Report Table -->
     <div id="s4PaneDisc" class="card shadow-sm d-none">
-        <div class="card-body p-0" style="max-height: 520px; overflow-y: auto;">
+        <div class="card-body p-0 table-responsive" style="max-height: 520px; overflow-y: auto;">
             <table class="table table-sm table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>

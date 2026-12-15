@@ -82,7 +82,7 @@ try {
 
 <div class="row g-3 mb-4">
     <!-- OMS Dynamic Warehouses Card -->
-    <div class="col-lg-8">
+    <div class="col-xl-8 col-lg-12">
         <div class="card shadow-sm h-100">
             <div class="card-header bg-dark text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span class="fw-bold" data-rbac-section="warehouse_priority_orbit"><i class="bi bi-diagram-3-fill text-warning"></i> مدیریت پویا انبارهای OMS و وضعیت مدار</span>
@@ -122,7 +122,7 @@ try {
     </div>
 
     <!-- Required Fields & Station 2 Barcode Settings Card -->
-    <div class="col-lg-4">
+    <div class="col-xl-4 col-lg-12">
         <div class="card shadow-sm h-100 border-primary">
             <div class="card-header bg-primary text-white fw-bold" data-rbac-section="warehouse_settings">
                 <i class="bi bi-sliders2-vertical"></i> تنظیمات فیلدهای اجباری و چاپ برچسب

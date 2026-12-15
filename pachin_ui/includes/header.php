@@ -127,7 +127,7 @@ if ($current_page !== 'login.php') {
     
     <!-- PWA Settings -->
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#343a40">
+    <meta name="theme-color" content="#4F46E5" id="pachinThemeColorMeta">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="assets/icon-192.png">
@@ -143,6 +143,19 @@ if ($current_page !== 'login.php') {
     
     <!-- Animate.css -->
     <link rel="stylesheet" href="assets/css/animate.min.css"/>
+
+
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem('darkMode') === 'true') {
+                    document.documentElement.setAttribute('data-bs-theme', 'dark');
+                } else {
+                    document.documentElement.setAttribute('data-bs-theme', 'light');
+                }
+            } catch (e) {}
+        })();
+    </script>
 
     <style>
         /* ---------- CSS Variables for Light/Dark Theme ---------- */
@@ -602,8 +615,10 @@ if ($current_page !== 'login.php') {
             scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
         }
     </style>
+    <link rel="stylesheet" href="assets/css/oms_responsive.css?v=<?= @filemtime(__DIR__ . '/../assets/css/oms_responsive.css') ?: 1; ?>">
 </head>
 <body class="animate__animated animate__fadeIn">
+<script>try{if(localStorage.getItem('darkMode')==='true'){document.body.classList.add('dark');}}catch(e){}</script>
 
 <?php
 // --- Menu items array (تنظیم شده با دسترسی‌های دقیق و پشتیبانی از Fallback) ---
@@ -822,7 +837,7 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
     <div class="container-fluid d-flex justify-content-between align-items-center gap-3">
         <div class="d-flex align-items-center gap-3">
             <a class="navbar-brand d-flex align-items-center gap-2" href="index.php">
-                <div style="width: 35px; height: 35px; background: linear-gradient(45deg, #667eea, #764ba2); border-radius: 10px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold;">P</div>
+                <div class="oms-brand-badge">پ</div>
                 <span class="fw-bold d-none d-sm-inline" style="color: var(--text-primary);">پاچین</span>
             </a>
             <button class="btn btn-link text-decoration-none d-none d-lg-block" id="sidebarCollapseBtn" style="color: var(--text-primary);" aria-label="بستن/باز کردن منوی کناری" aria-pressed="false">
@@ -870,7 +885,7 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
                 <i class="bi bi-bell fs-5" style="color: var(--text-primary); cursor: pointer;" aria-label="اعلان‌ها"></i>
                 <span class="badge-dot"></span>
             </div>
-            <div class="theme-switch" id="darkModeToggle" role="button" tabindex="0" aria-label="تغییر حالت روشن/تاریک" aria-pressed="false">
+            <div class="theme-switch" id="darkModeToggle" role="button" tabindex="0" title="تغییر تم روشن / تاریک" aria-label="تغییر حالت روشن/تاریک" aria-pressed="false">
                 <i class="bi bi-moon-stars"></i>
             </div>
             <div class="custom-dropdown" id="userDropdown">
@@ -889,17 +904,37 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
 </nav>
 
 <!-- Mobile Offcanvas Sidebar -->
-<div class="offcanvas offcanvas-end bg-dark text-white" tabindex="-1" id="offcanvasSidebar">
-    <div class="offcanvas-header border-bottom border-secondary">
-        <h5 class="offcanvas-title">منوی کامل</h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="بستن"></button>
+<div class="offcanvas offcanvas-end oms-offcanvas" tabindex="-1" id="offcanvasSidebar">
+    <div class="offcanvas-header">
+        <div class="d-flex align-items-center gap-2">
+            <div class="oms-brand-badge">پ</div>
+            <div>
+                <h6 class="offcanvas-title mb-0 oms-sidebar-title">پاچین OMS</h6>
+                <div class="oms-sidebar-sub">منوی سامانه</div>
+            </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="بستن"></button>
     </div>
-    <div class="offcanvas-body">
-        <nav class="nav flex-column">
+    <div class="offcanvas-body d-flex flex-column">
+        <?php if (($_SESSION['actual_user_role'] ?? ($_SESSION['user_role'] ?? '')) === 'admin' && !empty($pachin_preview_roles)): ?>
+        <div class="mb-3 p-2 rounded-3 border" style="background: var(--oms-surface-soft);">
+            <div class="small fw-bold mb-1" style="color: var(--oms-muted);"><i class="bi bi-eye-fill me-1"></i> مشاهده با چشم گروه:</div>
+            <div class="d-flex flex-wrap gap-1">
+                <a href="preview_role.php?role_id=0&redirect=<?= urlencode($current_page) ?>" class="btn btn-xs <?= empty($_SESSION['is_preview_mode']) ? 'btn-primary' : 'btn-outline-secondary' ?>">مدیرکل</a>
+                <?php foreach ($pachin_preview_roles as $pr): if (($pr['slug'] ?? '') === 'admin') continue; ?>
+                <a href="preview_role.php?role_id=<?= (int)$pr['id'] ?>&redirect=<?= urlencode($current_page) ?>" class="btn btn-xs <?= ((int)($_SESSION['preview_role_id'] ?? 0) === (int)$pr['id']) ? 'btn-warning text-dark fw-bold' : 'btn-outline-secondary' ?>"><?= htmlspecialchars($pr['name']) ?></a>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <?php endif; ?>
+        <nav class="nav flex-column flex-grow-1">
             <?php render_menu($menu_items, $current_page, $user_permissions, $user_role_slug); ?>
         </nav>
-        <hr class="text-white-50">
-        <a href="logout.php" class="btn btn-danger w-100 rounded-pill"><i class="bi bi-power"></i> خروج</a>
+        <hr class="my-3">
+        <div class="d-flex align-items-center justify-content-between mb-2 small oms-sidebar-user">
+            <span><i class="bi bi-person-circle me-1"></i> <?php echo htmlspecialchars($_SESSION['full_name'] ?? 'کاربر'); ?></span>
+        </div>
+        <a href="logout.php" class="btn oms-sidebar-logout w-100"><i class="bi bi-power me-1"></i> خروج از سامانه</a>
     </div>
 </div>
 
@@ -908,11 +943,11 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
     <!-- Desktop Sidebar -->
     <div class="sidebar-container d-none d-lg-block" id="desktopSidebar">
         <div class="sidebar h-100 d-flex flex-column pt-3">
-            <div class="px-3 mb-4 d-flex align-items-center gap-3 sidebar-header-text">
-                <div style="width: 45px; height: 45px; background: linear-gradient(45deg, #667eea, #764ba2); border-radius: 12px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; font-size:1.2rem;">P</div>
+            <div class="px-3 mb-3 pb-3 border-bottom d-flex align-items-center gap-2 sidebar-header-text">
+                <div class="oms-brand-badge oms-brand-badge-lg">پ</div>
                 <div>
-                    <h5 class="text-white mb-0 fw-bold">پاچین</h5>
-                    <small class="text-white-50">سامانه جامع مدیریت هوشمند</small>
+                    <h5 class="mb-0 oms-sidebar-title">پاچین</h5>
+                    <small class="oms-sidebar-sub">مدیریت سفارشات و انبار</small>
                 </div>
             </div>
             <div class="flex-grow-1 overflow-auto custom-scrollbar">
@@ -920,11 +955,11 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
                     <?php render_menu($menu_items, $current_page, $user_permissions, $user_role_slug); ?>
                 </nav>
             </div>
-            <div class="p-3 mt-auto border-top border-secondary">
-                <div class="d-flex align-items-center gap-2 mb-2 text-white-50 small">
-                    <i class="bi bi-person-circle"></i> <?php echo htmlspecialchars($_SESSION['full_name'] ?? 'کاربر'); ?>
+            <div class="p-3 mt-auto oms-sidebar-footer">
+                <div class="d-flex align-items-center gap-2 mb-2 small oms-sidebar-user" title="<?php echo htmlspecialchars($_SESSION['full_name'] ?? 'کاربر'); ?>">
+                    <i class="bi bi-person-circle"></i> <span class="menu-text"><?php echo htmlspecialchars($_SESSION['full_name'] ?? 'کاربر'); ?></span>
                 </div>
-                <a href="logout.php" class="btn btn-outline-light btn-sm w-100 rounded-pill">خروج</a>
+                <a href="logout.php" class="btn btn-sm w-100 oms-sidebar-logout" title="خروج از سامانه"><i class="bi bi-box-arrow-right me-1"></i> <span class="menu-text">خروج</span></a>
             </div>
         </div>
     </div>
@@ -1031,7 +1066,7 @@ if (collapseBtn && sidebar) {
         const isCollapsed = sidebar.classList.contains('collapsed');
         safeLocalStorageSet('sidebarCollapsed', isCollapsed);
         collapseBtn.setAttribute('aria-pressed', isCollapsed ? 'true' : 'false');
-        // بستن تمام زیرمنوهای باز در حالت جمع‌شده (اختیاری)
+        // بستن تمام زیرمنوهای باز در حالت جمع‌شده
         if (isCollapsed) {
             document.querySelectorAll('#desktopSidebar .collapse.show').forEach(collapse => {
                 bootstrap.Collapse.getInstance(collapse)?.hide();
@@ -1039,25 +1074,50 @@ if (collapseBtn && sidebar) {
         }
         setTimeout(() => toggleTooltips(), 350);
     });
+
+    // اگر در حالت جمع‌شده روی آیکون یک زیرمنو کلیک شد، سایدبار باز شود تا زیرمنوها دیده شوند
+    sidebar.querySelectorAll('.nav-link[data-bs-toggle="collapse"]').forEach(link => {
+        const txt = link.querySelector('.menu-text')?.textContent?.trim();
+        if (txt && !link.getAttribute('title')) {
+            link.setAttribute('title', txt);
+        }
+        link.addEventListener('click', () => {
+            if (sidebar.classList.contains('collapsed')) {
+                sidebar.classList.remove('collapsed');
+                safeLocalStorageSet('sidebarCollapsed', false);
+                collapseBtn.setAttribute('aria-pressed', 'false');
+                setTimeout(() => toggleTooltips(), 350);
+            }
+        });
+    });
 }
 
-// Dark Mode
+// Dark / Light Mode (Global across all pachin_ui pages)
 const darkModeToggle = document.getElementById('darkModeToggle');
-if (darkModeToggle) {
-    const isDark = safeLocalStorageGet('darkMode') === 'true';
-    if (isDark) {
-        document.body.classList.add('dark');
-        darkModeToggle.innerHTML = '<i class="bi bi-sun"></i>';
-        darkModeToggle.setAttribute('aria-pressed', 'true');
-    } else {
-        darkModeToggle.setAttribute('aria-pressed', 'false');
-    }
-    darkModeToggle.addEventListener('click', () => {
-        document.body.classList.toggle('dark');
-        const darkEnabled = document.body.classList.contains('dark');
-        safeLocalStorageSet('darkMode', darkEnabled);
-        darkModeToggle.innerHTML = darkEnabled ? '<i class="bi bi-sun"></i>' : '<i class="bi bi-moon-stars"></i>';
+function applyPachinTheme(darkEnabled) {
+    document.body.classList.toggle('dark', darkEnabled);
+    document.documentElement.setAttribute('data-bs-theme', darkEnabled ? 'dark' : 'light');
+    const metaTheme = document.getElementById('pachinThemeColorMeta');
+    if (metaTheme) metaTheme.setAttribute('content', darkEnabled ? '#0B1120' : '#4F46E5');
+    if (darkModeToggle) {
+        darkModeToggle.innerHTML = darkEnabled ? '<i class="bi bi-sun-fill text-warning"></i>' : '<i class="bi bi-moon-stars"></i>';
         darkModeToggle.setAttribute('aria-pressed', darkEnabled ? 'true' : 'false');
+        darkModeToggle.setAttribute('title', darkEnabled ? 'تغییر به تم روشن' : 'تغییر به تم تاریک');
+    }
+}
+if (darkModeToggle) {
+    applyPachinTheme(safeLocalStorageGet('darkMode') === 'true');
+    const toggleThemeAction = () => {
+        const nextDark = !document.body.classList.contains('dark');
+        safeLocalStorageSet('darkMode', nextDark);
+        applyPachinTheme(nextDark);
+    };
+    darkModeToggle.addEventListener('click', toggleThemeAction);
+    darkModeToggle.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggleThemeAction();
+        }
     });
 }
 
