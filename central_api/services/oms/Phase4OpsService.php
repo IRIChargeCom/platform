@@ -16,8 +16,10 @@ require_once __DIR__ . '/UnitLifecycleService.php';
 require_once __DIR__ . '/OutboxService.php';
 require_once __DIR__ . '/SnappInboxService.php';
 require_once __DIR__ . '/SnappEventProcessorService.php';
+require_once __DIR__ . '/FbsReconciliationService.php';
 require_once __DIR__ . '/../../services/AtpCalculator.php';
 require_once __DIR__ . '/../../repositories/OrderPrintQueueRepository.php';
+require_once __DIR__ . '/../../repositories/ProductVariantRepository.php';
 
 class Phase4OpsService
 {
@@ -29,6 +31,7 @@ class Phase4OpsService
     private OutboxService $outboxService;
     private SnappInboxService $inboxService;
     private SnappEventProcessorService $eventProcessor;
+    private FbsReconciliationService $fbsReconciliationService;
 
     public function __construct(PDO $db)
     {
@@ -40,6 +43,7 @@ class Phase4OpsService
         $this->outboxService = new OutboxService($db);
         $this->inboxService = new SnappInboxService($db);
         $this->eventProcessor = new SnappEventProcessorService($db);
+        $this->fbsReconciliationService = new FbsReconciliationService($db);
     }
 
     // =========================================================================
@@ -51,19 +55,27 @@ class Phase4OpsService
         $countsSql = "
             SELECT
                 SUM(CASE WHEN u.state = 'RESERVED' AND oi.shipping_type = 'NORMAL' THEN 1 ELSE 0 END) AS normal_pending,
+                SUM(CASE WHEN u.state = 'PICKED_AND_PACKED' AND oi.shipping_type = 'NORMAL' AND u.normal_staged_at IS NOT NULL AND u.label_status = 'NONE' THEN 1 ELSE 0 END) AS normal_staged_waiting_barcode,
                 SUM(CASE WHEN u.state = 'RESERVED' AND (oi.shipping_type IS NULL OR oi.shipping_type IN ('EXPRESS','SBS','HEAVY','NEXT_DAY')) THEN 1 ELSE 0 END) AS express_pending,
                 SUM(CASE WHEN u.state = 'RESERVED' AND oi.shipping_type = 'FBM' THEN 1 ELSE 0 END) AS fbm_pending,
-                SUM(CASE WHEN u.state = 'PICKED_AND_PACKED' AND oi.shipping_type = 'NORMAL' THEN 1 ELSE 0 END) AS ready_handover_normal,
+                SUM(CASE WHEN u.state = 'PICKED_AND_PACKED' AND oi.shipping_type = 'NORMAL' AND u.label_status = 'ACTIVE' THEN 1 ELSE 0 END) AS ready_handover_normal,
                 SUM(CASE WHEN u.state IN ('PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION') AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL') THEN 1 ELSE 0 END) AS ready_handover_express,
-                SUM(CASE WHEN u.state IN ('RETURN_REQUESTED','RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED') THEN 1 ELSE 0 END) AS return_expected
+                SUM(CASE WHEN u.state IN ('RETURN_REQUESTED','RETURN_IN_TRANSIT','RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED') THEN 1 ELSE 0 END) AS return_expected
             FROM oms_units u
             LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
-            WHERE u.state IN ('RESERVED','PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION','RETURN_REQUESTED','RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED')
+            WHERE u.state IN ('RESERVED','PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION','RETURN_REQUESTED','RETURN_IN_TRANSIT','RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED')
         ";
         $counts = $this->db->query($countsSql)->fetch(PDO::FETCH_ASSOC) ?: [];
 
         $recallItems = $this->getUrgentRecallItems();
         $dlqCount = (int) $this->db->query("SELECT COUNT(*) FROM oms_snapp_events_raw WHERE status = 'DEAD_LETTER'")->fetchColumn();
+        $fbsCfg = $this->fbsReconciliationService->getReconcileConfig();
+        $fbsOpenDiscCount = (int) $this->db->query("SELECT COUNT(*) FROM oms_fbs_discrepancies WHERE status IN ('OPEN','LOST_SUSPECTED')")->fetchColumn();
+        $fbsReadyClaimCount = (int) $this->db->query(
+            "SELECT COUNT(*) FROM oms_units u
+             WHERE u.state IN ('LOST_SUSPECTED','RECEIVED_DAMAGED','RECEIVED_QC')
+               AND NOT EXISTS (SELECT 1 FROM oms_claims c WHERE c.unit_id = u.id AND c.status IN ('APPROVED','PAID','REJECTED','REVERSED_FOUND'))"
+        )->fetchColumn();
         $vendors = $this->db->query(
             "SELECT id, vendor_code, label, is_primary FROM oms_vendors WHERE is_active = 1 ORDER BY is_primary DESC, id ASC"
         )->fetchAll(PDO::FETCH_ASSOC);
@@ -71,6 +83,7 @@ class Phase4OpsService
         return [
             'counts' => [
                 'normal_pending' => (int) ($counts['normal_pending'] ?? 0),
+                'normal_staged_waiting_barcode' => (int) ($counts['normal_staged_waiting_barcode'] ?? 0),
                 'express_pending' => (int) ($counts['express_pending'] ?? 0),
                 'fbm_pending' => (int) ($counts['fbm_pending'] ?? 0),
                 'pack_pending_total' => (int) ($counts['normal_pending'] ?? 0) + (int) ($counts['express_pending'] ?? 0) + (int) ($counts['fbm_pending'] ?? 0),
@@ -80,10 +93,89 @@ class Phase4OpsService
                 'return_expected' => (int) ($counts['return_expected'] ?? 0),
                 'urgent_recall_count' => count($recallItems),
                 'dlq_count' => $dlqCount,
+                'fbs_open_discrepancies_count' => $fbsOpenDiscCount,
+                'fbs_ready_for_claim_count' => $fbsReadyClaimCount,
+                'fbs_reconcile_mode' => $fbsCfg['oms_fbs_reconcile_mode'],
             ],
             'urgent_recall_items' => $recallItems,
             'vendors' => $vendors,
+            'sales_channels' => $this->listSalesChannels(true),
+            'warehouses' => $this->locationService->getSellableLocationsOrdered(false),
+            'all_physical_warehouses' => $this->locationService->getPhysicalWarehouses(),
+            'hub_settings' => $this->getHubSettings(),
         ];
+    }
+
+    public function getHubSettings(): array
+    {
+        $defaults = [
+            'require_mobile_manual_order' => '0',
+            'require_neighborhood_manual_order' => '0',
+            'require_mobile_express_pop' => '0',
+            'require_neighborhood_express_pop' => '0',
+            'unit_barcode_print_mode' => 'BIXOLON',
+        ];
+        if (!$this->tableExists('system_settings')) {
+            return [
+                'require_mobile_manual_order' => false,
+                'require_neighborhood_manual_order' => false,
+                'require_mobile_express_pop' => false,
+                'require_neighborhood_express_pop' => false,
+                'unit_barcode_print_mode' => 'BIXOLON',
+            ];
+        }
+        $keys = array_keys($defaults);
+        $ph = implode(',', array_fill(0, count($keys), '?'));
+        $stmt = $this->db->prepare("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ({$ph})");
+        $stmt->execute($keys);
+        $map = $defaults;
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $map[$row['setting_key']] = (string) $row['setting_value'];
+        }
+        $mode = strtoupper(trim($map['unit_barcode_print_mode']));
+        if (!in_array($mode, ['BIXOLON', 'THERMAL_57_SLIP'], true)) {
+            $mode = 'BIXOLON';
+        }
+        return [
+            'require_mobile_manual_order' => ($map['require_mobile_manual_order'] === '1'),
+            'require_neighborhood_manual_order' => ($map['require_neighborhood_manual_order'] === '1'),
+            'require_mobile_express_pop' => ($map['require_mobile_express_pop'] === '1'),
+            'require_neighborhood_express_pop' => ($map['require_neighborhood_express_pop'] === '1'),
+            'unit_barcode_print_mode' => $mode,
+        ];
+    }
+
+    public function saveHubSettings(array $input, array $actor = []): array
+    {
+        $curr = $this->getHubSettings();
+        $boolKeys = [
+            'require_mobile_manual_order',
+            'require_neighborhood_manual_order',
+            'require_mobile_express_pop',
+            'require_neighborhood_express_pop',
+        ];
+        $updates = [];
+        foreach ($boolKeys as $k) {
+            $val = array_key_exists($k, $input)
+                ? (!empty($input[$k]) && $input[$k] !== '0' ? '1' : '0')
+                : ($curr[$k] ? '1' : '0');
+            $updates[$k] = $val;
+        }
+        $mode = strtoupper(trim((string) ($input['unit_barcode_print_mode'] ?? $curr['unit_barcode_print_mode'])));
+        if (!in_array($mode, ['BIXOLON', 'THERMAL_57_SLIP'], true)) {
+            $mode = 'BIXOLON';
+        }
+        $updates['unit_barcode_print_mode'] = $mode;
+
+        $stmt = $this->db->prepare(
+            "INSERT INTO system_settings (setting_key, setting_value, description)
+             VALUES (:k, :v, :k)
+             ON DUPLICATE KEY UPDATE setting_value = :v2"
+        );
+        foreach ($updates as $k => $v) {
+            $stmt->execute([':k' => $k, ':v' => $v, ':v2' => $v]);
+        }
+        return $this->getHubSettings();
     }
 
     public function getUrgentRecallItems(): array
@@ -108,14 +200,14 @@ class Phase4OpsService
     public function acknowledgeUrgentRecall(int $unitId, ?int $actorId = null, ?string $note = null): array
     {
         if ($unitId <= 0) {
-            throw new OmsValidationException('unit_id is required.');
+            throw new OmsValidationException('شناسه سفارش (unit_id) الزامی است.');
         }
         return OmsDb::transactional($this->db, function () use ($unitId, $actorId, $note): array {
             $stmt = $this->db->prepare("SELECT * FROM oms_units WHERE id = :id FOR UPDATE");
             $stmt->execute([':id' => $unitId]);
             $unit = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$unit) {
-                throw new OmsNotFoundException("OMS unit #{$unitId} not found.");
+                throw new OmsNotFoundException("واحد سفارشی #{$unitId} یافت نشد.");
             }
             if ((int) $unit['requires_urgent_fbs_recall'] === 0) {
                 return ['idempotent_replay' => true, 'unit' => $unit];
@@ -126,7 +218,7 @@ class Phase4OpsService
 
             $this->db->prepare(
                 "INSERT INTO oms_unit_state_logs
-                    (unit_id, from_state, to_state, trigger_type, ref_id, actor_id, actor_source, note)
+                    (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_source, note)
                  VALUES (:uid, :st, :st, 'MANAGER_ACTION', :ref, :aid, 'PACHIN', :note)"
             )->execute([
                 ':uid' => $unitId,
@@ -150,7 +242,7 @@ class Phase4OpsService
         $title = isset($params['title']) ? trim((string) $params['title']) : null;
 
         if ($rawEventId <= 0 || $vendorId <= 0 || $vpi === '' || $localSku === '') {
-            throw new OmsValidationException('raw_event_id, vendor_id, vendor_product_info_id, and local_sku are required.');
+            throw new OmsValidationException('شناسه رویداد، پنل فروشنده، کد VPI و SKU محلی الزامی هستند.');
         }
 
         $variant = $this->resolveBarcodeToVariant($localSku);
@@ -171,33 +263,67 @@ class Phase4OpsService
 
     public function searchSkus(string $query, int $limit = 20): array
     {
-        $q = trim($query);
+        $q = ProductVariantRepository::normalizeDigits(trim($query));
         $limit = max(1, min(50, $limit));
-        $like = '%' . $q . '%';
-        $stmt = $this->db->prepare(
-            "SELECT pv.sku, pv.ItemCode, pv.full_name, pv.size, pv.product_id, pv.color_id,
-                    c.name AS color_name, m.name AS model_name, b.name AS brand_name
-             FROM product_variants pv
-             LEFT JOIN products p ON p.id = pv.product_id
-             LEFT JOIN models m ON m.id = p.model_id
-             LEFT JOIN brands b ON b.id = p.brand_id
-             LEFT JOIN colors c ON c.id = pv.color_id
-             WHERE (:q = '' OR pv.sku LIKE :like1 OR pv.full_name LIKE :like2 OR CAST(pv.ItemCode AS CHAR) = :exact)
-             ORDER BY pv.sku ASC
-             LIMIT {$limit}"
-        );
-        $stmt->execute([
-            ':q' => $q,
-            ':like1' => $like,
-            ':like2' => $like,
-            ':exact' => $q,
-        ]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $params = [':exact_q' => $q];
+        $searchSql = '1=1';
+        if ($q !== '') {
+            $searchSql = ProductVariantRepository::buildMultiWordSearchSql(
+                $q,
+                $params,
+                ['pv.full_name', 'm.name', 'b.name', 'c.name', 'pv.size'],
+                'pv.sku',
+                'pv.ItemCode',
+                'pfs'
+            );
+        }
+
+        $hasOrbitCol = $this->columnExists('oms_locations', 'is_out_of_orbit');
+        $orbitFilter = $hasOrbitCol ? ' AND loc.is_out_of_orbit = 0 ' : '';
+
+        $sql = "
+            SELECT pv.sku, pv.ItemCode, pv.full_name, pv.size, pv.product_id, pv.color_id,
+                   pv.purchase_price, pv.base_selling_price,
+                   c.name AS color_name, m.name AS model_name, b.name AS brand_name,
+                   COALESCE((
+                       SELECT SUM(COALESCE(bal.on_hand, inv.quantity, 0))
+                       FROM oms_locations loc
+                       LEFT JOIN oms_stock_balances bal ON bal.location_id = loc.id AND bal.sku = pv.sku
+                       LEFT JOIN inventory inv ON inv.warehouse_id = loc.legacy_warehouse_id AND inv.sku = pv.sku
+                       WHERE loc.is_sellable_online = 1 {$orbitFilter}
+                   ), 0) AS current_stock,
+                   COALESCE(
+                       (SELECT pi.image_url FROM product_images pi WHERE pi.sku = pv.sku ORDER BY pi.sort_order ASC, pi.id ASC LIMIT 1),
+                       (SELECT pi2.image_url
+                        FROM product_images pi2
+                        INNER JOIN product_variants pv2 ON pv2.sku = pi2.sku
+                        WHERE pv2.product_id = pv.product_id AND (pv2.color_id <=> pv.color_id)
+                        ORDER BY pi2.sort_order ASC, pi2.id ASC LIMIT 1)
+                   ) AS image_url
+            FROM product_variants pv
+            LEFT JOIN products p ON p.id = pv.product_id
+            LEFT JOIN models m ON m.id = p.model_id
+            LEFT JOIN brands b ON b.id = p.brand_id
+            LEFT JOIN colors c ON c.id = pv.color_id
+            WHERE {$searchSql}
+            ORDER BY CASE WHEN pv.sku = :exact_q OR CAST(pv.ItemCode AS CHAR) = :exact_q THEN 0 ELSE 1 END ASC,
+                     CASE WHEN current_stock > 0 THEN 0 ELSE 1 END ASC,
+                     pv.sku ASC
+            LIMIT {$limit}
+        ";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$r) {
+            $r['current_stock'] = (int) ($r['current_stock'] ?? 0);
+        }
+        unset($r);
+        return $this->attachWarehouseStocksToRows($rows, 'sku');
     }
 
     public function resolveBarcodeToVariant(string $barcode): array
     {
-        $code = trim($barcode);
+        $code = ProductVariantRepository::normalizeDigits(trim($barcode));
         if ($code === '') {
             throw new OmsValidationException('بارکد یا SKU الزامی است.');
         }
@@ -242,19 +368,32 @@ class Phase4OpsService
     public function getNormalQueue(int $vendorId): array
     {
         if ($vendorId <= 0) {
-            throw new OmsValidationException('vendor_id is required.');
+            throw new OmsValidationException('شناسه پنل فروشنده الزامی است.');
         }
         $this->expireStalePrintLocks();
+
+        $hasRtsCols = $this->columnExists('oms_units', 'rts_shipment_id');
+        $hasPickupDateCol = $this->columnExists('oms_snapp_order_items', 'pickup_date');
+        $rtsSelect = $hasRtsCols ? ", u.rts_shipment_id, u.dispatched_at" : ", NULL AS rts_shipment_id, NULL AS dispatched_at";
+        $pickupSelect = $hasPickupDateCol ? ", oi.pickup_date" : ", NULL AS pickup_date";
 
         $sql = "
             SELECT u.id AS unit_id, u.vendor_id, u.order_number, u.order_item_id, u.ordered_sku,
                    u.shipped_sku, u.state, u.label_serial, u.label_status, u.source_location_id,
-                   u.handed_over_at, u.created_at,
+                   u.normal_staged_at, u.normal_staged_by,
+                   u.handed_over_at, u.created_at {$rtsSelect} {$pickupSelect},
                    oi.shipping_type, oi.normal_kind, oi.vendor_product_info_id, oi.qty AS item_qty,
                    pv.ItemCode, pv.full_name, pv.size, pv.product_id, pv.color_id,
                    c.name AS color_name, m.name AS model_name,
                    l_src.code AS source_location_code,
-                   npl.print_token AS active_print_token, npl.status AS print_lock_status
+                   usr_st.username AS staged_by_username,
+                   npl.print_token AS active_print_token, npl.status AS print_lock_status,
+                   COALESCE(
+                       (SELECT pi.image_url FROM product_images pi WHERE pi.sku = u.ordered_sku ORDER BY pi.sort_order ASC, pi.id ASC LIMIT 1),
+                       (SELECT pi2.image_url FROM product_images pi2 INNER JOIN product_variants pv2 ON pv2.sku = pi2.sku
+                        WHERE pv2.product_id = pv.product_id AND (pv2.color_id <=> pv.color_id)
+                        ORDER BY pi2.sort_order ASC, pi2.id ASC LIMIT 1)
+                   ) AS image_url
             FROM oms_units u
             INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
             LEFT JOIN product_variants pv ON pv.sku = u.ordered_sku
@@ -262,6 +401,7 @@ class Phase4OpsService
             LEFT JOIN models m ON m.id = p.model_id
             LEFT JOIN colors c ON c.id = pv.color_id
             LEFT JOIN oms_locations l_src ON l_src.id = u.source_location_id
+            LEFT JOIN users usr_st ON usr_st.id = u.normal_staged_by
             LEFT JOIN oms_normal_print_locks npl ON npl.unit_id = u.id AND npl.status = 'LOCKED'
             WHERE u.vendor_id = :vid
               AND oi.shipping_type = 'NORMAL'
@@ -272,10 +412,11 @@ class Phase4OpsService
         ";
         $stmt = $this->db->prepare($sql);
         $stmt->execute([':vid' => $vendorId]);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->attachWarehouseStocksToRows($stmt->fetchAll(PDO::FETCH_ASSOC), 'ordered_sku');
 
         $commitmentDue = [];
         $consignmentDue = [];
+        $stagedUnits = [];
         $packedUnits = [];
         $commTotal = 0;
         $commPacked = 0;
@@ -284,40 +425,52 @@ class Phase4OpsService
 
         foreach ($rows as $r) {
             $kind = ($r['normal_kind'] === 'CONSIGNMENT') ? 'CONSIGNMENT' : 'COMMITMENT';
+            $isLabeledPacked = ($r['state'] === 'PICKED_AND_PACKED' && $r['label_status'] === 'ACTIVE');
+            $isStagedWaitingBarcode = ($r['state'] === 'PICKED_AND_PACKED' && $r['label_status'] !== 'ACTIVE' && !empty($r['normal_staged_at']));
+
             if ($kind === 'CONSIGNMENT') {
                 $consTotal++;
-                if ($r['state'] === 'PICKED_AND_PACKED') {
+                if ($isLabeledPacked) {
                     $consPacked++;
-                } else {
+                } elseif (!$isStagedWaitingBarcode) {
                     $consignmentDue[] = $r;
                 }
             } else {
                 $commTotal++;
-                if ($r['state'] === 'PICKED_AND_PACKED') {
+                if ($isLabeledPacked) {
                     $commPacked++;
-                } else {
+                } elseif (!$isStagedWaitingBarcode) {
                     $commitmentDue[] = $r;
                 }
             }
 
-            if ($r['state'] === 'PICKED_AND_PACKED') {
+            if ($isStagedWaitingBarcode) {
+                $stagedUnits[] = $r;
+            } elseif ($r['state'] === 'PICKED_AND_PACKED') {
                 $packedUnits[] = $r;
             }
         }
+
+        $activeRtsShipments = $this->getActiveNormalRtsShipments($vendorId);
 
         return [
             'vendor_id' => $vendorId,
             'commitment_due' => $commitmentDue,
             'consignment_due' => $consignmentDue,
+            'staged_units' => $stagedUnits,
             'packed_units' => $packedUnits,
+            'active_rts_shipments' => $activeRtsShipments,
             'summary' => [
                 'commitment_total' => $commTotal,
                 'commitment_packed' => $commPacked,
                 'consignment_total' => $consTotal,
                 'consignment_packed' => $consPacked,
+                'staged_count' => count($stagedUnits),
                 'total_due' => $commTotal + $consTotal,
                 'total_scanned' => $commPacked + $consPacked,
                 'packed_ready_count' => count($packedUnits),
+                'unassigned_packed_count' => count(array_filter($packedUnits, static fn($u) => empty($u['rts_shipment_id']) && ($u['label_status'] ?? '') === 'ACTIVE')),
+                'rts_pending_gate_count' => array_sum(array_map(static fn($s) => max(0, (int) $s['unit_count'] - (int) $s['scanned_count']), $activeRtsShipments)),
             ],
         ];
     }
@@ -329,9 +482,24 @@ class Phase4OpsService
         $mode = strtoupper(trim((string) ($params['mode'] ?? 'AUTO')));
         $expectedUnitId = isset($params['expected_unit_id']) && $params['expected_unit_id'] !== '' ? (int) $params['expected_unit_id'] : null;
         $allowAdhocConsignment = !empty($params['allow_adhoc_consignment']);
+        $allowNoBarcode = !empty($params['allow_no_barcode']);
         $requestedSerial = isset($params['snapp_label_serial']) ? trim((string) $params['snapp_label_serial']) : '';
         $skipPrintQueue = !empty($params['skip_print_queue']);
-        $actorId = isset($params['actor_id']) ? (int) $params['actor_id'] : null;
+        $overrideLocId = isset($params['source_location_id']) && $params['source_location_id'] !== '' ? (int) $params['source_location_id'] : null;
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+        $actorId = $actorInfo['id'];
+
+        if ($expectedUnitId !== null && ($barcode === '' || $allowNoBarcode)) {
+            $uSkuStmt = $this->db->prepare("SELECT ordered_sku, vendor_id FROM oms_units WHERE id = :uid LIMIT 1");
+            $uSkuStmt->execute([':uid' => $expectedUnitId]);
+            $uMeta = $uSkuStmt->fetch(PDO::FETCH_ASSOC);
+            if ($uMeta) {
+                $barcode = (string) $uMeta['ordered_sku'];
+                if ($vendorId <= 0) {
+                    $vendorId = (int) $uMeta['vendor_id'];
+                }
+            }
+        }
 
         if ($vendorId <= 0 || $barcode === '') {
             throw new OmsValidationException('vendor_id و بارکد کالا الزامی است.');
@@ -349,6 +517,7 @@ class Phase4OpsService
             $allowAdhocConsignment,
             $requestedSerial,
             $skipPrintQueue,
+            $overrideLocId,
             $actorId
         ): array {
             $this->expireStalePrintLocks();
@@ -357,7 +526,7 @@ class Phase4OpsService
             $vendorStmt->execute([':id' => $vendorId]);
             $vendor = $vendorStmt->fetch(PDO::FETCH_ASSOC);
             if (!$vendor) {
-                throw new OmsNotFoundException("Vendor #{$vendorId} not found.");
+                throw new OmsNotFoundException("پنل فروشنده #{$vendorId} یافت نشد.");
             }
 
             $unit = null;
@@ -379,7 +548,8 @@ class Phase4OpsService
                 if ($unit['shipping_type'] !== 'NORMAL') {
                     throw new OmsValidationException("واحد #{$expectedUnitId} از نوع Normal نیست.");
                 }
-                if ($unit['state'] !== 'RESERVED') {
+                $isStagedUnlabeled = ($unit['state'] === 'PICKED_AND_PACKED' && !empty($unit['normal_staged_at']) && ($unit['label_status'] ?? 'NONE') === 'NONE');
+                if ($unit['state'] !== 'RESERVED' && !$isStagedUnlabeled) {
                     throw new InvalidStateTransitionException("واحد #{$expectedUnitId} در وضعیت {$unit['state']} است.");
                 }
                 if ($unit['ordered_sku'] !== $scannedSku) {
@@ -405,12 +575,16 @@ class Phase4OpsService
                      INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      LEFT JOIN oms_normal_print_locks npl ON npl.unit_id = u.id AND npl.status = 'LOCKED'
                      WHERE u.vendor_id = :vid
-                       AND u.state = 'RESERVED'
+                       AND (
+                           u.state = 'RESERVED'
+                           OR (u.state = 'PICKED_AND_PACKED' AND u.normal_staged_at IS NOT NULL AND u.label_status = 'NONE')
+                       )
                        AND oi.shipping_type = 'NORMAL'
                        AND u.ordered_sku = :sku
                        AND npl.id IS NULL
                        {$kindFilter}
-                     ORDER BY FIELD(oi.normal_kind, 'COMMITMENT', 'NONE', 'CONSIGNMENT'), u.id ASC
+                     ORDER BY FIELD(u.state, 'PICKED_AND_PACKED', 'RESERVED'),
+                              FIELD(oi.normal_kind, 'COMMITMENT', 'NONE', 'CONSIGNMENT'), u.id ASC
                      LIMIT 1
                      FOR UPDATE"
                 );
@@ -480,8 +654,11 @@ class Phase4OpsService
                 throw new OmsDomainException('این جفت هم‌اکنون در صف چاپ قفل شده است.', 409, 'PRINT_LOCK_CONFLICT');
             }
 
-            // Resolve source warehouse W1 -> W3 -> W2 (with fallback to unit reservation or W1)
-            $sourceLoc = $this->resolveSourceLocationForSku($scannedSku, $unit['reservation_id'] ? (int) $unit['reservation_id'] : null);
+            // Resolve source warehouse via dynamic priority (or already-picked source_location_id if staged)
+            $isAlreadyStaged = ($unit['state'] === 'PICKED_AND_PACKED' && !empty($unit['normal_staged_at']));
+            $sourceLoc = $isAlreadyStaged && !empty($unit['source_location_id'])
+                ? $this->locationService->getById((int) $unit['source_location_id'])
+                : $this->resolveSourceLocationForSku($scannedSku, $unit['reservation_id'] ? (int) $unit['reservation_id'] : null, $overrideLocId);
 
             // Reserve next free Snapp label serial without colliding with active labels or locks
             $labelSerial = $this->reserveNextSnappSerial($vendor['vendor_code'], $unitId, $requestedSerial);
@@ -553,7 +730,7 @@ class Phase4OpsService
     {
         $printToken = trim($printToken);
         if ($printToken === '') {
-            throw new OmsValidationException('print_token is required.');
+            throw new OmsValidationException('توکن چاپ الزامی است.');
         }
         $stmt = $this->db->prepare(
             "SELECT npl.*, pq.status AS queue_status, pq.last_error AS queue_error, pq.printed_at
@@ -565,7 +742,7 @@ class Phase4OpsService
         $stmt->execute([':token' => $printToken]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
-            throw new OmsNotFoundException('Print lock not found.');
+            throw new OmsNotFoundException('قفل چاپ مورد نظر یافت نشد.');
         }
         return [
             'print_token' => $row['print_token'],
@@ -583,7 +760,7 @@ class Phase4OpsService
         $printToken = trim((string) ($params['print_token'] ?? ''));
         $actorId = isset($params['actor_id']) ? (int) $params['actor_id'] : null;
         if ($printToken === '') {
-            throw new OmsValidationException('print_token is required.');
+            throw new OmsValidationException('توکن چاپ الزامی است.');
         }
 
         return OmsDb::transactional($this->db, function () use ($printToken, $actorId): array {
@@ -591,7 +768,7 @@ class Phase4OpsService
             $stmt->execute([':token' => $printToken]);
             $lock = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$lock) {
-                throw new OmsNotFoundException("Print lock {$printToken} not found.");
+                throw new OmsNotFoundException("قفل چاپ {$printToken} یافت نشد.");
             }
             if ($lock['status'] === 'CONFIRMED') {
                 return [
@@ -602,21 +779,35 @@ class Phase4OpsService
             }
             if ($lock['status'] !== 'LOCKED') {
                 throw new InvalidStateTransitionException(
-                    "Print lock {$printToken} is {$lock['status']} and cannot be confirmed.",
+                    "قفل چاپ {$printToken} در وضعیت {$lock['status']} است و قابل تایید نیست.",
                     ['print_token' => $printToken, 'status' => $lock['status']]
                 );
             }
 
-            $pickResult = $this->lifecycleService->scanPickUnit([
-                'unit_id' => (int) $lock['unit_id'],
-                'scanned_sku' => $lock['scanned_sku'],
-                'source_location_id' => (int) $lock['source_location_id'],
-                'substitution_type' => 'NONE',
-                'label_serial' => $lock['snapp_label_serial'],
-                'actor_id' => $actorId ?? ($lock['actor_id'] !== null ? (int) $lock['actor_id'] : null),
-                'actor_source' => 'PACHIN',
-                'idempotency_key' => "norm_confirm:{$printToken}",
-            ]);
+            $lockedUnit = $this->lifecycleService->getUnit((int) $lock['unit_id']);
+            if ($lockedUnit['state'] === 'PICKED_AND_PACKED' && !empty($lockedUnit['normal_staged_at']) && ($lockedUnit['label_status'] ?? 'NONE') === 'NONE') {
+                $lblRes = $this->lifecycleService->assignOrReprintLabel(
+                    (int) $lock['unit_id'],
+                    (string) $lock['snapp_label_serial'],
+                    $actorId ?? ($lock['actor_id'] !== null ? (int) $lock['actor_id'] : null),
+                    "norm_confirm:{$printToken}",
+                    'PACHIN'
+                );
+                $pickResult = ['unit' => $lblRes['unit'], 'movement' => null, 'payable' => null];
+            } else {
+                $pickResult = $this->lifecycleService->scanPickUnit([
+                    'unit_id' => (int) $lock['unit_id'],
+                    'scanned_sku' => $lock['scanned_sku'],
+                    'source_location_id' => (int) $lock['source_location_id'],
+                    'substitution_type' => 'NONE',
+                    'label_serial' => $lock['snapp_label_serial'],
+                    'actor_id' => $actorId ?? ($lock['actor_id'] !== null ? (int) $lock['actor_id'] : null),
+                    'actor_source' => 'PACHIN',
+                    'idempotency_key' => "norm_confirm:{$printToken}",
+                ]);
+            }
+            $effActor = $this->resolveActorInfo($actorId ?? ($lock['actor_id'] !== null ? (int) $lock['actor_id'] : null));
+            $this->stampUnitActorAudit((int) $lock['unit_id'], $effActor);
 
             $this->db->prepare(
                 "UPDATE oms_normal_print_locks SET status = 'CONFIRMED', confirmed_at = NOW() WHERE id = :id"
@@ -643,7 +834,7 @@ class Phase4OpsService
         $printToken = trim((string) ($params['print_token'] ?? ''));
         $reason = trim((string) ($params['reason'] ?? 'BIXOLON print failed or cancelled'));
         if ($printToken === '') {
-            throw new OmsValidationException('print_token is required.');
+            throw new OmsValidationException('توکن چاپ الزامی است.');
         }
 
         return OmsDb::transactional($this->db, function () use ($printToken, $reason): array {
@@ -651,10 +842,10 @@ class Phase4OpsService
             $stmt->execute([':token' => $printToken]);
             $lock = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$lock) {
-                throw new OmsNotFoundException("Print lock {$printToken} not found.");
+                throw new OmsNotFoundException("قفل چاپ {$printToken} یافت نشد.");
             }
             if ($lock['status'] === 'CONFIRMED') {
-                throw new InvalidStateTransitionException('Print lock is already CONFIRMED and cannot be rolled back.');
+                throw new InvalidStateTransitionException('قفل چاپ قبلاً تایید شده و قابل بازگشت نیست.');
             }
             if ($lock['status'] === 'ROLLED_BACK') {
                 return ['idempotent_replay' => true, 'print_token' => $printToken, 'status' => 'ROLLED_BACK'];
@@ -689,7 +880,7 @@ class Phase4OpsService
         $skipPrintQueue = !empty($params['skip_print_queue']);
 
         if ($unitId <= 0) {
-            throw new OmsValidationException('unit_id is required.');
+            throw new OmsValidationException('شناسه واحد سفارشی الزامی است.');
         }
 
         return OmsDb::transactional($this->db, function () use ($unitId, $sameSerial, $newSerial, $actorId, $skipPrintQueue): array {
@@ -703,7 +894,7 @@ class Phase4OpsService
                 // Safe same-serial reprint: log reprint event without violating active_label_serial unique constraint
                 $this->db->prepare(
                     "INSERT INTO oms_unit_state_logs
-                        (unit_id, from_state, to_state, trigger_type, ref_id, actor_id, actor_source, note)
+                        (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_source, note)
                      VALUES (:uid, :st, :st, 'MANAGER_ACTION', :ref, :aid, 'PACHIN', :note)"
                 )->execute([
                     ':uid' => $unitId,
@@ -765,7 +956,7 @@ class Phase4OpsService
         $batchKey = trim((string) ($params['idempotency_key'] ?? ('batch_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)))));
 
         if ($vendorId <= 0) {
-            throw new OmsValidationException('vendor_id is required.');
+            throw new OmsValidationException('شناسه پنل فروشنده الزامی است.');
         }
 
         return OmsDb::transactional($this->db, function () use ($vendorId, $unitIds, $actorId, $batchKey): array {
@@ -775,6 +966,7 @@ class Phase4OpsService
                 INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                 WHERE u.vendor_id = :vid
                   AND u.state = 'PICKED_AND_PACKED'
+                  AND u.label_status = 'ACTIVE'
                   AND oi.shipping_type = 'NORMAL'
             ";
             $execParams = [':vid' => $vendorId];
@@ -786,6 +978,7 @@ class Phase4OpsService
                      INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      WHERE u.vendor_id = ?
                        AND u.state = 'PICKED_AND_PACKED'
+                       AND u.label_status = 'ACTIVE'
                        AND oi.shipping_type = 'NORMAL'
                        AND u.id IN ({$ph})
                      FOR UPDATE"
@@ -843,6 +1036,391 @@ class Phase4OpsService
         });
     }
 
+    public function getActiveNormalRtsShipments(int $vendorId): array
+    {
+        if (!$this->tableExists('oms_normal_rts_shipments')) {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            "SELECT s.*, v.label AS vendor_label, v.vendor_code
+             FROM oms_normal_rts_shipments s
+             LEFT JOIN oms_vendors v ON v.id = s.vendor_id
+             WHERE s.vendor_id = :vid AND s.status IN ('CREATED','SCANNING')
+             ORDER BY s.id DESC"
+        );
+        $stmt->execute([':vid' => $vendorId]);
+        $shipments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (empty($shipments)) {
+            return [];
+        }
+
+        $ids = array_map(static fn($s) => (int) $s['id'], $shipments);
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $uStmt = $this->db->prepare(
+            "SELECT u.id AS unit_id, u.rts_shipment_id, u.order_number, u.ordered_sku, u.shipped_sku,
+                    u.label_serial, u.state, u.dispatched_at, u.handed_over_at,
+                    u.gate_scan_username, u.gate_scan_manual_reason,
+                    pv.full_name, pv.size, c.name AS color_name
+             FROM oms_units u
+             LEFT JOIN product_variants pv ON pv.sku = COALESCE(u.shipped_sku, u.ordered_sku)
+             LEFT JOIN colors c ON c.id = pv.color_id
+             WHERE u.rts_shipment_id IN ({$ph})
+             ORDER BY (u.state = 'IN_TRANSIT_TO_SNAPP') ASC, u.id ASC"
+        );
+        $uStmt->execute($ids);
+        $unitsByShipment = [];
+        foreach ($uStmt->fetchAll(PDO::FETCH_ASSOC) as $u) {
+            $unitsByShipment[(int) $u['rts_shipment_id']][] = $u;
+        }
+
+        foreach ($shipments as &$s) {
+            $sid = (int) $s['id'];
+            $s['id'] = $sid;
+            $s['shipment_code'] = $s['batch_key'];
+            $s['vendor_id'] = (int) $s['vendor_id'];
+            $s['unit_count'] = (int) $s['unit_count'];
+            $s['scanned_count'] = (int) $s['scanned_count'];
+            $s['units'] = $unitsByShipment[$sid] ?? [];
+        }
+        return $shipments;
+    }
+
+    public function normalCreateRtsShipment(array $params): array
+    {
+        $vendorId = (int) ($params['vendor_id'] ?? 0);
+        $pickupDate = trim((string) ($params['pickup_date'] ?? date('Y-m-d')));
+        $vehicleType = trim((string) ($params['vehicle_type'] ?? 'motorcycle'));
+        $unitIds = isset($params['unit_ids']) && is_array($params['unit_ids']) ? array_values(array_filter(array_map('intval', $params['unit_ids']), static fn($id) => $id > 0)) : [];
+        $snappResponse = $params['snapp_response'] ?? null;
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+
+        if ($vendorId <= 0) {
+            throw new OmsValidationException('شناسه پنل فروشنده الزامی است.');
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $pickupDate)) {
+            throw new OmsValidationException('فرمت تاریخ تحویل باید YYYY-MM-DD باشد.');
+        }
+        if (!in_array($vehicleType, ['motorcycle', 'pickup_truck'], true)) {
+            $vehicleType = 'motorcycle';
+        }
+
+        $todayStr = date('Y-m-d');
+        $batchKey = 'RTS-' . $vendorId . '-' . str_replace('-', '', $pickupDate) . '-' . strtoupper(bin2hex(random_bytes(3)));
+
+        return OmsDb::transactional($this->db, function () use (
+            $vendorId,
+            $pickupDate,
+            $todayStr,
+            $vehicleType,
+            $unitIds,
+            $snappResponse,
+            $actorInfo,
+            $batchKey
+        ): array {
+            $hasPickupDateCol = $this->columnExists('oms_snapp_order_items', 'pickup_date');
+            $hasRtsCol = $this->columnExists('oms_units', 'rts_shipment_id');
+            $rtsFilter = $hasRtsCol ? " AND u.rts_shipment_id IS NULL " : "";
+
+            if (!empty($unitIds)) {
+                $ph = implode(',', array_fill(0, count($unitIds), '?'));
+                $stmt = $this->db->prepare(
+                    "SELECT u.id, u.order_number, u.ordered_sku, u.label_serial" . ($hasPickupDateCol ? ", oi.pickup_date" : ", NULL AS pickup_date") . "
+                     FROM oms_units u
+                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     WHERE u.vendor_id = ?
+                       AND u.state = 'PICKED_AND_PACKED'
+                       AND u.label_status = 'ACTIVE'
+                       AND oi.shipping_type = 'NORMAL'
+                       {$rtsFilter}
+                       AND u.id IN ({$ph})
+                     FOR UPDATE"
+                );
+                $stmt->execute(array_merge([$vendorId], $unitIds));
+                $units = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            } else {
+                $dateCond = '';
+                $execParams = [':vid' => $vendorId];
+                if ($hasPickupDateCol) {
+                    if ($pickupDate === $todayStr) {
+                        $dateCond = " AND (oi.pickup_date = :pdate OR oi.pickup_date IS NULL) ";
+                    } else {
+                        $dateCond = " AND oi.pickup_date = :pdate ";
+                    }
+                    $execParams[':pdate'] = $pickupDate;
+                }
+                $stmt = $this->db->prepare(
+                    "SELECT u.id, u.order_number, u.ordered_sku, u.label_serial" . ($hasPickupDateCol ? ", oi.pickup_date" : ", NULL AS pickup_date") . "
+                     FROM oms_units u
+                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     WHERE u.vendor_id = :vid
+                       AND u.state = 'PICKED_AND_PACKED'
+                       AND u.label_status = 'ACTIVE'
+                       AND oi.shipping_type = 'NORMAL'
+                       {$rtsFilter}
+                       {$dateCond}
+                     FOR UPDATE"
+                );
+                $stmt->execute($execParams);
+                $units = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            }
+
+            if (empty($units)) {
+                throw new OmsValidationException("هیچ کالای لیبل‌خورده آماده‌ای برای تاریخ «{$pickupDate}» جهت ساخت محموله (RTS) یافت نشد.");
+            }
+
+            // بررسی تطابق تاریخ کالاهای انتخاب‌شده با تاریخ محموله
+            foreach ($units as $u) {
+                if (!empty($u['pickup_date']) && $u['pickup_date'] !== $pickupDate) {
+                    throw new OmsValidationException("کالای سفارش #{$u['order_number']} متعلق به تاریخ {$u['pickup_date']} است و در محموله {$pickupDate} قرار نمی‌گیرد.");
+                }
+            }
+
+            $ins = $this->db->prepare(
+                "INSERT INTO oms_normal_rts_shipments
+                    (vendor_id, batch_key, pickup_date, vehicle_type, status, unit_count, scanned_count, snapp_response_json, created_by_user_id, created_by_username)
+                 VALUES
+                    (:vid, :bkey, :pdate, :vtype, 'CREATED', :ucnt, 0, :sresp, :auid, :auname)"
+            );
+            $ins->execute([
+                ':vid' => $vendorId,
+                ':bkey' => $batchKey,
+                ':pdate' => $pickupDate,
+                ':vtype' => $vehicleType,
+                ':ucnt' => count($units),
+                ':sresp' => $snappResponse !== null ? json_encode($snappResponse, JSON_UNESCAPED_UNICODE) : null,
+                ':auid' => $actorInfo['id'],
+                ':auname' => $actorInfo['username'],
+            ]);
+            $shipmentId = (int) $this->db->lastInsertId();
+
+            $updU = $this->db->prepare("UPDATE oms_units SET rts_shipment_id = :sid WHERE id = :uid");
+            $logStmt = $this->db->prepare(
+                "INSERT INTO oms_unit_state_logs
+                    (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_user_id, actor_username, actor_source, note)
+                 VALUES (:uid, 'PICKED_AND_PACKED', 'PICKED_AND_PACKED', 'MANAGER_ACTION', :ref, :aid, :auid, :auname, 'PACHIN', :note)"
+            );
+            foreach ($units as $u) {
+                $uid = (int) $u['id'];
+                $updU->execute([':sid' => $shipmentId, ':uid' => $uid]);
+                $logStmt->execute([
+                    ':uid' => $uid,
+                    ':ref' => "RTS_CREATE:{$batchKey}",
+                    ':aid' => $actorInfo['id'],
+                    ':auid' => $actorInfo['id'],
+                    ':auname' => $actorInfo['username'],
+                    ':note' => "محموله RTS ({$batchKey}) برای تاریخ {$pickupDate} ساخته شد (در انتظار اسکن خروج)",
+                ]);
+            }
+
+            $allActive = $this->getActiveNormalRtsShipments($vendorId);
+            $createdShipment = null;
+            foreach ($allActive as $as) {
+                if ((int) $as['id'] === $shipmentId) {
+                    $createdShipment = $as;
+                    break;
+                }
+            }
+
+            return [
+                'shipment' => $createdShipment,
+                'shipment_code' => $batchKey,
+                'assigned_count' => count($units),
+                'unit_count' => count($units),
+                'batch_key' => $batchKey,
+            ];
+        });
+    }
+
+    public function normalGateScan(array $params): array
+    {
+        $rtsShipmentId = (int) ($params['rts_shipment_id'] ?? 0);
+        $barcode = ProductVariantRepository::normalizeDigits(trim((string) ($params['barcode'] ?? '')));
+        $manualConfirm = !empty($params['manual_confirm']);
+        $targetUnitId = isset($params['unit_id']) ? (int) $params['unit_id'] : 0;
+        $manualReason = trim((string) ($params['manual_reason'] ?? ''));
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+
+        if ($rtsShipmentId <= 0) {
+            throw new OmsValidationException('شناسه محموله (RTS) الزامی است.');
+        }
+        if ($manualConfirm) {
+            if ($targetUnitId <= 0) {
+                throw new OmsValidationException('شناسه کالا برای تایید دستی الزامی است.');
+            }
+            if (mb_strlen($manualReason, 'UTF-8') < 3) {
+                throw new OmsValidationException('وارد کردن علت تایید دستی (مثلاً مخدوش بودن لیبل) الزامی است.');
+            }
+        } elseif ($barcode === '') {
+            throw new OmsValidationException('بارکد لیبل اسنپ را اسکن کنید.');
+        }
+
+        return OmsDb::transactional($this->db, function () use (
+            $rtsShipmentId,
+            $barcode,
+            $manualConfirm,
+            $targetUnitId,
+            $manualReason,
+            $actorInfo
+        ): array {
+            $sStmt = $this->db->prepare("SELECT * FROM oms_normal_rts_shipments WHERE id = :id FOR UPDATE");
+            $sStmt->execute([':id' => $rtsShipmentId]);
+            $shipment = $sStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$shipment) {
+                throw new OmsNotFoundException('محموله RTS مورد نظر یافت نشد.');
+            }
+            if (!in_array($shipment['status'], ['CREATED', 'SCANNING'], true)) {
+                throw new OmsDomainException('این محموله قبلاً بسته و تحویل داده شده است.', 409, 'RTS_ALREADY_CLOSED');
+            }
+
+            if ($manualConfirm) {
+                $uStmt = $this->db->prepare("SELECT * FROM oms_units WHERE id = :uid FOR UPDATE");
+                $uStmt->execute([':uid' => $targetUnitId]);
+                $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$unit) {
+                    throw new OmsNotFoundException('کالای مورد نظر یافت نشد.');
+                }
+            } else {
+                $uStmt = $this->db->prepare(
+                    "SELECT * FROM oms_units
+                     WHERE active_label_serial = :b1 OR label_serial = :b2
+                     ORDER BY (rts_shipment_id = :sid) DESC, id DESC
+                     LIMIT 1 FOR UPDATE"
+                );
+                $uStmt->execute([':b1' => $barcode, ':b2' => $barcode, ':sid' => $rtsShipmentId]);
+                $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$unit) {
+                    throw new OmsDomainException(
+                        "هشدار: بارکد «{$barcode}» در هیچ محموله‌ای ثبت نشده است — خروج مسدود شد!",
+                        409,
+                        'GATE_SCAN_UNKNOWN_BARCODE'
+                    );
+                }
+            }
+
+            $uid = (int) $unit['id'];
+            if ((int) ($unit['rts_shipment_id'] ?? 0) !== $rtsShipmentId) {
+                $otherDate = '';
+                if (!empty($unit['rts_shipment_id'])) {
+                    $oStmt = $this->db->prepare("SELECT pickup_date, batch_key FROM oms_normal_rts_shipments WHERE id = :id LIMIT 1");
+                    $oStmt->execute([':id' => (int) $unit['rts_shipment_id']]);
+                    $other = $oStmt->fetch(PDO::FETCH_ASSOC);
+                    if ($other) {
+                        $otherDate = " (متعلق به محموله {$other['batch_key']} / تاریخ {$other['pickup_date']})";
+                    }
+                }
+                throw new OmsDomainException(
+                    "هشدار توقف خروج: این بسته متعلق به محموله فعلی (تاریخ {$shipment['pickup_date']}) نیست{$otherDate}!",
+                    409,
+                    'GATE_SCAN_WRONG_SHIPMENT'
+                );
+            }
+
+            if ($unit['state'] === 'IN_TRANSIT_TO_SNAPP') {
+                throw new OmsDomainException(
+                    "این بسته قبلاً در تاریخ {$unit['dispatched_at']} اسکن خروج شده است.",
+                    409,
+                    'GATE_SCAN_ALREADY_SCANNED'
+                );
+            }
+            if ($unit['state'] !== 'PICKED_AND_PACKED') {
+                throw new InvalidStateTransitionException(
+                    "وضعیت فعلی کالا ({$unit['state']}) برای اسکن خروج مجاز نیست."
+                );
+            }
+
+            $note = $manualConfirm
+                ? "تایید دستی خروج (لیبل مخدوش) توسط {$actorInfo['username']}: {$manualReason}"
+                : "اسکن خروج و تحویل به راننده اسنپ (محموله {$shipment['batch_key']})";
+
+            $hoRes = $this->lifecycleService->handoverUnit([
+                'unit_id' => $uid,
+                'batch_handover_confirmed' => true,
+                'actor_id' => $actorInfo['id'],
+                'actor_source' => 'PACHIN',
+                'idempotency_key' => "gate_scan:{$shipment['batch_key']}:u{$uid}",
+                'note' => $note,
+            ]);
+
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET dispatched_at = NOW(),
+                     handed_over_at = NOW(),
+                     gate_scan_by = :aid,
+                     gate_scan_username = :auname,
+                     gate_scan_manual_reason = :mreason
+                 WHERE id = :uid"
+            )->execute([
+                ':aid' => $actorInfo['id'],
+                ':auname' => $actorInfo['username'],
+                ':mreason' => $manualConfirm ? mb_substr($manualReason, 0, 250, 'UTF-8') : null,
+                ':uid' => $uid,
+            ]);
+            $this->stampUnitActorAudit($uid, $actorInfo);
+
+            $scannedCount = (int) $this->db->query(
+                "SELECT COUNT(*) FROM oms_units WHERE rts_shipment_id = {$rtsShipmentId} AND state = 'IN_TRANSIT_TO_SNAPP'"
+            )->fetchColumn();
+            $totalCount = (int) $shipment['unit_count'];
+            $newStatus = ($scannedCount >= $totalCount) ? 'HANDED_OVER' : 'SCANNING';
+
+            $this->db->prepare(
+                "UPDATE oms_normal_rts_shipments
+                 SET scanned_count = :sc,
+                     status = :st,
+                     handed_over_at = IF(:st2 = 'HANDED_OVER', NOW(), handed_over_at)
+                 WHERE id = :id"
+            )->execute([
+                ':sc' => $scannedCount,
+                ':st' => $newStatus,
+                ':st2' => $newStatus,
+                ':id' => $rtsShipmentId,
+            ]);
+
+            if ($newStatus === 'HANDED_OVER') {
+                $uRows = $this->db->query(
+                    "SELECT id, order_number FROM oms_units WHERE rts_shipment_id = {$rtsShipmentId}"
+                )->fetchAll(PDO::FETCH_ASSOC);
+                $this->outboxService->enqueue(
+                    'SNAPP',
+                    'SNAPP_READY_TO_SHIP_BATCH',
+                    "vendor:{$shipment['vendor_id']}:batch:{$shipment['batch_key']}",
+                    [
+                        'vendor_id' => (int) $shipment['vendor_id'],
+                        'batch_key' => $shipment['batch_key'],
+                        'pickup_date' => $shipment['pickup_date'],
+                        'vehicle_type' => $shipment['vehicle_type'],
+                        'unit_ids' => array_column($uRows, 'id'),
+                        'order_numbers' => array_values(array_unique(array_filter(array_column($uRows, 'order_number')))),
+                        'handed_over_at' => date('Y-m-d H:i:s'),
+                    ],
+                    "rts_batch:{$shipment['vendor_id']}:{$shipment['batch_key']}",
+                    null,
+                    OutboxService::PRIORITY_HIGH
+                );
+            }
+
+            $allActive = $this->getActiveNormalRtsShipments((int) $shipment['vendor_id']);
+            $updatedShipment = null;
+            foreach ($allActive as $as) {
+                if ((int) $as['id'] === $rtsShipmentId) {
+                    $updatedShipment = $as;
+                    break;
+                }
+            }
+
+            return [
+                'scanned_unit' => $this->lifecycleService->getUnit($uid),
+                'shipment_status' => $newStatus,
+                'scanned_count' => $scannedCount,
+                'unit_count' => $totalCount,
+                'total_count' => $totalCount,
+                'completed' => ($newStatus === 'HANDED_OVER'),
+                'shipment' => $updatedShipment,
+                'manual_confirm' => $manualConfirm,
+            ];
+        });
+    }
+
     // =========================================================================
     // 3. STATION 2 — EXPRESS / FBM / SBS + VERIFY-POP + RAPID SUBSTITUTION
     // =========================================================================
@@ -852,16 +1430,37 @@ class Phase4OpsService
         $whereVendor = ($vendorId && $vendorId > 0) ? " AND u.vendor_id = :vid " : "";
         $params = ($vendorId && $vendorId > 0) ? [':vid' => $vendorId] : [];
 
+        $hasCrmUnitCols = $this->columnExists('oms_units', 'customer_mobile');
+        $hasBasketCols = $this->columnExists('oms_units', 'basket_checked_at');
+        $basketSelect = $hasBasketCols ? ", u.basket_checked_at, u.basket_checked_by" : ", NULL AS basket_checked_at, NULL AS basket_checked_by";
+        $crmSelect = $hasCrmUnitCols
+            ? ", COALESCE(NULLIF(u.customer_mobile,''), mo.customer_mobile) AS customer_mobile,
+                 COALESCE(NULLIF(u.customer_neighborhood,''), mo.customer_neighborhood) AS customer_neighborhood,
+                 u.biker_name, u.biker_mobile,
+                 COALESCE(u.delivered_at, mo.delivered_at, u.handed_over_at) AS delivered_at"
+            : ", mo.customer_mobile, NULL AS customer_neighborhood, NULL AS biker_name, NULL AS biker_mobile, u.handed_over_at AS delivered_at";
+
         $sql = "
-            SELECT u.id AS unit_id, u.vendor_id, u.order_number, u.order_item_id, u.ordered_sku,
-                   u.shipped_sku, u.substitution_type, u.substitution_note, u.state,
-                   u.source_location_id, u.label_serial, u.handed_over_at, u.created_at,
+            SELECT u.id AS unit_id, u.vendor_id, u.order_number, u.order_item_id, u.manual_order_id,
+                   u.channel, u.channel_code, u.customer_name, u.purchase_method,
+                   u.ordered_sku, u.shipped_sku, u.substitution_type, u.substitution_note, u.state,
+                   u.source_location_id, u.label_serial, u.handed_over_at, u.created_at {$crmSelect} {$basketSelect},
                    v.vendor_code, v.label AS vendor_label,
-                   oi.shipping_type, oi.pop_enabled, oi.unit_price, oi.qty AS item_qty,
+                   COALESCE(ch.name, v.label, u.channel_code, u.channel) AS channel_label,
+                   mo.external_order_number, mo.header_note,
+                   COALESCE(oi.shipping_type, u.channel_code, u.channel, 'EXPRESS') AS shipping_type,
+                   COALESCE(oi.pop_enabled, 0) AS pop_enabled,
+                   COALESCE(oi.unit_price, moi.unit_price, 0) AS unit_price,
+                   COALESCE(oi.qty, moi.qty, 1) AS item_qty,
                    pv.ItemCode, pv.full_name, pv.size, pv.product_id, pv.color_id,
                    pv_ship.size AS shipped_size, pv_ship.full_name AS shipped_name,
                    m.name AS model_name, b.name AS brand_name, c.name AS color_name, c.hex_code AS color_hex,
                    l_res.code AS reserved_loc_code, l_src.code AS source_location_code,
+                   (SELECT COALESCE(sl.actor_username, usr.username)
+                    FROM oms_unit_state_logs sl
+                    LEFT JOIN users usr ON usr.id = sl.actor_id
+                    WHERE sl.unit_id = u.id
+                    ORDER BY sl.id DESC LIMIT 1) AS last_actor_username,
                    COALESCE(
                        (SELECT pi.image_url FROM product_images pi WHERE pi.sku = u.ordered_sku ORDER BY pi.sort_order ASC, pi.id ASC LIMIT 1),
                        (SELECT pi2.image_url FROM product_images pi2 INNER JOIN product_variants pv2 ON pv2.sku = pi2.sku
@@ -870,6 +1469,9 @@ class Phase4OpsService
                    ) AS image_url
             FROM oms_units u
             LEFT JOIN oms_vendors v ON v.id = u.vendor_id
+            LEFT JOIN oms_sales_channels ch ON ch.code = COALESCE(u.channel_code, u.channel)
+            LEFT JOIN oms_manual_orders mo ON mo.id = u.manual_order_id
+            LEFT JOIN oms_manual_order_items moi ON moi.unit_id = u.id
             LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
             LEFT JOIN product_variants pv ON pv.sku = u.ordered_sku
             LEFT JOIN product_variants pv_ship ON pv_ship.sku = u.shipped_sku
@@ -881,20 +1483,47 @@ class Phase4OpsService
             LEFT JOIN oms_locations l_res ON l_res.id = r.location_id
             LEFT JOIN oms_locations l_src ON l_src.id = u.source_location_id
             WHERE (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+              AND COALESCE(u.channel_code, '') <> 'POS_BERELIAN'
               AND u.state IN ('RESERVED','PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION','WITH_COURIER','DELIVERED')
               {$whereVendor}
             ORDER BY FIELD(u.state, 'RESERVED','PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION','WITH_COURIER','DELIVERED'),
-                     u.id ASC
-            LIMIT 150
+                     u.id DESC
+            LIMIT 400
         ";
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        $pending = [];
-        $awaitingHandover = [];
-        $history = [];
+        // غنی‌سازی موبایل و محله از CRM در صورت ثبت قبلی
+        if (!empty($rows) && $this->tableExists('snapp_customers') && $this->tableExists('crm_orders')) {
+            $pairs = [];
+            foreach ($rows as $row) {
+                if (!empty($row['order_number'])) {
+                    $pairs[] = ['order_number' => $row['order_number'], 'tracking_id' => ''];
+                }
+            }
+            if (!empty($pairs)) {
+                $this->ensureCrmLoaded();
+                $savedMap = crm_get_saved_snapp_map($this->db, $pairs);
+                foreach ($rows as &$r) {
+                    $on = (string) ($r['order_number'] ?? '');
+                    if ($on !== '' && isset($savedMap[$on])) {
+                        if (empty($r['customer_mobile']) && !empty($savedMap[$on]['customer_phone'])) {
+                            $r['customer_mobile'] = $savedMap[$on]['customer_phone'];
+                        }
+                        if (empty($r['customer_neighborhood']) && !empty($savedMap[$on]['address_area'])) {
+                            $r['customer_neighborhood'] = $savedMap[$on]['address_area'];
+                        }
+                    }
+                }
+                unset($r);
+            }
+        }
 
+        $rows = $this->attachWarehouseStocksToRows($rows, 'ordered_sku');
+
+        // Group units by order_number (so multi-item orders stay unified across all Station 2 subtabs)
+        $groups = [];
         foreach ($rows as $r) {
             $locCode = $r['source_location_code'] ?: $r['reserved_loc_code'];
             if (!$locCode && !empty($r['ordered_sku'])) {
@@ -903,20 +1532,196 @@ class Phase4OpsService
             }
             $r['display_source_code'] = $locCode ?: 'W1';
             $r['display_source_label'] = $this->locationLabelPersian($r['display_source_code']);
+            $r['unit_barcode'] = 'U-' . $r['unit_id'];
 
-            if ($r['state'] === 'RESERVED') {
-                $pending[] = $r;
-            } elseif (in_array($r['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
-                $awaitingHandover[] = $r;
+            $orderNum = trim((string) ($r['order_number'] ?? ''));
+            $orderKey = $orderNum !== '' ? ($orderNum . '|' . ($r['channel_code'] ?? $r['channel'] ?? '')) : ('UNIT-' . $r['unit_id']);
+            if (!isset($groups[$orderKey])) {
+                $groups[$orderKey] = [
+                    'order_key' => $orderKey,
+                    'order_number' => $orderNum !== '' ? $orderNum : ('UNIT-' . $r['unit_id']),
+                    'customer_name' => $r['customer_name'] ?: '',
+                    'customer_mobile' => $r['customer_mobile'] ?: '',
+                    'customer_neighborhood' => $r['customer_neighborhood'] ?: '',
+                    'biker_name' => $r['biker_name'] ?: '',
+                    'biker_mobile' => $r['biker_mobile'] ?: '',
+                    'channel' => $r['channel'],
+                    'channel_code' => $r['channel_code'],
+                    'channel_label' => $r['channel_label'],
+                    'shipping_type' => $r['shipping_type'],
+                    'pop_enabled' => (int) ($r['pop_enabled'] ?? 0),
+                    'vendor_id' => $r['vendor_id'] !== null ? (int) $r['vendor_id'] : null,
+                    'vendor_label' => $r['vendor_label'] ?? null,
+                    'vendor_code' => $r['vendor_code'] ?? null,
+                    'delivered_at' => $r['delivered_at'] ?? null,
+                    'handed_over_at' => $r['handed_over_at'] ?? null,
+                    'created_at' => $r['created_at'],
+                    'last_actor_username' => $r['last_actor_username'] ?? null,
+                    'units' => [],
+                ];
             } else {
-                $history[] = $r;
+                if (empty($groups[$orderKey]['customer_name']) && !empty($r['customer_name'])) $groups[$orderKey]['customer_name'] = $r['customer_name'];
+                if (empty($groups[$orderKey]['customer_mobile']) && !empty($r['customer_mobile'])) $groups[$orderKey]['customer_mobile'] = $r['customer_mobile'];
+                if (empty($groups[$orderKey]['customer_neighborhood']) && !empty($r['customer_neighborhood'])) $groups[$orderKey]['customer_neighborhood'] = $r['customer_neighborhood'];
+                if (empty($groups[$orderKey]['biker_name']) && !empty($r['biker_name'])) $groups[$orderKey]['biker_name'] = $r['biker_name'];
+                if (empty($groups[$orderKey]['biker_mobile']) && !empty($r['biker_mobile'])) $groups[$orderKey]['biker_mobile'] = $r['biker_mobile'];
+                if ((int) ($r['pop_enabled'] ?? 0) === 1) $groups[$orderKey]['pop_enabled'] = 1;
+            }
+            $groups[$orderKey]['units'][] = $r;
+        }
+
+        $pending = [];
+        $awaitingHandover = [];
+        $history = [];
+
+        foreach ($groups as $g) {
+            usort($g['units'], static fn(array $a, array $b): int => ((int) $a['unit_id']) <=> ((int) $b['unit_id']));
+            $totalUnits = count($g['units']);
+            $reservedCount = 0;
+            $packedCount = 0;
+            $handedOverCount = 0;
+            $basketCheckedCount = 0;
+            $firstReserved = null;
+            $firstPacked = null;
+
+            foreach ($g['units'] as $idx => &$u) {
+                $u['unit_index'] = $idx + 1;
+                $u['total_units'] = $totalUnits;
+                if ($u['state'] === 'RESERVED') {
+                    $reservedCount++;
+                    if ($firstReserved === null) $firstReserved = $u;
+                } elseif (in_array($u['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+                    $packedCount++;
+                    if ($firstPacked === null) $firstPacked = $u;
+                } else {
+                    $handedOverCount++;
+                }
+                if (!empty($u['basket_checked_at'])) {
+                    $basketCheckedCount++;
+                }
+            }
+            unset($u);
+
+            $rep = $firstReserved ?: ($firstPacked ?: $g['units'][0]);
+            $g['unit_id'] = (int) $rep['unit_id'];
+            $g['unit_ids'] = array_map(static fn(array $x): int => (int) $x['unit_id'], $g['units']);
+            $g['total_units'] = $totalUnits;
+            $g['reserved_units'] = $reservedCount;
+            $g['packed_units'] = $packedCount + $handedOverCount;
+            $g['awaiting_pop_units'] = $packedCount;
+            $g['handed_over_units'] = $handedOverCount;
+            $g['basket_checked_units'] = $basketCheckedCount;
+            $g['is_fully_packed'] = ($reservedCount === 0 && $totalUnits > 0);
+            $g['image_url'] = $rep['image_url'] ?? null;
+            $g['full_name'] = $rep['full_name'] ?? $rep['ordered_sku'];
+            $g['model_name'] = $rep['model_name'] ?? null;
+            $g['color_name'] = $rep['color_name'] ?? null;
+            $g['size'] = $rep['size'] ?? null;
+            $g['ordered_sku'] = $rep['ordered_sku'];
+            $g['shipped_sku'] = $rep['shipped_sku'];
+            $g['shipped_size'] = $rep['shipped_size'] ?? null;
+            $g['substitution_type'] = $rep['substitution_type'] ?? 'NONE';
+            $g['display_source_code'] = $rep['display_source_code'];
+            $g['display_source_label'] = $rep['display_source_label'];
+            $g['warehouse_stocks'] = $rep['warehouse_stocks'] ?? [];
+
+            if ($handedOverCount === $totalUnits) {
+                $g['state'] = $rep['state'];
+                $history[] = $g;
+            } elseif ($reservedCount === 0) {
+                $hasPendingVerify = false;
+                foreach ($g['units'] as $u) {
+                    if ($u['state'] === 'HANDOVER_PENDING_VERIFICATION') {
+                        $hasPendingVerify = true;
+                        break;
+                    }
+                }
+                $g['state'] = $hasPendingVerify ? 'HANDOVER_PENDING_VERIFICATION' : 'PICKED_AND_PACKED';
+                $awaitingHandover[] = $g;
+            } else {
+                $g['state'] = 'RESERVED';
+                $pending[] = $g;
             }
         }
+
+        $historySliced = array_slice($history, 0, 60);
 
         return [
             'pending' => $pending,
             'awaiting_handover' => $awaitingHandover,
-            'history' => array_slice($history, 0, 40),
+            'history' => $historySliced,
+            'pending_orders' => $pending,
+            'awaiting_handover_orders' => $awaitingHandover,
+            'history_orders' => $historySliced,
+        ];
+    }
+
+    public function fetchExpressSnappDetails(int $unitId): array
+    {
+        if ($unitId <= 0) {
+            throw new OmsValidationException('شناسه سفارش الزامی است.');
+        }
+        $unit = $this->lifecycleService->getUnit($unitId);
+        $bikerName = (string) ($unit['biker_name'] ?? '');
+        $bikerMobile = (string) ($unit['biker_mobile'] ?? '');
+        $trackingId = '';
+        $customerName = (string) ($unit['customer_name'] ?? '');
+        $totalPrice = 0;
+
+        if (($unit['channel'] ?? '') === 'SNAPP' && !empty($unit['order_number'])) {
+            if (OmsDb::isSandbox($this->db)) {
+                if ($bikerName === '') {
+                    $bikerName = 'علی رضایی (پیک آزمایشی اسنپ)';
+                    $bikerMobile = '09120001122';
+                }
+                $trackingId = 'SIM-TRK-' . $unitId;
+            } else {
+                $vendorStmt = $this->db->prepare("SELECT vendor_code FROM oms_vendors WHERE id = :id LIMIT 1");
+                $vendorStmt->execute([':id' => (int) ($unit['vendor_id'] ?? 1)]);
+                $sellerCode = (string) ($vendorStmt->fetchColumn() ?: 'DoG2mo');
+                $snappData = $this->fetchSnappExpressOrderRemote($sellerCode, (string) $unit['order_number']);
+                if (is_array($snappData)) {
+                    if (!empty($snappData['shipment']['biker_info']['full_name'])) {
+                        $bikerName = trim((string) $snappData['shipment']['biker_info']['full_name']);
+                    }
+                    if (!empty($snappData['shipment']['biker_info']['mobile'])) {
+                        $bikerMobile = $this->normalizeAndValidateMobile((string) $snappData['shipment']['biker_info']['mobile'], false, false);
+                    }
+                    $trackingId = trim((string) ($snappData['tracking_id'] ?? ''));
+                    if (!empty($snappData['customer_name'])) {
+                        $customerName = trim((string) $snappData['customer_name']);
+                    }
+                    $totalPrice = (int) ($snappData['total_price'] ?? $snappData['price'] ?? 0);
+                }
+            }
+
+            if (($bikerName !== '' || $bikerMobile !== '') && $this->columnExists('oms_units', 'biker_name')) {
+                $this->db->prepare(
+                    "UPDATE oms_units
+                     SET biker_name = IF(:bn <> '', :bn2, biker_name),
+                         biker_mobile = IF(:bm <> '', :bm2, biker_mobile),
+                         customer_name = IF(:cn <> '' AND (customer_name IS NULL OR customer_name = ''), :cn2, customer_name)
+                     WHERE id = :uid"
+                )->execute([
+                    ':bn' => $bikerName,
+                    ':bn2' => $bikerName,
+                    ':bm' => $bikerMobile,
+                    ':bm2' => $bikerMobile,
+                    ':cn' => $customerName,
+                    ':cn2' => $customerName,
+                    ':uid' => $unitId,
+                ]);
+            }
+        }
+
+        return [
+            'unit_id' => $unitId,
+            'order_number' => $unit['order_number'],
+            'biker_name' => $bikerName,
+            'biker_mobile' => $bikerMobile,
+            'tracking_id' => $trackingId,
+            'customer_name' => $customerName,
+            'total_price' => $totalPrice,
         ];
     }
 
@@ -924,17 +1729,29 @@ class Phase4OpsService
     {
         $unitId = (int) ($params['unit_id'] ?? 0);
         $barcode = trim((string) ($params['barcode'] ?? ($params['scanned_sku'] ?? '')));
+        $allowNoBarcode = !empty($params['allow_no_barcode']);
+        $freeSubstitution = !empty($params['free_substitution']);
         $substitutionType = strtoupper(trim((string) ($params['substitution_type'] ?? 'NONE')));
+        $customSubNote = isset($params['substitution_note']) ? trim((string) $params['substitution_note']) : null;
         $supervisorOverride = !empty($params['supervisor_override']);
         $supervisorPin = trim((string) ($params['supervisor_pin'] ?? ''));
-        $actorId = isset($params['actor_id']) ? (int) $params['actor_id'] : null;
+        $overrideLocId = isset($params['source_location_id']) && $params['source_location_id'] !== '' ? (int) $params['source_location_id'] : null;
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+        $actorId = $actorInfo['id'];
         $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ('exp_' . $unitId . '_' . bin2hex(random_bytes(4)))));
 
-        if ($unitId <= 0 || $barcode === '') {
-            throw new OmsValidationException('unit_id و بارکد جعبه کفش الزامی است.');
+        if ($unitId <= 0) {
+            throw new OmsValidationException('unit_id الزامی است.');
         }
 
         $unit = $this->lifecycleService->getUnit($unitId);
+        if ($barcode === '' && $allowNoBarcode) {
+            $barcode = (string) $unit['ordered_sku'];
+        }
+        if ($barcode === '') {
+            throw new OmsValidationException('unit_id و بارکد جعبه کفش الزامی است.');
+        }
+
         $orderedVariant = $this->resolveBarcodeToVariant($unit['ordered_sku']);
         $scannedVariant = $this->resolveBarcodeToVariant($barcode);
 
@@ -944,7 +1761,7 @@ class Phase4OpsService
             && (int) ($scannedVariant['color_id'] ?? 0) === (int) ($orderedVariant['color_id'] ?? 0)
         );
 
-        $subNote = null;
+        $subNote = $customSubNote ?: null;
         if (!$isSameSku) {
             if ($isSameModelColor) {
                 if (!in_array($substitutionType, ['AGREED', 'STOCKOUT'], true)) {
@@ -963,7 +1780,9 @@ class Phase4OpsService
                     );
                 }
             } else {
-                if (!$supervisorOverride || !$this->verifySupervisorPin($supervisorPin, $actorId)) {
+                $authorizedFreeSub = $freeSubstitution && in_array($substitutionType, ['AGREED', 'STOCKOUT'], true);
+                $authorizedSup = $supervisorOverride && $this->verifySupervisorPin($supervisorPin, $actorId);
+                if (!$authorizedFreeSub && !$authorizedSup) {
                     throw new OmsDomainException(
                         "مغایرت مدل یا رنگ! سفارش: {$orderedVariant['full_name']} | اسکن‌شده: {$scannedVariant['full_name']}",
                         409,
@@ -978,7 +1797,9 @@ class Phase4OpsService
                 if (!in_array($substitutionType, ['AGREED', 'STOCKOUT'], true)) {
                     $substitutionType = 'AGREED';
                 }
-                $subNote = 'SUPERVISOR_OVERRIDE';
+                if (!$subNote) {
+                    $subNote = $authorizedFreeSub ? 'FREE_SUBSTITUTION' : 'SUPERVISOR_OVERRIDE';
+                }
             }
         } else {
             $substitutionType = 'NONE';
@@ -986,7 +1807,8 @@ class Phase4OpsService
 
         $sourceLoc = $this->resolveSourceLocationForSku(
             $scannedVariant['sku'],
-            $isSameSku && $unit['reservation_id'] ? (int) $unit['reservation_id'] : null
+            $isSameSku && $unit['reservation_id'] ? (int) $unit['reservation_id'] : null,
+            $overrideLocId
         );
 
         $pickRes = $this->lifecycleService->scanPickUnit([
@@ -999,16 +1821,21 @@ class Phase4OpsService
             'actor_source' => 'PACHIN',
             'idempotency_key' => $idempotencyKey,
         ]);
+        $this->stampUnitActorAudit($unitId, $actorInfo);
+        if (!empty($unit['manual_order_id'])) {
+            $this->db->prepare("UPDATE oms_manual_order_items SET shipped_sku = :ss WHERE unit_id = :uid")
+                ->execute([':ss' => $scannedVariant['sku'], ':uid' => $unitId]);
+        }
 
-        // Check shipping type & pop_enabled
+        // Check shipping type & pop_enabled (multi-channel manual orders never require Snapp POP)
         $oi = null;
         if ($unit['order_item_id'] !== null) {
             $oiStmt = $this->db->prepare("SELECT * FROM oms_snapp_order_items WHERE id = :id");
             $oiStmt->execute([':id' => (int) $unit['order_item_id']]);
             $oi = $oiStmt->fetch(PDO::FETCH_ASSOC) ?: null;
         }
-        $shippingType = $oi['shipping_type'] ?? 'EXPRESS';
-        $popEnabled = (int) ($oi['pop_enabled'] ?? 1);
+        $shippingType = $oi['shipping_type'] ?? ($unit['channel_code'] ?: 'EXPRESS');
+        $popEnabled = ($oi !== null) ? (int) ($oi['pop_enabled'] ?? 1) : 0;
 
         // Auto-handover immediately if not EXPRESS with pop_enabled=1 (e.g. SBS/FBM/pop_enabled=0)
         $fbmPrintQueueId = null;
@@ -1037,6 +1864,35 @@ class Phase4OpsService
             ]);
         }
 
+        $orderTotalUnits = 1;
+        $orderPackedUnits = 1;
+        if (!empty($unit['order_number'])) {
+            $progStmt = $this->db->prepare(
+                "SELECT
+                    COUNT(*) AS total_cnt,
+                    SUM(CASE WHEN u.state IN ('PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION','WITH_COURIER','DELIVERED') THEN 1 ELSE 0 END) AS packed_cnt
+                 FROM oms_units u
+                 LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                 WHERE u.order_number = :onum
+                   AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+                   AND u.state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')"
+            );
+            $progStmt->execute([':onum' => $unit['order_number']]);
+            $prog = $progStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            $orderTotalUnits = max(1, (int) ($prog['total_cnt'] ?? 1));
+            $orderPackedUnits = max(1, (int) ($prog['packed_cnt'] ?? 1));
+        }
+        $orderAllPacked = ($orderPackedUnits >= $orderTotalUnits);
+
+        $initialPrint = null;
+        if ($orderAllPacked && !empty($params['auto_print_initial'])) {
+            $initialPrint = $this->enqueueStation2InitialLabelsAndReceipt([
+                'order_number' => $unit['order_number'],
+                'unit_id' => $unitId,
+                'skip_print_queue' => !empty($params['skip_print_queue']),
+            ]);
+        }
+
         return [
             'unit' => $pickRes['unit'],
             'movement' => $pickRes['movement'] ?? null,
@@ -1049,33 +1905,431 @@ class Phase4OpsService
             'substituted' => !$isSameSku,
             'ordered_size' => $orderedVariant['size'],
             'shipped_size' => $scannedVariant['size'],
+            'order_total_units' => $orderTotalUnits,
+            'order_packed_units' => $orderPackedUnits,
+            'order_all_packed' => $orderAllPacked,
+            'initial_print' => $initialPrint,
+        ];
+    }
+
+    public function expressBasketCheckUnit(array $params): array
+    {
+        $orderNumber = trim((string) ($params['order_number'] ?? ''));
+        $unitIdParam = (int) ($params['unit_id'] ?? 0);
+        $barcode = ProductVariantRepository::normalizeDigits(trim((string) ($params['barcode'] ?? '')));
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+
+        if ($barcode === '') {
+            throw new OmsValidationException('بارکد برچسب واحد (U-...) یا کد کالا را اسکن کنید.');
+        }
+
+        if ($orderNumber === '' && $unitIdParam > 0) {
+            $u = $this->lifecycleService->getUnit($unitIdParam);
+            $orderNumber = (string) ($u['order_number'] ?? '');
+        }
+        if ($orderNumber === '' && $unitIdParam <= 0) {
+            throw new OmsValidationException('شماره سفارش یا شناسه واحد الزامی است.');
+        }
+
+        $hasBasketCols = $this->columnExists('oms_units', 'basket_checked_at');
+        if (!$hasBasketCols) {
+            throw new OmsDomainException('ستون‌های اسکن سبد خروج یافت نشد. مایگریشن ۰۱۷ را اجرا کنید.', 500, 'MIGRATION_REQUIRED');
+        }
+
+        return OmsDb::transactional($this->db, function () use ($orderNumber, $unitIdParam, $barcode, $actorInfo): array {
+            if ($orderNumber !== '') {
+                $stmt = $this->db->prepare(
+                    "SELECT u.id, u.order_number, u.ordered_sku, u.shipped_sku, u.state, u.basket_checked_at
+                     FROM oms_units u
+                     LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     WHERE u.order_number = :onum
+                       AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+                       AND u.state IN ('PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION')
+                     ORDER BY u.id ASC
+                     FOR UPDATE"
+                );
+                $stmt->execute([':onum' => $orderNumber]);
+            } else {
+                $stmt = $this->db->prepare(
+                    "SELECT id, order_number, ordered_sku, shipped_sku, state, basket_checked_at
+                     FROM oms_units WHERE id = :uid AND state IN ('PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION') FOR UPDATE"
+                );
+                $stmt->execute([':uid' => $unitIdParam]);
+            }
+            $units = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            if (empty($units)) {
+                throw new OmsNotFoundException('هیچ کالای آماده‌ای برای این سفارش جهت کنترل خروج یافت نشد.');
+            }
+
+            $matched = null;
+            $alreadyChecked = false;
+
+            if (preg_match('/^U-(\d+)$/i', $barcode, $m)) {
+                $targetUid = (int) $m[1];
+                foreach ($units as $u) {
+                    if ((int) $u['id'] === $targetUid) {
+                        $matched = $u;
+                        $alreadyChecked = !empty($u['basket_checked_at']);
+                        break;
+                    }
+                }
+                if (!$matched) {
+                    throw new OmsDomainException(
+                        "هشدار: برچسب {$barcode} متعلق به سفارش #{$orderNumber} نیست!",
+                        409,
+                        'BASKET_UNIT_WRONG_ORDER'
+                    );
+                }
+            } else {
+                $variant = $this->resolveBarcodeToVariant($barcode);
+                $sku = $variant['sku'];
+                foreach ($units as $u) {
+                    $effSku = $u['shipped_sku'] ?: $u['ordered_sku'];
+                    if ($effSku === $sku && empty($u['basket_checked_at'])) {
+                        $matched = $u;
+                        break;
+                    }
+                }
+                if (!$matched) {
+                    foreach ($units as $u) {
+                        $effSku = $u['shipped_sku'] ?: $u['ordered_sku'];
+                        if ($effSku === $sku) {
+                            $matched = $u;
+                            $alreadyChecked = true;
+                            break;
+                        }
+                    }
+                }
+                if (!$matched) {
+                    throw new OmsDomainException(
+                        "کالای اسکن‌شده ({$sku}) در اقلام سفارش #{$orderNumber} وجود ندارد!",
+                        409,
+                        'BASKET_SKU_MISMATCH'
+                    );
+                }
+            }
+
+            if (!$alreadyChecked) {
+                $this->db->prepare(
+                    "UPDATE oms_units SET basket_checked_at = NOW(), basket_checked_by = :aid WHERE id = :uid"
+                )->execute([':aid' => $actorInfo['id'], ':uid' => (int) $matched['id']]);
+            }
+
+            $checkedCount = 0;
+            foreach ($units as $u) {
+                if ((int) $u['id'] === (int) $matched['id'] || !empty($u['basket_checked_at'])) {
+                    $checkedCount++;
+                }
+            }
+            $totalCount = count($units);
+
+            return [
+                'order_number' => $orderNumber,
+                'unit_id' => (int) $matched['id'],
+                'unit_barcode' => 'U-' . $matched['id'],
+                'already_checked' => $alreadyChecked,
+                'checked_count' => $checkedCount,
+                'total_count' => $totalCount,
+                'all_checked' => ($checkedCount >= $totalCount),
+            ];
+        });
+    }
+
+    public function enqueueStation2InitialLabelsAndReceipt(array $params): array
+    {
+        $orderNumber = trim((string) ($params['order_number'] ?? ''));
+        $unitIdParam = (int) ($params['unit_id'] ?? 0);
+        $skipPrintQueue = !empty($params['skip_print_queue']);
+
+        if ($orderNumber === '' && $unitIdParam > 0) {
+            $u = $this->lifecycleService->getUnit($unitIdParam);
+            $orderNumber = (string) ($u['order_number'] ?? '');
+        }
+
+        $sql = $orderNumber !== ''
+            ? "SELECT u.*, pv.full_name, pv.size, c.name AS color_name, m.name AS model_name,
+                      pv_ship.full_name AS shipped_name, pv_ship.size AS shipped_size, c_ship.name AS shipped_color_name, m_ship.name AS shipped_model_name,
+                      COALESCE(ch.name, v.label, u.channel_code, u.channel) AS channel_label,
+                      COALESCE(oi.shipping_type, u.channel_code, u.channel, 'EXPRESS') AS shipping_type,
+                      COALESCE(NULLIF(u.customer_mobile,''), mo.customer_mobile) AS eff_mobile,
+                      COALESCE(NULLIF(u.customer_neighborhood,''), mo.customer_neighborhood) AS eff_neighborhood
+               FROM oms_units u
+               LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+               LEFT JOIN oms_manual_orders mo ON mo.id = u.manual_order_id
+               LEFT JOIN oms_vendors v ON v.id = u.vendor_id
+               LEFT JOIN oms_sales_channels ch ON ch.code = COALESCE(u.channel_code, u.channel)
+               LEFT JOIN product_variants pv ON pv.sku = u.ordered_sku
+               LEFT JOIN products p ON p.id = pv.product_id
+               LEFT JOIN models m ON m.id = p.model_id
+               LEFT JOIN colors c ON c.id = pv.color_id
+               LEFT JOIN product_variants pv_ship ON pv_ship.sku = u.shipped_sku
+               LEFT JOIN products p_ship ON p_ship.id = pv_ship.product_id
+               LEFT JOIN models m_ship ON m_ship.id = p_ship.model_id
+               LEFT JOIN colors c_ship ON c_ship.id = pv_ship.color_id
+               WHERE u.order_number = :onum
+                 AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+                 AND u.state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')
+               ORDER BY u.id ASC"
+            : "SELECT u.*, pv.full_name, pv.size, c.name AS color_name, m.name AS model_name,
+                      pv_ship.full_name AS shipped_name, pv_ship.size AS shipped_size, c_ship.name AS shipped_color_name, m_ship.name AS shipped_model_name,
+                      COALESCE(ch.name, v.label, u.channel_code, u.channel) AS channel_label,
+                      COALESCE(oi.shipping_type, u.channel_code, u.channel, 'EXPRESS') AS shipping_type,
+                      COALESCE(NULLIF(u.customer_mobile,''), mo.customer_mobile) AS eff_mobile,
+                      COALESCE(NULLIF(u.customer_neighborhood,''), mo.customer_neighborhood) AS eff_neighborhood
+               FROM oms_units u
+               LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+               LEFT JOIN oms_manual_orders mo ON mo.id = u.manual_order_id
+               LEFT JOIN oms_vendors v ON v.id = u.vendor_id
+               LEFT JOIN oms_sales_channels ch ON ch.code = COALESCE(u.channel_code, u.channel)
+               LEFT JOIN product_variants pv ON pv.sku = u.ordered_sku
+               LEFT JOIN products p ON p.id = pv.product_id
+               LEFT JOIN models m ON m.id = p.model_id
+               LEFT JOIN colors c ON c.id = pv.color_id
+               LEFT JOIN product_variants pv_ship ON pv_ship.sku = u.shipped_sku
+               LEFT JOIN products p_ship ON p_ship.id = pv_ship.product_id
+               LEFT JOIN models m_ship ON m_ship.id = p_ship.model_id
+               LEFT JOIN colors c_ship ON c_ship.id = pv_ship.color_id
+               WHERE u.id = :uid";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($orderNumber !== '' ? [':onum' => $orderNumber] : [':uid' => $unitIdParam]);
+        $units = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (empty($units)) {
+            throw new OmsNotFoundException('اقلامی برای چاپ فیش و برچسب یافت نشد.');
+        }
+
+        $rep = $units[0];
+        $effOrderNum = (string) ($rep['order_number'] ?: ('UNIT-' . $rep['id']));
+        $customerName = trim((string) ($rep['customer_name'] ?: 'مشتری'));
+        $channelName = (string) ($rep['channel_label'] ?: 'اسنپ‌شاپ');
+        $deliveryType = (string) ($rep['shipping_type'] ?: 'EXPRESS');
+
+        // Consolidated receipt items grouped by shipped SKU
+        $groupedItems = [];
+        $unitLabels = [];
+        $totalUnits = count($units);
+        $faDigits = ['0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴', '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹'];
+        $toFa = static fn($n): string => strtr((string) $n, $faDigits);
+
+        foreach ($units as $idx => $u) {
+            $sku = (string) ($u['shipped_sku'] ?: $u['ordered_sku']);
+            $prodName = (string) ($u['shipped_name'] ?: $u['full_name'] ?: $sku);
+            $modelName = (string) ($u['shipped_model_name'] ?: $u['model_name'] ?: $prodName);
+            $colorName = (string) ($u['shipped_color_name'] ?: $u['color_name'] ?: '');
+            $size = (string) ($u['shipped_size'] ?: $u['size'] ?: '-');
+
+            if (!isset($groupedItems[$sku])) {
+                $groupedItems[$sku] = [
+                    'sku' => $sku,
+                    'product_name' => $prodName,
+                    'color_name' => $colorName,
+                    'size' => $size,
+                    'quantity' => 0,
+                ];
+            }
+            $groupedItems[$sku]['quantity']++;
+
+            $num = $idx + 1;
+            $counter = "{$num}/{$totalUnits}";
+            $counterFa = $toFa($num) . ' از ' . $toFa($totalUnits);
+            $modelColorSize = trim($modelName . ($colorName !== '' ? " | {$colorName}" : '') . " | سایز {$size}");
+
+            $unitLabels[] = [
+                'unit_id' => (int) $u['id'],
+                'barcode' => 'U-' . $u['id'],
+                'unit_index' => $num,
+                'unit_total' => $totalUnits,
+                'counter_label' => $counter,
+                'counter_fa' => $counterFa,
+                'customer_name' => $customerName,
+                'order_number' => $effOrderNum,
+                'sku' => $sku,
+                'model_name' => $modelName,
+                'color_name' => $colorName,
+                'size' => $size,
+                'model_color_size' => $modelColorSize,
+                'panel_label' => $customerName,
+                'product_name' => "{$modelColorSize} ({$counterFa})",
+                'pickup_time' => date('Y-m-d'),
+            ];
+        }
+
+        $receiptPayload = [
+            'order_id' => $effOrderNum,
+            'snapp_order_number' => $effOrderNum,
+            'channel_name' => $channelName,
+            'delivery_type' => $deliveryType,
+            'is_express' => ($deliveryType === 'EXPRESS'),
+            'buyer_name' => $customerName,
+            'buyer_phone' => (string) ($rep['eff_mobile'] ?? ''),
+            'buyer_neighborhood' => (string) ($rep['eff_neighborhood'] ?? ''),
+            'biker_name' => (string) ($rep['biker_name'] ?? ''),
+            'order_date' => (string) ($rep['delivered_at'] ?? $rep['created_at'] ?? date('Y-m-d H:i:s')),
+            'items' => array_values($groupedItems),
+        ];
+
+        $hubSettings = $this->getHubSettings();
+        $printMode = $hubSettings['unit_barcode_print_mode'];
+        $receiptQueueId = null;
+        $labelQueueIds = [];
+
+        if (!$skipPrintQueue && !OmsDb::isSandbox($this->db)) {
+            $repo = new OrderPrintQueueRepository($this->db);
+            $receiptQueueId = $repo->enqueueOrderReceipt($receiptPayload);
+            if ($receiptQueueId <= 0) {
+                $receiptQueueId = null;
+            }
+
+            if ($printMode === 'THERMAL_57_SLIP') {
+                foreach ($unitLabels as $lbl) {
+                    $slipId = $repo->enqueueOrderReceipt([
+                        'order_id' => mb_substr($effOrderNum . '-' . $lbl['barcode'], 0, 50, 'UTF-8'),
+                        'snapp_order_number' => $lbl['barcode'],
+                        'channel_name' => $channelName . ' (' . $lbl['counter_fa'] . ')',
+                        'delivery_type' => $deliveryType,
+                        'is_express' => ($deliveryType === 'EXPRESS'),
+                        'buyer_name' => $customerName,
+                        'order_date' => date('Y-m-d H:i:s'),
+                        'items' => [[
+                            'sku' => $lbl['barcode'],
+                            'product_name' => $lbl['model_color_size'],
+                            'color_name' => $lbl['color_name'],
+                            'size' => $lbl['size'],
+                            'quantity' => 1,
+                        ]],
+                    ]);
+                    if ($slipId > 0) {
+                        $labelQueueIds[] = $slipId;
+                    }
+                }
+            } else {
+                $lblQueueId = $repo->enqueueWarehouseLabels([
+                    'print_type' => 'WAREHOUSE_LABEL',
+                    'order_id' => $effOrderNum,
+                    'snapp_order_number' => $effOrderNum,
+                    'buyer_name' => $customerName,
+                    'product_name' => $customerName . ' — ' . $effOrderNum,
+                    'sku' => $unitLabels[0]['sku'],
+                    'panel_label' => $customerName,
+                    'pickup_time' => date('Y-m-d'),
+                    'labels' => $unitLabels,
+                ]);
+                if ($lblQueueId > 0) {
+                    $labelQueueIds[] = $lblQueueId;
+                }
+            }
+        }
+
+        return [
+            'print_mode' => $printMode,
+            'receipt_print_queue_id' => $receiptQueueId,
+            'label_print_queue_ids' => $labelQueueIds,
+            'receipt_payload' => $receiptPayload,
+            'unit_labels' => $unitLabels,
         ];
     }
 
     public function expressVerifyPop(array $params): array
     {
         $unitId = (int) ($params['unit_id'] ?? 0);
-        $popCode = trim((string) ($params['pop_code'] ?? ''));
+        $orderNumberParam = trim((string) ($params['order_number'] ?? ''));
+        $popCode = ProductVariantRepository::normalizeDigits(trim((string) ($params['pop_code'] ?? '')));
         $actorId = isset($params['actor_id']) ? (int) $params['actor_id'] : null;
-        $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ('pop_' . $unitId . '_' . md5($popCode))));
+        $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ('pop_' . ($orderNumberParam ?: $unitId) . '_' . md5($popCode))));
         $simulateMode = strtoupper(trim((string) ($params['simulate_mode'] ?? '')));
+        $hubSettings = $this->getHubSettings();
+        $reqMobile = !empty($hubSettings['require_mobile_express_pop']);
+        $reqNeighborhood = !empty($hubSettings['require_neighborhood_express_pop']);
 
-        if ($unitId <= 0) {
-            throw new OmsValidationException('unit_id is required.');
+        // Smart validation on submitted mobile immediately (even if optional, non-empty must match ^09\d{9}$)
+        $submittedMobile = $this->normalizeAndValidateMobile($params['customer_mobile'] ?? '', false);
+        $submittedNeighborhood = trim((string) ($params['customer_neighborhood'] ?? ''));
+        $bikerName = trim((string) ($params['biker_name'] ?? ''));
+        $bikerMobile = trim((string) ($params['biker_mobile'] ?? ''));
+
+        if ($unitId <= 0 && $orderNumberParam === '') {
+            throw new OmsValidationException('شناسه سفارش الزامی است.');
         }
 
-        $unit = $this->lifecycleService->getUnit($unitId);
+        if ($unitId > 0) {
+            $unit = $this->lifecycleService->getUnit($unitId);
+            if ($orderNumberParam === '' && !empty($unit['order_number'])) {
+                $orderNumberParam = (string) $unit['order_number'];
+            }
+        } else {
+            $uFirst = $this->db->prepare(
+                "SELECT id FROM oms_units WHERE order_number = :onum AND state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1') ORDER BY id ASC LIMIT 1"
+            );
+            $uFirst->execute([':onum' => $orderNumberParam]);
+            $firstId = (int) $uFirst->fetchColumn();
+            if ($firstId <= 0) {
+                throw new OmsNotFoundException("سفارش #{$orderNumberParam} یافت نشد.");
+            }
+            $unit = $this->lifecycleService->getUnit($firstId);
+            $unitId = $firstId;
+        }
+
+        // Load ALL non-cancelled Station 2 units for this order
+        if ($orderNumberParam !== '') {
+            $allStmt = $this->db->prepare(
+                "SELECT u.*, oi.shipping_type, oi.pop_enabled
+                 FROM oms_units u
+                 LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                 WHERE u.order_number = :onum
+                   AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+                   AND u.state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')
+                 ORDER BY u.id ASC"
+            );
+            $allStmt->execute([':onum' => $orderNumberParam]);
+            $orderUnits = $allStmt->fetchAll(PDO::FETCH_ASSOC);
+        } else {
+            $orderUnits = [$unit];
+        }
+        if (empty($orderUnits)) {
+            $orderUnits = [$unit];
+        }
+
+        // Lock handover until ALL units (N/N) are packed
+        $reservedCnt = 0;
+        $packedCnt = 0;
+        foreach ($orderUnits as $ou) {
+            if ($ou['state'] === 'RESERVED') {
+                $reservedCnt++;
+            } else {
+                $packedCnt++;
+            }
+        }
+        $totalCnt = count($orderUnits);
+        if ($reservedCnt > 0) {
+            throw new OmsDomainException(
+                "تمام اقلام سفارش #{$orderNumberParam} هنوز بسته‌بندی نشده‌اند ({$packedCnt} از {$totalCnt} آماده). تا آماده‌سازی کامل، تحویل به پیک قفل است.",
+                409,
+                'ORDER_NOT_FULLY_PACKED'
+            );
+        }
+
         $oi = null;
         if ($unit['order_item_id'] !== null) {
             $oiStmt = $this->db->prepare("SELECT * FROM oms_snapp_order_items WHERE id = :id");
             $oiStmt->execute([':id' => (int) $unit['order_item_id']]);
             $oi = $oiStmt->fetch(PDO::FETCH_ASSOC) ?: null;
         }
-        $shippingType = $oi['shipping_type'] ?? 'EXPRESS';
-        $popEnabled = (int) ($oi['pop_enabled'] ?? 1);
+        $shippingType = $oi['shipping_type'] ?? ($unit['channel_code'] ?: 'EXPRESS');
+        $popEnabled = ($oi !== null) ? (int) ($oi['pop_enabled'] ?? 1) : 0;
 
-        if ($shippingType === 'EXPRESS' && $popEnabled === 1 && $popCode === '' && $simulateMode === '') {
-            throw new OmsValidationException('کد تحویل پیک (POP) الزامی است.');
+        $effMobile = $submittedMobile !== '' ? $submittedMobile : (string) ($unit['customer_mobile'] ?? '');
+        $effNeighborhood = $submittedNeighborhood !== '' ? $submittedNeighborhood : (string) ($unit['customer_neighborhood'] ?? '');
+
+        if ($shippingType === 'EXPRESS' && $popEnabled === 1) {
+            $effMobile = $this->normalizeAndValidateMobile($effMobile, $reqMobile);
+            if ($reqNeighborhood && $effNeighborhood === '') {
+                throw new OmsValidationException('وارد کردن منطقه / محله مشتری هنگام تحویل اکسپرس الزامی است.');
+            }
+            if ($popCode === '' && $simulateMode === '') {
+                throw new OmsValidationException('کد تحویل پیک (POP) الزامی است.');
+            }
+        } elseif ($effMobile !== '') {
+            $effMobile = $this->normalizeAndValidateMobile($effMobile, false);
         }
 
         $vendorStmt = $this->db->prepare("SELECT * FROM oms_vendors WHERE id = :id");
@@ -1093,7 +2347,7 @@ class Phase4OpsService
             $isTimeout = true;
             $remoteMessage = 'Snapp verify-pop timed out (simulated)';
         } else {
-            // Proxy to Snapp Automation API with strict 5s timeout
+            // Proxy to Snapp Automation API ONCE for the entire order
             $res = $this->callSnappVerifyPop($vendor['vendor_code'], (string) $unit['order_number'], $popCode);
             if ($res['timeout_or_5xx']) {
                 $isTimeout = true;
@@ -1107,14 +2361,23 @@ class Phase4OpsService
         }
 
         if ($isTimeout) {
-            $handoverRes = $this->lifecycleService->handoverUnit([
-                'unit_id' => $unitId,
-                'pop_timeout' => true,
-                'actor_id' => $actorId,
-                'actor_source' => 'PACHIN',
-                'idempotency_key' => $idempotencyKey,
-                'note' => "verify-pop timeout: {$remoteMessage}",
-            ]);
+            $timeoutUnits = [];
+            foreach ($orderUnits as $ou) {
+                $ouId = (int) $ou['id'];
+                if (in_array($ou['state'], ['PICKED_AND_PACKED'], true)) {
+                    $hr = $this->lifecycleService->handoverUnit([
+                        'unit_id' => $ouId,
+                        'pop_timeout' => true,
+                        'actor_id' => $actorId,
+                        'actor_source' => 'PACHIN',
+                        'idempotency_key' => $idempotencyKey . '_u' . $ouId,
+                        'note' => "verify-pop timeout: {$remoteMessage}",
+                    ]);
+                    $timeoutUnits[] = $hr['unit'];
+                } else {
+                    $timeoutUnits[] = $this->lifecycleService->getUnit($ouId);
+                }
+            }
 
             $this->outboxService->enqueue(
                 'SNAPP',
@@ -1122,6 +2385,7 @@ class Phase4OpsService
                 "order:{$unit['vendor_id']}:{$unit['order_number']}",
                 [
                     'unit_id' => $unitId,
+                    'unit_ids' => array_column($orderUnits, 'id'),
                     'vendor_id' => (int) $unit['vendor_id'],
                     'vendor_code' => $vendor['vendor_code'],
                     'order_number' => $unit['order_number'],
@@ -1135,24 +2399,175 @@ class Phase4OpsService
 
             return [
                 'status' => 'PENDING_VERIFICATION',
-                'message' => 'ارتباط با اسنپ با تاخیر مواجه شد؛ بسته در وضعیت «در انتظار تایید اسنپ» ثبت و بررسی خودکار زمان‌بندی شد.',
-                'unit' => $handoverRes['unit'],
+                'message' => 'ارتباط با اسنپ با تاخیر مواجه شد؛ سفارش در وضعیت «در انتظار تایید اسنپ» ثبت و بررسی خودکار زمان‌بندی شد.',
+                'unit' => $timeoutUnits[0] ?? $this->lifecycleService->getUnit($unitId),
+                'units' => $timeoutUnits,
             ];
         }
 
-        $handoverRes = $this->lifecycleService->handoverUnit([
-            'unit_id' => $unitId,
-            'pop_verified' => $isVerified,
-            'actor_id' => $actorId,
-            'actor_source' => 'PACHIN',
-            'idempotency_key' => $idempotencyKey,
-            'note' => $popCode !== '' ? "POP verified ({$popCode})" : $remoteMessage,
-        ]);
+        $handedUnits = [];
+        foreach ($orderUnits as $ou) {
+            $ouId = (int) $ou['id'];
+            if (in_array($ou['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+                $hr = $this->lifecycleService->handoverUnit([
+                    'unit_id' => $ouId,
+                    'pop_verified' => $isVerified,
+                    'actor_id' => $actorId,
+                    'actor_source' => 'PACHIN',
+                    'idempotency_key' => count($orderUnits) === 1 ? $idempotencyKey : ($idempotencyKey . '_u' . $ouId),
+                    'note' => $popCode !== '' ? "POP verified ({$popCode})" : $remoteMessage,
+                ]);
+                $handedUnits[] = $hr['unit'];
+            } else {
+                $handedUnits[] = $this->lifecycleService->getUnit($ouId);
+            }
+        }
+
+        // دریافت و ذخیره اطلاعات پیک (biker_info) و مشتری در CRM و oms_units برای تمام اقلام سفارش
+        $deliveredAt = date('Y-m-d H:i:s');
+        $existingUnit = $handedUnits[0] ?? $this->lifecycleService->getUnit($unitId);
+        if ($bikerName === '' && $bikerMobile === '' && ($existingUnit['channel'] ?? '') === 'SNAPP') {
+            try {
+                $snappMeta = $this->fetchExpressSnappDetails($unitId);
+                $bikerName = $snappMeta['biker_name'] ?? '';
+                $bikerMobile = $snappMeta['biker_mobile'] ?? '';
+            } catch (Throwable $ignore) {
+            }
+        }
+        if ($bikerName === '') $bikerName = (string) ($existingUnit['biker_name'] ?? '');
+        if ($bikerMobile === '') $bikerMobile = (string) ($existingUnit['biker_mobile'] ?? '');
+
+        if ($this->columnExists('oms_units', 'customer_mobile')) {
+            $updUnitStmt = $this->db->prepare(
+                "UPDATE oms_units
+                 SET customer_mobile = IF(:cm <> '', :cm2, customer_mobile),
+                     customer_neighborhood = IF(:cn <> '', :cn2, customer_neighborhood),
+                     biker_name = IF(:bn <> '', :bn2, biker_name),
+                     biker_mobile = IF(:bm <> '', :bm2, biker_mobile),
+                     delivered_at = COALESCE(delivered_at, :dat)
+                 WHERE id = :uid"
+            );
+            foreach ($orderUnits as $ou) {
+                $updUnitStmt->execute([
+                    ':cm' => $effMobile, ':cm2' => $effMobile,
+                    ':cn' => $effNeighborhood, ':cn2' => $effNeighborhood,
+                    ':bn' => $bikerName, ':bn2' => $bikerName,
+                    ':bm' => $bikerMobile, ':bm2' => $bikerMobile,
+                    ':dat' => $deliveredAt,
+                    ':uid' => (int) $ou['id'],
+                ]);
+            }
+        }
+
+        if ($this->tableExists('crm_customers') && $this->tableExists('crm_orders') && !empty($existingUnit['order_number'])) {
+            try {
+                $this->ensureCrmLoaded();
+                $crmChannel = ($existingUnit['channel'] ?? '') === 'SNAPP'
+                    ? 'snapp_shop'
+                    : $this->mapOmsChannelToCrm((string) ($existingUnit['channel_code'] ?? $existingUnit['channel'] ?? 'manual'));
+                $totalPriceSum = 0;
+                $summaryParts = [];
+                $vStmt = $this->db->prepare("SELECT full_name, base_selling_price FROM product_variants WHERE sku = :s LIMIT 1");
+                foreach ($handedUnits as $hu) {
+                    $skuUsed = (string) ($hu['shipped_sku'] ?: $hu['ordered_sku']);
+                    $vStmt->execute([':s' => $skuUsed]);
+                    $vRow = $vStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+                    $totalPriceSum += (int) ($vRow['base_selling_price'] ?? 0);
+                    $summaryParts[] = trim(($vRow['full_name'] ?? $skuUsed) . ' (1 عدد)');
+                }
+
+                crm_update_order_contact($this->db, $crmChannel, (string) $existingUnit['order_number'], [
+                    'customer_phone' => $effMobile,
+                    'address_area'   => $effNeighborhood,
+                    'customer_name'  => (string) ($existingUnit['customer_name'] ?? ''),
+                    'biker_name'     => $bikerName,
+                    'biker_phone'    => $bikerMobile,
+                    'delivered_at'   => $deliveredAt,
+                    'total_price'    => $totalPriceSum,
+                    'items_summary'  => implode(' | ', $summaryParts),
+                ]);
+            } catch (Throwable $ignore) {
+            }
+        }
 
         return [
             'status' => 'VERIFIED',
-            'message' => 'تحویل به پیک با موفقیت ثبت شد.',
-            'unit' => $handoverRes['unit'],
+            'message' => count($orderUnits) > 1
+                ? "تحویل کامل سفارش (" . count($orderUnits) . " قلم) به پیک تایید و در CRM ذخیره شد."
+                : 'تحویل به پیک با موفقیت ثبت و در CRM ذخیره شد.',
+            'unit' => $this->lifecycleService->getUnit($unitId),
+            'units' => $handedUnits,
+            'verified_count' => count($handedUnits),
+            'biker_name' => $bikerName,
+            'biker_mobile' => $bikerMobile,
+            'delivered_at' => $deliveredAt,
+        ];
+    }
+
+    public function updateOrderCustomerCrm(array $params): array
+    {
+        $unitId = (int) ($params['unit_id'] ?? 0);
+        if ($unitId <= 0) {
+            throw new OmsValidationException('شناسه سفارش الزامی است.');
+        }
+        $mobile = $this->normalizeAndValidateMobile($params['customer_mobile'] ?? '', false);
+        $neighborhood = trim((string) ($params['customer_neighborhood'] ?? ''));
+        $customerName = trim((string) ($params['customer_name'] ?? ''));
+
+        $unit = $this->lifecycleService->getUnit($unitId);
+
+        if ($this->columnExists('oms_units', 'customer_mobile')) {
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET customer_mobile = :mob,
+                     customer_neighborhood = :nb,
+                     customer_name = IF(:cn <> '', :cn2, customer_name)
+                 WHERE id = :uid"
+            )->execute([
+                ':mob' => $mobile !== '' ? $mobile : null,
+                ':nb' => $neighborhood !== '' ? $neighborhood : null,
+                ':cn' => $customerName,
+                ':cn2' => $customerName,
+                ':uid' => $unitId,
+            ]);
+        }
+
+        if (!empty($unit['manual_order_id'])) {
+            $this->db->prepare(
+                "UPDATE oms_manual_orders
+                 SET customer_mobile = :mob,
+                     customer_neighborhood = :nb,
+                     customer_name = IF(:cn <> '', :cn2, customer_name)
+                 WHERE id = :mid"
+            )->execute([
+                ':mob' => $mobile !== '' ? $mobile : null,
+                ':nb' => $neighborhood !== '' ? $neighborhood : null,
+                ':cn' => $customerName,
+                ':cn2' => $customerName,
+                ':mid' => (int) $unit['manual_order_id'],
+            ]);
+        }
+
+        if ($this->tableExists('crm_customers') && $this->tableExists('crm_orders') && !empty($unit['order_number'])) {
+            $this->ensureCrmLoaded();
+            $crmChannel = ($unit['channel'] ?? '') === 'SNAPP'
+                ? 'snapp_shop'
+                : $this->mapOmsChannelToCrm((string) ($unit['channel_code'] ?? $unit['channel'] ?? 'manual'));
+            crm_update_order_contact($this->db, $crmChannel, (string) $unit['order_number'], [
+                'customer_phone' => $mobile,
+                'address_area'   => $neighborhood,
+                'customer_name'  => $customerName !== '' ? $customerName : (string) ($unit['customer_name'] ?? ''),
+                'biker_name'     => (string) ($unit['biker_name'] ?? ''),
+                'biker_phone'    => (string) ($unit['biker_mobile'] ?? ''),
+                'delivered_at'   => (string) ($unit['delivered_at'] ?? $unit['handed_over_at'] ?? ''),
+            ]);
+        }
+
+        return [
+            'unit' => $this->lifecycleService->getUnit($unitId),
+            'customer_mobile' => $mobile,
+            'customer_neighborhood' => $neighborhood,
+            'message' => 'اطلاعات موبایل و محله مشتری با موفقیت در CRM به‌روزرسانی شد.',
         ];
     }
 
@@ -1165,7 +2580,7 @@ class Phase4OpsService
         $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ('mistake_' . $unitId . '_' . uniqid('', true))));
 
         if ($unitId <= 0 || $actualBarcode === '') {
-            throw new OmsValidationException('unit_id and actual_shipped_barcode are required.');
+            throw new OmsValidationException('شناسه سفارش و بارکد کالای واقعی ارسالی الزامی است.');
         }
 
         $actualVariant = $this->resolveBarcodeToVariant($actualBarcode);
@@ -1176,7 +2591,7 @@ class Phase4OpsService
             $uStmt->execute([':id' => $unitId]);
             $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
             if (!$unit) {
-                throw new OmsNotFoundException("OMS unit #{$unitId} not found.");
+                throw new OmsNotFoundException("واحد سفارشی #{$unitId} یافت نشد.");
             }
             $prevShippedSku = $unit['shipped_sku'] ?: $unit['ordered_sku'];
             if ($prevShippedSku === $actualSku) {
@@ -1239,7 +2654,7 @@ class Phase4OpsService
 
             $this->db->prepare(
                 "INSERT INTO oms_unit_state_logs
-                    (unit_id, from_state, to_state, trigger_type, ref_id, actor_id, actor_source, note)
+                    (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_source, note)
                  VALUES (:uid, :st, :st, 'MANAGER_ACTION', :ref, :aid, 'PACHIN', :note)"
             )->execute([
                 ':uid' => $unitId,
@@ -1269,40 +2684,67 @@ class Phase4OpsService
     {
         $whereVendor = ($vendorId && $vendorId > 0) ? " AND u.vendor_id = :vid " : "";
         $params = ($vendorId && $vendorId > 0) ? [':vid' => $vendorId] : [];
+        $hasRetCols = $this->columnExists('oms_units', 'return_previous_state');
+        $retColsSql = $hasRetCols
+            ? ", u.return_previous_state, u.return_tracking_code, u.return_shipping_method, u.return_notes_json, COALESCE(NULLIF(u.customer_mobile,''), mo.customer_mobile) AS customer_mobile"
+            : ", NULL AS return_previous_state, NULL AS return_tracking_code, NULL AS return_shipping_method, NULL AS return_notes_json, mo.customer_mobile";
 
         $sql = "
-            SELECT u.id AS unit_id, u.vendor_id, u.order_number, u.ordered_sku, u.shipped_sku,
-                   u.substitution_type, u.state, u.label_serial, u.requires_urgent_fbs_recall,
-                   u.source_location_id, u.updated_at,
+            SELECT u.id AS unit_id, u.vendor_id, u.order_number, u.channel, u.channel_code, u.customer_name,
+                   u.ordered_sku, u.shipped_sku, u.substitution_type, u.state, u.label_serial, u.requires_urgent_fbs_recall,
+                   u.source_location_id, u.updated_at {$retColsSql},
                    v.vendor_code, v.label AS vendor_label,
+                   COALESCE(ch.name, v.label, u.channel_code, u.channel) AS channel_label,
                    oi.shipping_type,
                    pv_ord.full_name AS ordered_name, pv_ord.size AS ordered_size,
                    pv_ship.full_name AS shipped_name, pv_ship.size AS shipped_size,
                    l_src.code AS source_location_code,
-                   p_pay.id AS pezhvak_payable_id, p_pay.status AS pezhvak_payable_status
+                   p_pay.id AS pezhvak_payable_id, p_pay.status AS pezhvak_payable_status,
+                   COALESCE(
+                       (SELECT pi.image_url FROM product_images pi WHERE pi.sku = COALESCE(u.shipped_sku, u.ordered_sku) ORDER BY pi.sort_order ASC, pi.id ASC LIMIT 1),
+                       (SELECT pi2.image_url FROM product_images pi2 INNER JOIN product_variants pv2 ON pv2.sku = pi2.sku
+                        WHERE pv2.product_id = pv_ord.product_id AND (pv2.color_id <=> pv_ord.color_id)
+                        ORDER BY pi2.sort_order ASC, pi2.id ASC LIMIT 1)
+                   ) AS image_url
             FROM oms_units u
             LEFT JOIN oms_vendors v ON v.id = u.vendor_id
+            LEFT JOIN oms_sales_channels ch ON ch.code = COALESCE(u.channel_code, u.channel)
+            LEFT JOIN oms_manual_orders mo ON mo.id = u.manual_order_id
             LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
             LEFT JOIN product_variants pv_ord ON pv_ord.sku = u.ordered_sku
             LEFT JOIN product_variants pv_ship ON pv_ship.sku = u.shipped_sku
             LEFT JOIN oms_locations l_src ON l_src.id = u.source_location_id
             LEFT JOIN oms_pezhvak_payables p_pay ON p_pay.unit_id = u.id
-            WHERE u.state IN ('RETURN_REQUESTED','RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED')
+            WHERE u.state IN ('RETURN_IN_TRANSIT','RETURN_REQUESTED','RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED')
               {$whereVendor}
-            ORDER BY u.requires_urgent_fbs_recall DESC, u.updated_at ASC, u.id ASC
+            ORDER BY u.requires_urgent_fbs_recall DESC, FIELD(u.state,'RETURN_IN_TRANSIT','RETURNED_TO_SNAPP','RETURN_REQUESTED','SNAPP_UNEXPLAINED'), u.updated_at ASC, u.id ASC
             LIMIT 200
         ";
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
-        return ['items' => $stmt->fetchAll(PDO::FETCH_ASSOC)];
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($items as &$it) {
+            $it['return_notes'] = !empty($it['return_notes_json']) ? (json_decode((string) $it['return_notes_json'], true) ?: []) : [];
+        }
+        return ['items' => $items];
     }
 
     public function lookupReturnUnit(string $query, ?int $vendorId = null, string $mode = 'auto'): array
     {
-        $q = trim($query);
+        $q = ProductVariantRepository::normalizeDigits(trim($query));
         if ($q === '') {
             throw new OmsValidationException('سریال لیبل اسنپ یا شماره سفارش الزامی است.');
         }
+
+        $hasSalesChannels = $this->tableExists('oms_sales_channels');
+        $hasChannelCode = $this->columnExists('oms_units', 'channel_code');
+        $channelCols = $hasChannelCode ? ", u.channel, u.channel_code" : ", u.channel, NULL AS channel_code";
+        $channelLabelExpr = $hasSalesChannels && $hasChannelCode
+            ? "COALESCE(ch.name, v.label, u.channel_code, u.channel) AS channel_label"
+            : "COALESCE(v.label, u.channel) AS channel_label";
+        $channelJoin = ($hasSalesChannels && $hasChannelCode)
+            ? "LEFT JOIN oms_sales_channels ch ON ch.code = COALESCE(u.channel_code, u.channel)"
+            : "";
 
         $whereVendor = ($vendorId && $vendorId > 0) ? " AND u.vendor_id = :vid " : "";
         $params = [':q1' => $q, ':q2' => $q];
@@ -1312,56 +2754,118 @@ class Phase4OpsService
 
         if ($mode !== 'fallback_sku') {
             $stmt = $this->db->prepare(
-                "SELECT u.id AS unit_id, u.vendor_id, u.order_number, u.ordered_sku, u.shipped_sku,
-                        u.substitution_type, u.state, u.label_serial, u.requires_urgent_fbs_recall,
+                "SELECT u.id AS unit_id, u.vendor_id, u.order_number {$channelCols}, u.customer_name,
+                        u.ordered_sku, u.shipped_sku, u.substitution_type, u.state, u.label_serial, u.requires_urgent_fbs_recall,
                         v.label AS vendor_label,
+                        {$channelLabelExpr},
                         pv_ord.full_name AS ordered_name, pv_ord.size AS ordered_size, pv_ord.product_id AS ord_product_id, pv_ord.color_id AS ord_color_id,
-                        pv_ship.full_name AS shipped_name, pv_ship.size AS shipped_size
+                        pv_ship.full_name AS shipped_name, pv_ship.size AS shipped_size,
+                        COALESCE(
+                            (SELECT pi.image_url FROM product_images pi WHERE pi.sku = COALESCE(u.shipped_sku, u.ordered_sku) ORDER BY pi.sort_order ASC, pi.id ASC LIMIT 1),
+                            (SELECT pi2.image_url FROM product_images pi2 INNER JOIN product_variants pv2 ON pv2.sku = pi2.sku
+                             WHERE pv2.product_id = pv_ord.product_id AND (pv2.color_id <=> pv_ord.color_id)
+                             ORDER BY pi2.sort_order ASC, pi2.id ASC LIMIT 1)
+                        ) AS image_url
                  FROM oms_units u
                  LEFT JOIN oms_vendors v ON v.id = u.vendor_id
+                 {$channelJoin}
                  LEFT JOIN product_variants pv_ord ON pv_ord.sku = u.ordered_sku
                  LEFT JOIN product_variants pv_ship ON pv_ship.sku = u.shipped_sku
                  WHERE (u.label_serial = :q1 OR u.order_number = :q2)
-                   AND u.state IN ('RETURNED_TO_SNAPP','RETURN_REQUESTED','SNAPP_UNEXPLAINED','AT_FBS','IN_TRANSIT_TO_SNAPP','WITH_COURIER','DELIVERED')
+                   AND u.state IN ('RETURN_IN_TRANSIT','RETURNED_TO_SNAPP','RETURN_REQUESTED','SNAPP_UNEXPLAINED','LOST_SUSPECTED','CLAIM_REQUESTED','CLAIM_APPROVED','CLAIM_PAID','AT_FBS','IN_TRANSIT_TO_SNAPP','WITH_COURIER','DELIVERED')
+                   AND (
+                       u.state NOT IN ('CLAIM_REQUESTED','CLAIM_APPROVED','CLAIM_PAID')
+                       OR EXISTS (
+                           SELECT 1 FROM oms_claims c
+                           WHERE c.unit_id = u.id AND c.claim_reason IN ('LOST_IN_FBS','LOST_IN_TRANSIT')
+                       )
+                   )
                    {$whereVendor}
-                 ORDER BY FIELD(u.state, 'RETURNED_TO_SNAPP','RETURN_REQUESTED','SNAPP_UNEXPLAINED','AT_FBS','IN_TRANSIT_TO_SNAPP','WITH_COURIER','DELIVERED'), u.id ASC
+                 ORDER BY FIELD(u.state, 'RETURN_IN_TRANSIT','RETURNED_TO_SNAPP','RETURN_REQUESTED','SNAPP_UNEXPLAINED','LOST_SUSPECTED','CLAIM_REQUESTED','CLAIM_APPROVED','CLAIM_PAID','AT_FBS','IN_TRANSIT_TO_SNAPP','WITH_COURIER','DELIVERED'), u.id ASC
                  LIMIT 5"
             );
             $stmt->execute($params);
             $matches = $stmt->fetchAll(PDO::FETCH_ASSOC);
             if (!empty($matches)) {
-                return ['match_mode' => 'EXACT_LABEL_OR_ORDER', 'units' => $matches];
+                return ['match_mode' => 'EXACT_LABEL_OR_ORDER', 'fifo_suggested_active' => false, 'units' => $matches];
             }
         }
 
-        // Fallback: torn Snapp label -> resolve barcode/SKU and suggest oldest open return unit
+        // Fallback FIFO هوشمند: اول مرجوعی‌های باز (از جمله RETURN_IN_TRANSIT)، سپس قدیمی‌ترین سفارش ارسالی/تحویلی برای آن SKU
         $variant = $this->resolveBarcodeToVariant($q);
         $fParams = [':sku1' => $variant['sku'], ':sku2' => $variant['sku']];
         if ($vendorId && $vendorId > 0) {
             $fParams[':vid'] = $vendorId;
         }
         $fStmt = $this->db->prepare(
-            "SELECT u.id AS unit_id, u.vendor_id, u.order_number, u.ordered_sku, u.shipped_sku,
-                    u.substitution_type, u.state, u.label_serial, u.requires_urgent_fbs_recall,
+            "SELECT u.id AS unit_id, u.vendor_id, u.order_number {$channelCols}, u.customer_name,
+                    u.ordered_sku, u.shipped_sku, u.substitution_type, u.state, u.label_serial, u.requires_urgent_fbs_recall,
                     v.label AS vendor_label,
+                    {$channelLabelExpr},
                     pv_ord.full_name AS ordered_name, pv_ord.size AS ordered_size, pv_ord.product_id AS ord_product_id, pv_ord.color_id AS ord_color_id,
-                    pv_ship.full_name AS shipped_name, pv_ship.size AS shipped_size
+                    pv_ship.full_name AS shipped_name, pv_ship.size AS shipped_size,
+                    COALESCE(
+                        (SELECT pi.image_url FROM product_images pi WHERE pi.sku = COALESCE(u.shipped_sku, u.ordered_sku) ORDER BY pi.sort_order ASC, pi.id ASC LIMIT 1),
+                        (SELECT pi2.image_url FROM product_images pi2 INNER JOIN product_variants pv2 ON pv2.sku = pi2.sku
+                         WHERE pv2.product_id = pv_ord.product_id AND (pv2.color_id <=> pv_ord.color_id)
+                         ORDER BY pi2.sort_order ASC, pi2.id ASC LIMIT 1)
+                    ) AS image_url
              FROM oms_units u
              LEFT JOIN oms_vendors v ON v.id = u.vendor_id
+             {$channelJoin}
              LEFT JOIN product_variants pv_ord ON pv_ord.sku = u.ordered_sku
              LEFT JOIN product_variants pv_ship ON pv_ship.sku = u.shipped_sku
              WHERE (u.ordered_sku = :sku1 OR u.shipped_sku = :sku2)
-               AND u.state IN ('RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED','RETURN_REQUESTED')
+               AND u.state IN ('RETURN_IN_TRANSIT','RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED','RETURN_REQUESTED','LOST_SUSPECTED','CLAIM_REQUESTED','CLAIM_APPROVED','CLAIM_PAID')
+               AND (
+                   u.state NOT IN ('CLAIM_REQUESTED','CLAIM_APPROVED','CLAIM_PAID')
+                   OR EXISTS (
+                       SELECT 1 FROM oms_claims c
+                       WHERE c.unit_id = u.id AND c.claim_reason IN ('LOST_IN_FBS','LOST_IN_TRANSIT')
+                   )
+               )
                {$whereVendor}
-             ORDER BY FIELD(u.state, 'RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED','RETURN_REQUESTED'), u.id ASC
+             ORDER BY FIELD(u.state, 'RETURN_IN_TRANSIT','RETURNED_TO_SNAPP','RETURN_REQUESTED','SNAPP_UNEXPLAINED','LOST_SUSPECTED','CLAIM_REQUESTED','CLAIM_APPROVED','CLAIM_PAID'), u.id ASC
              LIMIT 5"
         );
         $fStmt->execute($fParams);
         $fallbackMatches = $fStmt->fetchAll(PDO::FETCH_ASSOC);
-        if (empty($fallbackMatches)) {
-            throw new OmsNotFoundException("هیچ مرجوعی بازی برای «{$q}» یافت نشد.");
+        if (!empty($fallbackMatches)) {
+            return ['match_mode' => 'FALLBACK_SKU_FIFO', 'suggested_from_active' => false, 'fifo_suggested_active' => false, 'units' => $fallbackMatches];
         }
-        return ['match_mode' => 'FALLBACK_SKU_FIFO', 'units' => $fallbackMatches];
+
+        // اگر مرجوعی بازی وجود نداشت: پیشنهاد قدیمی‌ترین سفارش تحویل‌شده / نزد پیک برای آن SKU
+        $activeStmt = $this->db->prepare(
+            "SELECT u.id AS unit_id, u.vendor_id, u.order_number {$channelCols}, u.customer_name,
+                    u.ordered_sku, u.shipped_sku, u.substitution_type, u.state, u.label_serial, u.requires_urgent_fbs_recall,
+                    v.label AS vendor_label,
+                    {$channelLabelExpr},
+                    pv_ord.full_name AS ordered_name, pv_ord.size AS ordered_size, pv_ord.product_id AS ord_product_id, pv_ord.color_id AS ord_color_id,
+                    pv_ship.full_name AS shipped_name, pv_ship.size AS shipped_size,
+                    COALESCE(
+                        (SELECT pi.image_url FROM product_images pi WHERE pi.sku = COALESCE(u.shipped_sku, u.ordered_sku) ORDER BY pi.sort_order ASC, pi.id ASC LIMIT 1),
+                        (SELECT pi2.image_url FROM product_images pi2 INNER JOIN product_variants pv2 ON pv2.sku = pi2.sku
+                         WHERE pv2.product_id = pv_ord.product_id AND (pv2.color_id <=> pv_ord.color_id)
+                         ORDER BY pi2.sort_order ASC, pi2.id ASC LIMIT 1)
+                    ) AS image_url
+             FROM oms_units u
+             LEFT JOIN oms_vendors v ON v.id = u.vendor_id
+             {$channelJoin}
+             LEFT JOIN product_variants pv_ord ON pv_ord.sku = u.ordered_sku
+             LEFT JOIN product_variants pv_ship ON pv_ship.sku = u.shipped_sku
+             WHERE (u.ordered_sku = :sku1 OR u.shipped_sku = :sku2)
+               AND u.state IN ('WITH_COURIER','DELIVERED')
+               {$whereVendor}
+             ORDER BY FIELD(u.state, 'WITH_COURIER','DELIVERED'), COALESCE(u.handed_over_at, u.created_at) ASC, u.id ASC
+             LIMIT 5"
+        );
+        $activeStmt->execute($fParams);
+        $activeMatches = $activeStmt->fetchAll(PDO::FETCH_ASSOC);
+        if (!empty($activeMatches)) {
+            return ['match_mode' => 'FALLBACK_DELIVERED_FIFO', 'suggested_from_active' => true, 'fifo_suggested_active' => true, 'units' => $activeMatches];
+        }
+
+        throw new OmsNotFoundException("هیچ مرجوعی باز یا سفارش ارسال‌شده‌ای برای «{$q}» یافت نشد.");
     }
 
     public function receiveReturnScan(array $params): array
@@ -1373,13 +2877,17 @@ class Phase4OpsService
         $agreedPezhvakReturn = !empty($params['agreed_pezhvak_return']);
         $refundPezhvakFee = !empty($params['refund_pezhvak_fee']);
         $isManager = !empty($params['is_manager']);
-        $actorId = isset($params['actor_id']) ? (int) $params['actor_id'] : null;
+        $allowNoBarcode = !empty($params['allow_no_barcode']);
+        $destLocationId = isset($params['destination_location_id']) && (int) $params['destination_location_id'] > 0 ? (int) $params['destination_location_id'] : null;
+        $destLocationCode = isset($params['destination_location_code']) && trim((string) $params['destination_location_code']) !== '' ? trim((string) $params['destination_location_code']) : null;
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+        $actorId = $actorInfo['id'];
         $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ('ret_' . $unitId . '_' . uniqid('', true))));
         $note = isset($params['note']) ? trim((string) $params['note']) : null;
         $photoDataUrl = isset($params['photo_data']) ? trim((string) $params['photo_data']) : null;
 
         if ($unitId <= 0) {
-            throw new OmsValidationException('unit_id is required.');
+            throw new OmsValidationException('شناسه واحد سفارشی الزامی است.');
         }
 
         if ($wrongItemClaim) {
@@ -1398,17 +2906,24 @@ class Phase4OpsService
                 $actualSku = $unit['shipped_sku'] ?: $unit['ordered_sku'];
             }
         } else {
-            if ($actualBarcode === '') {
-                throw new OmsValidationException('اسکن بارکد جعبه کفش برگشتی الزامی است.');
+            if ($actualBarcode === '' && $allowNoBarcode) {
+                $unit = $this->lifecycleService->getUnit($unitId);
+                $actualSku = $unit['shipped_sku'] ?: $unit['ordered_sku'];
+            } else {
+                if ($actualBarcode === '') {
+                    throw new OmsValidationException('اسکن بارکد جعبه کفش برگشتی الزامی است.');
+                }
+                $variant = $this->resolveBarcodeToVariant($actualBarcode);
+                $actualSku = $variant['sku'];
             }
-            $variant = $this->resolveBarcodeToVariant($actualBarcode);
-            $actualSku = $variant['sku'];
         }
 
         $res = $this->lifecycleService->receivePhysicalReturn([
             'unit_id' => $unitId,
             'actual_scanned_sku' => $actualSku,
             'condition' => $condition,
+            'destination_location_id' => $destLocationId,
+            'destination_location_code' => $destLocationCode,
             'agreed_pezhvak_return' => $agreedPezhvakReturn,
             'refund_pezhvak_fee' => $refundPezhvakFee,
             'is_manager' => $isManager,
@@ -1417,23 +2932,25 @@ class Phase4OpsService
             'idempotency_key' => $idempotencyKey,
             'note' => $note,
         ]);
+        $this->stampUnitActorAudit($unitId, $actorInfo);
 
         $claim = null;
-        if ($condition === 'DAMAGED' || $condition === 'QUARANTINE' || $wrongItemClaim) {
+        if (empty($res['found_reversed']) && ($condition === 'DAMAGED' || $condition === 'QUARANTINE' || $wrongItemClaim)) {
             $claimReason = $wrongItemClaim ? 'WRONG_ITEM_RETURNED' : ($condition === 'DAMAGED' ? 'DAMAGED_RETURN' : 'WRONG_ITEM_RETURNED');
+            $evidenceBundle = $this->fbsReconciliationService->buildEvidenceBundle($unitId, null, [
+                'condition' => $condition,
+                'wrong_item_claim' => $wrongItemClaim,
+                'actual_scanned_barcode' => $actualBarcode,
+                'note' => $note,
+                'photo_attached' => ($photoDataUrl !== null && $photoDataUrl !== ''),
+                'photo_data' => ($photoDataUrl !== null && strlen($photoDataUrl) <= 200000) ? $photoDataUrl : null,
+            ]);
             $claim = $this->createClaimDraft(
                 (int) ($res['unit']['vendor_id'] ?? 1),
                 $unitId,
                 $claimReason,
                 (float) ($res['unit']['unit_cost'] ?? 0),
-                [
-                    'condition' => $condition,
-                    'wrong_item_claim' => $wrongItemClaim,
-                    'actual_scanned_barcode' => $actualBarcode,
-                    'note' => $note,
-                    'photo_attached' => ($photoDataUrl !== null && $photoDataUrl !== ''),
-                    'photo_data' => ($photoDataUrl !== null && strlen($photoDataUrl) <= 200000) ? $photoDataUrl : null,
-                ]
+                $evidenceBundle
             );
         }
 
@@ -1448,7 +2965,7 @@ class Phase4OpsService
         $note = trim((string) ($params['note'] ?? 'در بستن بچ مرجوعی دریافت نشد (گمشده در مسیر)'));
 
         if (empty($unitIds)) {
-            throw new OmsValidationException('unit_ids array is required.');
+            throw new OmsValidationException('لیست اقلام برای بستن بچ الزامی است.');
         }
 
         return OmsDb::transactional($this->db, function () use ($unitIds, $actorId, $note): array {
@@ -1463,7 +2980,7 @@ class Phase4OpsService
                 if (!$unit) {
                     continue;
                 }
-                if (!in_array($unit['state'], ['RETURN_REQUESTED', 'RETURNED_TO_SNAPP', 'SNAPP_UNEXPLAINED', 'IN_TRANSIT_TO_SNAPP', 'WITH_COURIER', 'AT_FBS'], true)) {
+                if (!in_array($unit['state'], ['RETURN_IN_TRANSIT', 'RETURN_REQUESTED', 'RETURNED_TO_SNAPP', 'SNAPP_UNEXPLAINED', 'IN_TRANSIT_TO_SNAPP', 'WITH_COURIER', 'AT_FBS'], true)) {
                     continue;
                 }
 
@@ -1471,7 +2988,7 @@ class Phase4OpsService
                 $this->db->prepare("UPDATE oms_units SET state = 'LOST_SUSPECTED' WHERE id = :uid")->execute([':uid' => $uid]);
                 $this->db->prepare(
                     "INSERT INTO oms_unit_state_logs
-                        (unit_id, from_state, to_state, trigger_type, ref_id, actor_id, actor_source, note)
+                        (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_source, note)
                      VALUES (:uid, :from_st, 'LOST_SUSPECTED', 'BARCODE_SCAN', :ref, :aid, 'PACHIN', :note)"
                 )->execute([
                     ':uid' => $uid,
@@ -1486,12 +3003,223 @@ class Phase4OpsService
                     $uid,
                     'LOST_IN_TRANSIT',
                     (float) ($unit['unit_cost'] ?? 0),
-                    ['from_state' => $fromState, 'note' => $note]
+                    $this->fbsReconciliationService->buildEvidenceBundle($uid, null, ['from_state' => $fromState, 'note' => $note])
                 );
                 $results[] = ['unit_id' => $uid, 'claim_id' => $claim['id']];
             }
 
             return ['marked_lost_count' => count($results), 'items' => $results];
+        });
+    }
+
+    public function declareReturnInTransit(array $params): array
+    {
+        $unitId = (int) ($params['unit_id'] ?? 0);
+        $trackingCode = ProductVariantRepository::normalizeDigits(trim((string) ($params['return_tracking_code'] ?? '')));
+        $shippingMethod = trim((string) ($params['return_shipping_method'] ?? 'پست'));
+        $note = trim((string) ($params['note'] ?? 'اعلام مرجوعی دستی (در مسیر برگشت)'));
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+
+        if ($unitId <= 0) {
+            throw new OmsValidationException('شناسه سفارش الزامی است.');
+        }
+
+        $allowedPrevStates = ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION', 'IN_TRANSIT_TO_SNAPP', 'WITH_COURIER', 'DELIVERED', 'FBS_SOLD'];
+
+        return OmsDb::transactional($this->db, function () use ($unitId, $trackingCode, $shippingMethod, $note, $actorInfo, $allowedPrevStates): array {
+            $uStmt = $this->db->prepare("SELECT * FROM oms_units WHERE id = :id FOR UPDATE");
+            $uStmt->execute([':id' => $unitId]);
+            $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$unit) {
+                throw new OmsNotFoundException('سفارش مورد نظر یافت نشد.');
+            }
+            if ($unit['state'] === 'RETURN_IN_TRANSIT') {
+                return ['idempotent_replay' => true, 'unit' => $this->lifecycleService->getUnit($unitId)];
+            }
+            if (!in_array($unit['state'], $allowedPrevStates, true)) {
+                throw new InvalidStateTransitionException("اعلام مرجوعی در وضعیت «{$unit['state']}» مجاز نیست.");
+            }
+
+            $prevState = (string) $unit['state'];
+            $notesList = !empty($unit['return_notes_json']) ? (json_decode((string) $unit['return_notes_json'], true) ?: []) : [];
+            if ($note !== '') {
+                $notesList[] = [
+                    'note' => $note,
+                    'username' => $actorInfo['username'] ?: 'system',
+                    'user_id' => $actorInfo['id'],
+                    'created_at' => date('Y-m-d H:i:s'),
+                ];
+            }
+
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET state = 'RETURN_IN_TRANSIT',
+                     return_previous_state = :prev,
+                     return_tracking_code = :trk,
+                     return_shipping_method = :sm,
+                     return_notes_json = :njson
+                 WHERE id = :uid"
+            )->execute([
+                ':prev' => $prevState,
+                ':trk' => $trackingCode !== '' ? $trackingCode : null,
+                ':sm' => $shippingMethod !== '' ? $shippingMethod : null,
+                ':njson' => json_encode($notesList, JSON_UNESCAPED_UNICODE),
+                ':uid' => $unitId,
+            ]);
+
+            $this->db->prepare(
+                "INSERT INTO oms_unit_state_logs
+                    (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_user_id, actor_username, actor_source, note)
+                 VALUES (:uid, :fst, 'RETURN_IN_TRANSIT', 'MANAGER_ACTION', :ref, :aid, :auid, :auname, 'PACHIN', :note)"
+            )->execute([
+                ':uid' => $unitId,
+                ':fst' => $prevState,
+                ':ref' => 'RET_IN_TRANSIT:' . $unitId . ':' . uniqid('', true),
+                ':aid' => $actorInfo['id'],
+                ':auid' => $actorInfo['id'],
+                ':auname' => $actorInfo['username'],
+                ':note' => mb_substr("اعلام مرجوعی ({$shippingMethod}" . ($trackingCode !== '' ? " | رهگیری: {$trackingCode}" : '') . "): {$note}", 0, 250, 'UTF-8'),
+            ]);
+
+            return [
+                'idempotent_replay' => false,
+                'unit' => $this->lifecycleService->getUnit($unitId),
+                'message' => 'سفارش به لیست «اقلام در انتظار مرجوعی فیزیکی» اضافه شد (بدون تغییر در موجودی).',
+            ];
+        });
+    }
+
+    public function updateInTransitReturn(array $params): array
+    {
+        $unitId = (int) ($params['unit_id'] ?? 0);
+        $trackingCode = ProductVariantRepository::normalizeDigits(trim((string) ($params['return_tracking_code'] ?? '')));
+        $shippingMethod = trim((string) ($params['return_shipping_method'] ?? ''));
+        $note = trim((string) ($params['note'] ?? ''));
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+
+        if ($unitId <= 0) {
+            throw new OmsValidationException('شناسه سفارش الزامی است.');
+        }
+
+        return OmsDb::transactional($this->db, function () use ($unitId, $trackingCode, $shippingMethod, $note, $actorInfo): array {
+            $uStmt = $this->db->prepare("SELECT * FROM oms_units WHERE id = :id FOR UPDATE");
+            $uStmt->execute([':id' => $unitId]);
+            $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$unit) {
+                throw new OmsNotFoundException('سفارش مورد نظر یافت نشد.');
+            }
+
+            $notesList = !empty($unit['return_notes_json']) ? (json_decode((string) $unit['return_notes_json'], true) ?: []) : [];
+            if ($note !== '') {
+                $notesList[] = [
+                    'note' => $note,
+                    'username' => $actorInfo['username'] ?: 'system',
+                    'user_id' => $actorInfo['id'],
+                    'created_at' => date('Y-m-d H:i:s'),
+                ];
+            }
+
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET return_tracking_code = :trk,
+                     return_shipping_method = :sm,
+                     return_notes_json = :njson
+                 WHERE id = :uid"
+            )->execute([
+                ':trk' => $trackingCode !== '' ? $trackingCode : null,
+                ':sm' => $shippingMethod !== '' ? $shippingMethod : ($unit['return_shipping_method'] ?? null),
+                ':njson' => json_encode($notesList, JSON_UNESCAPED_UNICODE),
+                ':uid' => $unitId,
+            ]);
+
+            $this->db->prepare(
+                "INSERT INTO oms_unit_state_logs
+                    (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_user_id, actor_username, actor_source, note)
+                 VALUES (:uid, :st, :st, 'MANAGER_ACTION', :ref, :aid, :auid, :auname, 'PACHIN', :note)"
+            )->execute([
+                ':uid' => $unitId,
+                ':st' => $unit['state'],
+                ':ref' => 'RET_EDIT:' . $unitId . ':' . uniqid('', true),
+                ':aid' => $actorInfo['id'],
+                ':auid' => $actorInfo['id'],
+                ':auname' => $actorInfo['username'],
+                ':note' => mb_substr("ویرایش مرجوعی در مسیر ({$shippingMethod}" . ($trackingCode !== '' ? " | رهگیری: {$trackingCode}" : '') . ")" . ($note !== '' ? ": {$note}" : ''), 0, 250, 'UTF-8'),
+            ]);
+
+            return [
+                'unit' => $this->lifecycleService->getUnit($unitId),
+                'return_notes' => $notesList,
+                'message' => 'اطلاعات پیگیری و یادداشت مرجوعی ذخیره شد.',
+            ];
+        });
+    }
+
+    public function cancelInTransitReturn(array $params): array
+    {
+        $unitId = (int) ($params['unit_id'] ?? 0);
+        $reason = trim((string) ($params['reason'] ?? 'انصراف مشتری / لغو مرجوعی'));
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+
+        if ($unitId <= 0) {
+            throw new OmsValidationException('شناسه سفارش الزامی است.');
+        }
+
+        return OmsDb::transactional($this->db, function () use ($unitId, $reason, $actorInfo): array {
+            $uStmt = $this->db->prepare("SELECT * FROM oms_units WHERE id = :id FOR UPDATE");
+            $uStmt->execute([':id' => $unitId]);
+            $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$unit) {
+                throw new OmsNotFoundException('سفارش مورد نظر یافت نشد.');
+            }
+            if ($unit['state'] !== 'RETURN_IN_TRANSIT') {
+                throw new InvalidStateTransitionException('انصراف از مرجوعی فقط برای اقلام در وضعیت «در مسیر برگشت» امکان‌پذیر است.');
+            }
+
+            $revertState = trim((string) ($unit['return_previous_state'] ?? ''));
+            $allowedRevert = ['DELIVERED', 'WITH_COURIER', 'PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION', 'IN_TRANSIT_TO_SNAPP', 'FBS_SOLD'];
+            if (!in_array($revertState, $allowedRevert, true)) {
+                $revertState = 'DELIVERED';
+            }
+
+            $notesList = !empty($unit['return_notes_json']) ? (json_decode((string) $unit['return_notes_json'], true) ?: []) : [];
+            $notesList[] = [
+                'note' => 'انصراف از مرجوعی: ' . ($reason ?: 'لغو توسط اپراتور'),
+                'username' => $actorInfo['username'] ?: 'system',
+                'user_id' => $actorInfo['id'],
+                'created_at' => date('Y-m-d H:i:s'),
+            ];
+
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET state = :rst,
+                     return_previous_state = NULL,
+                     return_notes_json = :njson
+                 WHERE id = :uid"
+            )->execute([
+                ':rst' => $revertState,
+                ':njson' => json_encode($notesList, JSON_UNESCAPED_UNICODE),
+                ':uid' => $unitId,
+            ]);
+
+            $this->db->prepare(
+                "INSERT INTO oms_unit_state_logs
+                    (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_user_id, actor_username, actor_source, note)
+                 VALUES (:uid, 'RETURN_IN_TRANSIT', :tst, 'MANAGER_ACTION', :ref, :aid, :auid, :auname, 'PACHIN', :note)"
+            )->execute([
+                ':uid' => $unitId,
+                ':tst' => $revertState,
+                ':ref' => 'RET_CANCEL:' . $unitId . ':' . uniqid('', true),
+                ':aid' => $actorInfo['id'],
+                ':auid' => $actorInfo['id'],
+                ':auname' => $actorInfo['username'],
+                ':note' => mb_substr("انصراف از مرجوعی و بازگشت به {$revertState}: {$reason}", 0, 250, 'UTF-8'),
+            ]);
+
+            return [
+                'unit' => $this->lifecycleService->getUnit($unitId),
+                'reverted_to' => $revertState,
+                'message' => 'سفارش با موفقیت به وضعیت قبلی بازگشت (بدون تغییر موجودی و حسابداری).',
+            ];
         });
     }
 
@@ -1783,10 +3511,10 @@ class Phase4OpsService
         $syncLegacyInventory = !empty($params['sync_legacy_inventory']);
 
         if ($negativeSku === '' || $surplusSku === '' || $locationCode === '') {
-            throw new OmsValidationException('negative_sku, surplus_sku, and location_code are required.');
+            throw new OmsValidationException('کد کالای منفی، کد کالای جایگزین و کد انبار الزامی هستند.');
         }
         if ($negativeSku === $surplusSku) {
-            throw new OmsValidationException('negative_sku and surplus_sku cannot be identical.');
+            throw new OmsValidationException('کد کالای منفی و کد کالای جایگزین نمی‌توانند یکسان باشند.');
         }
 
         $negVar = $this->resolveBarcodeToVariant($negativeSku);
@@ -1902,7 +3630,7 @@ class Phase4OpsService
         $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ('adj_' . md5($sku . $locationCode . uniqid('', true)))));
 
         if ($sku === '' || $locationCode === '' || $deltaQty === 0) {
-            throw new OmsValidationException('sku, location_code, and non-zero delta_qty are required.');
+            throw new OmsValidationException('کد کالا، کد انبار و تعداد تعدیل غیرصفر الزامی هستند.');
         }
         if (mb_strlen($reason) < 3) {
             throw new OmsValidationException('ذکر دلیل شفاف برای تعدیل انبارگردانی الزامی است.');
@@ -1964,11 +3692,33 @@ class Phase4OpsService
         );
     }
 
-    private function resolveSourceLocationForSku(string $sku, ?int $reservationId): array
+    private function resolveSourceLocationForSku(string $sku, ?int $reservationId, ?int $overrideLocationId = null): array
     {
+        if ($overrideLocationId !== null && $overrideLocationId > 0) {
+            $ov = $this->locationService->getById($overrideLocationId);
+            if ((int) $ov['is_sellable_online'] !== 1) {
+                throw new OmsValidationException("انبار انتخاب‌شده ({$ov['name']}) برای فروش آنلاین مجاز نیست.");
+            }
+            if (!empty($ov['is_out_of_orbit'])) {
+                throw new OmsValidationException("انبار «{$ov['name']}» موقتاً خارج از مدار است و مجاز به برداشت نیست.");
+            }
+            return [
+                'id' => (int) $ov['id'],
+                'code' => $ov['code'],
+                'name' => $ov['name'],
+                'location_type' => $ov['location_type'],
+                'owner_type' => $ov['owner_type'],
+            ];
+        }
+
+        $hasOrbitCol = $this->columnExists('oms_locations', 'is_out_of_orbit');
+        $hasNameCol = $this->columnExists('oms_locations', 'name');
+        $orbitSelect = $hasOrbitCol ? ', l.is_out_of_orbit' : ', 0 AS is_out_of_orbit';
+        $nameSelect = $hasNameCol ? ', l.name' : ', NULL AS name';
+
         if ($reservationId !== null) {
             $rStmt = $this->db->prepare(
-                "SELECT l.id, l.code, l.location_type, l.owner_type
+                "SELECT l.id, l.code, l.location_type, l.owner_type {$orbitSelect} {$nameSelect}
                  FROM oms_reservations r
                  INNER JOIN oms_locations l ON l.id = r.location_id
                  WHERE r.id = :rid AND r.status = 'ACTIVE'
@@ -1976,18 +3726,20 @@ class Phase4OpsService
             );
             $rStmt->execute([':rid' => $reservationId]);
             $resLoc = $rStmt->fetch(PDO::FETCH_ASSOC);
-            if ($resLoc) {
+            if ($resLoc && empty($resLoc['is_out_of_orbit'])) {
                 return [
                     'id' => (int) $resLoc['id'],
                     'code' => $resLoc['code'],
+                    'name' => !empty($resLoc['name']) ? $resLoc['name'] : $this->locationLabelPersian($resLoc['code']),
                     'location_type' => $resLoc['location_type'],
                     'owner_type' => $resLoc['owner_type'],
                 ];
             }
         }
 
+        $orbitFilter = $hasOrbitCol ? ' AND l.is_out_of_orbit = 0 ' : '';
         $stmt = $this->db->prepare(
-            "SELECT l.id, l.code, l.location_type, l.owner_type,
+            "SELECT l.id, l.code, l.location_type, l.owner_type {$nameSelect},
                     COALESCE(b.on_hand, inv.quantity, 0) AS effective_qty,
                     COALESCE(lk.locked_qty, 0) AS locked_qty
              FROM oms_locations l
@@ -1999,7 +3751,7 @@ class Phase4OpsService
                  WHERE scanned_sku = :sku3 AND status = 'LOCKED'
                  GROUP BY source_location_id
              ) lk ON lk.source_location_id = l.id
-             WHERE l.is_sellable_online = 1
+             WHERE l.is_sellable_online = 1 {$orbitFilter}
              ORDER BY l.allocation_priority ASC, l.id ASC"
         );
         $stmt->execute([':sku1' => $sku, ':sku2' => $sku, ':sku3' => $sku]);
@@ -2010,19 +3762,93 @@ class Phase4OpsService
                 return [
                     'id' => (int) $l['id'],
                     'code' => $l['code'],
+                    'name' => !empty($l['name']) ? $l['name'] : $this->locationLabelPersian($l['code']),
                     'location_type' => $l['location_type'],
                     'owner_type' => $l['owner_type'],
                 ];
             }
         }
 
-        $w1 = $this->locationService->getByCode(OmsLocationService::CODE_W1);
+        if (!empty($locs)) {
+            $first = $locs[0];
+            return [
+                'id' => (int) $first['id'],
+                'code' => $first['code'],
+                'name' => !empty($first['name']) ? $first['name'] : $this->locationLabelPersian($first['code']),
+                'location_type' => $first['location_type'],
+                'owner_type' => $first['owner_type'],
+            ];
+        }
+
+        $top = $this->locationService->getTopPrioritySellableLocation();
         return [
-            'id' => (int) $w1['id'],
-            'code' => $w1['code'],
-            'location_type' => $w1['location_type'],
-            'owner_type' => $w1['owner_type'],
+            'id' => (int) $top['id'],
+            'code' => $top['code'],
+            'name' => $top['name'],
+            'location_type' => $top['location_type'],
+            'owner_type' => $top['owner_type'],
         ];
+    }
+
+    private function attachWarehouseStocksToRows(array $rows, string $skuField = 'ordered_sku'): array
+    {
+        if (empty($rows)) {
+            return $rows;
+        }
+        $skus = array_values(array_unique(array_filter(array_map(static fn($r) => (string) ($r[$skuField] ?? ''), $rows))));
+        if (empty($skus)) {
+            return $rows;
+        }
+        $locs = $this->locationService->getSellableLocationsOrdered(true);
+        if (empty($locs)) {
+            return $rows;
+        }
+        $locIds = array_column($locs, 'id');
+        $skuPh = implode(',', array_fill(0, count($skus), '?'));
+        $locPh = implode(',', array_fill(0, count($locIds), '?'));
+
+        $balMap = [];
+        $bStmt = $this->db->prepare(
+            "SELECT sku, location_id, on_hand FROM oms_stock_balances WHERE sku IN ({$skuPh}) AND location_id IN ({$locPh})"
+        );
+        $bStmt->execute(array_merge($skus, $locIds));
+        foreach ($bStmt->fetchAll(PDO::FETCH_ASSOC) as $br) {
+            $balMap[$br['sku']][(int) $br['location_id']] = (int) $br['on_hand'];
+        }
+
+        $invMap = [];
+        if ($this->tableExists('inventory')) {
+            $whIds = array_values(array_unique(array_filter(array_map(static fn($l) => $l['legacy_warehouse_id'], $locs))));
+            if (!empty($whIds)) {
+                $whPh = implode(',', array_fill(0, count($whIds), '?'));
+                $iStmt = $this->db->prepare("SELECT sku, warehouse_id, quantity FROM inventory WHERE sku IN ({$skuPh}) AND warehouse_id IN ({$whPh})");
+                $iStmt->execute(array_merge($skus, $whIds));
+                foreach ($iStmt->fetchAll(PDO::FETCH_ASSOC) as $ir) {
+                    $invMap[$ir['sku']][(int) $ir['warehouse_id']] = (int) $ir['quantity'];
+                }
+            }
+        }
+
+        foreach ($rows as &$row) {
+            $sku = (string) ($row[$skuField] ?? '');
+            $stocks = [];
+            foreach ($locs as $loc) {
+                $lid = (int) $loc['id'];
+                $lwid = $loc['legacy_warehouse_id'];
+                $qty = $balMap[$sku][$lid] ?? ($lwid !== null ? ($invMap[$sku][(int) $lwid] ?? 0) : 0);
+                $stocks[] = [
+                    'location_id' => $lid,
+                    'code' => $loc['code'],
+                    'name' => $loc['name'],
+                    'is_out_of_orbit' => (int) ($loc['is_out_of_orbit'] ?? 0),
+                    'allocation_priority' => $loc['allocation_priority'],
+                    'on_hand' => (int) $qty,
+                ];
+            }
+            $row['warehouse_stocks'] = $stocks;
+        }
+        unset($row);
+        return $rows;
     }
 
     private function reserveNextSnappSerial(string $vendorCode, int $unitId, string $requestedSerial = ''): string
@@ -2042,8 +3868,12 @@ class Phase4OpsService
         }
 
         for ($i = 0; $i < 10; $i++) {
-            $candidate = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $vendorCode) ?: 'SN', 0, 6))
-                . '-' . date('ymd') . '-' . $unitId . '-' . strtoupper(bin2hex(random_bytes(2)));
+            if (OmsDb::isSandbox($this->db)) {
+                $candidate = 'SIM-SNAPP-' . strtoupper(bin2hex(random_bytes(3)));
+            } else {
+                $candidate = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $vendorCode) ?: 'SN', 0, 6))
+                    . '-' . date('ymd') . '-' . $unitId . '-' . strtoupper(bin2hex(random_bytes(2)));
+            }
             $chk = $this->db->prepare(
                 "SELECT 1 FROM oms_units WHERE active_label_serial = :s1
                  UNION ALL
@@ -2093,7 +3923,7 @@ class Phase4OpsService
         ]);
         $newUnitId = (int) $this->db->lastInsertId();
         $this->db->prepare(
-            "INSERT INTO oms_unit_state_logs (unit_id, from_state, to_state, trigger_type, ref_id, actor_id, actor_source, note)
+            "INSERT INTO oms_unit_state_logs (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_source, note)
              VALUES (:uid, NULL, 'RESERVED', 'BARCODE_SCAN', :ref, :aid, 'PACHIN', 'Ad-hoc NORMAL CONSIGNMENT unit created')"
         )->execute([':uid' => $newUnitId, ':ref' => $orderNum, ':aid' => $actorId]);
 
@@ -2144,6 +3974,20 @@ class Phase4OpsService
 
     private function callSnappVerifyPop(string $sellerCode, string $orderNumber, string $code): array
     {
+        if (OmsDb::isSandbox($this->db)) {
+            if (trim($code) === '123456') {
+                return [
+                    'verified' => true,
+                    'timeout_or_5xx' => false,
+                    'message' => 'تایید آزمایشی POP (123456) در حالت آموزش انجام شد.',
+                ];
+            }
+            return [
+                'verified' => false,
+                'timeout_or_5xx' => false,
+                'message' => 'در حالت آموزش کد آزمایشی 123456 را وارد کنید',
+            ];
+        }
         if (!function_exists('curl_init')) {
             return ['verified' => false, 'timeout_or_5xx' => true, 'message' => 'cURL extension missing'];
         }
@@ -2272,13 +4116,1198 @@ class Phase4OpsService
 
     private function locationLabelPersian(string $code): string
     {
-        return match ($code) {
-            'W1' => 'پاندا (انبار ۱)',
-            'W3' => 'ویانزا (انبار ۳)',
-            'W2' => 'پژواک (امانی)',
-            'W1_QC' => 'قرنطینه (QC)',
-            'W1_DAMAGED' => 'ضایعات / آسیب‌دیده',
-            default => $code,
+        if ($code !== '' && $this->columnExists('oms_locations', 'name')) {
+            static $nameCache = [];
+            $schema = (string) $this->db->query('SELECT DATABASE()')->fetchColumn();
+            $key = $schema . '.' . $code;
+            if (!array_key_exists($key, $nameCache)) {
+                $st = $this->db->prepare("SELECT name FROM oms_locations WHERE code = :c LIMIT 1");
+                $st->execute([':c' => $code]);
+                $nameCache[$key] = $st->fetchColumn() ?: '';
+            }
+            if ($nameCache[$key] !== '') {
+                return (string) $nameCache[$key];
+            }
+        }
+        return OmsLocationService::defaultLabelForCode($code);
+    }
+
+    // =========================================================================
+    // 6. PHASE 6 — 24H NORMAL STAGING, MULTI-CHANNEL OPS, FREE SUBSTITUTION & AUDIT
+    // =========================================================================
+
+    public function stageNormalItem(array $params): array
+    {
+        $vendorId = (int) ($params['vendor_id'] ?? 0);
+        $unitId = isset($params['unit_id']) && $params['unit_id'] !== '' ? (int) $params['unit_id'] : null;
+        $barcode = trim((string) ($params['barcode'] ?? ($params['scanned_sku'] ?? '')));
+        $overrideLocId = isset($params['source_location_id']) && $params['source_location_id'] !== '' ? (int) $params['source_location_id'] : null;
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+        $actorId = $actorInfo['id'];
+
+        return OmsDb::transactional($this->db, function () use ($vendorId, $unitId, $barcode, $overrideLocId, $actorInfo, $actorId): array {
+            if ($unitId !== null && $unitId > 0) {
+                $uStmt = $this->db->prepare(
+                    "SELECT u.*, oi.shipping_type, oi.normal_kind
+                     FROM oms_units u
+                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     WHERE u.id = :uid FOR UPDATE"
+                );
+                $uStmt->execute([':uid' => $unitId]);
+                $unit = $uStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                if (!$unit) {
+                    throw new OmsNotFoundException("واحد سفارشی #{$unitId} یافت نشد.");
+                }
+                if ($vendorId > 0 && (int) $unit['vendor_id'] !== $vendorId) {
+                    throw new OmsValidationException("واحد #{$unitId} متعلق به این پنل نیست.");
+                }
+                $scannedSku = $barcode !== '' ? $this->resolveBarcodeToVariant($barcode)['sku'] : (string) $unit['ordered_sku'];
+            } else {
+                if ($vendorId <= 0 || $barcode === '') {
+                    throw new OmsValidationException('unit_id یا (vendor_id و بارکد کالا) الزامی است.');
+                }
+                $scannedSku = $this->resolveBarcodeToVariant($barcode)['sku'];
+                $uStmt = $this->db->prepare(
+                    "SELECT u.*, oi.shipping_type, oi.normal_kind
+                     FROM oms_units u
+                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     WHERE u.vendor_id = :vid
+                       AND u.state = 'RESERVED'
+                       AND u.normal_staged_at IS NULL
+                       AND oi.shipping_type = 'NORMAL'
+                       AND u.ordered_sku = :sku
+                     ORDER BY FIELD(oi.normal_kind, 'COMMITMENT', 'NONE', 'CONSIGNMENT'), u.id ASC
+                     LIMIT 1 FOR UPDATE"
+                );
+                $uStmt->execute([':vid' => $vendorId, ':sku' => $scannedSku]);
+                $unit = $uStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                if (!$unit) {
+                    throw new OmsNotFoundException("تعهد Normal باز برای کد {$scannedSku} جهت کنارگذاری یافت نشد.");
+                }
+            }
+
+            $uid = (int) $unit['id'];
+            if ($unit['shipping_type'] !== 'NORMAL') {
+                throw new OmsValidationException("واحد #{$uid} از نوع Normal نیست.");
+            }
+            if ($unit['state'] === 'PICKED_AND_PACKED' && !empty($unit['normal_staged_at'])) {
+                return [
+                    'idempotent_replay' => true,
+                    'unit' => $this->lifecycleService->getUnit($uid),
+                    'movement' => null,
+                ];
+            }
+            if ($unit['state'] !== 'RESERVED') {
+                throw new InvalidStateTransitionException("کنارگذاری فقط در وضعیت RESERVED مجاز است (وضعیت فعلی: {$unit['state']}).");
+            }
+            if ($scannedSku !== (string) $unit['ordered_sku']) {
+                throw new SubstitutionForbiddenInNormalException(
+                    "جایگزینی سایز در ارسال Normal اکیداً ممنوع است! ({$unit['ordered_sku']} ≠ {$scannedSku})"
+                );
+            }
+
+            $sourceLoc = $this->resolveSourceLocationForSku($scannedSku, $unit['reservation_id'] ? (int) $unit['reservation_id'] : null, $overrideLocId);
+            $pickRes = $this->lifecycleService->scanPickUnit([
+                'unit_id' => $uid,
+                'scanned_sku' => $scannedSku,
+                'source_location_id' => $sourceLoc['id'],
+                'substitution_type' => 'NONE',
+                'label_serial' => null,
+                'actor_id' => $actorId,
+                'actor_source' => 'PACHIN',
+                'idempotency_key' => "norm_stage:{$uid}",
+            ]);
+
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET normal_staged_at = COALESCE(normal_staged_at, NOW()),
+                     normal_staged_by = COALESCE(normal_staged_by, :aid)
+                 WHERE id = :uid"
+            )->execute([':aid' => $actorId, ':uid' => $uid]);
+
+            $this->stampUnitActorAudit($uid, $actorInfo);
+
+            return [
+                'idempotent_replay' => false,
+                'unit' => $this->lifecycleService->getUnit($uid),
+                'movement' => $pickRes['movement'] ?? null,
+                'payable' => $pickRes['payable'] ?? null,
+                'source_location' => $sourceLoc,
+            ];
+        });
+    }
+
+    public function printStagedNormal(array $params): array
+    {
+        $unitId = (int) ($params['unit_id'] ?? 0);
+        $requestedSerial = isset($params['snapp_label_serial']) ? trim((string) $params['snapp_label_serial']) : '';
+        $skipPrintQueue = !empty($params['skip_print_queue']);
+        $overrideLocId = isset($params['source_location_id']) && $params['source_location_id'] !== '' ? (int) $params['source_location_id'] : null;
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+        $actorId = $actorInfo['id'];
+
+        if ($unitId <= 0) {
+            throw new OmsValidationException('unit_id الزامی است.');
+        }
+
+        return OmsDb::transactional($this->db, function () use ($unitId, $requestedSerial, $skipPrintQueue, $actorInfo, $actorId): array {
+            $uStmt = $this->db->prepare(
+                "SELECT u.*, oi.shipping_type, v.vendor_code, v.label AS vendor_label
+                 FROM oms_units u
+                 INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                 LEFT JOIN oms_vendors v ON v.id = u.vendor_id
+                 WHERE u.id = :uid FOR UPDATE"
+            );
+            $uStmt->execute([':uid' => $unitId]);
+            $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$unit) {
+                throw new OmsNotFoundException("واحد #{$unitId} یافت نشد.");
+            }
+            if ($unit['shipping_type'] !== 'NORMAL') {
+                throw new OmsValidationException("واحد #{$unitId} از نوع Normal نیست.");
+            }
+            if ($unit['state'] !== 'PICKED_AND_PACKED') {
+                throw new InvalidStateTransitionException("ابتدا باید کالا کنار گذاشته شود (وضعیت فعلی: {$unit['state']}).");
+            }
+            if (($unit['label_status'] ?? 'NONE') === 'ACTIVE' && !empty($unit['label_serial'])) {
+                return [
+                    'idempotent_replay' => true,
+                    'unit' => $this->lifecycleService->getUnit($unitId),
+                    'snapp_label_serial' => $unit['label_serial'],
+                    'print_queue_id' => null,
+                ];
+            }
+
+            $sku = (string) ($unit['shipped_sku'] ?: $unit['ordered_sku']);
+            $variant = $this->resolveBarcodeToVariant($sku);
+            $labelSerial = $this->reserveNextSnappSerial((string) ($unit['vendor_code'] ?: 'SN'), $unitId, $requestedSerial);
+
+            $lblRes = $this->lifecycleService->assignOrReprintLabel(
+                $unitId,
+                $labelSerial,
+                $actorId,
+                "norm_staged_print:{$unitId}:{$labelSerial}",
+                'PACHIN'
+            );
+            $this->stampUnitActorAudit($unitId, $actorInfo);
+
+            $printQueueId = null;
+            if (!$skipPrintQueue) {
+                $repo = new OrderPrintQueueRepository($this->db);
+                $printQueueId = $repo->enqueueWarehouseLabels([
+                    'print_type' => 'WAREHOUSE_LABEL',
+                    'order_id' => $unit['order_number'] ?: ('UNIT-' . $unitId),
+                    'snapp_order_number' => $unit['order_number'] ?: ('UNIT-' . $unitId),
+                    'buyer_name' => $unit['vendor_label'] ?: 'اسنپ‌شاپ',
+                    'product_name' => $variant['full_name'],
+                    'sku' => $sku,
+                    'panel_label' => $unit['vendor_label'] ?: 'اسنپ‌شاپ',
+                    'pickup_time' => date('Y-m-d'),
+                    'labels' => [[
+                        'barcode' => $labelSerial,
+                        'product_name' => $variant['full_name'],
+                        'sku' => $sku,
+                        'panel_label' => $unit['vendor_label'] ?: 'اسنپ‌شاپ',
+                        'pickup_time' => date('Y-m-d'),
+                    ]],
+                ]);
+            }
+
+            return [
+                'idempotent_replay' => false,
+                'unit' => $lblRes['unit'],
+                'snapp_label_serial' => $labelSerial,
+                'print_queue_id' => ($printQueueId && $printQueueId > 0) ? $printQueueId : null,
+            ];
+        });
+    }
+
+    public function listSalesChannels(bool $activeOnly = false): array
+    {
+        $sql = "SELECT * FROM oms_sales_channels " . ($activeOnly ? "WHERE is_active = 1 " : "") . "ORDER BY sort_order ASC, code ASC";
+        return $this->db->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function saveSalesChannel(array $input, array $actor = []): array
+    {
+        $code = strtoupper(trim((string) ($input['code'] ?? '')));
+        $name = trim((string) ($input['name'] ?? ''));
+        $type = strtoupper(trim((string) ($input['channel_type'] ?? 'OTHER')));
+        $isActive = array_key_exists('is_active', $input) ? (!empty($input['is_active']) ? 1 : 0) : 1;
+        $requiresSnappSync = !empty($input['requires_snapp_sync']) ? 1 : 0;
+        $defaultPrintReceipt = array_key_exists('default_print_receipt', $input) ? (!empty($input['default_print_receipt']) ? 1 : 0) : 1;
+        $sortOrder = isset($input['sort_order']) ? (int) $input['sort_order'] : 100;
+
+        if (!preg_match('/^[A-Z0-9_]{2,40}$/', $code)) {
+            throw new OmsValidationException('کد کانال فروش باید ۲ تا ۴۰ کاراکتر انگلیسی بزرگ، عدد یا _ باشد (مثال: DIGIKALA).');
+        }
+        if ($name === '') {
+            throw new OmsValidationException('نام فارسی کانال فروش الزامی است.');
+        }
+        if (!in_array($type, ['MARKETPLACE', 'WEBSITE', 'IN_STORE', 'OTHER'], true)) {
+            $type = 'OTHER';
+        }
+
+        $this->db->prepare(
+            "INSERT INTO oms_sales_channels
+                (code, name, channel_type, is_active, requires_snapp_sync, default_print_receipt, sort_order)
+             VALUES
+                (:code, :name, :ctype, :active, :snapp, :print, :sort)
+             ON DUPLICATE KEY UPDATE
+                name = VALUES(name),
+                channel_type = VALUES(channel_type),
+                is_active = VALUES(is_active),
+                requires_snapp_sync = VALUES(requires_snapp_sync),
+                default_print_receipt = VALUES(default_print_receipt),
+                sort_order = VALUES(sort_order)"
+        )->execute([
+            ':code' => $code,
+            ':name' => $name,
+            ':ctype' => $type,
+            ':active' => $isActive,
+            ':snapp' => $requiresSnappSync,
+            ':print' => $defaultPrintReceipt,
+            ':sort' => $sortOrder,
+        ]);
+
+        $st = $this->db->prepare("SELECT * FROM oms_sales_channels WHERE code = :c LIMIT 1");
+        $st->execute([':c' => $code]);
+        return ['channel' => $st->fetch(PDO::FETCH_ASSOC)];
+    }
+
+    public function createManualChannelOrder(array $params): array
+    {
+        $hubSettings = $this->getHubSettings();
+        $channelCode = strtoupper(trim((string) ($params['channel_code'] ?? '')));
+        $extOrderNum = ProductVariantRepository::normalizeDigits(trim((string) ($params['external_order_number'] ?? ($params['order_number'] ?? ''))));
+        $customerName = trim((string) ($params['customer_name'] ?? ''));
+        $customerMobile = $this->normalizeAndValidateMobile($params['customer_mobile'] ?? '', !empty($hubSettings['require_mobile_manual_order']));
+        $customerNeighborhood = trim((string) ($params['customer_neighborhood'] ?? $params['address_area'] ?? ''));
+        if (!empty($hubSettings['require_neighborhood_manual_order']) && $customerNeighborhood === '') {
+            throw new OmsValidationException('ثبت منطقه / محله در ثبت سفارش چندکاناله طبق تنظیمات سیستم الزامی است.');
+        }
+        $purchaseMethod = strtoupper(trim((string) ($params['purchase_method'] ?? 'ONLINE')));
+        if (!in_array($purchaseMethod, ['ONLINE', 'IN_STORE'], true)) {
+            $purchaseMethod = 'ONLINE';
+        }
+        $defaultSourceLocationId = isset($params['source_location_id']) && (int) $params['source_location_id'] > 0
+            ? (int) $params['source_location_id']
+            : null;
+        $headerNote = trim((string) ($params['header_note'] ?? ''));
+        $items = isset($params['items']) && is_array($params['items']) ? $params['items'] : [];
+        $skipPrintQueue = !empty($params['skip_print_queue']) || OmsDb::isSandbox($this->db);
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+
+        if ($channelCode === '' || empty($items)) {
+            throw new OmsValidationException('کانال فروش و حداقل یک ردیف کالا الزامی است.');
+        }
+
+        $chStmt = $this->db->prepare("SELECT * FROM oms_sales_channels WHERE code = :c AND is_active = 1 LIMIT 1");
+        $chStmt->execute([':c' => $channelCode]);
+        $channel = $chStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$channel) {
+            throw new OmsValidationException("کانال فروش «{$channelCode}» یافت نشد یا غیرفعال است.");
+        }
+
+        $printReceipt = array_key_exists('print_receipt', $params)
+            ? (bool) $params['print_receipt']
+            : ((int) $channel['default_print_receipt'] === 1);
+
+        if ($extOrderNum === '') {
+            $extOrderNum = $channelCode . '-' . date('ymdHis') . '-' . strtoupper(bin2hex(random_bytes(2)));
+        }
+
+        $enumChannel = ($channel['channel_type'] === 'WEBSITE') ? 'WOO' : ($channelCode === 'SNAPP' ? 'SNAPP' : 'POS');
+        $commPct = (float) ($this->db->query(
+            "SELECT setting_value FROM system_settings WHERE setting_key = 'berelian_pezhvak_commission_percent' LIMIT 1"
+        )->fetchColumn() ?: 14);
+        $feeRate = round($commPct / 100.0, 4);
+
+        $txResult = OmsDb::transactional($this->db, function () use (
+            $channel,
+            $channelCode,
+            $enumChannel,
+            $extOrderNum,
+            $customerName,
+            $customerMobile,
+            $customerNeighborhood,
+            $purchaseMethod,
+            $defaultSourceLocationId,
+            $headerNote,
+            $items,
+            $actorInfo,
+            $feeRate
+        ): array {
+            $dupStmt = $this->db->prepare(
+                "SELECT id FROM oms_manual_orders WHERE channel_code = :cc AND order_number = :onum LIMIT 1"
+            );
+            $dupStmt->execute([':cc' => $channelCode, ':onum' => $extOrderNum]);
+            if ($dupStmt->fetchColumn()) {
+                throw new OmsDomainException("سفارش #{$extOrderNum} در کانال {$channel['name']} قبلاً ثبت شده است.", 409, 'DUPLICATE_MANUAL_ORDER');
+            }
+
+            $deliveredAt = date('Y-m-d H:i:s');
+            $hasNeighborhoodCol = $this->columnExists('oms_manual_orders', 'customer_neighborhood');
+            if ($hasNeighborhoodCol) {
+                $insOrder = $this->db->prepare(
+                    "INSERT INTO oms_manual_orders
+                        (order_number, channel_code, external_order_number, customer_name, customer_mobile, customer_neighborhood,
+                         purchase_method, header_note, delivered_at, status, actor_user_id, actor_username)
+                     VALUES
+                        (:onum, :cc, :ext, :cname, :mob, :nb, :pm, :hnote, :dat, 'PACKED', :auid, :auname)"
+                );
+                $insOrder->execute([
+                    ':onum' => $extOrderNum,
+                    ':cc' => $channelCode,
+                    ':ext' => $extOrderNum,
+                    ':cname' => $customerName !== '' ? $customerName : null,
+                    ':mob' => $customerMobile !== '' ? $customerMobile : null,
+                    ':nb' => $customerNeighborhood !== '' ? $customerNeighborhood : null,
+                    ':pm' => $purchaseMethod,
+                    ':hnote' => $headerNote !== '' ? $headerNote : null,
+                    ':dat' => $deliveredAt,
+                    ':auid' => $actorInfo['id'],
+                    ':auname' => $actorInfo['username'],
+                ]);
+            } else {
+                $insOrder = $this->db->prepare(
+                    "INSERT INTO oms_manual_orders
+                        (order_number, channel_code, external_order_number, customer_name, customer_mobile,
+                         purchase_method, header_note, status, actor_user_id, actor_username)
+                     VALUES
+                        (:onum, :cc, :ext, :cname, :mob, :pm, :hnote, 'PACKED', :auid, :auname)"
+                );
+                $insOrder->execute([
+                    ':onum' => $extOrderNum,
+                    ':cc' => $channelCode,
+                    ':ext' => $extOrderNum,
+                    ':cname' => $customerName !== '' ? $customerName : null,
+                    ':mob' => $customerMobile !== '' ? $customerMobile : null,
+                    ':pm' => $purchaseMethod,
+                    ':hnote' => $headerNote !== '' ? $headerNote : null,
+                    ':auid' => $actorInfo['id'],
+                    ':auname' => $actorInfo['username'],
+                ]);
+            }
+            $manualOrderId = (int) $this->db->lastInsertId();
+
+            $createdUnits = [];
+            $receiptItems = [];
+            $touchedSkus = [];
+            $lineIndex = 1;
+            $totalOrderPrice = 0;
+            $hasUnitCrmCols = $this->columnExists('oms_units', 'customer_mobile');
+
+            foreach ($items as $rawItem) {
+                $barcodeOrSku = trim((string) ($rawItem['sku'] ?? ($rawItem['barcode'] ?? '')));
+                $qty = max(1, (int) ($rawItem['qty'] ?? ($rawItem['quantity'] ?? 1)));
+                $itemNote = isset($rawItem['item_note']) ? mb_substr(trim((string) $rawItem['item_note']), 0, 250, 'UTF-8') : null;
+                if ($barcodeOrSku === '') {
+                    throw new OmsValidationException('کد یا بارکد کالا در ردیف سفارش خالی است.');
+                }
+                $variant = $this->resolveBarcodeToVariant($barcodeOrSku);
+                $sku = (string) $variant['sku'];
+                $purchasePrice = (float) ($variant['purchase_price'] ?? 0);
+                $unitPrice = isset($rawItem['unit_price']) && $rawItem['unit_price'] !== ''
+                    ? (float) $rawItem['unit_price']
+                    : (float) ($variant['base_selling_price'] ?? $purchasePrice);
+
+                $receiptItems[] = [
+                    'sku' => $sku,
+                    'product_name' => $variant['full_name'],
+                    'color_name' => $variant['color_name'] ?? '',
+                    'size' => $variant['size'] ?? '',
+                    'quantity' => $qty,
+                ];
+                $totalOrderPrice += (int) round($unitPrice * $qty);
+
+                $lineSourceLocationId = isset($rawItem['source_location_id']) && (int) $rawItem['source_location_id'] > 0
+                    ? (int) $rawItem['source_location_id']
+                    : $defaultSourceLocationId;
+                for ($u = 0; $u < $qty; $u++) {
+                    $sourceLoc = $this->resolveSourceLocationForSku($sku, null, $lineSourceLocationId);
+                    $locId = (int) $sourceLoc['id'];
+                    $legacyWhId = $this->locationService->getById($locId)['legacy_warehouse_id'] ?? 1;
+
+                    $this->bootstrapBalanceFromLegacyIfUnseeded($sku, $locId, (int) $legacyWhId, $actorInfo['id']);
+                    OmsDb::lockSkusAndBalances($this->db, [$sku], [$locId]);
+
+                    if ($hasUnitCrmCols) {
+                        $insUnit = $this->db->prepare(
+                            "INSERT INTO oms_units
+                                (channel, channel_code, vendor_id, order_number, manual_order_id, customer_name, customer_mobile, customer_neighborhood,
+                                 purchase_method, ordered_sku, shipped_sku, source_location_id, current_location_id, state, condition_status, unit_cost, delivered_at)
+                             VALUES
+                                (:ch, :cc, NULL, :onum, :moid, :cname, :cmob, :cnb, :pm,
+                                 :sku, :sku2, :sloc, :cloc, 'PICKED_AND_PACKED', 'SALABLE', :ucost, :dat)"
+                        );
+                        $insUnit->execute([
+                            ':ch' => $enumChannel,
+                            ':cc' => $channelCode,
+                            ':onum' => $extOrderNum,
+                            ':moid' => $manualOrderId,
+                            ':cname' => $customerName !== '' ? $customerName : null,
+                            ':cmob' => $customerMobile !== '' ? $customerMobile : null,
+                            ':cnb' => $customerNeighborhood !== '' ? $customerNeighborhood : null,
+                            ':pm' => $purchaseMethod,
+                            ':sku' => $sku,
+                            ':sku2' => $sku,
+                            ':sloc' => $locId,
+                            ':cloc' => $locId,
+                            ':ucost' => round($purchasePrice, 0),
+                            ':dat' => $deliveredAt,
+                        ]);
+                    } else {
+                        $insUnit = $this->db->prepare(
+                            "INSERT INTO oms_units
+                                (channel, channel_code, vendor_id, order_number, manual_order_id, customer_name, purchase_method,
+                                 ordered_sku, shipped_sku, source_location_id, current_location_id, state, condition_status, unit_cost)
+                             VALUES
+                                (:ch, :cc, NULL, :onum, :moid, :cname, :pm,
+                                 :sku, :sku2, :sloc, :cloc, 'PICKED_AND_PACKED', 'SALABLE', :ucost)"
+                        );
+                        $insUnit->execute([
+                            ':ch' => $enumChannel,
+                            ':cc' => $channelCode,
+                            ':onum' => $extOrderNum,
+                            ':moid' => $manualOrderId,
+                            ':cname' => $customerName !== '' ? $customerName : null,
+                            ':pm' => $purchaseMethod,
+                            ':sku' => $sku,
+                            ':sku2' => $sku,
+                            ':sloc' => $locId,
+                            ':cloc' => $locId,
+                            ':ucost' => round($purchasePrice, 0),
+                        ]);
+                    }
+                    $unitId = (int) $this->db->lastInsertId();
+
+                    $mov = $this->ledgerService->move(
+                        $sku,
+                        $locId,
+                        null,
+                        1,
+                        'SALE_PICK',
+                        "manual_ord:{$manualOrderId}:u{$unitId}",
+                        $unitId,
+                        null,
+                        'MANUAL_CHANNEL_ORDER',
+                        $extOrderNum,
+                        $actorInfo['id'],
+                        "سفارش {$channel['name']} #{$extOrderNum}" . ($customerName ? " ({$customerName})" : ''),
+                        'PACHIN',
+                        false
+                    );
+                    $this->db->prepare(
+                        "UPDATE oms_stock_movements SET actor_user_id = :auid, actor_username = :auname WHERE id = :mid"
+                    )->execute([':auid' => $actorInfo['id'], ':auname' => $actorInfo['username'], ':mid' => (int) $mov['id']]);
+
+                    $this->applyLegacyInventoryDelta($sku, (int) $legacyWhId, -1, 'MANUAL_CHANNEL_ORDER', $extOrderNum, "ثبت سفارش {$channel['name']}");
+                    $this->createPezhvakPayableIfW2($sourceLoc, $unitId, $sku, $purchasePrice, $feeRate);
+
+                    $this->db->prepare(
+                        "INSERT INTO oms_manual_order_items
+                            (manual_order_id, unit_id, line_index, ordered_sku, shipped_sku, qty, unit_price, purchase_price, item_note, status)
+                         VALUES
+                            (:moid, :uid, :lidx, :osku, :ssku, 1, :up, :pp, :note, 'ACTIVE')"
+                    )->execute([
+                        ':moid' => $manualOrderId,
+                        ':uid' => $unitId,
+                        ':lidx' => $lineIndex++,
+                        ':osku' => $sku,
+                        ':ssku' => $sku,
+                        ':up' => round($unitPrice, 0),
+                        ':pp' => round($purchasePrice, 0),
+                        ':note' => $itemNote,
+                    ]);
+
+                    $this->db->prepare(
+                        "INSERT INTO oms_unit_state_logs
+                            (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_user_id, actor_username, actor_source, note)
+                         VALUES
+                            (:uid, NULL, 'PICKED_AND_PACKED', 'BARCODE_SCAN', :ref, :aid, :auid, :auname, 'PACHIN', :note)"
+                    )->execute([
+                        ':uid' => $unitId,
+                        ':ref' => "MANUAL:{$channelCode}:{$extOrderNum}",
+                        ':aid' => $actorInfo['id'],
+                        ':auid' => $actorInfo['id'],
+                        ':auname' => $actorInfo['username'],
+                        ':note' => "ثبت سفارش {$channel['name']} از {$sourceLoc['code']}",
+                    ]);
+
+                    $createdUnits[] = $this->lifecycleService->getUnit($unitId);
+                    $touchedSkus[$sku] = true;
+                }
+            }
+
+            foreach (array_keys($touchedSkus) as $sku) {
+                $this->outboxService->syncSkuPushTargets($sku, true, OutboxService::PRIORITY_HIGH);
+            }
+
+            if ($this->tableExists('crm_customers') && $this->tableExists('crm_orders')) {
+                try {
+                    $this->ensureCrmLoaded();
+                    $summaryParts = array_map(static fn($ri) => ($ri['product_name'] ?? $ri['sku']) . ' (' . $ri['quantity'] . ' عدد)', $receiptItems);
+                    crm_record_order(
+                        $this->mapOmsChannelToCrm($channelCode),
+                        $extOrderNum,
+                        [
+                            'phone' => $customerMobile,
+                            'full_name' => $customerName !== '' ? $customerName : 'مشتری ' . $channel['name'],
+                            'address_area' => $customerNeighborhood,
+                        ],
+                        [
+                            'total_price' => $totalOrderPrice,
+                            'shipping_method' => $purchaseMethod === 'IN_STORE' ? 'تحویل حضوری' : $channel['name'],
+                            'destination_address' => $customerNeighborhood,
+                            'items_summary' => implode(' | ', $summaryParts),
+                            'status' => 'completed',
+                            'created_at' => $deliveredAt,
+                        ],
+                        [
+                            'delivered_at' => $deliveredAt,
+                            'purchase_method' => $purchaseMethod,
+                            'manual_order_id' => $manualOrderId,
+                            'header_note' => $headerNote,
+                        ],
+                        $this->db
+                    );
+                } catch (Throwable $ignore) {
+                }
+            }
+
+            $ordStmt = $this->db->prepare("SELECT * FROM oms_manual_orders WHERE id = :id LIMIT 1");
+            $ordStmt->execute([':id' => $manualOrderId]);
+            return [
+                'manual_order' => $ordStmt->fetch(PDO::FETCH_ASSOC),
+                'units' => $createdUnits,
+                'receipt_items' => $receiptItems,
+                'delivered_at' => $deliveredAt,
+            ];
+        });
+
+        $printPayload = null;
+        if ($printReceipt && !empty($txResult['units'])) {
+            $printPayload = $this->enqueueStation2InitialLabelsAndReceipt([
+                'order_number' => $extOrderNum,
+                'unit_id' => (int) $txResult['units'][0]['id'],
+                'skip_print_queue' => $skipPrintQueue,
+            ]);
+        }
+
+        return [
+            'manual_order' => $txResult['manual_order'],
+            'units' => $txResult['units'],
+            'print_queue_id' => $printPayload['receipt_print_queue_id'] ?? null,
+            'label_print_queue_ids' => $printPayload['label_print_queue_ids'] ?? [],
+            'print_mode' => $printPayload['print_mode'] ?? ($hubSettings['unit_barcode_print_mode'] ?? 'WAREHOUSE_LABEL'),
+            'unit_labels' => $printPayload['unit_labels'] ?? [],
+            'receipt_payload' => $printPayload['receipt_payload'] ?? [
+                'order_id' => $extOrderNum,
+                'channel_name' => $channel['name'],
+                'snapp_order_number' => $extOrderNum,
+                'buyer_name' => $customerName !== '' ? $customerName : $channel['name'],
+                'delivery_type' => $purchaseMethod === 'IN_STORE' ? 'IN_STORE' : 'REGULAR',
+                'is_express' => false,
+                'order_date' => $txResult['delivered_at'],
+                'items' => $txResult['receipt_items'],
+            ],
+        ];
+    }
+
+    public function listRecentOrdersForReturns(array $filters = []): array
+    {
+        $q = ProductVariantRepository::normalizeDigits(trim((string) ($filters['q'] ?? '')));
+        $channelCode = strtoupper(trim((string) ($filters['channel_code'] ?? '')));
+        $limit = max(1, min(100, (int) ($filters['limit'] ?? 40)));
+
+        $where = ["u.state IN ('PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION','IN_TRANSIT_TO_SNAPP','WITH_COURIER','AT_FBS','DELIVERED','RETURN_REQUESTED','RETURN_IN_TRANSIT','RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED','RESERVED')"];
+        $params = [];
+        if ($channelCode !== '') {
+            $where[] = "COALESCE(u.channel_code, u.channel) = :cc";
+            $params[':cc'] = $channelCode;
+        }
+        if ($q !== '') {
+            $where[] = "(u.order_number LIKE :q1 OR u.customer_name LIKE :q2 OR mo.customer_mobile LIKE :q3 OR u.ordered_sku LIKE :q4 OR u.shipped_sku LIKE :q5 OR u.label_serial LIKE :q6)";
+            $like = '%' . $q . '%';
+            $params[':q1'] = $like;
+            $params[':q2'] = $like;
+            $params[':q3'] = $like;
+            $params[':q4'] = $like;
+            $params[':q5'] = $like;
+            $params[':q6'] = $like;
+        }
+
+        $hasUnitExtCols = $this->columnExists('oms_units', 'customer_mobile');
+        $extSelect = $hasUnitExtCols
+            ? ", COALESCE(NULLIF(u.customer_mobile,''), mo.customer_mobile) AS customer_mobile,
+                 COALESCE(NULLIF(u.customer_neighborhood,''), mo.customer_neighborhood) AS customer_neighborhood,
+                 u.return_previous_state, u.return_tracking_code, u.return_shipping_method,
+                 COALESCE(u.delivered_at, mo.delivered_at, u.handed_over_at) AS delivered_at"
+            : ", mo.customer_mobile, NULL AS customer_neighborhood, NULL AS return_previous_state, NULL AS return_tracking_code, NULL AS return_shipping_method, u.handed_over_at AS delivered_at";
+
+        $whereSql = implode(' AND ', $where);
+        $sql = "
+            SELECT u.id AS unit_id, u.channel, u.channel_code, u.vendor_id, u.order_number, u.manual_order_id,
+                   u.customer_name, u.purchase_method, u.ordered_sku, u.shipped_sku, u.substitution_type,
+                   u.state, u.label_serial, u.source_location_id, u.updated_at, u.created_at {$extSelect},
+                   COALESCE(ch.name, v.label, u.channel_code, u.channel) AS channel_label,
+                   oi.shipping_type,
+                   mo.external_order_number, mo.actor_username AS order_actor_username,
+                   pv_ord.full_name AS ordered_name, pv_ord.size AS ordered_size,
+                   pv_ship.full_name AS shipped_name, pv_ship.size AS shipped_size,
+                   l_src.code AS source_location_code,
+                   (SELECT COALESCE(sl.actor_username, usr.username)
+                    FROM oms_unit_state_logs sl
+                    LEFT JOIN users usr ON usr.id = sl.actor_id
+                    WHERE sl.unit_id = u.id
+                    ORDER BY sl.id DESC LIMIT 1) AS last_actor_username,
+                   COALESCE(
+                       (SELECT pi.image_url FROM product_images pi WHERE pi.sku = COALESCE(u.shipped_sku, u.ordered_sku) ORDER BY pi.sort_order ASC, pi.id ASC LIMIT 1),
+                       (SELECT pi2.image_url FROM product_images pi2 INNER JOIN product_variants pv2 ON pv2.sku = pi2.sku
+                        WHERE pv2.product_id = pv_ord.product_id AND (pv2.color_id <=> pv_ord.color_id)
+                        ORDER BY pi2.sort_order ASC, pi2.id ASC LIMIT 1)
+                   ) AS image_url
+            FROM oms_units u
+            LEFT JOIN oms_vendors v ON v.id = u.vendor_id
+            LEFT JOIN oms_sales_channels ch ON ch.code = COALESCE(u.channel_code, u.channel)
+            LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+            LEFT JOIN oms_manual_orders mo ON mo.id = u.manual_order_id
+            LEFT JOIN product_variants pv_ord ON pv_ord.sku = u.ordered_sku
+            LEFT JOIN product_variants pv_ship ON pv_ship.sku = u.shipped_sku
+            LEFT JOIN oms_locations l_src ON l_src.id = u.source_location_id
+            WHERE {$whereSql}
+            ORDER BY u.id DESC
+            LIMIT {$limit}
+        ";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return ['items' => $stmt->fetchAll(PDO::FETCH_ASSOC)];
+    }
+
+    public function processMultiChannelReturnOrExchange(array $params): array
+    {
+        $unitId = (int) ($params['unit_id'] ?? 0);
+        $actionType = strtoupper(trim((string) ($params['action_type'] ?? 'RETURN')));
+        $condition = strtoupper(trim((string) ($params['condition'] ?? 'SALABLE')));
+        $exchangeBarcode = trim((string) ($params['exchange_barcode'] ?? ($params['exchange_sku'] ?? '')));
+        $substitutionType = strtoupper(trim((string) ($params['substitution_type'] ?? 'AGREED')));
+        $agreedPezhvakReturn = !empty($params['agreed_pezhvak_return']);
+        $refundPezhvakFee = !empty($params['refund_pezhvak_fee']);
+        $isManager = !empty($params['is_manager']);
+        $note = trim((string) ($params['note'] ?? ''));
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+        $actorId = $actorInfo['id'];
+
+        if ($unitId <= 0 || !in_array($actionType, ['RETURN', 'EXCHANGE', 'CANCEL'], true)) {
+            throw new OmsValidationException('unit_id و action_type معتبر (RETURN / EXCHANGE / CANCEL) الزامی است.');
+        }
+        if (!in_array($condition, ['SALABLE', 'DAMAGED', 'QUARANTINE'], true)) {
+            $condition = 'SALABLE';
+        }
+        if ($actionType === 'EXCHANGE' && $exchangeBarcode === '') {
+            throw new OmsValidationException('برای تعویض کالا، انتخاب یا اسکن SKU جایگزین الزامی است.');
+        }
+
+        return OmsDb::transactional($this->db, function () use (
+            $unitId,
+            $actionType,
+            $condition,
+            $exchangeBarcode,
+            $substitutionType,
+            $agreedPezhvakReturn,
+            $refundPezhvakFee,
+            $isManager,
+            $note,
+            $actorInfo,
+            $actorId
+        ): array {
+            $uStmt = $this->db->prepare("SELECT * FROM oms_units WHERE id = :id FOR UPDATE");
+            $uStmt->execute([':id' => $unitId]);
+            $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$unit) {
+                throw new OmsNotFoundException("واحد سفارشی #{$unitId} یافت نشد.");
+            }
+
+            if ($unit['state'] === 'RESERVED' && $actionType === 'CANCEL') {
+                $cancelRes = $this->lifecycleService->cancelUnit(
+                    $unitId,
+                    "mc_cancel:{$unitId}:" . bin2hex(random_bytes(3)),
+                    $actorId,
+                    $note ?: 'لغو سفارش پیش از بسته‌بندی',
+                    'PACHIN'
+                );
+                $this->stampUnitActorAudit($unitId, $actorInfo);
+                if (!empty($unit['manual_order_id'])) {
+                    $this->db->prepare("UPDATE oms_manual_order_items SET status = 'CANCELLED' WHERE unit_id = :uid")->execute([':uid' => $unitId]);
+                    $this->db->prepare("UPDATE oms_manual_orders SET status = 'CANCELLED' WHERE id = :mid")->execute([':mid' => (int) $unit['manual_order_id']]);
+                }
+                return ['action' => 'CANCEL', 'unit' => $cancelRes['unit']];
+            }
+
+            $oldSku = (string) ($unit['shipped_sku'] ?: $unit['ordered_sku']);
+            $destLocationIdParam = isset($params['destination_location_id']) && (int) $params['destination_location_id'] > 0
+                ? (int) $params['destination_location_id']
+                : null;
+            $destLocationCodeParam = isset($params['destination_location_code']) && trim((string) $params['destination_location_code']) !== ''
+                ? trim((string) $params['destination_location_code'])
+                : null;
+
+            if ($condition === 'DAMAGED') {
+                $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W1_DAMAGED);
+            } elseif ($condition === 'QUARANTINE') {
+                $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W1_QC);
+            } else {
+                if ($destLocationIdParam !== null) {
+                    $destLoc = $this->locationService->getById($destLocationIdParam);
+                } elseif ($destLocationCodeParam !== null) {
+                    $destLoc = $this->locationService->getByCode($destLocationCodeParam);
+                } else {
+                    $destLoc = $this->locationService->getTopPrioritySellableLocation();
+                }
+                if (!$destLoc || (int) ($destLoc['is_sellable_online'] ?? 0) !== 1 || !empty($destLoc['is_out_of_orbit'])) {
+                    throw new OmsValidationException('انبار مقصد برای کالای سالم نامعتبر یا خارج از مدار است.');
+                }
+            }
+            $destLocId = (int) $destLoc['id'];
+            $destLegacyWhId = (int) ($destLoc['legacy_warehouse_id'] ?? 1);
+
+            $touchedSkus = [$oldSku];
+
+            if ($actionType === 'EXCHANGE') {
+                $exchangeVariant = $this->resolveBarcodeToVariant($exchangeBarcode);
+                $newSku = (string) $exchangeVariant['sku'];
+                if ($newSku === $oldSku) {
+                    throw new OmsValidationException('کالای جایگزین نمی‌تواند با کالای برگشتی یکسان باشد.');
+                }
+                $exchangeSourceLocId = isset($params['exchange_source_location_id']) && (int) $params['exchange_source_location_id'] > 0
+                    ? (int) $params['exchange_source_location_id']
+                    : null;
+                $newLoc = $this->resolveSourceLocationForSku($newSku, null, $exchangeSourceLocId);
+                $newLocId = (int) $newLoc['id'];
+                $newLegacyWhId = $this->locationService->getById($newLocId)['legacy_warehouse_id'] ?? 1;
+
+                $this->bootstrapBalanceFromLegacyIfUnseeded($oldSku, $destLocId, (int) ($destLoc['legacy_warehouse_id'] ?? 1), $actorId);
+                $this->bootstrapBalanceFromLegacyIfUnseeded($newSku, $newLocId, (int) $newLegacyWhId, $actorId);
+                OmsDb::lockSkusAndBalances($this->db, [$oldSku, $newSku], [$destLocId, $newLocId]);
+
+                $groupId = 'MC_EXCH_' . $unitId . '_' . bin2hex(random_bytes(3));
+                $mIn = $this->ledgerService->move(
+                    $oldSku,
+                    null,
+                    $destLocId,
+                    1,
+                    $condition === 'SALABLE' ? 'RETURN_RECEIVED_W1' : ($condition === 'DAMAGED' ? 'RETURN_RECEIVED_DAMAGED' : 'RETURN_RECEIVED_QC'),
+                    "mc_exch_in:{$groupId}",
+                    $unitId,
+                    $groupId,
+                    'MULTI_CHANNEL_EXCHANGE',
+                    $unit['order_number'] ?: (string) $unitId,
+                    $actorId,
+                    $note ?: "تعویض: برگشت {$oldSku}",
+                    'PACHIN',
+                    false
+                );
+                $mOut = $this->ledgerService->move(
+                    $newSku,
+                    $newLocId,
+                    null,
+                    1,
+                    'SUBSTITUTE_PICK',
+                    "mc_exch_out:{$groupId}",
+                    $unitId,
+                    $groupId,
+                    'MULTI_CHANNEL_EXCHANGE',
+                    $unit['order_number'] ?: (string) $unitId,
+                    $actorId,
+                    $note ?: "تعویض: ارسال {$newSku}",
+                    'PACHIN',
+                    false
+                );
+
+                foreach ([$mIn, $mOut] as $mv) {
+                    $this->db->prepare("UPDATE oms_stock_movements SET actor_user_id = :auid, actor_username = :auname WHERE id = :mid")
+                        ->execute([':auid' => $actorInfo['id'], ':auname' => $actorInfo['username'], ':mid' => (int) $mv['id']]);
+                }
+
+                if ($condition === 'SALABLE') {
+                    $this->applyLegacyInventoryDelta($oldSku, $destLegacyWhId, +1, 'MULTI_CHANNEL_EXCHANGE', (string) ($unit['order_number'] ?: $unitId), "برگشت تعویض");
+                }
+                $this->applyLegacyInventoryDelta($newSku, (int) $newLegacyWhId, -1, 'MULTI_CHANNEL_EXCHANGE', (string) ($unit['order_number'] ?: $unitId), "ارسال جایگزین تعویض");
+                $commPct = (float) ($this->db->query(
+                    "SELECT setting_value FROM system_settings WHERE setting_key = 'berelian_pezhvak_commission_percent' LIMIT 1"
+                )->fetchColumn() ?: 14);
+                $this->createPezhvakPayableIfW2($newLoc, $unitId, $newSku, (float) ($exchangeVariant['purchase_price'] ?? 0), round($commPct / 100.0, 4));
+
+                if (!in_array($substitutionType, ['AGREED', 'STOCKOUT'], true)) {
+                    $substitutionType = 'AGREED';
+                }
+                $subNote = mb_substr($note ?: "تعویض چندکاناله: {$oldSku} -> {$newSku}", 0, 250, 'UTF-8');
+
+                $this->db->prepare(
+                    "UPDATE oms_units
+                     SET shipped_sku = :ssku,
+                         substitution_type = :stype,
+                         substitution_note = :snote,
+                         source_location_id = :sloc,
+                         current_location_id = :cloc
+                     WHERE id = :uid"
+                )->execute([
+                    ':ssku' => $newSku,
+                    ':stype' => $substitutionType,
+                    ':snote' => $subNote,
+                    ':sloc' => $newLocId,
+                    ':cloc' => $newLocId,
+                    ':uid' => $unitId,
+                ]);
+
+                if (!empty($unit['manual_order_id'])) {
+                    $this->db->prepare(
+                        "UPDATE oms_manual_order_items SET shipped_sku = :ssku, status = 'EXCHANGED' WHERE unit_id = :uid"
+                    )->execute([':ssku' => $newSku, ':uid' => $unitId]);
+                }
+
+                $this->db->prepare(
+                    "INSERT INTO oms_unit_state_logs
+                        (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_user_id, actor_username, actor_source, note)
+                     VALUES (:uid, :st, :st, 'MANAGER_ACTION', :ref, :aid, :auid, :auname, 'PACHIN', :note)"
+                )->execute([
+                    ':uid' => $unitId,
+                    ':st' => $unit['state'],
+                    ':ref' => $groupId,
+                    ':aid' => $actorInfo['id'],
+                    ':auid' => $actorInfo['id'],
+                    ':auname' => $actorInfo['username'],
+                    ':note' => $subNote,
+                ]);
+
+                $touchedSkus[] = $newSku;
+                foreach (array_unique($touchedSkus) as $s) {
+                    $this->outboxService->syncSkuPushTargets($s, true, OutboxService::PRIORITY_HIGH);
+                }
+
+                return [
+                    'action' => 'EXCHANGE',
+                    'unit' => $this->lifecycleService->getUnit($unitId),
+                    'returned_sku' => $oldSku,
+                    'exchanged_sku' => $newSku,
+                    'movements' => [$mIn, $mOut],
+                ];
+            }
+
+            // RETURN or post-pick CANCEL
+            $targetState = match ($condition) {
+                'DAMAGED' => 'RECEIVED_DAMAGED',
+                'QUARANTINE' => 'RECEIVED_QC',
+                default => ($actionType === 'CANCEL' ? 'CANCELLED_POST_PICK_RESTOCKED_W1' : 'RECEIVED_OK_W1'),
+            };
+            $reason = match ($condition) {
+                'DAMAGED' => 'RETURN_RECEIVED_DAMAGED',
+                'QUARANTINE' => 'RETURN_RECEIVED_QC',
+                default => ($actionType === 'CANCEL' ? 'CANCEL_RESTOCK_W1' : 'RETURN_RECEIVED_W1'),
+            };
+            $refKey = 'mc_ret_' . $unitId . '_' . bin2hex(random_bytes(3));
+            $this->bootstrapBalanceFromLegacyIfUnseeded($oldSku, $destLocId, (int) ($destLoc['legacy_warehouse_id'] ?? 1), $actorId);
+            OmsDb::lockSkusAndBalances($this->db, [$oldSku], [$destLocId]);
+
+            $mov = $this->ledgerService->move(
+                $oldSku,
+                null,
+                $destLocId,
+                1,
+                $reason,
+                $refKey,
+                $unitId,
+                null,
+                'MULTI_CHANNEL_RETURN',
+                $unit['order_number'] ?: (string) $unitId,
+                $actorId,
+                $note ?: ($actionType === 'CANCEL' ? 'کنسلی پس از بسته‌بندی' : 'مرجوعی چندکاناله'),
+                'PACHIN',
+                false
+            );
+            $this->db->prepare("UPDATE oms_stock_movements SET actor_user_id = :auid, actor_username = :auname WHERE id = :mid")
+                ->execute([':auid' => $actorInfo['id'], ':auname' => $actorInfo['username'], ':mid' => (int) $mov['id']]);
+
+            if ($condition === 'SALABLE') {
+                $this->applyLegacyInventoryDelta($oldSku, $destLegacyWhId, +1, 'MULTI_CHANNEL_RETURN', (string) ($unit['order_number'] ?: $unitId), "مرجوعی/کنسلی {$destLoc['code']}");
+            }
+
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET state = :st,
+                     current_location_id = :cloc,
+                     condition_status = :cond
+                 WHERE id = :uid"
+            )->execute([
+                ':st' => $targetState,
+                ':cloc' => $destLocId,
+                ':cond' => $condition,
+                ':uid' => $unitId,
+            ]);
+
+            if (!empty($unit['manual_order_id'])) {
+                $itemSt = ($actionType === 'CANCEL') ? 'CANCELLED' : 'RETURNED';
+                $this->db->prepare("UPDATE oms_manual_order_items SET status = :ist WHERE unit_id = :uid")
+                    ->execute([':ist' => $itemSt, ':uid' => $unitId]);
+                $this->db->prepare("UPDATE oms_manual_orders SET status = :ost WHERE id = :mid")
+                    ->execute([':ost' => $itemSt, ':mid' => (int) $unit['manual_order_id']]);
+            }
+
+            if ($agreedPezhvakReturn && $isManager) {
+                $this->db->prepare(
+                    "UPDATE oms_pezhvak_payables
+                     SET status = 'REVERSED_BY_AGREEMENT',
+                         return_fee_refunded = :rff,
+                         settled_at = NOW(),
+                         settled_by_user_id = :uid,
+                         settlement_note = :snote
+                     WHERE unit_id = :unit_id AND status = 'OPEN'"
+                )->execute([
+                    ':rff' => $refundPezhvakFee ? 1 : 0,
+                    ':uid' => $actorId,
+                    ':snote' => $note ?: 'عودت توافقی چندکاناله',
+                    ':unit_id' => $unitId,
+                ]);
+                if (class_exists('PezhvakSettlementService')) {
+                    $revPStmt = $this->db->prepare("SELECT id FROM oms_pezhvak_payables WHERE unit_id = :uid AND status = 'REVERSED_BY_AGREEMENT'");
+                    $revPStmt->execute([':uid' => $unitId]);
+                    while ($revPid = $revPStmt->fetchColumn()) {
+                        PezhvakSettlementService::syncPayableRowToLedger($this->db, (int) $revPid);
+                    }
+                }
+            }
+
+            $this->db->prepare(
+                "INSERT INTO oms_unit_state_logs
+                    (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_user_id, actor_username, actor_source, note)
+                 VALUES (:uid, :fst, :tst, 'BARCODE_SCAN', :ref, :aid, :auid, :auname, 'PACHIN', :note)"
+            )->execute([
+                ':uid' => $unitId,
+                ':fst' => $unit['state'],
+                ':tst' => $targetState,
+                ':ref' => $refKey,
+                ':aid' => $actorInfo['id'],
+                ':auid' => $actorInfo['id'],
+                ':auname' => $actorInfo['username'],
+                ':note' => $note ?: ($actionType === 'CANCEL' ? 'کنسلی چندکاناله' : 'مرجوعی چندکاناله'),
+            ]);
+
+            $this->outboxService->syncSkuPushTargets($oldSku, true, OutboxService::PRIORITY_HIGH);
+
+            return [
+                'action' => $actionType,
+                'unit' => $this->lifecycleService->getUnit($unitId),
+                'movement' => $mov,
+            ];
+        });
+    }
+
+    public function getUnitActorHistory(int $unitId): array
+    {
+        if ($unitId <= 0) {
+            throw new OmsValidationException('شناسه واحد سفارشی الزامی است.');
+        }
+        $stmt = $this->db->prepare(
+            "SELECT sl.id, sl.unit_id, sl.from_state, sl.to_state, sl.trigger_source, sl.ref_id,
+                    COALESCE(sl.actor_user_id, sl.actor_id) AS actor_user_id,
+                    COALESCE(sl.actor_username, usr.username, 'system') AS actor_username,
+                    sl.external_actor_code, sl.actor_source, sl.note, sl.created_at
+             FROM oms_unit_state_logs sl
+             LEFT JOIN users usr ON usr.id = COALESCE(sl.actor_user_id, sl.actor_id)
+             WHERE sl.unit_id = :uid
+             ORDER BY sl.id DESC
+             LIMIT 100"
+        );
+        $stmt->execute([':uid' => $unitId]);
+        return ['unit_id' => $unitId, 'history' => $stmt->fetchAll(PDO::FETCH_ASSOC)];
+    }
+
+    private function resolveActorInfo(?int $actorId, ?string $actorUsername = null): array
+    {
+        $id = ($actorId !== null && $actorId > 0) ? $actorId : null;
+        $uname = $actorUsername !== null ? trim($actorUsername) : null;
+        if ($this->tableExists('users')) {
+            if ($id !== null && ($uname === null || $uname === '')) {
+                $st = $this->db->prepare("SELECT username FROM users WHERE id = :id LIMIT 1");
+                $st->execute([':id' => $id]);
+                $uname = $st->fetchColumn() ?: null;
+            } elseif ($id === null && $uname !== null && $uname !== '') {
+                $st = $this->db->prepare("SELECT id FROM users WHERE username = :u LIMIT 1");
+                $st->execute([':u' => $uname]);
+                $found = $st->fetchColumn();
+                if ($found) {
+                    $id = (int) $found;
+                }
+            }
+        }
+        return ['id' => $id, 'username' => $uname ?: null];
+    }
+
+    private function tableExists(string $table): bool
+    {
+        static $cache = [];
+        $schema = (string) $this->db->query('SELECT DATABASE()')->fetchColumn();
+        $key = $schema . '.' . $table;
+        if (isset($cache[$key])) {
+            return $cache[$key];
+        }
+        $st = $this->db->prepare(
+            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :tbl"
+        );
+        $st->execute([':tbl' => $table]);
+        return $cache[$key] = ((int) $st->fetchColumn()) > 0;
+    }
+
+    private function columnExists(string $table, string $column): bool
+    {
+        static $cache = [];
+        $schema = (string) $this->db->query('SELECT DATABASE()')->fetchColumn();
+        $key = $schema . '.' . $table . '.' . $column;
+        if (isset($cache[$key])) {
+            return $cache[$key];
+        }
+        $st = $this->db->prepare(
+            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :tbl AND COLUMN_NAME = :col"
+        );
+        $st->execute([':tbl' => $table, ':col' => $column]);
+        return $cache[$key] = ((int) $st->fetchColumn()) > 0;
+    }
+
+    private function ensureCrmLoaded(): void
+    {
+        $crmFile = __DIR__ . '/../../../pachin_ui/crm_service.php';
+        if (is_file($crmFile)) {
+            require_once $crmFile;
+        }
+    }
+
+    private function normalizeAndValidateMobile(?string $raw, bool $required = false, bool $throwOnInvalid = true): string
+    {
+        $normalized = ProductVariantRepository::normalizeDigits(trim((string) $raw));
+        $normalized = preg_replace('/[\s\-ـ]+/u', '', $normalized);
+        if ($normalized === '') {
+            if ($required) {
+                throw new OmsValidationException('شماره موبایل مشتری الزامی است.');
+            }
+            return '';
+        }
+        if (!preg_match('/^09\d{9}$/', $normalized)) {
+            if ($throwOnInvalid) {
+                throw new OmsValidationException('شماره موبایل نامعتبر است؛ باید ۱۱ رقم و با 09 شروع شود (مثلاً 09123456789).');
+            }
+            return $normalized;
+        }
+        return $normalized;
+    }
+
+    private function mapOmsChannelToCrm(string $channelCode): string
+    {
+        return match (strtoupper(trim($channelCode))) {
+            'SNAPP' => 'snapp_shop',
+            'BASALAM' => 'basalam',
+            'WOO' => 'woocommerce',
+            'ONLINE_IN_STORE', 'POS_BERELIAN' => 'in_person',
+            default => 'manual',
         };
+    }
+
+    private function fetchSnappExpressOrderRemote(string $sellerCode, string $orderNumber): ?array
+    {
+        if (!function_exists('curl_init') || $sellerCode === '' || $orderNumber === '') {
+            return null;
+        }
+        $cfg = $this->loadSnappPanelCredentials($sellerCode);
+        if (!$cfg || empty($cfg['token'])) {
+            return null;
+        }
+        $base = defined('SNAPPSHOP_AUTOMATION_API_BASE') ? rtrim(SNAPPSHOP_AUTOMATION_API_BASE, '/') : 'https://apix.snappshop.ir/automation/v1';
+        $url = "{$base}/vendors/{$sellerCode}/orders/express/" . urlencode($orderNumber);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_HTTPGET => true,
+            CURLOPT_HTTPHEADER => array_filter([
+                'Accept: application/json',
+                'Authorization: Bearer ' . $cfg['token'],
+                !empty($cfg['api_user_agent']) ? 'User-Agent: ' . $cfg['api_user_agent'] : null,
+            ]),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 5,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => false,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($httpCode >= 200 && $httpCode < 300 && $resp) {
+            $decoded = json_decode((string) $resp, true);
+            if (is_array($decoded) && !empty($decoded['data']) && is_array($decoded['data'])) {
+                return $decoded['data'];
+            }
+        }
+        return null;
+    }
+
+    private function stampUnitActorAudit(int $unitId, array $actorInfo, ?string $externalCode = null): void
+    {
+        if ($unitId <= 0) {
+            return;
+        }
+        $this->db->prepare(
+            "UPDATE oms_unit_state_logs
+             SET actor_user_id = COALESCE(actor_user_id, :auid),
+                 actor_username = COALESCE(actor_username, :auname),
+                 external_actor_code = COALESCE(external_actor_code, :ext)
+             WHERE unit_id = :uid
+             ORDER BY id DESC LIMIT 2"
+        )->execute([
+            ':auid' => $actorInfo['id'],
+            ':auname' => $actorInfo['username'],
+            ':ext' => $externalCode,
+            ':uid' => $unitId,
+        ]);
+
+        $this->db->prepare(
+            "UPDATE oms_stock_movements
+             SET actor_user_id = COALESCE(actor_user_id, :auid),
+                 actor_username = COALESCE(actor_username, :auname),
+                 external_actor_code = COALESCE(external_actor_code, :ext)
+             WHERE unit_id = :uid
+             ORDER BY id DESC LIMIT 2"
+        )->execute([
+            ':auid' => $actorInfo['id'],
+            ':auname' => $actorInfo['username'],
+            ':ext' => $externalCode,
+            ':uid' => $unitId,
+        ]);
+    }
+
+    private function createPezhvakPayableIfW2(array $sourceLoc, int $unitId, string $sku, float $purchasePrice, float $feeRate): void
+    {
+        if (($sourceLoc['location_type'] ?? '') !== 'PHYSICAL_CONSIGNMENT_IN' && ($sourceLoc['code'] ?? '') !== OmsLocationService::CODE_W2) {
+            return;
+        }
+        $base = round($purchasePrice, 0);
+        $feeAmt = round($base * $feeRate, 0);
+        $this->db->prepare(
+            "INSERT IGNORE INTO oms_pezhvak_payables
+                (vendor_id, unit_id, sku, base_cost, fee_rate, fee_amount, total_payable, pricing_basis, status)
+             VALUES (NULL, :uid, :sku, :base, :rate, :fee, :tot, 'CONTRACT_BASE', 'OPEN')"
+        )->execute([
+            ':uid' => $unitId,
+            ':sku' => $sku,
+            ':base' => $base,
+            ':rate' => $feeRate,
+            ':fee' => $feeAmt,
+            ':tot' => $base + $feeAmt,
+        ]);
+        $pid = (int) $this->db->lastInsertId();
+        if ($pid > 0) {
+            require_once __DIR__ . '/PezhvakSettlementService.php';
+            PezhvakSettlementService::syncPayableRowToLedger($this->db, $pid);
+        }
     }
 }

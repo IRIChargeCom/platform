@@ -184,11 +184,13 @@ function wsc_run_id_fetch_job( $page = 1, $vendor_account_id = null ) {
         return;
     }
 
-    $mapping_repo = new WSC_Mapping_Repository();
+    $mapping_repo   = new WSC_Mapping_Repository();
     $page_processed = 0;
     $page_mapped    = 0;
     $page_orphaned  = 0;
     $vpi_sync_batch = array();
+    $snapshot_batch = array();
+    $fetched_at     = current_time( 'mysql' );
     
     foreach ( $products as $product ) {
         try {
@@ -199,6 +201,7 @@ function wsc_run_id_fetch_job( $page = 1, $vendor_account_id = null ) {
             $page_processed++;
             $raw_vpi = isset( $product['vendor_product_info_id'] ) ? trim( (string) $product['vendor_product_info_id'] ) : '';
             if ( $raw_vpi !== '' && ! empty( $ingested['sku'] ) && strpos( $ingested['sku'], '__no_sku__' ) !== 0 ) {
+                $is_active = ! array_key_exists( 'active', $product ) || ! empty( $product['active'] );
                 $vpi_sync_batch[] = array(
                     'vendor_id'                  => $vendor_id,
                     'vendor_product_info_id'     => $raw_vpi,
@@ -206,7 +209,17 @@ function wsc_run_id_fetch_job( $page = 1, $vendor_account_id = null ) {
                     'local_sku'                  => $ingested['sku'],
                     'last_api_stock'             => $ingested['stock'],
                     'last_api_warehouse_stock'   => $ingested['warehouse_stock'] ?? 0,
-                    'is_active'                  => ! array_key_exists( 'active', $product ) || ! empty( $product['active'] ),
+                    'is_active'                  => $is_active,
+                );
+                $snapshot_batch[] = array(
+                    'vendor_id'                  => $vendor_id,
+                    'vendor_product_info_id'     => $raw_vpi,
+                    'snapp_inventory_product_id' => $ingested['snapp_id'],
+                    'local_sku'                  => $ingested['sku'],
+                    'warehouse_stock'            => (int) ( $ingested['warehouse_stock'] ?? 0 ),
+                    'remote_stock'               => (int) ( $ingested['stock'] ?? 0 ),
+                    'is_active'                  => $is_active,
+                    'fetched_at'                 => $fetched_at,
                 );
             }
             if ( empty( $ingested['sku'] ) ) {
@@ -230,6 +243,10 @@ function wsc_run_id_fetch_job( $page = 1, $vendor_account_id = null ) {
     if ( ! empty( $vpi_sync_batch ) && class_exists( 'WSC_Settings' ) && WSC_Settings::is_central_oms_enabled() && class_exists( 'WSC_OMS_Client' ) ) {
         $oms = new WSC_OMS_Client();
         $oms->sync_vpi_map( $vpi_sync_batch );
+        $snap_res = $oms->ingest_fbs_snapshots( $snapshot_batch );
+        if ( ! is_wp_error( $snap_res ) && ! empty( $snap_res['stock_push_triggered_count'] ) ) {
+            $oms->dispatch_snapp_push_queue( 50, true, $vendor_id );
+        }
     }
     $cur_page     = isset( $meta['current_page'] ) ? (int) $meta['current_page'] : (int) $page;
     $tot_pages    = isset( $meta['total_pages'] ) ? max( 1, (int) $meta['total_pages'] ) : (int) $page;

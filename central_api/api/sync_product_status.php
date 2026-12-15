@@ -5,6 +5,7 @@ require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../services/ProductService.php';
 require_once __DIR__ . '/../repositories/ProductSyncQueueRepository.php';
+require_once __DIR__ . '/../services/oms/BerelianSyncService.php';
 
 if (!function_exists('getallheaders')) {
     function getallheaders() {
@@ -49,9 +50,10 @@ try {
 
     $productService = new ProductService($db);
     $queueRepo = new ProductSyncQueueRepository($db);
+    $berelianSyncService = new BerelianSyncService($db);
 
     // Helper function to process a single item
-    $processItem = function($item) use ($productService, $queueRepo, $db) {
+    $processItem = function($item) use ($productService, $queueRepo, $berelianSyncService, $db) {
         if (!isset($item['sku']) || !isset($item['TaskType'])) return false;
 
         $sku = $item['sku'];
@@ -65,7 +67,16 @@ try {
             $error = $item['error_message'] ?? null;
 
             if ($status === 'FAILED') {
-                return $queueRepo->updateItemStatus($queueId, 'FAILED', $error);
+                $db->beginTransaction();
+                try {
+                    $berelianSyncService->markBatchSyncedFromAgent($queueId, $orderId, null, null, 'FAILED', $error);
+                    $res = $queueRepo->updateItemStatus($queueId, 'FAILED', $error);
+                    $db->commit();
+                    return $res;
+                } catch (Throwable $e) {
+                    if ($db->inTransaction()) $db->rollBack();
+                    throw $e;
+                }
             }
             if ($status !== 'SYNCED') return false;
 
@@ -81,24 +92,36 @@ try {
 
             $db->beginTransaction();
             try {
-                $orderStmt = $db->prepare('SELECT id FROM orders WHERE id = :id LIMIT 1');
-                $orderStmt->execute([':id' => $orderId]);
-                if (!$orderStmt->fetchColumn()) {
-                    throw new Exception('Pachin order not found while linking the Brilian document: ' . $orderId);
-                }
-
-                $linkStmt = $db->prepare(
-                    "UPDATE orders
-                     SET accounting_document_code = :document_code,
-                         accounting_document_number = :document_number,
-                         accounting_document_type = 'khoroj_order'
-                     WHERE id = :id"
+                // Phase 6 daily Brilian batches use PCHDAY-* order_id keys
+                $batchMatched = $berelianSyncService->markBatchSyncedFromAgent(
+                    $queueId,
+                    $orderId,
+                    $documentCode,
+                    $documentNumber,
+                    'SYNCED',
+                    $error
                 );
-                $linkStmt->execute([
-                    ':document_code' => $documentCode,
-                    ':document_number' => $documentNumber,
-                    ':id' => $orderId
-                ]);
+
+                if (!$batchMatched) {
+                    $orderStmt = $db->prepare('SELECT id FROM orders WHERE id = :id LIMIT 1');
+                    $orderStmt->execute([':id' => $orderId]);
+                    if (!$orderStmt->fetchColumn()) {
+                        throw new Exception('Pachin order not found while linking the Brilian document: ' . $orderId);
+                    }
+
+                    $linkStmt = $db->prepare(
+                        "UPDATE orders
+                         SET accounting_document_code = :document_code,
+                             accounting_document_number = :document_number,
+                             accounting_document_type = 'khoroj_order'
+                         WHERE id = :id"
+                    );
+                    $linkStmt->execute([
+                        ':document_code' => $documentCode,
+                        ':document_number' => $documentNumber,
+                        ':id' => $orderId
+                    ]);
+                }
 
                 if (!$queueRepo->deleteItem($queueId)) {
                     throw new Exception('Could not remove completed aggregated order task #' . $queueId);
@@ -143,6 +166,21 @@ try {
         $status = $item['TaskType'];
         $itemCode = $item['item_code'] ?? null;
         $error = $item['error_message'] ?? null;
+
+        if ($queueId > 0) {
+            try {
+                $berelianSyncService->markBatchSyncedFromAgent(
+                    $queueId,
+                    null,
+                    isset($item['document_code']) ? (int)$item['document_code'] : null,
+                    isset($item['document_number']) ? (int)$item['document_number'] : null,
+                    $status,
+                    $error
+                );
+            } catch (Throwable $e) {
+                error_log('Berelian batch queue status update skipped: ' . $e->getMessage());
+            }
+        }
 
         if ($status === 'SYNCED') {
             return $productService->finalizeSuccessfulSync(

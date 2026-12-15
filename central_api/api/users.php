@@ -199,8 +199,8 @@ if ($method === 'POST' && isset($input['action']) && $input['action'] === 'logou
 check_api_key([UI_API_KEY]); 
 
 if ($method === 'GET') {
-    // List users with Role Name and Local-Only status
-    $query = "SELECT u.id, u.username, u.full_name, u.is_local_only, r.name as role_name, r.slug as role_slug 
+    // List users with Role Name, Local-Only status, and Brilian UserNo mapping
+    $query = "SELECT u.id, u.username, u.full_name, u.is_local_only, u.berelian_userno, r.name as role_name, r.slug as role_slug 
               FROM users u 
               LEFT JOIN roles r ON u.role_id = r.id 
               ORDER BY u.id ASC";
@@ -220,6 +220,9 @@ if ($method === 'POST') {
         $role_id = isset($input['role_id']) ? (int)$input['role_id'] : null;
         $fullName = trim($input['full_name'] ?? '');
         $isLocalOnly = !empty($input['is_local_only']) ? 1 : 0;
+        $berelianUserNo = (isset($input['berelian_userno']) && trim((string)$input['berelian_userno']) !== '')
+            ? (int)$input['berelian_userno']
+            : null;
 
         if (empty($username) || empty($password) || empty($role_id)) {
             sendJsonResponse(['success' => false, 'error' => 'نام کاربری، رمز عبور و نقش الزامی است.'], 400);
@@ -236,14 +239,15 @@ if ($method === 'POST') {
 
         $passwordHash = password_hash($password, PASSWORD_BCRYPT);
 
-        // Insert with role_id and is_local_only
-        $query = "INSERT INTO users (username, password_hash, role_id, full_name, is_local_only) VALUES (:username, :password_hash, :role_id, :full_name, :is_local_only)";
+        // Insert with role_id, is_local_only, and optional berelian_userno
+        $query = "INSERT INTO users (username, password_hash, role_id, full_name, is_local_only, berelian_userno) VALUES (:username, :password_hash, :role_id, :full_name, :is_local_only, :berelian_userno)";
         $stmt = $db->prepare($query);
         $stmt->bindParam(':username', $username);
         $stmt->bindParam(':password_hash', $passwordHash);
         $stmt->bindParam(':role_id', $role_id, PDO::PARAM_INT);
         $stmt->bindParam(':full_name', $fullName);
         $stmt->bindParam(':is_local_only', $isLocalOnly, PDO::PARAM_INT);
+        $stmt->bindValue(':berelian_userno', $berelianUserNo, $berelianUserNo === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
 
         if ($stmt->execute()) {
             sendJsonResponse(['success' => true, 'message' => 'کاربر با موفقیت ایجاد شد.'], 200);
@@ -251,6 +255,26 @@ if ($method === 'POST') {
             $errorInfo = $stmt->errorInfo();
             error_log("User create error: " . print_r($errorInfo, true));
             sendJsonResponse(['success' => false, 'error' => 'خطا در ایجاد کاربر: ' . $errorInfo[2]], 500);
+        }
+    }
+
+    if ($action === 'update_berelian_userno') {
+        $id = intval($input['id'] ?? 0);
+        $rawBu = trim((string)($input['berelian_userno'] ?? ''));
+        $berelianUserNo = ($rawBu !== '') ? (int)$rawBu : null;
+
+        if ($id <= 0) {
+            sendJsonResponse(['success' => false, 'error' => 'ID نامعتبر است.'], 400);
+        }
+
+        $stmt = $db->prepare("UPDATE users SET berelian_userno = :bu WHERE id = :id");
+        $stmt->bindValue(':bu', $berelianUserNo, $berelianUserNo === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+
+        if ($stmt->execute()) {
+            sendJsonResponse(['success' => true, 'message' => 'کد کاربر برلیان با موفقیت ذخیره شد.'], 200);
+        } else {
+            sendJsonResponse(['success' => false, 'error' => 'خطا در ذخیره کد کاربر برلیان.'], 500);
         }
     }
 

@@ -77,13 +77,14 @@ class OutboxService
             $resQty = $reserved[$locId] ?? 0;
 
             if ($loc['location_type'] === 'PHYSICAL_CONSIGNMENT_IN' || $loc['code'] === OmsLocationService::CODE_W2) {
-                $w2OnHand = $onHand;
-                $w2Reserved = $resQty;
+                $w2OnHand += $onHand;
+                $w2Reserved += $resQty;
             } else {
                 $ownLocations[] = [
                     'code' => $loc['code'],
                     'on_hand' => $onHand,
                     'reserved' => $resQty,
+                    'is_out_of_orbit' => $loc['is_out_of_orbit'] ?? 0,
                 ];
             }
         }

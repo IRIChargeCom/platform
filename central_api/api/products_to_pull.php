@@ -74,15 +74,23 @@ try {
                         $lineSku = trim((string)($line['sku'] ?? ''));
                         $lineQuantity = abs((int)($line['quantity'] ?? 0));
                         if ($lineSku === '' || $lineQuantity <= 0) continue;
-                        $unitPrice = (float)($line['unit_price'] ?? $line['purchase_price'] ?? 0);
-                        $cleanItems[] = [
+                        $purchasePrice = (float)($line['purchase_price'] ?? $line['unit_price'] ?? 0);
+                        $unitPrice = (float)($line['unit_price'] ?? $purchasePrice);
+                        $cleanLine = [
                             'sku' => $lineSku,
                             'quantity' => -$lineQuantity,
                             'unit_price' => $unitPrice,
-                            'purchase_price' => $unitPrice,
+                            'purchase_price' => $purchasePrice,
                             'item_code' => isset($line['item_code']) ? (int)$line['item_code'] : null,
-                            'warehouse_id' => (int)($line['warehouse_id'] ?? $payload['primary_warehouse_id'] ?? 1)
+                            'warehouse_id' => (int)($line['warehouse_id'] ?? $payload['primary_warehouse_id'] ?? 1),
                         ];
+                        if (isset($line['comment']) && trim((string)$line['comment']) !== '') {
+                            $cleanLine['comment'] = mb_substr(trim((string)$line['comment']), 0, 50, 'UTF-8');
+                        }
+                        if (isset($line['maliat_percent']) && $line['maliat_percent'] !== null) {
+                            $cleanLine['maliat_percent'] = (float)$line['maliat_percent'];
+                        }
+                        $cleanItems[] = $cleanLine;
                     }
                     $cleanPayload = [
                         'order_id' => (string)$payload['order_id'],
@@ -92,6 +100,12 @@ try {
                         'is_delta' => true,
                         'items' => $cleanItems
                     ];
+                    if (isset($payload['tcode']) && (int)$payload['tcode'] > 0) {
+                        $cleanPayload['tcode'] = (int)$payload['tcode'];
+                    }
+                    if (isset($payload['maliat_percent']) && $payload['maliat_percent'] !== null) {
+                        $cleanPayload['maliat_percent'] = (float)$payload['maliat_percent'];
+                    }
                     
                     if (isset($payload['invoice_date'])) {
                         $cleanPayload['invoice_date'] = $payload['invoice_date'];
@@ -117,6 +131,13 @@ try {
                     $cleanPayload['allow_secondary_consumption'] = $payload['allow_secondary_consumption'] ?? false;
                     // Critical Fix: Pass is_delta flag
                     $cleanPayload['is_delta'] = $payload['is_delta'] ?? false;
+
+                    if (isset($payload['tcode']) && (int)$payload['tcode'] > 0) {
+                        $cleanPayload['tcode'] = (int)$payload['tcode'];
+                    }
+                    if (isset($payload['maliat_percent']) && $payload['maliat_percent'] !== null) {
+                        $cleanPayload['maliat_percent'] = (float)$payload['maliat_percent'];
+                    }
                     
                     // (Add purchase_price if available, though agent might fetch it)
                     if (isset($payload['purchase_price'])) {
@@ -125,7 +146,18 @@ try {
 
                     // --- BULK ITEMS SUPPORT ---
                     if (isset($payload['items']) && is_array($payload['items'])) {
-                        $cleanPayload['items'] = $payload['items'];
+                        $cleanAdjItems = [];
+                        foreach ($payload['items'] as $adjLine) {
+                            if (!is_array($adjLine)) continue;
+                            if (isset($adjLine['comment']) && trim((string)$adjLine['comment']) !== '') {
+                                $adjLine['comment'] = mb_substr(trim((string)$adjLine['comment']), 0, 50, 'UTF-8');
+                            }
+                            if (isset($adjLine['maliat_percent']) && $adjLine['maliat_percent'] !== null) {
+                                $adjLine['maliat_percent'] = (float)$adjLine['maliat_percent'];
+                            }
+                            $cleanAdjItems[] = $adjLine;
+                        }
+                        $cleanPayload['items'] = $cleanAdjItems;
                     }
 
                 } elseif (isset($payload['purchase_order_id']) && isset($payload['items'])) {

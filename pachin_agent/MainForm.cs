@@ -284,6 +284,7 @@ namespace pachin_agent
                         SourceLogId = log.sqlind, 
                         EventType = details.Value.EventType, 
                         DocumentCode = log.code, 
+                        BerelianUserNo = log.userno,
                         Timestamp = log.datetime, 
                         Snapshot = details.Value.Snapshot 
                     });
@@ -408,7 +409,7 @@ namespace pachin_agent
             var header = await conn.QueryFirstOrDefaultAsync<InvoiceHeader>($@"
                 SELECT code as Code, tcode as CustomerCode, fshom as InvoiceNumber, 
                        tarikh as Date, m_kol as TotalAmount, node as WarehouseId, 
-                       nfacsh as Status FROM {table} WITH (NOLOCK) WHERE code = @Id", new { Id = docId });
+                       nfacsh as Status, sh as Comment FROM {table} WITH (NOLOCK) WHERE code = @Id", new { Id = docId });
             
             // DATE: 1404-12-03 (2026-02-22) BUGFIX
             // HARD DELETION HANDLING: If record is completely deleted from vorod/khoroj, header will be null.
@@ -702,6 +703,7 @@ namespace pachin_agent
         [JsonPropertyName("TotalAmount")] public double TotalAmount { get; set; } 
         [JsonPropertyName("WarehouseId")] public int WarehouseId { get; set; } 
         [JsonPropertyName("Status")] public string? Status { get; set; } 
+        [JsonPropertyName("Comment")] public string? Comment { get; set; } 
     }
     
     public class InvoiceItem 

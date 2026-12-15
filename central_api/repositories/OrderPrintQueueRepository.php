@@ -261,6 +261,140 @@ class OrderPrintQueueRepository {
     }
 
     /**
+     * افزودن تسک چاپ فیش ۵۷ میلی‌متری سفارش (ORDER_RECEIPT) به صف چاپ
+     * قابل استفاده برای سفارش‌های ایستگاه ۲ (اسنپ اکسپرس / FBM / SBS) و سفارش‌های چندکاناله
+     */
+    public function enqueueOrderReceipt(array $data): int {
+        $orderId = trim((string)($data['order_id'] ?? $data['order_number'] ?? ''));
+        if ($orderId === '') {
+            return 0;
+        }
+        $orderId = mb_substr($orderId, 0, 50);
+
+        $rawItems = $data['items'] ?? [];
+        if (is_string($rawItems)) {
+            $decoded = json_decode($rawItems, true);
+            $rawItems = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($rawItems) || empty($rawItems)) {
+            return 0;
+        }
+
+        // تکمیل اطلاعات رنگ/سایز/نام محصول از product_variants در صورت نیاز
+        $skus = [];
+        foreach ($rawItems as $it) {
+            if (is_array($it) && !empty($it['sku'])) {
+                $skus[] = trim((string)$it['sku']);
+            }
+        }
+        $variantMap = [];
+        if (!empty($skus)) {
+            $skus = array_values(array_unique($skus));
+            $ph = implode(',', array_fill(0, count($skus), '?'));
+            $vStmt = $this->conn->prepare(
+                "SELECT pv.sku, pv.full_name, pv.size, c.name AS color_name
+                 FROM product_variants pv
+                 LEFT JOIN colors c ON pv.color_id = c.id
+                 WHERE pv.sku IN ($ph)"
+            );
+            $vStmt->execute($skus);
+            foreach ($vStmt->fetchAll(PDO::FETCH_ASSOC) as $vr) {
+                $variantMap[$vr['sku']] = $vr;
+            }
+        }
+
+        $itemsList = [];
+        foreach ($rawItems as $it) {
+            if (!is_array($it)) continue;
+            $sku = trim((string)($it['sku'] ?? 'no-sku'));
+            $qty = max(1, (int)($it['quantity'] ?? $it['qty'] ?? 1));
+            $v = $variantMap[$sku] ?? null;
+            $prodName = trim((string)($it['product_name'] ?? $it['name'] ?? ($v['full_name'] ?? $sku)));
+            $colorName = trim((string)($it['color_name'] ?? ($v['color_name'] ?? '')));
+            $size = trim((string)($it['size'] ?? ($v['size'] ?? '')));
+
+            $itemsList[] = [
+                'sku' => $sku,
+                'product_name' => $prodName,
+                'color_name' => $colorName,
+                'size' => $size,
+                'quantity' => $qty,
+            ];
+        }
+
+        if (empty($itemsList)) {
+            return 0;
+        }
+
+        $channelName  = mb_substr(trim((string)($data['channel_name'] ?? 'اسنپ‌شاپ')), 0, 50);
+        $snappOrdNum  = mb_substr(trim((string)($data['snapp_order_number'] ?? $orderId)), 0, 100);
+        $buyerName    = mb_substr(trim((string)($data['buyer_name'] ?? 'مشتری')), 0, 150);
+        $deliveryType = mb_substr(strtoupper(trim((string)($data['delivery_type'] ?? 'REGULAR'))), 0, 50);
+        $isExpress    = !empty($data['is_express']) || $deliveryType === 'EXPRESS' ? 1 : 0;
+        $orderDate    = trim((string)($data['order_date'] ?? ''));
+        if ($orderDate === '' || !preg_match('/^\d{4}-\d{2}-\d{2}/', $orderDate)) {
+            $orderDate = date('Y-m-d H:i:s');
+        }
+        $itemsJson = json_encode($itemsList, JSON_UNESCAPED_UNICODE);
+
+        // اگر ردیف چاپ‌نشده قبلی برای همین سفارش وجود دارد، آن را بروزرسانی کن
+        $chkStmt = $this->conn->prepare(
+            "SELECT id, status FROM order_print_queue
+             WHERE order_id = :order_id AND print_type = 'ORDER_RECEIPT'
+             ORDER BY id DESC LIMIT 1"
+        );
+        $chkStmt->execute([':order_id' => $orderId]);
+        $existing = $chkStmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($existing && $existing['status'] !== 'PRINTED') {
+            $upStmt = $this->conn->prepare(
+                "UPDATE order_print_queue SET
+                    channel_name = :channel_name,
+                    snapp_order_number = :snapp_order_number,
+                    buyer_name = :buyer_name,
+                    delivery_type = :delivery_type,
+                    is_express = :is_express,
+                    order_date = :order_date,
+                    items_json = :items_json,
+                    status = 'PENDING',
+                    attempts = 0,
+                    last_error = NULL
+                 WHERE id = :id"
+            );
+            $ok = $upStmt->execute([
+                ':channel_name' => $channelName,
+                ':snapp_order_number' => $snappOrdNum,
+                ':buyer_name' => $buyerName,
+                ':delivery_type' => $deliveryType,
+                ':is_express' => $isExpress,
+                ':order_date' => $orderDate,
+                ':items_json' => $itemsJson,
+                ':id' => (int)$existing['id'],
+            ]);
+            return $ok ? (int)$existing['id'] : 0;
+        }
+
+        $insStmt = $this->conn->prepare(
+            "INSERT INTO order_print_queue
+                (print_type, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, order_date, items_json, status)
+             VALUES
+                ('ORDER_RECEIPT', :order_id, :channel_name, :snapp_order_number, :buyer_name, :delivery_type, :is_express, :order_date, :items_json, 'PENDING')"
+        );
+        $ok = $insStmt->execute([
+            ':order_id' => $orderId,
+            ':channel_name' => $channelName,
+            ':snapp_order_number' => $snappOrdNum,
+            ':buyer_name' => $buyerName,
+            ':delivery_type' => $deliveryType,
+            ':is_express' => $isExpress,
+            ':order_date' => $orderDate,
+            ':items_json' => $itemsJson,
+        ]);
+
+        return $ok ? (int)$this->conn->lastInsertId() : 0;
+    }
+
+    /**
      * دریافت لیست کارهای در انتظار چاپ برای مامور محلی
      * تسک‌های PRINTING که بیش از ۵ دقیقه قفل مانده‌اند (احتمال کرش مامور) بازیابی می‌شوند.
      * 

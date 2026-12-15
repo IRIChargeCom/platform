@@ -7,23 +7,43 @@
     const apiBase = cfg.apiBaseUrl || '/central_api/api';
     const apiKey = cfg.apiKey || '';
     const currentUserId = cfg.currentUserId || null;
+    const currentUsername = cfg.currentUsername || '';
+    const isSandboxMode = Boolean(cfg.sandboxMode);
 
     const state = {
         activeStation: 'normal',
         vendors: [],
+        warehouses: [],
+        hubSettings: {
+            require_mobile_manual_order: false,
+            require_neighborhood_manual_order: false,
+            require_mobile_express_pop: false,
+            require_neighborhood_express_pop: false,
+            unit_barcode_print_mode: 'BIXOLON',
+        },
+        salesChannels: [],
+        mcCart: [],
+        mcOrders: [],
         urgentRecallItems: [],
         normalQueue: null,
         selectedExpectedUnitId: null,
         activePrintLock: null,
         printPollTimer: null,
+        activeGateShipmentId: null,
         expressQueue: { pending: [], awaiting_handover: [], history: [] },
         expressSubtab: 'pending',
+        expressQueueFilter: '',
         selectedExpressOrder: null,
+        selectedExpressUnitId: null,
         lastPendingExpressCount: null,
         returnsQueue: [],
         selectedReturnUnit: null,
         scannedReturnBoxBarcode: '',
         scannedReturnUnitIds: new Set(),
+        claimsSubtab: 'ready',
+        claimsData: null,
+        lastPreviewPayload: null,
+        snappFetchedUnitIds: new Set(),
         flashMode: null, // null | 'EXPRESS_SIZE_MISMATCH' | 'HARD_BLOCK'
         flashContext: null,
         audioCtx: null,
@@ -103,14 +123,539 @@
         }[ch]));
     }
 
+    function normalizeDigits(str) {
+        return String(str ?? '')
+            .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+            .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660));
+    }
+
+    function normalizeMobileInput(str) {
+        return normalizeDigits(str).replace(/[\s\-()]+/g, '').trim();
+    }
+
+    function validateIranianMobile(raw, allowEmpty = false) {
+        const cleaned = normalizeMobileInput(raw);
+        if (cleaned === '') {
+            if (allowEmpty) return { valid: true, normalized: '', message: '' };
+            return { valid: false, normalized: '', message: 'شماره موبایل مشتری الزامی است (۱۱ رقم، شروع با ۰۹).' };
+        }
+        if (!/^09\d{9}$/.test(cleaned)) {
+            return {
+                valid: false,
+                normalized: cleaned,
+                message: 'شماره موبایل نامعتبر است! باید دقیقاً ۱۱ رقم انگلیسی و با ۰۹ شروع شود (مثلاً 09123456789).',
+            };
+        }
+        return { valid: true, normalized: cleaned, message: '' };
+    }
+
+    function bindMobileInputValidation(inputId, errorId, allowEmpty = true) {
+        const inp = document.getElementById(inputId);
+        const errEl = document.getElementById(errorId);
+        if (!inp) return;
+        const runCheck = () => {
+            const cleaned = normalizeMobileInput(inp.value);
+            if (inp.value !== cleaned) inp.value = cleaned;
+            const res = validateIranianMobile(cleaned, allowEmpty);
+            inp.classList.toggle('is-invalid', !res.valid);
+            inp.classList.toggle('is-valid', res.valid && cleaned !== '');
+            if (errEl) {
+                errEl.textContent = res.message || '';
+                errEl.classList.toggle('d-none', res.valid);
+            }
+            return res;
+        };
+        inp.addEventListener('input', runCheck);
+        inp.addEventListener('blur', runCheck);
+        inp._validateMobile = runCheck;
+    }
+
+    const UNIT_STATE_FA = {
+        RESERVED: 'رزروشده',
+        PICKED_AND_PACKED: 'بسته‌بندی‌شده',
+        HANDOVER_PENDING_VERIFICATION: 'در انتظار تایید پیک',
+        WITH_COURIER: 'نزد پیک',
+        DELIVERED: 'تحویل مشتری',
+        RETURN_IN_TRANSIT: 'در مسیر برگشت',
+        RETURNED_TO_SNAPP: 'مرجوعی انبار اسنپ',
+        RECEIVED_OK_W1: 'برگشت سالم به انبار ۱',
+        RECEIVED_DAMAGED: 'مرجوعی آسیب‌دیده',
+        RECEIVED_QC: 'مرجوعی قرنطینه',
+        AT_FBS: 'موجود در انبار اسنپ',
+        FBS_SOLD: 'فروش‌رفته در اسنپ',
+        LOST_SUSPECTED: 'مشکوک به مفقودی',
+        CLAIM_REQUESTED: 'درخواست خسارت ثبت‌شده',
+        CLAIM_APPROVED: 'خسارت تاییدشده',
+        CLAIM_PAID: 'خسارت تسویه‌شده',
+        IN_TRANSIT_TO_SNAPP: 'در مسیر ارسال به اسنپ',
+    };
+
+    const RETURN_METHOD_FA = {
+        POST: 'پست',
+        TIPAX: 'تیپاکس',
+        COURIER: 'پیک',
+        IN_PERSON: 'تحویل حضوری',
+    };
+
+    function stateLabelFa(st) {
+        return UNIT_STATE_FA[st] || st || '-';
+    }
+
+    function initTooltips(rootEl = document) {
+        if (!window.bootstrap || !window.bootstrap.Tooltip) return;
+        rootEl.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => {
+            const existing = bootstrap.Tooltip.getInstance(el);
+            if (existing) existing.dispose();
+            new bootstrap.Tooltip(el, { trigger: 'hover' });
+        });
+    }
+
+    function thumbTag(url, size = 38) {
+        if (!url) {
+            return `<span class="d-inline-flex align-items-center justify-content-center bg-light border rounded text-muted" style="width:${size}px;height:${size}px;"><i class="bi bi-image"></i></span>`;
+        }
+        return `<img src="${esc(url)}" alt="img" class="rounded border" style="width:${size}px;height:${size}px;object-fit:cover;">`;
+    }
+
+    function fmtShamsiDate(v) {
+        if (!v) return '-';
+        return window.OmsJalali ? window.OmsJalali.formatDate(v) : String(v);
+    }
+
+    function fmtShamsiDateTime(v) {
+        if (!v) return '-';
+        return window.OmsJalali ? window.OmsJalali.formatDateTime(v) : String(v);
+    }
+
+    function renderWarehouseStockBadges(stocks, activeLocId = null) {
+        if (!Array.isArray(stocks) || stocks.length === 0) {
+            return '';
+        }
+        return stocks.map((ws) => {
+            const isSel = activeLocId && Number(ws.location_id) === Number(activeLocId);
+            const qty = Number(ws.on_hand || 0);
+            const cls = isSel ? 'bg-primary text-white' : (qty > 0 ? 'bg-light text-dark border' : 'bg-danger-subtle text-danger border');
+            return `<span class="badge ${cls} me-1">${esc(ws.name || ws.code)}: ${qty}</span>`;
+        }).join('');
+    }
+
     function showToast(msg, variant = 'success') {
         const box = document.getElementById('opsToastBox');
-        if (!box) return;
-        box.className = `badge fs-6 py-2 px-3 bg-${variant}`;
-        box.textContent = msg;
-        box.classList.remove('d-none');
-        clearTimeout(box._timer);
-        box._timer = setTimeout(() => box.classList.add('d-none'), 4000);
+        if (box) {
+            box.className = `badge fs-6 py-2 px-3 bg-${variant}`;
+            box.textContent = msg;
+            box.classList.remove('d-none');
+            clearTimeout(box._timer);
+            box._timer = setTimeout(() => box.classList.add('d-none'), 4000);
+        }
+        const stack = document.getElementById('opsToastContainer');
+        if (!stack) return;
+        const bgCls = variant === 'danger' ? 'text-bg-danger' : (variant === 'warning' ? 'text-bg-warning' : (variant === 'info' ? 'text-bg-info' : 'text-bg-success'));
+        const toastEl = document.createElement('div');
+        toastEl.className = `toast align-items-center ${bgCls} border-0 shadow show`;
+        toastEl.setAttribute('role', 'alert');
+        toastEl.innerHTML = `
+            <div class="d-flex">
+                <div class="toast-body fw-bold">${esc(msg)}</div>
+                <button type="button" class="btn-close ${variant === 'warning' || variant === 'info' ? '' : 'btn-close-white'} me-2 m-auto" aria-label="بستن"></button>
+            </div>
+        `;
+        toastEl.querySelector('.btn-close')?.addEventListener('click', () => toastEl.remove());
+        stack.appendChild(toastEl);
+        setTimeout(() => toastEl.remove(), 4500);
+    }
+
+    function openActionModal(options) {
+        const modalEl = document.getElementById('opsActionModal');
+        const hdr = document.getElementById('opsActionModalHeader');
+        const titleEl = document.getElementById('opsActionModalTitle');
+        const msgEl = document.getElementById('opsActionModalMessage');
+        const fieldsEl = document.getElementById('opsActionModalFields');
+        const submitBtn = document.getElementById('opsActionModalSubmitBtn');
+        const form = document.getElementById('opsActionModalForm');
+
+        hdr.className = `modal-header ${options.headerClass || 'bg-primary text-white'}`;
+        titleEl.textContent = options.title || 'تایید عملیات';
+        msgEl.textContent = options.message || '';
+        msgEl.classList.toggle('d-none', !options.message);
+        submitBtn.className = `btn fw-bold ${options.submitClass || 'btn-primary'}`;
+        submitBtn.textContent = options.submitLabel || 'تایید';
+
+        const fields = options.fields || [];
+        fieldsEl.innerHTML = fields.map((f) => `
+            <div class="mb-3">
+                <label class="form-label fw-bold small" for="oam_${esc(f.name)}">${esc(f.label)}</label>
+                <input type="${esc(f.type || 'text')}"
+                       id="oam_${esc(f.name)}"
+                       name="${esc(f.name)}"
+                       class="form-control"
+                       ${f.dir ? `style="direction:${esc(f.dir)};"` : ''}
+                       ${f.min !== undefined ? `min="${esc(f.min)}"` : ''}
+                       value="${esc(f.defaultValue ?? '')}"
+                       placeholder="${esc(f.placeholder || '')}"
+                       ${f.required ? 'required' : ''}>
+            </div>
+        `).join('');
+
+        return new Promise((resolve) => {
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            let settled = false;
+
+            const cleanup = () => {
+                form.removeEventListener('submit', onSubmit);
+                modalEl.removeEventListener('hidden.bs.modal', onHidden);
+            };
+            const onSubmit = (e) => {
+                e.preventDefault();
+                const values = {};
+                fields.forEach((f) => {
+                    const el = document.getElementById(`oam_${f.name}`);
+                    values[f.name] = el ? normalizeDigits(el.value).trim() : '';
+                });
+                settled = true;
+                cleanup();
+                modal.hide();
+                resolve({ confirmed: true, values });
+            };
+            const onHidden = () => {
+                if (!settled) {
+                    settled = true;
+                    cleanup();
+                    resolve({ confirmed: false, values: {} });
+                }
+            };
+
+            form.addEventListener('submit', onSubmit);
+            modalEl.addEventListener('hidden.bs.modal', onHidden);
+            modal.show();
+            setTimeout(() => {
+                const firstInp = fieldsEl.querySelector('input');
+                if (firstInp) firstInp.focus();
+            }, 180);
+        });
+    }
+
+    /**
+     * Unified Pachin Fast Search component shared across OMS stations and modals.
+     * Renders floating menus as a body-attached fixed portal (z-index 99999) so suggestions never clip.
+     */
+    function attachPachinFastSearch(opts) {
+        const inp = typeof opts.input === 'string' ? document.getElementById(opts.input) : opts.input;
+        const menu = typeof opts.dropdown === 'string' ? document.getElementById(opts.dropdown) : opts.dropdown;
+        if (!inp || !menu) return null;
+
+        const isPortal = opts.dropdownMode !== 'inline';
+        if (isPortal) {
+            menu.classList.add('pachin-fast-search-portal');
+            if (menu.parentElement !== document.body) {
+                document.body.appendChild(menu);
+            }
+        }
+
+        let timer = null;
+        let lastReqId = 0;
+
+        const positionPortal = () => {
+            if (!isPortal || menu.classList.contains('d-none')) return;
+            const rect = inp.getBoundingClientRect();
+            const vw = window.innerWidth || document.documentElement.clientWidth;
+            const targetWidth = Math.min(Math.max(rect.width, 360), vw - 16);
+            let leftPos = rect.left;
+            if (leftPos + targetWidth > vw - 8) {
+                leftPos = Math.max(8, vw - targetWidth - 8);
+            }
+            menu.style.left = `${Math.max(8, leftPos)}px`;
+            menu.style.top = `${Math.max(8, rect.bottom + 4)}px`;
+            menu.style.width = `${targetWidth}px`;
+        };
+
+        const showMenu = () => {
+            menu.classList.remove('d-none');
+            positionPortal();
+        };
+
+        const hideMenu = () => {
+            if (isPortal) {
+                menu.classList.add('d-none');
+            }
+            if (opts.clearOnEmpty) menu.innerHTML = '';
+        };
+
+        const runSearch = async (rawVal) => {
+            const term = normalizeDigits(rawVal).trim();
+            if (term.length < (opts.minLength || 2)) {
+                hideMenu();
+                return;
+            }
+            const reqId = ++lastReqId;
+            try {
+                const res = await apiCall(`hub_summary.php?action=sku_search&q=${encodeURIComponent(term)}&limit=${opts.limit || 12}`);
+                if (reqId !== lastReqId) return;
+                const items = res.items || [];
+                if (items.length === 0) {
+                    menu.innerHTML = '<div class="list-group-item small text-muted py-2">کالایی با این مشخصات یافت نشد.</div>';
+                    showMenu();
+                    return;
+                }
+                menu.innerHTML = '';
+                items.forEach((it) => {
+                    const row = document.createElement('div');
+                    row.className = 'list-group-item pachin-fast-search-item py-2 px-2 d-flex align-items-center justify-content-between gap-2';
+                    const stockBadgeCls = Number(it.current_stock) > 0 ? 'bg-success' : 'bg-danger';
+                    const whBadges = Array.isArray(it.warehouse_stocks) && it.warehouse_stocks.length > 0
+                        ? `<div class="mt-1">${renderWarehouseStockBadges(it.warehouse_stocks)}</div>`
+                        : '';
+                    row.innerHTML = `
+                        <div class="d-flex align-items-center gap-2">
+                            ${thumbTag(it.image_url, 36)}
+                            <div class="small">
+                                <div class="fw-bold text-dark">${esc(it.full_name || it.sku)}</div>
+                                <div class="text-muted">
+                                    <span class="font-monospace">${esc(it.sku)}</span>
+                                    | سایز: <strong class="text-dark">${esc(it.size || '-')}</strong>
+                                    | کل انبارها: <span class="badge ${stockBadgeCls}">${Number(it.current_stock ?? 0)}</span>
+                                </div>
+                                ${whBadges}
+                            </div>
+                        </div>
+                        <div class="pfs-actions flex-shrink-0"></div>
+                    `;
+                    const actionsSlot = row.querySelector('.pfs-actions');
+                    if (typeof opts.renderActions === 'function') {
+                        opts.renderActions(it, actionsSlot, () => hideMenu());
+                    } else {
+                        const pickBtn = document.createElement('span');
+                        pickBtn.className = 'badge bg-primary';
+                        pickBtn.textContent = opts.actionLabel || 'انتخاب';
+                        actionsSlot.appendChild(pickBtn);
+                        row.addEventListener('click', () => {
+                            hideMenu();
+                            if (typeof opts.onSelect === 'function') opts.onSelect(it);
+                        });
+                    }
+                    menu.appendChild(row);
+                });
+                showMenu();
+            } catch (err) {
+                menu.innerHTML = `<div class="list-group-item small text-danger">${esc(err.message)}</div>`;
+                showMenu();
+            }
+        };
+
+        inp.addEventListener('input', () => {
+            clearTimeout(timer);
+            const val = inp.value;
+            timer = setTimeout(() => runSearch(val), 190);
+        });
+
+        if (isPortal) {
+            window.addEventListener('scroll', positionPortal, true);
+            window.addEventListener('resize', positionPortal);
+            document.addEventListener('click', (e) => {
+                if (!menu.contains(e.target) && e.target !== inp) {
+                    menu.classList.add('d-none');
+                }
+            });
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    menu.classList.add('d-none');
+                } else if (e.key === 'Enter' && !opts.keepMenuOnEnter) {
+                    menu.classList.add('d-none');
+                }
+            });
+        }
+
+        return { hideMenu, runSearch };
+    }
+
+    /**
+     * Print isolated 57mm receipt or BIXOLON label HTML in a hidden iframe (zero dashboard print chrome).
+     */
+    function printIsolatedHtml(innerHtml, type = 'ORDER_RECEIPT') {
+        const isLabel = type === 'WAREHOUSE_LABEL';
+        const pageSizeCss = isLabel ? 'size: 50mm 30mm; margin: 0;' : 'size: 57mm auto; margin: 0;';
+        const widthCss = isLabel ? '48mm' : '54mm';
+        const docHtml = `<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  @page { ${pageSizeCss} }
+  html, body {
+    margin: 0;
+    padding: 1.5mm;
+    width: ${widthCss};
+    font-family: Tahoma, Vazirmatn, sans-serif;
+    font-size: ${isLabel ? '10px' : '11px'};
+    color: #000;
+    background: #fff;
+    direction: rtl;
+  }
+  .border-bottom { border-bottom: 1px dashed #333; padding-bottom: 4px; margin-bottom: 4px; }
+  .border, .border-dark { border: 1px solid #000; padding: 4px; }
+  .fw-bold { font-weight: bold; }
+  .text-center { text-align: center; }
+  .d-flex { display: flex; }
+  .justify-content-between { justify-content: space-between; }
+  .font-monospace { font-family: monospace; direction: ltr; }
+  .small { font-size: 9.5px; }
+  .badge { display: inline-block; padding: 1px 4px; border: 1px solid #000; border-radius: 3px; font-weight: bold; }
+</style>
+</head>
+<body>${innerHtml}</body>
+</html>`;
+
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        document.body.appendChild(iframe);
+
+        const cw = iframe.contentWindow;
+        cw.document.open();
+        cw.document.write(docHtml);
+        cw.document.close();
+
+        setTimeout(() => {
+            cw.focus();
+            cw.print();
+            setTimeout(() => iframe.remove(), 1500);
+        }, 120);
+    }
+
+    function printCurrentPreviewIsolated() {
+        const areaEl = document.getElementById('sbPrintPreviewArea');
+        if (!areaEl) return;
+        const type = state.lastPreviewPayload?.printType || 'ORDER_RECEIPT';
+        printIsolatedHtml(areaEl.innerHTML, type);
+    }
+
+    async function enqueueRealPrintQueue(printType, payload) {
+        if (isSandboxMode) return { skipped_sandbox: true };
+        const res = await fetch(`${apiBase}/print_queue.php`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Api-Key': apiKey,
+            },
+            body: JSON.stringify({
+                action: 'enqueue',
+                print_type: printType,
+                ...payload,
+            }),
+        });
+        const data = await res.json().catch(() => ({ success: false, message: `HTTP ${res.status}` }));
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'خطا در ارسال به صف چاپگر حرارتی');
+        }
+        return data;
+    }
+
+    function buildReceipt57mmPayloadFromExpress(o) {
+        const units = Array.isArray(o.units) && o.units.length > 0 ? o.units : [o];
+        const grouped = {};
+        units.forEach((u) => {
+            const sku = u.shipped_sku || u.ordered_sku;
+            if (!grouped[sku]) {
+                grouped[sku] = {
+                    sku,
+                    product_name: u.full_name || u.model_name || u.ordered_sku,
+                    size: u.shipped_size || u.size || '-',
+                    quantity: 0,
+                    location_code: u.display_source_code || u.display_source_label || '',
+                };
+            }
+            grouped[sku].quantity += 1;
+        });
+        return {
+            order_id: o.order_number || String(o.unit_id),
+            channel_name: o.channel_label || o.channel || o.shipping_type || 'EXPRESS',
+            delivery_type: o.shipping_type || 'EXPRESS',
+            buyer_name: o.customer_name || 'مشتری',
+            buyer_phone: o.customer_mobile || '',
+            buyer_neighborhood: o.customer_neighborhood || '',
+            biker_name: o.biker_name || '',
+            order_date: fmtShamsiDateTime(o.delivered_at || new Date()),
+            items: Object.values(grouped),
+        };
+    }
+
+    async function printStation2InitialOrderBundle(orderOrUnit) {
+        if (!orderOrUnit) return;
+        try {
+            const res = await apiCall('express_ops.php?action=print_initial', 'POST', {
+                order_number: orderOrUnit.order_number || '',
+                unit_id: orderOrUnit.unit_id,
+                skip_print_queue: isSandboxMode,
+            });
+            const labels = res.unit_labels || [];
+            const slip = res.receipt_payload || buildReceipt57mmPayloadFromExpress(orderOrUnit);
+            if (!isSandboxMode) {
+                playDing();
+                showToast(`فیش تجمیعی ۵۷mm + ${labels.length} برچسب تکی سبد به صف چاپ ارسال شد.`);
+            }
+            showStation2ReceiptAndLabelsPreview(slip, labels, res.print_mode || 'BIXOLON');
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function printOrderReceipt57(slip) {
+        if (!slip || !slip.order_id) return;
+        if (!isSandboxMode) {
+            try {
+                await enqueueRealPrintQueue('ORDER_RECEIPT', {
+                    order_number: String(slip.order_id),
+                    delivery_type: slip.delivery_type || 'EXPRESS',
+                    channel_name: slip.channel_name || 'اسنپ‌شاپ',
+                    buyer_name: slip.buyer_name || 'مشتری',
+                    buyer_phone: slip.buyer_phone || '',
+                    buyer_address: slip.buyer_neighborhood ? `محله: ${slip.buyer_neighborhood}` : '',
+                    order_date: slip.order_date || '',
+                    items: slip.items || [],
+                    payload: slip,
+                });
+                playDing();
+                showToast(`فیش ۵۷mm سفارش #${slip.order_id} به صف چاپگر پچین ارسال شد.`);
+                return;
+            } catch (err) {
+                playBuzzer();
+                showToast(`${err.message} — پیش‌نمایش چاپ مرورگر باز شد.`, 'warning');
+            }
+        }
+        showSandboxReceiptPreview(slip);
+    }
+
+    function openSnappLabelWebPrint(labels) {
+        if (!Array.isArray(labels) || labels.length === 0) return;
+        if (isSandboxMode) {
+            const l = labels[0];
+            showSandboxBixolonPreview({
+                barcode: l.snapp_barcode || l.label_serial || '',
+                product_name: l.title || l.product_name || l.sku,
+                sku: l.sku || '',
+                size: l.size || '',
+                panel_label: l.panel_name || 'اسنپ‌شاپ',
+                order_number: l.order_code || l.order_number || '-',
+            });
+            return;
+        }
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'snapp_label_print.php';
+        form.target = '_blank';
+        const inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'labels_json';
+        inp.value = JSON.stringify(labels);
+        form.appendChild(inp);
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
     }
 
     function flashGreenSuccess() {
@@ -185,7 +730,9 @@
 
     async function apiCall(path, method = 'GET', body = null) {
         const headers = { 'X-Api-Key': apiKey };
+        if (isSandboxMode) headers['X-OMS-SANDBOX'] = '1';
         if (currentUserId) headers['X-User-Id'] = String(currentUserId);
+        if (currentUsername) headers['X-Username'] = currentUsername;
         const opts = { method, headers };
         if (body !== null) {
             headers['Content-Type'] = 'application/json';
@@ -229,14 +776,20 @@
         document.getElementById('stationNormal').classList.toggle('d-none', station !== 'normal');
         document.getElementById('stationExpress').classList.toggle('d-none', station !== 'express');
         document.getElementById('stationReturns').classList.toggle('d-none', station !== 'returns');
+        document.getElementById('stationClaims').classList.toggle('d-none', station !== 'claims');
 
         document.getElementById('tabBtnNormal').className = station === 'normal' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
         document.getElementById('tabBtnExpress').className = station === 'express' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
         document.getElementById('tabBtnReturns').className = station === 'returns' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
+        document.getElementById('tabBtnClaims').className = station === 'claims' ? 'btn btn-danger station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
 
         if (station === 'normal') loadNormalQueue();
         if (station === 'express') loadExpressQueue();
-        if (station === 'returns') loadReturnsQueue();
+        if (station === 'returns') {
+            loadReturnsQueue();
+            loadMultiChannelOrders();
+        }
+        if (station === 'claims') loadClaimsDashboard();
         setTimeout(focusActiveInput, 60);
     }
 
@@ -257,6 +810,10 @@
             document.getElementById('hdrHandoverExpress').textContent = c.ready_handover_express ?? 0;
             document.getElementById('hdrReturnExpected').textContent = c.return_expected ?? 0;
             document.getElementById('hdrDlqCount').textContent = c.dlq_count ?? 0;
+            const fbsReadyEl = document.getElementById('hdrFbsReadyClaim');
+            if (fbsReadyEl) fbsReadyEl.textContent = c.fbs_ready_for_claim_count ?? 0;
+            const fbsModeEl = document.getElementById('hdrFbsModeBadge');
+            if (fbsModeEl) fbsModeEl.textContent = c.fbs_reconcile_mode === 'ACTIVE' ? 'عملیاتی فعال' : 'حالت گزارش';
 
             state.urgentRecallItems = data.urgent_recall_items || [];
             const banner = document.getElementById('urgentRecallBanner');
@@ -272,8 +829,95 @@
                 state.vendors = data.vendors;
                 populateVendorSelectors();
             }
+            if (Array.isArray(data.warehouses)) {
+                state.warehouses = data.warehouses;
+                populateWarehouseSelectors();
+            }
+            if (data.hub_settings) {
+                state.hubSettings = data.hub_settings;
+                applyHubSettingsToForms();
+            }
+            if (Array.isArray(data.sales_channels) && data.sales_channels.length > 0 && state.salesChannels.length === 0) {
+                state.salesChannels = data.sales_channels;
+                populateChannelSelectors();
+            }
         } catch (err) {
+            if (isSandboxMode && err.errorCode === 'SANDBOX_NOT_INITIALIZED' && !state._sandboxAutoInitTried) {
+                state._sandboxAutoInitTried = true;
+                try {
+                    await apiCall('sandbox/init-or-reset', 'POST', {});
+                    await refreshHubSummary();
+                    await loadNormalQueue();
+                    return;
+                } catch (e2) {}
+            }
             console.warn('Hub summary error:', err);
+        }
+    }
+
+    function populateWarehouseSelectors() {
+        const list = state.warehouses || [];
+        const autoOpt = '<option value="">خودکار طبق اولویت فعال</option>';
+        const whOpts = list.map((w, idx) => `<option value="${w.id}">${esc((w.name || w.code) + ' (' + w.code + ')' + (idx === 0 ? ' ★ اولویت ۱' : ''))}</option>`).join('');
+
+        ['s1SourceWarehouseSelect', 's2SourceWarehouseSelect', 'mcSourceWarehouseSelect'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) {
+                const prev = el.value;
+                el.innerHTML = autoOpt + whOpts;
+                if (prev && list.some((w) => String(w.id) === prev)) el.value = prev;
+            }
+        });
+
+        ['s3ReturnDestWarehouseSelect', 'exchReturnDestLoc'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) {
+                const prev = el.value;
+                el.innerHTML = whOpts || '<option value="1">انبار ۱ ویانزا (W1)</option>';
+                if (prev && list.some((w) => String(w.id) === prev)) {
+                    el.value = prev;
+                } else if (list.length > 0) {
+                    el.value = String(list[0].id);
+                }
+            }
+        });
+        syncReturnDestButtonLabel();
+    }
+
+    function syncReturnDestButtonLabel() {
+        const sel = document.getElementById('s3ReturnDestWarehouseSelect');
+        const lbl = document.getElementById('s3BtnOkWhLabel');
+        if (!sel || !lbl) return;
+        const opt = sel.options[sel.selectedIndex];
+        lbl.textContent = opt ? opt.textContent.replace(/\s*★.*$/, '') : 'انبار اولویت اول';
+    }
+
+    function applyHubSettingsToForms() {
+        const s = state.hubSettings || {};
+        const setLabel = (elId, baseText, required) => {
+            const el = document.getElementById(elId);
+            if (el) {
+                el.innerHTML = `${baseText} ${required ? '<span class="badge bg-danger ms-1">الزامی</span>' : '<span class="text-muted">(اختیاری)</span>'}`;
+            }
+        };
+        setLabel('mcCustomerMobileLabel', 'شماره موبایل (۰۹xxxxxxxxx)', Boolean(s.require_mobile_manual_order));
+        setLabel('mcCustomerNeighborhoodLabel', 'محله / محدوده آدرس', Boolean(s.require_neighborhood_manual_order));
+        setLabel('s2CrmPhoneLabel', 'شماره موبایل مشتری (۰۹xxxxxxxxx)', Boolean(s.require_mobile_express_pop));
+        setLabel('s2CrmNeighborhoodLabel', 'محله / محدوده تحویل', Boolean(s.require_neighborhood_express_pop));
+    }
+
+    function populateChannelSelectors() {
+        const mcSel = document.getElementById('mcChannelCode');
+        const filterSel = document.getElementById('s3McChannelFilter');
+        const nonBerelian = state.salesChannels.filter((c) => c.code !== 'POS_BERELIAN');
+        if (mcSel) {
+            mcSel.innerHTML = nonBerelian.map((c) => `<option value="${esc(c.code)}">${esc(c.name)} (${esc(c.code)})</option>`).join('');
+            const bas = nonBerelian.find((c) => c.code === 'BASALAM');
+            if (bas) mcSel.value = 'BASALAM';
+        }
+        if (filterSel) {
+            filterSel.innerHTML = '<option value="">همه کانال‌ها</option>' +
+                state.salesChannels.map((c) => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('');
         }
     }
 
@@ -281,11 +925,13 @@
         const s1 = document.getElementById('s1VendorSelect');
         const s2 = document.getElementById('s2VendorFilter');
         const s3 = document.getElementById('s3VendorSelect');
+        const s4 = document.getElementById('s4VendorSelect');
 
         const opts = state.vendors.map((v) => `<option value="${v.id}">${esc(v.label)} (${esc(v.vendor_code)})</option>`).join('');
         if (s1) s1.innerHTML = opts;
         if (s2) s2.innerHTML = `<option value="">همه پنل‌ها</option>${opts}`;
         if (s3) s3.innerHTML = `<option value="">همه پنل‌ها</option>${opts}`;
+        if (s4) s4.innerHTML = `<option value="">همه پنل‌ها</option>${opts}`;
     }
 
     function openUrgentRecallModal() {
@@ -334,7 +980,7 @@
             openUrgentRecallModal();
         } catch (err) {
             playBuzzer();
-            alert(err.message);
+            showToast(err.message, 'danger');
             btn.disabled = false;
         }
     }
@@ -419,7 +1065,7 @@
         const vpi = document.querySelector(`.dlq-vpi[data-id="${rawId}"]`)?.value.trim() || '';
         const sku = document.querySelector(`.dlq-sku[data-id="${rawId}"]`)?.value.trim() || '';
         if (!vpi || !sku) {
-            alert('کد VPI و SKU محلی الزامی است.');
+            showToast('کد تنوع اسنپ (VPI) و SKU محلی الزامی است.', 'warning');
             return;
         }
         try {
@@ -430,12 +1076,12 @@
                 local_sku: sku,
             });
             playDing();
-            showToast('مپینگ VPI ثبت و رویداد مجدداً پردازش شد.');
+            showToast('مپینگ تنوع اسنپ ثبت و رویداد مجدداً پردازش شد.');
             await refreshHubSummary();
             await openDlqModal();
         } catch (err) {
             playBuzzer();
-            alert(err.message);
+            showToast(err.message, 'danger');
         }
     }
 
@@ -448,7 +1094,7 @@
             await openDlqModal();
         } catch (err) {
             playBuzzer();
-            alert(err.message);
+            showToast(err.message, 'danger');
         }
     }
 
@@ -478,8 +1124,16 @@
         bar.style.width = `${pct}%`;
         bar.textContent = `${s.total_scanned} / ${s.total_due}`;
 
-        document.getElementById('s1PackedReadyCount').textContent = s.packed_ready_count || 0;
-        document.getElementById('s1BtnBatchHandover').disabled = !(s.packed_ready_count > 0);
+        const rtsReadyCount = s.unassigned_packed_count ?? s.packed_ready_count ?? 0;
+        const gatePendingCount = s.rts_pending_gate_count ?? 0;
+        const rtsBadge = document.getElementById('s1RtsReadyBadge');
+        if (rtsBadge) rtsBadge.textContent = rtsReadyCount;
+        const rtsBtn = document.getElementById('s1BtnOpenRtsCreate');
+        if (rtsBtn) rtsBtn.disabled = !(rtsReadyCount > 0);
+        const gateBadge = document.getElementById('s1GatePendingBadge');
+        if (gateBadge) gateBadge.textContent = gatePendingCount;
+        const gateBtn = document.getElementById('s1BtnOpenGateScan');
+        if (gateBtn) gateBtn.disabled = !((q.active_rts_shipments || []).length > 0);
 
         const dueAll = [
             ...(q.commitment_due || []).map((r) => ({ ...r, _kindLabel: 'تعهد سفارش', _kindCls: 'bg-primary' })),
@@ -487,19 +1141,60 @@
         ];
         document.getElementById('s1DueCountBadge').textContent = dueAll.length;
         document.getElementById('s1DueTableBody').innerHTML = dueAll.length === 0
-            ? '<tr><td colspan="4" class="text-center text-muted py-4">اقلام در انتظار اسکن برای این پنل وجود ندارد.</td></tr>'
+            ? '<tr><td colspan="4" class="text-center text-muted py-3">اقلام در انتظار اسکن برای این پنل وجود ندارد.</td></tr>'
             : dueAll.map((r) => `
                 <tr class="${state.selectedExpectedUnitId === r.unit_id ? 'table-primary' : ''}">
-                    <td><span class="badge ${r._kindCls}">${r._kindLabel}</span></td>
+                    <td>
+                        <div class="d-flex align-items-center gap-1">
+                            ${thumbTag(r.image_url, 34)}
+                            <span class="badge ${r._kindCls}">${r._kindLabel}</span>
+                        </div>
+                    </td>
                     <td><div class="fw-bold font-monospace">${esc(r.order_number)}</div><small class="text-muted">${esc(r.ordered_sku)}</small></td>
                     <td><div>${esc(r.full_name || r.ordered_sku)}</div><span class="badge bg-dark">سایز ${esc(r.size || '-')}</span></td>
                     <td>
-                        <button type="button" class="btn btn-sm ${state.selectedExpectedUnitId === r.unit_id ? 'btn-primary' : 'btn-outline-secondary'}" onclick="OpsHub.selectNormalUnit(${r.unit_id})">
-                            ${state.selectedExpectedUnitId === r.unit_id ? 'انتخاب‌شده' : 'هدف‌گذاری'}
-                        </button>
+                        <div class="d-flex flex-column gap-1">
+                            <button type="button" class="btn btn-xs btn-warning fw-bold" onclick="OpsHub.stageNormalUnit(${r.unit_id})">
+                                کنار گذاشته شد
+                            </button>
+                            <button type="button" class="btn btn-xs ${state.selectedExpectedUnitId === r.unit_id ? 'btn-primary' : 'btn-outline-secondary'}" onclick="OpsHub.selectNormalUnit(${r.unit_id})">
+                                ${state.selectedExpectedUnitId === r.unit_id ? 'انتخاب‌شده' : 'هدف‌گذاری'}
+                            </button>
+                        </div>
                     </td>
                 </tr>
             `).join('');
+
+        const staged = q.staged_units || [];
+        const stagedBadge = document.getElementById('s1StagedCountBadge');
+        if (stagedBadge) stagedBadge.textContent = staged.length;
+        const stagedBody = document.getElementById('s1StagedTableBody');
+        if (stagedBody) {
+            stagedBody.innerHTML = staged.length === 0
+                ? '<tr><td colspan="3" class="text-center text-muted py-3">کالایی در انتظار بارکد اسنپ نیست.</td></tr>'
+                : staged.map((r) => `
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                ${thumbTag(r.image_url, 32)}
+                                <div>
+                                    <div class="fw-bold font-monospace">${esc(r.order_number)}</div>
+                                    <small>${esc(r.ordered_sku)} | سایز ${esc(r.size || '-')}</small>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="small">
+                            <span class="badge bg-secondary">${esc(r.source_location_code || '-')}</span>
+                            <div class="text-muted">${esc(r.staged_by_username || '')}</div>
+                        </td>
+                        <td>
+                            <button type="button" class="btn btn-xs btn-success fw-bold" onclick="OpsHub.printStagedNormalUnit(${r.unit_id})">
+                                آماده چاپ لیبل BIXOLON
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+        }
 
         const packed = q.packed_units || [];
         document.getElementById('s1PackedCountBadge').textContent = packed.length;
@@ -507,28 +1202,103 @@
             ? '<tr><td colspan="4" class="text-center text-muted py-4">هنوز موردی چاپ و بسته‌بندی نشده است.</td></tr>'
             : packed.map((r) => `
                 <tr>
-                    <td><div class="fw-bold font-monospace">${esc(r.order_number)}</div><small>${esc(r.ordered_sku)}</small></td>
-                    <td><span class="badge bg-dark font-monospace">${esc(r.label_serial || '-')}</span></td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            ${thumbTag(r.image_url, 32)}
+                            <div>
+                                <div class="fw-bold font-monospace">${esc(r.order_number)}</div>
+                                <small>${esc(r.ordered_sku)}</small>
+                                ${r.pickup_date ? `<span class="badge bg-light text-dark border ms-1">${esc(fmtShamsiDate(r.pickup_date))}</span>` : ''}
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <span class="badge bg-dark font-monospace">${esc(r.label_serial || '-')}</span>
+                        ${r.rts_shipment_id ? `<div class="small text-success fw-bold mt-1">محموله RTS #${r.rts_shipment_id}</div>` : ''}
+                        ${r.dispatched_at ? `<div class="small text-primary">خروج ثبت شد</div>` : ''}
+                    </td>
                     <td><span class="badge bg-secondary">${esc(r.source_location_code || '-')}</span></td>
                     <td>
                         <div class="btn-group btn-group-sm">
-                            <button type="button" class="btn btn-outline-primary" onclick="OpsHub.reprintNormalLabel(${r.unit_id}, false)" title="سریال جایگزین (ابطال قبلی)">چاپ مجدد (جدید)</button>
-                            <button type="button" class="btn btn-outline-secondary" onclick="OpsHub.reprintNormalLabel(${r.unit_id}, true)" title="تکرار همان سریال">همان سریال</button>
+                            <button type="button" class="btn btn-outline-primary" onclick="OpsHub.reprintNormalLabel(${r.unit_id})" title="چاپ مجدد لیبل با همان سریال صادرشده اسنپ">
+                                <i class="bi bi-printer"></i> چاپ مجدد لیبل
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="OpsHub.printPackedWebLabel(${r.unit_id})" title="چاپ وب لیبل BIXOLON از طریق مرورگر">
+                                چاپ وب
+                            </button>
                         </div>
                     </td>
                 </tr>
             `).join('');
+        initTooltips(document.getElementById('stationNormal'));
     }
 
     function selectNormalUnit(unitId) {
         state.selectedExpectedUnitId = state.selectedExpectedUnitId === unitId ? null : unitId;
+        const unit = (state.normalQueue?.expected_units || []).find((u) => u.unit_id === state.selectedExpectedUnitId);
+        const stockStrip = document.getElementById('s1SelectedSkuStocks');
+        if (stockStrip) {
+            const selWh = document.getElementById('s1SourceWarehouseSelect')?.value || null;
+            stockStrip.innerHTML = unit && Array.isArray(unit.warehouse_stocks)
+                ? renderWarehouseStockBadges(unit.warehouse_stocks, selWh)
+                : '';
+        }
         renderNormalQueue();
         focusActiveInput();
     }
 
-    async function handleNormalScan(barcode) {
+    async function stageNormalUnit(unitId) {
+        const vendorId = parseInt(document.getElementById('s1VendorSelect').value, 10);
+        const srcLocVal = document.getElementById('s1SourceWarehouseSelect')?.value || '';
+        try {
+            await apiCall('normal_ops.php?action=stage_item', 'POST', {
+                vendor_id: vendorId,
+                unit_id: unitId,
+                source_location_id: srcLocVal ? parseInt(srcLocVal, 10) : null,
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            flashGreenSuccess();
+            showToast('کالا کنار گذاشته شد و موجودی رزرو/کسر گردید (در انتظار بارکد اسنپ).');
+            await refreshHubSummary();
+            await loadNormalQueue();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function printStagedNormalUnit(unitId) {
+        try {
+            const res = await apiCall('normal_ops.php?action=print_staged', 'POST', {
+                unit_id: unitId,
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            flashGreenSuccess();
+            showToast(`لیبل BIXOLON ارسال شد (سریال: ${res.snapp_label_serial})`);
+            if (isSandboxMode && res.unit) {
+                showSandboxBixolonPreview({
+                    barcode: res.snapp_label_serial,
+                    product_name: res.unit.shipped_sku || res.unit.ordered_sku,
+                    sku: res.unit.shipped_sku || res.unit.ordered_sku,
+                    size: '',
+                    panel_label: res.unit.vendor_id === 2 ? 'نصر' : 'ویانزا',
+                    order_number: res.unit.order_number,
+                });
+            }
+            await refreshHubSummary();
+            await loadNormalQueue();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function handleNormalScan(barcode, allowNoBarcode = false) {
         const vendorId = parseInt(document.getElementById('s1VendorSelect').value, 10);
         const mode = document.getElementById('s1ScanMode').value;
+        const srcLocVal = document.getElementById('s1SourceWarehouseSelect')?.value || '';
         const statusText = document.getElementById('s1PrintStatusText');
         const actionRow = document.getElementById('s1PrintActionRow');
 
@@ -539,9 +1309,12 @@
             const lockRes = await apiCall('normal_ops.php?action=scan_lock', 'POST', {
                 vendor_id: vendorId,
                 barcode,
+                allow_no_barcode: allowNoBarcode,
                 mode,
+                source_location_id: srcLocVal ? parseInt(srcLocVal, 10) : null,
                 expected_unit_id: state.selectedExpectedUnitId,
                 actor_id: currentUserId,
+                actor_username: currentUsername,
             });
             state.activePrintLock = lockRes;
             state.selectedExpectedUnitId = null;
@@ -549,7 +1322,10 @@
             const autoConfirm = document.getElementById('s1AutoConfirmLocalSpooler').checked;
             statusText.innerHTML = `سریال <strong class="font-monospace">${esc(lockRes.snapp_label_serial)}</strong> به صف BIXOLON ارسال شد (انبار: ${esc(lockRes.source_location?.code)}). در انتظار تایید چاپ...`;
 
-            if (autoConfirm) {
+            if (autoConfirm || isSandboxMode) {
+                if (isSandboxMode && lockRes.label_payload) {
+                    showSandboxBixolonPreview(lockRes.label_payload);
+                }
                 await confirmNormalPrintLock(lockRes.print_token);
             } else {
                 startSpoolerPolling(lockRes.print_token);
@@ -635,7 +1411,7 @@
                 </button>
             ` : '';
         } catch (err) {
-            alert(err.message);
+            showToast(err.message, 'danger');
         }
     }
 
@@ -644,46 +1420,299 @@
         await handleNormalScan(sku);
     }
 
-    async function reprintNormalLabel(unitId, sameSerial) {
+    async function reprintNormalLabel(unitId) {
         try {
             const res = await apiCall('normal_ops.php?action=reprint_label', 'POST', {
                 unit_id: unitId,
-                same_serial: sameSerial,
+                same_serial: true,
                 actor_id: currentUserId,
             });
             playDing();
             showToast(`چاپ مجدد لیبل ثبت شد (سریال: ${res.reprinted_serial})`);
+            if (isSandboxMode && res.unit) {
+                showSandboxBixolonPreview({
+                    barcode: res.reprinted_serial,
+                    product_name: res.unit.shipped_sku || res.unit.ordered_sku,
+                    sku: res.unit.shipped_sku || res.unit.ordered_sku,
+                    size: '',
+                    panel_label: res.unit.vendor_id === 2 ? 'نصر' : 'ویانزا',
+                    order_number: res.unit.order_number,
+                });
+            }
             await loadNormalQueue();
         } catch (err) {
             playBuzzer();
-            alert(err.message);
+            showToast(err.message, 'danger');
         }
     }
 
-    async function executeNormalBatchHandover() {
+    function printPackedWebLabel(unitId) {
+        const packed = state.normalQueue?.packed_units || [];
+        const r = packed.find((x) => Number(x.unit_id) === Number(unitId));
+        if (!r) return;
+        openSnappLabelWebPrint([{
+            snapp_barcode: r.label_serial,
+            sku: r.shipped_sku || r.ordered_sku,
+            title: r.full_name || r.ordered_sku,
+            size: r.size || '',
+            order_code: r.order_number || '',
+            panel_name: r.vendor_id === 2 ? 'نصر' : 'ویانزا',
+        }]);
+    }
+
+    function isoLocalDate(offsetDays = 0) {
+        const d = new Date(Date.now() + offsetDays * 86400000);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function getSelectedRtsPickupDate() {
+        const isTomorrow = document.getElementById('s1RtsDateTomorrow')?.checked;
+        return isoLocalDate(isTomorrow ? 1 : 0);
+    }
+
+    function renderRtsDatePreview() {
+        const pickedDate = getSelectedRtsPickupDate();
+        const packed = state.normalQueue?.packed_units || [];
+        const unassigned = packed.filter((u) => !u.rts_shipment_id && u.label_status === 'ACTIVE');
+        const dateMatched = unassigned.filter((u) => !u.pickup_date || u.pickup_date === pickedDate);
+        const targetUnits = dateMatched.length > 0 ? dateMatched : unassigned;
+
+        const sumEl = document.getElementById('s1RtsPreviewSummary');
+        const tbody = document.getElementById('s1RtsPreviewUnitsBody');
+        if (sumEl) {
+            sumEl.textContent = `تعداد ${targetUnits.length} قلم بسته‌بندی‌شده برای تاریخ تحویل ${fmtShamsiDate(pickedDate)} آماده ثبت محموله است.`;
+        }
+        if (tbody) {
+            tbody.innerHTML = targetUnits.length === 0
+                ? '<tr><td colspan="4" class="text-center text-muted py-3">کالای لیبل‌خورده‌ای بدون محموله یافت نشد.</td></tr>'
+                : targetUnits.map((u) => `
+                    <tr>
+                        <td><span class="fw-bold font-monospace">${esc(u.order_number)}</span><div class="small text-muted">${esc(u.ordered_sku)}</div></td>
+                        <td class="small">${esc(u.full_name || u.ordered_sku)} (سایز ${esc(u.size || '-')})</td>
+                        <td><span class="badge bg-dark font-monospace">${esc(u.label_serial || '-')}</span></td>
+                        <td><span class="badge bg-light text-dark border">${esc(fmtShamsiDate(u.pickup_date || pickedDate))}</span></td>
+                    </tr>
+                `).join('');
+        }
+        const confirmBtn = document.getElementById('s1BtnConfirmRtsCreate');
+        if (confirmBtn) confirmBtn.disabled = targetUnits.length === 0;
+        return targetUnits;
+    }
+
+    function openRtsCreateModal() {
+        const todayStr = isoLocalDate(0);
+        const tomorrowStr = isoLocalDate(1);
+        document.getElementById('s1RtsTodayLabel').textContent = fmtShamsiDate(todayStr);
+        document.getElementById('s1RtsTomorrowLabel').textContent = fmtShamsiDate(tomorrowStr);
+        document.getElementById('s1RtsDateToday').checked = true;
+        renderRtsDatePreview();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('s1RtsCreateModal')).show();
+    }
+
+    async function confirmRtsCreate() {
         const vendorId = parseInt(document.getElementById('s1VendorSelect').value, 10);
-        const btn = document.getElementById('s1BtnBatchHandover');
+        const pickupDate = getSelectedRtsPickupDate();
+        const vehicleType = document.getElementById('s1RtsVehicleType').value || 'motorcycle';
+        const targetUnits = renderRtsDatePreview();
+        if (targetUnits.length === 0) return;
+
+        const btn = document.getElementById('s1BtnConfirmRtsCreate');
         btn.disabled = true;
         try {
-            const res = await apiCall('normal_ops.php?action=batch_handover', 'POST', {
+            let snappResp = { mode: isSandboxMode ? 'SANDBOX_MOCK' : 'LOCAL_OMS', pickup_date: pickupDate, vehicle_type: vehicleType };
+            if (!isSandboxMode) {
+                try {
+                    const vendorObj = state.vendors.find((v) => Number(v.id) === vendorId);
+                    const fd = new URLSearchParams();
+                    fd.set('action', 'get_normal_commitments');
+                    if (vendorObj?.vendor_code) fd.set('panel_id', vendorObj.vendor_code);
+                    fd.set('days', '2');
+                    const snappRes = await fetch('snapp_action.php', { method: 'POST', body: fd });
+                    const snappJson = await snappRes.json().catch(() => null);
+                    if (snappJson && snappJson.success) {
+                        snappResp = { ...snappResp, commitments_checked: true, total: (snappJson.rows || []).length };
+                    }
+                } catch (e) {}
+            }
+
+            const res = await apiCall('normal_ops.php?action=create_rts_shipment', 'POST', {
                 vendor_id: vendorId,
+                pickup_date: pickupDate,
+                vehicle_type: vehicleType,
+                unit_ids: targetUnits.map((u) => u.unit_id),
+                snapp_response: snappResp,
                 actor_id: currentUserId,
+                actor_username: currentUsername,
             });
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('s1RtsCreateModal')).hide();
             flashGreenSuccess();
-            showToast(`تحویل محموله (${res.handed_over_count} جفت) به اسنپ ثبت شد.`);
+            showToast(`محموله ${res.shipment?.shipment_code || ''} با ${res.assigned_count} قلم ثبت شد. اکنون وارد مرحله «اسکن خروج» شوید.`);
             await refreshHubSummary();
             await loadNormalQueue();
         } catch (err) {
             playBuzzer();
-            alert(err.message);
+            showToast(err.message, 'danger');
         } finally {
             btn.disabled = false;
+        }
+    }
+
+    function openGateScanModal(preselectShipmentId = null) {
+        const shipments = state.normalQueue?.active_rts_shipments || [];
+        if (shipments.length === 0) {
+            showToast('هیچ محموله آماده اسکن خروج (RTS) ثبت نشده است. ابتدا مرحله ۱ «ساخت محموله» را انجام دهید.', 'warning');
+            return;
+        }
+        const sel = document.getElementById('s1GateShipmentSelect');
+        sel.innerHTML = shipments.map((sh) => `
+            <option value="${sh.id}">
+                ${esc(sh.shipment_code)} — تاریخ: ${esc(fmtShamsiDate(sh.pickup_date))} (${sh.scanned_count}/${sh.unit_count})
+            </option>
+        `).join('');
+        if (preselectShipmentId) {
+            sel.value = String(preselectShipmentId);
+        } else if (state.activeGateShipmentId && shipments.some((s) => Number(s.id) === Number(state.activeGateShipmentId))) {
+            sel.value = String(state.activeGateShipmentId);
+        }
+        state.activeGateShipmentId = parseInt(sel.value, 10);
+        document.getElementById('s1GateAlertBox').classList.add('d-none');
+        document.getElementById('s1GateManualPanel').classList.add('d-none');
+        renderGateShipmentDetails();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('s1GateScanModal')).show();
+        setTimeout(() => document.getElementById('s1GateScanInput')?.focus(), 200);
+    }
+
+    function renderGateShipmentDetails() {
+        const shipments = state.normalQueue?.active_rts_shipments || [];
+        const selId = parseInt(document.getElementById('s1GateShipmentSelect').value, 10);
+        state.activeGateShipmentId = selId;
+        const sh = shipments.find((s) => Number(s.id) === selId);
+        if (!sh) return;
+
+        const units = sh.units || [];
+        const scannedCount = units.filter((u) => Boolean(u.dispatched_at)).length;
+        const totalCount = units.length;
+        const pct = totalCount > 0 ? Math.round((scannedCount / totalCount) * 100) : 0;
+
+        document.getElementById('s1GateProgressText').textContent = `${scannedCount} / ${totalCount}`;
+        const bar = document.getElementById('s1GateProgressBar');
+        bar.style.width = `${pct}%`;
+        bar.textContent = `${scannedCount} / ${totalCount}`;
+
+        document.getElementById('s1GateShipmentMeta').innerHTML = `
+            <div>کد: <strong class="font-monospace">${esc(sh.shipment_code)}</strong></div>
+            <div>خودرو: <strong>${sh.vehicle_type === 'pickup_truck' ? 'وانت' : 'موتور'}</strong> | تاریخ: <strong>${esc(fmtShamsiDate(sh.pickup_date))}</strong></div>
+        `;
+
+        const tbody = document.getElementById('s1GateUnitsBody');
+        tbody.innerHTML = units.map((u) => {
+            const done = Boolean(u.dispatched_at);
+            return `
+                <tr class="${done ? 'table-success' : ''}">
+                    <td>
+                        ${done
+                            ? '<span class="badge bg-success"><i class="bi bi-check-circle-fill"></i> تحویل راننده</span>'
+                            : '<span class="badge bg-warning text-dark">در انتظار اسکن کارتن</span>'}
+                    </td>
+                    <td class="font-monospace fw-bold">${esc(u.label_serial || '-')}</td>
+                    <td><div class="fw-bold font-monospace">#${esc(u.order_number)}</div><small class="text-muted">${esc(u.ordered_sku)}</small></td>
+                    <td class="small">${esc(u.full_name || u.ordered_sku)} (سایز ${esc(u.size || '-')})</td>
+                    <td class="small">
+                        ${done ? `<div>${esc(fmtShamsiDateTime(u.dispatched_at))}</div><small class="text-muted">${esc(u.gate_scan_username || '')}</small>` : '-'}
+                        ${u.gate_scan_manual_reason ? `<div class="text-warning-emphasis small">${esc(u.gate_scan_manual_reason)}</div>` : ''}
+                    </td>
+                    <td>
+                        ${!done ? `
+                            <button type="button" class="btn btn-xs btn-outline-warning text-dark fw-bold" onclick="OpsHub.openGateManualConfirm(${u.unit_id}, '${esc(u.label_serial || '')}', '${esc(u.order_number || '')}')">
+                                تایید دستی (مخدوش)
+                            </button>
+                        ` : '<span class="text-success small fw-bold">ثبت شد</span>'}
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function showGateAlert(msg, variant = 'danger') {
+        const box = document.getElementById('s1GateAlertBox');
+        if (!box) return;
+        box.className = `alert mt-2 fw-bold alert-${variant}`;
+        box.textContent = msg;
+        box.classList.remove('d-none');
+    }
+
+    async function handleGateScanInput(barcode) {
+        const cleaned = normalizeDigits(barcode).trim();
+        if (!cleaned || !state.activeGateShipmentId) return;
+        try {
+            const res = await apiCall('normal_ops.php?action=gate_scan', 'POST', {
+                rts_shipment_id: state.activeGateShipmentId,
+                barcode: cleaned,
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            flashGreenSuccess();
+            showGateAlert(`تایید شد (${res.scanned_count}/${res.total_count}) — ${res.completed ? 'تمام اقلام این محموله تحویل راننده داده شد!' : 'اسکن با موفقیت ثبت شد.'}`, 'success');
+            await refreshHubSummary();
+            await loadNormalQueue();
+            renderGateShipmentDetails();
+        } catch (err) {
+            playBuzzer();
+            showGateAlert(`خطا و توقف خروج: ${err.message}`, 'danger');
+        }
+    }
+
+    function openGateManualConfirm(unitId, serial, orderNum) {
+        document.getElementById('s1GateManualUnitId').value = String(unitId);
+        document.getElementById('s1GateManualTargetText').textContent = `تایید اضطراری خروج بدون اسکن بارکد برای سفارش #${orderNum} (سریال: ${serial})`;
+        document.getElementById('s1GateManualPanel').classList.remove('d-none');
+        document.getElementById('s1GateManualReason').focus();
+    }
+
+    async function confirmGateScanManual() {
+        const unitId = parseInt(document.getElementById('s1GateManualUnitId').value, 10);
+        const reason = document.getElementById('s1GateManualReason').value.trim();
+        if (!reason) {
+            showToast('لطفاً علت تایید دستی خروج را بنویسید.', 'warning');
+            return;
+        }
+        try {
+            const res = await apiCall('normal_ops.php?action=gate_scan', 'POST', {
+                rts_shipment_id: state.activeGateShipmentId,
+                manual_confirm: true,
+                unit_id: unitId,
+                manual_reason: reason,
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            document.getElementById('s1GateManualPanel').classList.add('d-none');
+            flashGreenSuccess();
+            showGateAlert(`خروج دستی ثبت شد (${res.scanned_count}/${res.total_count}) توسط ${currentUsername || 'کاربر'}.`, 'success');
+            await refreshHubSummary();
+            await loadNormalQueue();
+            renderGateShipmentDetails();
+        } catch (err) {
+            playBuzzer();
+            showGateAlert(err.message, 'danger');
         }
     }
 
     // =========================================================================
     // STATION 2: EXPRESS / FBM / SBS + VERIFY-POP + RAPID SUBSTITUTION
     // =========================================================================
+
+    function getOrderActionUnit(orderObj) {
+        if (!orderObj) return null;
+        const units = Array.isArray(orderObj.units) && orderObj.units.length > 0 ? orderObj.units : [orderObj];
+        if (state.selectedExpressUnitId) {
+            const found = units.find((u) => Number(u.unit_id || u.id) === Number(state.selectedExpressUnitId));
+            if (found) return found;
+        }
+        return units.find((u) => u.state === 'RESERVED') || units[0];
+    }
 
     async function loadExpressQueue() {
         const vendorId = document.getElementById('s2VendorFilter')?.value || '';
@@ -700,14 +1729,19 @@
             document.getElementById('s2CntAwaiting').textContent = (data.awaiting_handover || []).length;
             document.getElementById('s2CntHistory').textContent = (data.history || []).length;
 
-            // Keep selected order synced or pick first pending
             const allList = [...(data.pending || []), ...(data.awaiting_handover || []), ...(data.history || [])];
             if (state.selectedExpressOrder) {
-                state.selectedExpressOrder = allList.find((x) => x.unit_id === state.selectedExpressOrder.unit_id) || null;
+                const prevKey = state.selectedExpressOrder.order_number || String(state.selectedExpressOrder.unit_id);
+                state.selectedExpressOrder = allList.find((x) =>
+                    (x.order_number && x.order_number === prevKey) || x.unit_id === state.selectedExpressOrder.unit_id
+                ) || null;
             }
             if (!state.selectedExpressOrder && (data.pending || []).length > 0 && state.expressSubtab === 'pending') {
                 state.selectedExpressOrder = data.pending[0];
+                state.selectedExpressUnitId = null;
             }
+            const curUnit = getOrderActionUnit(state.selectedExpressOrder);
+            state.selectedExpressUnitId = curUnit ? Number(curUnit.unit_id || curUnit.id) : null;
             renderExpressQueue();
             renderActiveExpressOrder();
         } catch (err) {
@@ -725,46 +1759,83 @@
 
     function renderExpressQueue() {
         const listEl = document.getElementById('s2QueueList');
-        const rows = state.expressSubtab === 'pending'
+        let rows = state.expressSubtab === 'pending'
             ? (state.expressQueue.pending || [])
             : (state.expressSubtab === 'awaiting' ? (state.expressQueue.awaiting_handover || []) : (state.expressQueue.history || []));
 
+        const qFilter = normalizeDigits(state.expressQueueFilter || '').trim().toLowerCase();
+        if (qFilter !== '') {
+            rows = rows.filter((r) => {
+                const cust = normalizeDigits(r.customer_name || '').toLowerCase();
+                const ord = normalizeDigits(r.order_number || '').toLowerCase();
+                return cust.includes(qFilter) || ord.includes(qFilter);
+            });
+        }
+
         if (rows.length === 0) {
-            listEl.innerHTML = '<div class="p-4 text-center text-muted">سفارشی در این لیست نیست.</div>';
+            listEl.innerHTML = '<div class="p-4 text-center text-muted">سفارشی با این مشخصات در لیست نیست.</div>';
             return;
         }
+        const toFa = window.OmsJalali ? OmsJalali.toFaDigits : (v) => String(v);
         listEl.innerHTML = rows.map((r) => {
-            const isActive = state.selectedExpressOrder && state.selectedExpressOrder.unit_id === r.unit_id;
+            const isActive = state.selectedExpressOrder && (
+                (r.order_number && state.selectedExpressOrder.order_number === r.order_number) ||
+                state.selectedExpressOrder.unit_id === r.unit_id
+            );
+            const tot = Number(r.total_units || (r.units ? r.units.length : 1));
+            const pck = Number(r.packed_units || (r.state === 'RESERVED' ? 0 : tot));
+            const progressBadge = tot > 1
+                ? `<span class="badge ${pck >= tot ? 'bg-success' : 'bg-warning text-dark'}">${toFa(tot)} قلم (${toFa(pck)}/${toFa(tot)} آماده)</span>`
+                : `<span class="badge bg-secondary-subtle text-dark border">۱ قلم</span>`;
             const stBadge = r.state === 'HANDOVER_PENDING_VERIFICATION'
                 ? '<span class="badge bg-warning text-dark">در انتظار تایید POP</span>'
-                : (r.state === 'WITH_COURIER' ? '<span class="badge bg-success">تحویل پیک</span>' : `<span class="badge bg-primary">${esc(r.shipping_type)}</span>`);
+                : (r.state === 'WITH_COURIER' ? '<span class="badge bg-success">تحویل پیک</span>'
+                    : (r.state === 'PICKED_AND_PACKED' ? '<span class="badge bg-info text-dark">آماده تحویل پیک</span>'
+                        : `<span class="badge bg-primary">${esc(r.channel_label || r.shipping_type)}</span>`));
             return `
                 <div class="list-group-item express-order-card-item ${isActive ? 'active' : ''}" onclick="OpsHub.selectExpressOrder(${r.unit_id})">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <span class="fw-bold font-monospace">#${esc(r.order_number)}</span>
-                        ${stBadge}
-                    </div>
-                    <div class="small fw-bold mt-1">${esc(r.full_name || r.ordered_sku)}</div>
-                    <div class="d-flex justify-content-between align-items-center mt-1 small text-muted">
-                        <span>سایز: <strong>${esc(r.size || '-')}</strong> | انبار: <strong>${esc(r.display_source_label)}</strong></span>
-                        ${state.expressSubtab === 'history' ? `
-                            <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" onclick="event.stopPropagation(); OpsHub.openMistakeModal(${r.unit_id})">
-                                اصلاح کالای ارسالی
-                            </button>
-                        ` : ''}
+                    <div class="d-flex align-items-center gap-2">
+                        ${thumbTag(r.image_url, 42)}
+                        <div class="flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <span class="fw-bold fs-6">${esc(r.customer_name || 'مشتری بی‌نام')}</span>
+                                ${stBadge}
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-1 mt-1 small">
+                                <span class="font-monospace fw-bold">#${esc(r.order_number)}</span>
+                                <span class="badge bg-dark-subtle text-dark">${esc(r.channel_label || r.shipping_type)}</span>
+                                ${progressBadge}
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mt-1 small text-muted">
+                                <span>${tot > 1 ? esc(r.model_name || r.full_name) + ` و ${toFa(tot - 1)} مورد` : `${esc(r.full_name || r.ordered_sku)} | سایز ${esc(r.size || '-')}`}</span>
+                                ${state.expressSubtab === 'history' ? `
+                                    <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" onclick="event.stopPropagation(); OpsHub.openMistakeModal(${r.unit_id})">
+                                        اصلاح کالای ارسالی
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </div>
                     </div>
                 </div>
             `;
         }).join('');
     }
 
-    function selectExpressOrder(unitId) {
+    function selectExpressOrder(unitId, subUnitId = null) {
         const all = [
             ...(state.expressQueue.pending || []),
             ...(state.expressQueue.awaiting_handover || []),
             ...(state.expressQueue.history || []),
         ];
-        state.selectedExpressOrder = all.find((x) => x.unit_id === unitId) || null;
+        state.selectedExpressOrder = all.find((x) =>
+            x.unit_id === unitId || (Array.isArray(x.units) && x.units.some((u) => Number(u.unit_id || u.id) === Number(unitId)))
+        ) || null;
+        if (subUnitId) {
+            state.selectedExpressUnitId = Number(subUnitId);
+        } else {
+            const defUnit = getOrderActionUnit(state.selectedExpressOrder);
+            state.selectedExpressUnitId = defUnit ? Number(defUnit.unit_id || defUnit.id) : null;
+        }
         renderExpressQueue();
         renderActiveExpressOrder();
         focusActiveInput();
@@ -782,18 +1853,110 @@
         emptyEl.classList.add('d-none');
         detEl.classList.remove('d-none');
 
-        document.getElementById('s2OrderNumberBadge').textContent = `#${o.order_number || o.unit_id}`;
-        document.getElementById('s2ShippingTypeBadge').textContent = o.shipping_type || 'EXPRESS';
-        document.getElementById('s2VendorBadge').textContent = o.vendor_label || o.vendor_code || '';
-        document.getElementById('s2SourceLocBadge').textContent = `انبار: ${o.display_source_label || o.display_source_code}`;
-        document.getElementById('s2ModelTitle').textContent = o.model_name || o.full_name || o.ordered_sku;
-        document.getElementById('s2ColorName').textContent = o.color_name || '-';
-        document.getElementById('s2OrderedSize').textContent = `سایز ${o.size || o.ordered_sku}`;
+        const units = Array.isArray(o.units) && o.units.length > 0 ? o.units : [o];
+        const u = getOrderActionUnit(o) || o;
+        const activeUid = Number(u.unit_id || u.id);
+        state.selectedExpressUnitId = activeUid;
+        const toFa = window.OmsJalali ? OmsJalali.toFaDigits : (v) => String(v);
+
+        const custHeading = document.getElementById('s2CustomerHeading');
+        if (custHeading) {
+            custHeading.textContent = o.customer_name || 'مشتری بی‌نام';
+        }
+        document.getElementById('s2OrderNumberBadge').textContent = `#${o.order_number || activeUid}`;
+        document.getElementById('s2ShippingTypeBadge').textContent = o.channel_label || o.shipping_type || 'EXPRESS';
+        document.getElementById('s2VendorBadge').textContent = o.vendor_label || o.vendor_code || (o.channel_label || '');
+        document.getElementById('s2SourceLocBadge').textContent = `انبار: ${u.display_source_label || o.display_source_label || o.display_source_code || '-'}`;
+        const actorBadge = document.getElementById('s2LastActorBadge');
+        if (actorBadge) actorBadge.textContent = u.last_actor_username || o.last_actor_username || 'سیستم';
+        document.getElementById('s2ModelTitle').textContent = u.model_name || u.full_name || u.ordered_sku;
+        document.getElementById('s2ColorName').textContent = u.color_name || '-';
+        document.getElementById('s2OrderedSize').textContent = `سایز ${u.size || u.ordered_sku}`;
+
+        const s2StocksEl = document.getElementById('s2SelectedSkuStocks');
+        if (s2StocksEl) {
+            const selWh = document.getElementById('s2SourceWarehouseSelect')?.value || null;
+            s2StocksEl.innerHTML = renderWarehouseStockBadges(u.warehouse_stocks || [], selWh);
+        }
+
+        // Render Multi-Item Interactive Unit Checklist
+        const unitsPanel = document.getElementById('s2OrderUnitsPanel');
+        const unitsListEl = document.getElementById('s2OrderUnitsChecklist');
+        const progBadge = document.getElementById('s2OrderProgressBadge');
+        const packedCount = units.filter((it) => it.state !== 'RESERVED').length;
+        if (unitsPanel && unitsListEl && progBadge) {
+            unitsPanel.classList.remove('d-none');
+            progBadge.textContent = `${toFa(packedCount)} / ${toFa(units.length)} آماده`;
+            progBadge.className = `badge ${packedCount === units.length ? 'bg-success' : 'bg-primary'}`;
+            unitsListEl.innerHTML = units.map((it, idx) => {
+                const uid = Number(it.unit_id || it.id);
+                const isSel = uid === activeUid;
+                const isPacked = it.state !== 'RESERVED';
+                return `
+                    <div class="border rounded px-2 py-1 d-flex justify-content-between align-items-center small ${isSel ? 'border-primary bg-primary-subtle' : 'bg-white'}" style="cursor:pointer;" onclick="OpsHub.selectExpressOrder(${o.unit_id}, ${uid})">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge ${isPacked ? 'bg-success' : 'bg-secondary'}">${toFa(idx + 1)} از ${toFa(units.length)}</span>
+                            <span class="fw-bold">${esc(it.model_name || it.full_name || it.ordered_sku)}</span>
+                            <span class="text-muted">سایز <strong>${esc(it.size || '-')}</strong></span>
+                            <code class="text-dark">U-${uid}</code>
+                        </div>
+                        <div class="d-flex align-items-center gap-1">
+                            ${it.basket_checked_at ? '<span class="badge bg-info text-dark">اسکن خروج</span>' : ''}
+                            <span class="badge ${isPacked ? 'bg-success-subtle text-success border border-success' : 'bg-warning-subtle text-dark border border-warning'}">${esc(stateLabelFa(it.state))}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // CRM & Biker display strip
+        const crmName = document.getElementById('s2CrmName');
+        const crmMob = document.getElementById('s2CrmMobileDisplay');
+        const crmNb = document.getElementById('s2CrmNeighborhoodDisplay');
+        const crmDel = document.getElementById('s2DeliveredAtDisplay');
+        const crmBiker = document.getElementById('s2BikerDisplay');
+        if (crmName) crmName.textContent = o.customer_name || '-';
+        if (crmMob) crmMob.textContent = o.customer_mobile || 'ثبت‌نشده';
+        if (crmNb) crmNb.textContent = o.customer_neighborhood || 'ثبت‌نشده';
+        if (crmDel) crmDel.textContent = fmtShamsiDateTime(o.delivered_at || o.handed_over_at);
+        if (crmBiker) {
+            crmBiker.textContent = o.biker_name
+                ? `${o.biker_name}${o.biker_mobile ? ` (${o.biker_mobile})` : ''}`
+                : 'در حال بررسی / نامشخص';
+        }
+
+        // Pre-fill POP CRM inputs
+        const popPhoneEl = document.getElementById('s2CrmPhone');
+        const popNbEl = document.getElementById('s2CrmNeighborhood');
+        if (popPhoneEl) {
+            popPhoneEl.value = o.customer_mobile || '';
+            popPhoneEl.classList.remove('is-invalid', 'is-valid');
+            document.getElementById('s2CrmPhoneErr')?.classList.add('d-none');
+        }
+        if (popNbEl) popNbEl.value = o.customer_neighborhood || '';
+
+        // Fetch live Snapp biker details once per Express unit in Production
+        if (!isSandboxMode && !o.biker_name && o.shipping_type === 'EXPRESS' && !state.snappFetchedUnitIds.has(o.unit_id)) {
+            state.snappFetchedUnitIds.add(o.unit_id);
+            apiCall(`express_ops.php?action=snapp_details&unit_id=${encodeURIComponent(o.unit_id)}`).then((det) => {
+                if (!det) return;
+                if (det.biker_name) o.biker_name = det.biker_name;
+                if (det.biker_mobile) o.biker_mobile = det.biker_mobile;
+                if (det.customer_name && !o.customer_name) o.customer_name = det.customer_name;
+                if (state.selectedExpressOrder && state.selectedExpressOrder.unit_id === o.unit_id) {
+                    if (crmBiker && det.biker_name) {
+                        crmBiker.textContent = `${det.biker_name}${det.biker_mobile ? ` (${det.biker_mobile})` : ''}`;
+                    }
+                    if (crmName && det.customer_name) crmName.textContent = det.customer_name;
+                    if (custHeading && det.customer_name) custHeading.textContent = det.customer_name;
+                }
+            }).catch(() => {});
+        }
 
         const img = document.getElementById('s2OrderPhoto');
         const imgPh = document.getElementById('s2OrderPhotoPlaceholder');
-        if (o.image_url) {
-            img.src = o.image_url;
+        if (u.image_url) {
+            img.src = u.image_url;
             img.classList.remove('d-none');
             imgPh.classList.add('d-none');
         } else {
@@ -802,8 +1965,8 @@
         }
 
         const subBadge = document.getElementById('s2SubSummaryBadge');
-        if (o.substitution_type && o.substitution_type !== 'NONE' && o.shipped_sku) {
-            subBadge.textContent = `${o.size || o.ordered_sku} ← ارسال واقعی: ${o.shipped_size || o.shipped_sku} (${o.substitution_type})`;
+        if (u.substitution_type && u.substitution_type !== 'NONE' && u.shipped_sku) {
+            subBadge.textContent = `${u.size || u.ordered_sku} ← ارسال واقعی: ${u.shipped_size || u.shipped_sku} (${u.substitution_type})`;
             subBadge.classList.remove('d-none');
         } else {
             subBadge.classList.add('d-none');
@@ -811,64 +1974,109 @@
 
         const scanSec = document.getElementById('s2ScanSection');
         const popSec = document.getElementById('s2PopSection');
-        if (o.state === 'RESERVED') {
+        const popLockNotice = document.getElementById('s2PopLockNotice');
+        const popLockRem = document.getElementById('s2PopLockRemaining');
+        const allPacked = units.every((it) => it.state !== 'RESERVED');
+        const anyAwaitingPop = units.some((it) => it.state === 'PICKED_AND_PACKED' || it.state === 'HANDOVER_PENDING_VERIFICATION');
+
+        if (u.state === 'RESERVED') {
             scanSec.classList.remove('d-none');
             popSec.classList.add('d-none');
-        } else if (o.state === 'PICKED_AND_PACKED' || o.state === 'HANDOVER_PENDING_VERIFICATION') {
+            if (popLockNotice && !allPacked && units.length > 1) {
+                popLockNotice.classList.remove('d-none');
+                if (popLockRem) popLockRem.textContent = toFa(units.filter((it) => it.state === 'RESERVED').length);
+            } else {
+                popLockNotice?.classList.add('d-none');
+            }
+        } else if (allPacked && anyAwaitingPop) {
             scanSec.classList.add('d-none');
+            popLockNotice?.classList.add('d-none');
             popSec.classList.remove('d-none');
+            const checkedCnt = units.filter((it) => Boolean(it.basket_checked_at)).length;
+            const bProg = document.getElementById('s2BasketProgressBadge');
+            const bBadges = document.getElementById('s2BasketUnitsBadges');
+            if (bProg) bProg.textContent = `${toFa(checkedCnt)} / ${toFa(units.length)} تایید خروج`;
+            if (bBadges) {
+                bBadges.innerHTML = units.map((it, i) => {
+                    const uid = Number(it.unit_id || it.id);
+                    const chk = Boolean(it.basket_checked_at);
+                    return `<span class="badge ${chk ? 'bg-success' : 'bg-light text-dark border'}">${chk ? '✓ ' : ''}${toFa(i + 1)}/${toFa(units.length)}: U-${uid} (${esc(it.size || '-')})</span>`;
+                }).join('');
+            }
+        } else if (!allPacked) {
+            // Selected unit is packed, but another unit in this order still needs packing
+            scanSec.classList.add('d-none');
+            popSec.classList.add('d-none');
+            if (popLockNotice) {
+                popLockNotice.classList.remove('d-none');
+                if (popLockRem) popLockRem.textContent = toFa(units.filter((it) => it.state === 'RESERVED').length);
+            }
         } else {
             scanSec.classList.add('d-none');
             popSec.classList.add('d-none');
+            popLockNotice?.classList.add('d-none');
         }
     }
 
-    async function handleExpressScan(barcode, substitutionType = 'NONE', supervisorOverride = false, supervisorPin = '') {
-        if (!state.selectedExpressOrder) {
+    async function handleExpressScan(barcode, substitutionType = 'NONE', supervisorOverride = false, supervisorPin = '', extraOpts = {}) {
+        const orderObj = state.selectedExpressOrder;
+        const activeUnit = getOrderActionUnit(orderObj);
+        if (!orderObj || !activeUnit) {
             showToast('ابتدا یک سفارش را از صف انتخاب کنید.', 'warning');
             return;
         }
+        const targetUnitId = Number(activeUnit.unit_id || activeUnit.id);
+        const srcLocVal = document.getElementById('s2SourceWarehouseSelect')?.value || '';
         try {
             const res = await apiCall('express_ops.php?action=scan', 'POST', {
-                unit_id: state.selectedExpressOrder.unit_id,
+                unit_id: targetUnitId,
                 barcode,
+                source_location_id: srcLocVal ? parseInt(srcLocVal, 10) : null,
+                allow_no_barcode: Boolean(extraOpts.allow_no_barcode),
+                free_substitution: Boolean(extraOpts.free_substitution),
                 substitution_type: substitutionType,
                 supervisor_override: supervisorOverride,
                 supervisor_pin: supervisorPin,
                 actor_id: currentUserId,
+                actor_username: currentUsername,
             });
             dismissFlash();
             flashGreenSuccess();
             if (res.substituted) {
                 showToast(`جایگزینی ثبت شد: ${res.ordered_size} ← ${res.shipped_size}`, 'warning');
             } else {
-                showToast('اسکن با موفقیت ثبت شد.');
+                showToast(`قلم اسکن و آماده سبد شد (${res.order_packed_units || 1}/${res.order_total_units || 1}).`);
+            }
+            if (res.order_all_packed && orderObj.order_number) {
+                await printStation2InitialOrderBundle({ order_number: orderObj.order_number, unit_id: targetUnitId });
             }
             await refreshHubSummary();
             await loadExpressQueue();
-            if (res.requires_pop) {
-                document.getElementById('s2PopInput')?.focus();
-            } else {
-                // Auto-handover non-POP (FBM/SBS/pop_enabled=0)
-                await apiCall('express_ops.php?action=verify_pop', 'POST', {
-                    unit_id: res.unit.id,
-                    pop_code: '',
-                    actor_id: currentUserId,
-                });
-                await refreshHubSummary();
-                await loadExpressQueue();
+            if (res.order_all_packed) {
+                if (res.requires_pop) {
+                    document.getElementById('s2BasketScanInput')?.focus();
+                } else {
+                    await apiCall('express_ops.php?action=verify_pop', 'POST', {
+                        unit_id: targetUnitId,
+                        order_number: orderObj.order_number,
+                        pop_code: '',
+                        actor_id: currentUserId,
+                    });
+                    await refreshHubSummary();
+                    await loadExpressQueue();
+                }
             }
         } catch (err) {
             if (err.errorCode === 'SIZE_MISMATCH_SAME_MODEL') {
                 showExpressSizeMismatchOverlay({
-                    unit_id: state.selectedExpressOrder.unit_id,
+                    unit_id: targetUnitId,
                     barcode,
                     ordered_variant: err.context.ordered_variant,
                     scanned_variant: err.context.scanned_variant,
                 });
             } else if (err.errorCode === 'MODEL_COLOR_MISMATCH') {
                 playBuzzer();
-                state.flashContext = { unit_id: state.selectedExpressOrder.unit_id, barcode };
+                state.flashContext = { unit_id: targetUnitId, barcode };
                 document.getElementById('supMismatchDesc').textContent = err.message;
                 document.getElementById('supPinInput').value = '';
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('supervisorPinModal')).show();
@@ -876,6 +2084,32 @@
                 playBuzzer();
                 showHardRedBlock('خطا در اسکن جعبه', err.message);
             }
+        }
+    }
+
+    async function handleBasketExitCheck(barcode = '', manualFallback = false) {
+        const orderObj = state.selectedExpressOrder;
+        if (!orderObj) return;
+        try {
+            const res = await apiCall('express_ops.php?action=basket_check', 'POST', {
+                order_number: orderObj.order_number,
+                unit_id: state.selectedExpressUnitId || orderObj.unit_id,
+                barcode: normalizeDigits(barcode).trim(),
+                manual_fallback: manualFallback,
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            flashGreenSuccess();
+            showToast(manualFallback
+                ? `تایید دستی خروج سبد ثبت شد (${res.checked_count}/${res.total_count})`
+                : `برچسب سبد تایید شد (${res.checked_count}/${res.total_count})`);
+            await loadExpressQueue();
+            if (res.all_checked) {
+                document.getElementById('s2PopInput')?.focus();
+            }
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
         }
     }
 
@@ -887,19 +2121,49 @@
 
     async function handleVerifyPop() {
         if (!state.selectedExpressOrder) return;
+        const o = state.selectedExpressOrder;
+        const units = Array.isArray(o.units) && o.units.length > 0 ? o.units : [o];
+        if (units.some((it) => it.state === 'RESERVED')) {
+            playBuzzer();
+            showToast('ابتدا تمام اقلام این سفارش چندقلمی را بسته‌بندی کنید.', 'warning');
+            return;
+        }
         const popInput = document.getElementById('s2PopInput');
-        const popCode = popInput.value.trim();
+        const popCode = normalizeDigits(popInput.value).trim();
         const simOk = document.getElementById('s2SimPopOk').checked;
         if (!popCode && !simOk) {
             playBuzzer();
             popInput.focus();
+            showToast('کد تحویل پیک (POP) را وارد کنید.', 'warning');
+            return;
+        }
+        const reqMob = Boolean(state.hubSettings?.require_mobile_express_pop);
+        const reqNb = Boolean(state.hubSettings?.require_neighborhood_express_pop);
+        const mobCheck = validateIranianMobile(document.getElementById('s2CrmPhone')?.value || '', !reqMob);
+        if (!mobCheck.valid) {
+            playBuzzer();
+            document.getElementById('s2CrmPhone')?._validateMobile?.();
+            document.getElementById('s2CrmPhone')?.focus();
+            showToast(mobCheck.message, 'danger');
+            return;
+        }
+        const neighborhood = (document.getElementById('s2CrmNeighborhood')?.value || '').trim();
+        if (reqNb && neighborhood === '') {
+            playBuzzer();
+            document.getElementById('s2CrmNeighborhood')?.focus();
+            showToast('ثبت منطقه / محله طبق تنظیمات سیستم الزامی است.', 'danger');
             return;
         }
         try {
             const res = await apiCall('express_ops.php?action=verify_pop', 'POST', {
-                unit_id: state.selectedExpressOrder.unit_id,
+                unit_id: o.unit_id,
+                order_number: o.order_number,
                 pop_code: popCode,
                 simulate_mode: simOk ? 'OK' : '',
+                customer_mobile: mobCheck.normalized,
+                customer_neighborhood: neighborhood,
+                biker_name: o.biker_name || '',
+                biker_mobile: o.biker_mobile || '',
                 actor_id: currentUserId,
             });
             popInput.value = '';
@@ -910,13 +2174,27 @@
                 showToast(res.message, 'success');
             }
             state.selectedExpressOrder = null;
+            state.selectedExpressUnitId = null;
             await refreshHubSummary();
             await loadExpressQueue();
             focusActiveInput();
         } catch (err) {
             playBuzzer();
-            alert(err.message);
+            showToast(err.message, 'danger');
         }
+    }
+
+    function openEditCrmModal() {
+        const o = state.selectedExpressOrder;
+        if (!o) return;
+        document.getElementById('s2EditCrmUnitId').value = String(o.unit_id);
+        document.getElementById('s2EditCrmName').value = o.customer_name || '';
+        const phEl = document.getElementById('s2EditCrmPhone');
+        phEl.value = o.customer_mobile || '';
+        phEl.classList.remove('is-invalid', 'is-valid');
+        document.getElementById('s2EditCrmPhoneErr')?.classList.add('d-none');
+        document.getElementById('s2EditCrmNeighborhood').value = o.customer_neighborhood || '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('s2EditCrmModal')).show();
     }
 
     function openMistakeModal(unitId) {
@@ -952,31 +2230,53 @@
             tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">مرجوعی باز در صف نیست.</td></tr>';
             return;
         }
-        tbody.innerHTML = rows.map((r) => `
-            <tr class="${state.selectedReturnUnit && state.selectedReturnUnit.unit_id === r.unit_id ? 'table-primary' : ''}">
-                <td>
-                    <div class="fw-bold font-monospace">#${esc(r.order_number)}</div>
-                    <small class="text-muted">${esc(r.label_serial || '-')}</small>
-                </td>
-                <td>
-                    <div>${esc(r.ordered_name || r.ordered_sku)}</div>
-                    ${r.substitution_type !== 'NONE' ? `<span class="badge bg-warning text-dark">جایگزین: ${esc(r.ordered_size)} → ${esc(r.shipped_size)}</span>` : ''}
-                </td>
-                <td><span class="badge bg-info text-dark">${esc(r.state)}</span></td>
-                <td><button type="button" class="btn btn-sm btn-outline-primary" onclick="OpsHub.selectReturnUnit(${r.unit_id})">انتخاب</button></td>
-            </tr>
-        `).join('');
+        tbody.innerHTML = rows.map((r) => {
+            const methodLabel = r.return_shipping_method ? (RETURN_METHOD_FA[r.return_shipping_method] || r.return_shipping_method) : '';
+            const isInTransit = r.state === 'RETURN_IN_TRANSIT';
+            return `
+                <tr class="${state.selectedReturnUnit && state.selectedReturnUnit.unit_id === r.unit_id ? 'table-primary' : ''}">
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            ${thumbTag(r.image_url, 32)}
+                            <div>
+                                <div class="fw-bold font-monospace">#${esc(r.order_number)}</div>
+                                <small class="text-muted">${esc(r.label_serial || r.channel_label || '-')}</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <div>${esc(r.ordered_name || r.ordered_sku)}</div>
+                        ${r.substitution_type !== 'NONE' ? `<span class="badge bg-warning text-dark">جایگزین: ${esc(r.ordered_size)} ← ${esc(r.shipped_size)}</span>` : ''}
+                    </td>
+                    <td>
+                        <span class="badge ${isInTransit ? 'bg-warning text-dark' : 'bg-info text-dark'}">${esc(stateLabelFa(r.state))}</span>
+                        ${(methodLabel || r.return_tracking_code) ? `<div class="small text-muted mt-1">${esc(methodLabel)} ${r.return_tracking_code ? `<span class="font-monospace">${esc(r.return_tracking_code)}</span>` : ''}</div>` : ''}
+                    </td>
+                    <td>
+                        <div class="d-flex flex-wrap gap-1">
+                            <button type="button" class="btn btn-xs btn-outline-primary" onclick="OpsHub.selectReturnUnit(${r.unit_id})">انتخاب</button>
+                            <button type="button" class="btn btn-xs btn-outline-dark" onclick="OpsHub.openEditInTransitModal(${r.unit_id})" data-bs-toggle="tooltip" title="ویرایش کد رهگیری، روش برگشت و ثبت یادداشت با نام کاربر">ویرایش / یادداشت</button>
+                            ${isInTransit ? `
+                                <button type="button" class="btn btn-xs btn-outline-danger" onclick="OpsHub.openCancelReturnModal(${r.unit_id})" data-bs-toggle="tooltip" title="بازگرداندن سفارش به وضعیت قبلی بدون تغییر موجودی">انصراف از مرجوعی</button>
+                            ` : ''}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+        initTooltips(tbody);
     }
 
     async function handleReturnLookup(query) {
         const vendorId = document.getElementById('s3VendorSelect')?.value || '';
+        const cleaned = normalizeDigits(query).trim();
         const mode = document.getElementById('s3TornLabelFallback').checked ? 'fallback_sku' : 'auto';
         try {
-            const res = await apiCall(`returns_ops.php?action=lookup&q=${encodeURIComponent(query)}&mode=${mode}${vendorId ? `&vendor_id=${encodeURIComponent(vendorId)}` : ''}`);
+            const res = await apiCall(`returns_ops.php?action=lookup&q=${encodeURIComponent(cleaned)}&mode=${mode}${vendorId ? `&vendor_id=${encodeURIComponent(vendorId)}` : ''}`);
             const unit = (res.units || [])[0];
             if (!unit) throw new Error('واحد مرجوعی یافت نشد.');
             playDing();
-            selectReturnUnitObject(unit);
+            selectReturnUnitObject(unit, Boolean(res.fifo_suggested_active));
             document.getElementById('s3BoxBarcodeInput').focus();
         } catch (err) {
             playBuzzer();
@@ -987,23 +2287,44 @@
     function selectReturnUnit(unitId) {
         const u = state.returnsQueue.find((x) => x.unit_id === unitId);
         if (u) {
-            selectReturnUnitObject(u);
+            selectReturnUnitObject(u, false);
             document.getElementById('s3BoxBarcodeInput').focus();
         }
     }
 
-    function selectReturnUnitObject(u) {
+    function selectReturnUnitObject(u, isFifoActiveSuggestion = false) {
         state.selectedReturnUnit = u;
         state.scannedReturnBoxBarcode = '';
         document.getElementById('s3NoUnitSelected').classList.add('d-none');
         document.getElementById('s3ActiveReturnPanel').classList.remove('d-none');
         document.getElementById('s3RetOrderNum').textContent = `#${u.order_number || u.unit_id}`;
-        document.getElementById('s3RetState').textContent = u.state;
+        document.getElementById('s3RetState').textContent = stateLabelFa(u.state);
         document.getElementById('s3RetProductName').textContent = u.ordered_name || u.ordered_sku;
         document.getElementById('s3RetOrderedSku').textContent = u.ordered_sku;
         document.getElementById('s3RetOrderedSize').textContent = u.ordered_size || '-';
+        const retPhoto = document.getElementById('s3RetPhoto');
+        const retPhotoPh = document.getElementById('s3RetPhotoPlaceholder');
+        if (retPhoto) {
+            if (u.image_url) {
+                retPhoto.src = u.image_url;
+                retPhoto.classList.remove('d-none');
+                retPhotoPh?.classList.add('d-none');
+            } else {
+                retPhoto.classList.add('d-none');
+                retPhotoPh?.classList.remove('d-none');
+            }
+        }
         document.getElementById('s3BoxBarcodeInput').value = '';
-        document.getElementById('s3SelfHealBanner').classList.add('d-none');
+        document.getElementById('s3FastSearchResults')?.classList.add('d-none');
+        document.getElementById('s3PezhvakGuardNote')?.classList.add('d-none');
+
+        const healBanner = document.getElementById('s3SelfHealBanner');
+        if (isFifoActiveSuggestion) {
+            healBanner.innerHTML = `پیشنهاد هوشمند FIFO: این کالا در صف انتظار مرجوعی ثبت نشده بود، اما قدیمی‌ترین سفارش ارسالی/تحویلی مطابق این SKU با شماره <strong>#${esc(u.order_number)}</strong> انتخاب شد.`;
+            healBanner.classList.remove('d-none');
+        } else {
+            healBanner.classList.add('d-none');
+        }
 
         const subBanner = document.getElementById('s3RecordedSubBanner');
         if (u.substitution_type && u.substitution_type !== 'NONE' && u.shipped_sku) {
@@ -1038,15 +2359,38 @@
         playDing();
     }
 
-    async function submitReturnDisposition(condition, wrongItemClaim = false) {
+    async function submitReturnDisposition(condition, wrongItemClaim = false, allowNoBarcode = false) {
         const u = state.selectedReturnUnit;
         if (!u) return;
         const boxInput = document.getElementById('s3BoxBarcodeInput');
-        const actualBarcode = boxInput.value.trim() || state.scannedReturnBoxBarcode || (wrongItemClaim ? '' : (u.shipped_sku || u.ordered_sku));
-        if (!actualBarcode && !wrongItemClaim) {
+        const actualBarcode = normalizeDigits(boxInput.value.trim() || state.scannedReturnBoxBarcode || ((wrongItemClaim || allowNoBarcode) ? '' : (u.shipped_sku || u.ordered_sku)));
+        if (!actualBarcode && !wrongItemClaim && !allowNoBarcode) {
             playBuzzer();
             boxInput.focus();
+            showToast('ابتدا بارکد جعبه کفش را اسکن یا جستجو کنید.', 'warning');
             return;
+        }
+
+        const agreedCb = document.getElementById('s3AgreedPezhvakReturn');
+        const refundCb = document.getElementById('s3RefundPezhvakFee');
+        const guardNoteEl = document.getElementById('s3PezhvakGuardNote');
+        let agreedPezhvak = agreedCb?.checked || false;
+        let refundFee = refundCb?.checked || false;
+
+        if (condition !== 'SALABLE' && agreedPezhvak) {
+            agreedPezhvak = false;
+            refundFee = false;
+            if (agreedCb) agreedCb.checked = false;
+            if (refundCb) {
+                refundCb.checked = false;
+                refundCb.disabled = true;
+            }
+            const msg = 'عودت توافقی به پژواک فقط برای کالای سالم مجاز است؛ برای مرجوعی خراب یا قرنطینه به‌صورت خودکار غیرفعال شد.';
+            if (guardNoteEl) {
+                guardNoteEl.textContent = msg;
+                guardNoteEl.classList.remove('d-none');
+            }
+            showToast(msg, 'warning');
         }
 
         let photoData = null;
@@ -1060,20 +2404,21 @@
             });
         }
 
-        const agreedPezhvak = document.getElementById('s3AgreedPezhvakReturn')?.checked || false;
-        const refundFee = document.getElementById('s3RefundPezhvakFee')?.checked || false;
-
+        const destWhId = document.getElementById('s3ReturnDestWarehouseSelect')?.value || '';
         try {
             const res = await apiCall('returns_ops.php?action=receive', 'POST', {
                 unit_id: u.unit_id,
                 actual_scanned_barcode: actualBarcode,
+                allow_no_barcode: allowNoBarcode,
                 condition,
+                destination_location_id: (condition === 'SALABLE' && destWhId) ? parseInt(destWhId, 10) : null,
                 wrong_item_claim: wrongItemClaim,
                 agreed_pezhvak_return: agreedPezhvak,
                 refund_pezhvak_fee: refundFee,
                 is_manager: Boolean(cfg.isManager),
                 photo_data: photoData,
                 actor_id: currentUserId,
+                actor_username: currentUsername,
             });
             state.scannedReturnUnitIds.add(u.unit_id);
             state.selectedReturnUnit = null;
@@ -1081,40 +2426,533 @@
             document.getElementById('s3ActiveReturnPanel').classList.add('d-none');
             document.getElementById('s3NoUnitSelected').classList.remove('d-none');
             flashGreenSuccess();
-            showToast(res.self_healed ? 'مرجوعی ثبت و مغایرت سایز به‌صورت خودکار اصلاح شد!' : 'مرجوعی با موفقیت در انبار ثبت شد.');
+            if (res.found_reversed) {
+                showToast('کالای گمشده پیدا شد، به انبار برگشت و پرونده خسارت معکوس گردید!', 'success');
+            } else if (res.self_healed) {
+                showToast('مرجوعی ثبت و مغایرت سایز به‌صورت خودکار اصلاح شد!');
+            } else if (res.matched_discrepancy) {
+                showToast('مرجوعی ثبت و مغایرت انبار اسنپ بسته شد!');
+            } else {
+                showToast('مرجوعی با موفقیت در انبار ثبت شد.');
+            }
             await refreshHubSummary();
             await loadReturnsQueue();
+            await loadMultiChannelOrders();
             document.getElementById('s3LookupInput').value = '';
             document.getElementById('s3LookupInput').focus();
         } catch (err) {
             playBuzzer();
-            alert(err.message);
+            showToast(err.message, 'danger');
         }
     }
 
-    async function closeReturnBatchLost() {
-        const remainingIds = (state.returnsQueue || [])
-            .map((r) => r.unit_id)
-            .filter((id) => !state.scannedReturnUnitIds.has(id));
-        if (remainingIds.length === 0) {
+    function closeReturnBatchLost() {
+        const remaining = (state.returnsQueue || [])
+            .filter((r) => !state.scannedReturnUnitIds.has(r.unit_id));
+        if (remaining.length === 0) {
             showToast('اقلام اسکن‌نشده‌ای در صف باقی نمانده است.', 'info');
             return;
         }
-        if (!confirm(`آیا مطمئن هستید که ${remainingIds.length} مورد اسکن‌نشده به عنوان «گمشده در مسیر (LOST_SUSPECTED)» با پرونده Claim ثبت شوند؟`)) {
-            return;
-        }
+        const tbody = document.getElementById('s3CloseBatchItemsBody');
+        tbody.innerHTML = remaining.map((r, idx) => `
+            <tr>
+                <td>${idx + 1}</td>
+                <td class="font-monospace fw-bold">#${esc(r.order_number)}</td>
+                <td class="small">${esc(r.ordered_name || r.ordered_sku)} <span class="font-monospace text-muted">(${esc(r.ordered_sku)})</span></td>
+                <td class="font-monospace small">${esc(r.label_serial || r.return_tracking_code || '-')}</td>
+                <td><span class="badge bg-secondary">${esc(stateLabelFa(r.state))}</span></td>
+            </tr>
+        `).join('');
+        state._pendingCloseBatchIds = remaining.map((r) => r.unit_id);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('s3CloseBatchModal')).show();
+    }
+
+    async function confirmCloseReturnBatchLost() {
+        const remainingIds = state._pendingCloseBatchIds || [];
+        if (remainingIds.length === 0) return;
+        const note = document.getElementById('s3CloseBatchNote')?.value.trim() || '';
+        const btn = document.getElementById('s3BtnConfirmCloseBatch');
+        btn.disabled = true;
         try {
             const res = await apiCall('returns_ops.php?action=mark_lost', 'POST', {
                 unit_ids: remainingIds,
+                note,
                 actor_id: currentUserId,
             });
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('s3CloseBatchModal')).hide();
             playDing();
-            showToast(`${res.marked_lost_count} مورد گمشده و پرونده Claim ثبت شد.`, 'warning');
+            showToast(`${res.marked_lost_count} مورد گمشده ثبت و وارد صف پیگیری خسارت شد.`, 'warning');
             await refreshHubSummary();
             await loadReturnsQueue();
         } catch (err) {
             playBuzzer();
-            alert(err.message);
+            showToast(err.message, 'danger');
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    function openDeclareReturnModal(unitId) {
+        const u = state.mcOrders.find((x) => Number(x.unit_id) === Number(unitId));
+        if (!u) return;
+        document.getElementById('s3DeclUnitId').value = String(u.unit_id);
+        document.getElementById('s3DeclOrderInfo').textContent = `سفارش #${u.order_number} (${u.channel_label || u.channel}) — ${u.shipped_name || u.ordered_name || u.ordered_sku}`;
+        document.getElementById('s3DeclMethod').value = 'POST';
+        document.getElementById('s3DeclTracking').value = '';
+        document.getElementById('s3DeclNote').value = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('s3DeclareReturnModal')).show();
+    }
+
+    function openEditInTransitModal(unitId) {
+        const u = state.returnsQueue.find((x) => Number(x.unit_id) === Number(unitId));
+        if (!u) return;
+        document.getElementById('s3EditItUnitId').value = String(u.unit_id);
+        document.getElementById('s3EditItInfo').textContent = `سفارش #${u.order_number} (${stateLabelFa(u.state)}) — ${u.ordered_name || u.ordered_sku}`;
+        document.getElementById('s3EditItMethod').value = u.return_shipping_method || 'POST';
+        document.getElementById('s3EditItTracking').value = u.return_tracking_code || '';
+        document.getElementById('s3EditItNote').value = '';
+
+        let notes = [];
+        try {
+            notes = Array.isArray(u.return_notes) ? u.return_notes : JSON.parse(u.return_notes_json || '[]');
+        } catch (e) { notes = []; }
+        const histEl = document.getElementById('s3EditItNotesHistory');
+        histEl.innerHTML = notes.length === 0
+            ? 'هنوز یادداشتی ثبت نشده است.'
+            : notes.slice().reverse().map((n) => `
+                <div class="border-bottom py-1">
+                    <span class="badge bg-dark">${esc(n.username || 'کاربر')}</span>
+                    <span class="text-muted font-monospace ms-1">${esc(n.created_at || n.at || '')}</span>
+                    <div class="text-dark mt-1">${esc(n.note || '')}</div>
+                </div>
+            `).join('');
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('s3EditInTransitModal')).show();
+    }
+
+    function openCancelReturnModal(unitId) {
+        const u = state.returnsQueue.find((x) => Number(x.unit_id) === Number(unitId));
+        if (!u) return;
+        document.getElementById('s3CancelItUnitId').value = String(u.unit_id);
+        document.getElementById('s3CancelItInfo').textContent = `سفارش #${u.order_number} از «${stateLabelFa(u.state)}» به وضعیت قبلی (${stateLabelFa(u.return_previous_state || 'DELIVERED')}) بازمی‌گردد.`;
+        document.getElementById('s3CancelItReason').value = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('s3CancelReturnModal')).show();
+    }
+
+    // =========================================================================
+    // STATION 4: 3-WAY FBS RECONCILIATION, SHADOW MODE, CUTOVER & CLAIMS
+    // =========================================================================
+
+    function setClaimsSubtab(tab) {
+        state.claimsSubtab = tab;
+        document.getElementById('s4PaneReady').classList.toggle('d-none', tab !== 'ready');
+        document.getElementById('s4PaneClaims').classList.toggle('d-none', tab !== 'claims');
+        document.getElementById('s4PaneDisc').classList.toggle('d-none', tab !== 'discrepancies');
+
+        document.getElementById('s4SubtabBtnReady').className = tab === 'ready' ? 'btn btn-danger fw-bold' : 'btn btn-outline-danger fw-bold';
+        document.getElementById('s4SubtabBtnClaims').className = tab === 'claims' ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary fw-bold';
+        document.getElementById('s4SubtabBtnDisc').className = tab === 'discrepancies' ? 'btn btn-secondary fw-bold' : 'btn btn-outline-secondary fw-bold';
+    }
+
+    async function loadClaimsDashboard() {
+        const vendorId = document.getElementById('s4VendorSelect')?.value || '';
+        try {
+            const data = await apiCall(`fbs_ops.php?action=dashboard${vendorId ? `&vendor_id=${encodeURIComponent(vendorId)}` : ''}`);
+            state.claimsData = data;
+            renderClaimsDashboard(data);
+        } catch (err) {
+            showToast(err.message, 'danger');
+        }
+    }
+
+    const CLAIM_REASON_FA = {
+        LOST_IN_FBS: 'مفقودی در انبار اسنپ',
+        DAMAGED_RETURN: 'برگشت آسیب‌دیده',
+        WRONG_ITEM_RETURNED: 'برگشت کالای اشتباه',
+        LOST_IN_TRANSIT: 'مفقودی در مسیر پیک',
+    };
+
+    const CLAIM_STATUS_FA = {
+        REQUESTED: 'درخواست ثبت‌شده',
+        APPROVED: 'تاییدشده توسط اسنپ',
+        PAID: 'تسویه‌شده',
+        REJECTED: 'رد شده (زیان قطعی)',
+        REVERSED_FOUND: 'پیداشده و برگشت به انبار',
+    };
+
+    const DISC_STATUS_FA = {
+        PENDING_STABILIZATION: 'در حال تثبیت',
+        OPEN: 'مغایرت باز',
+        LOST_SUSPECTED: 'مشکوک به مفقودی',
+        MATCHED_RETURN: 'تطبیق با مرجوعی',
+        WRITTEN_OFF: 'زیان قطعی',
+        RESOLVED: 'بسته‌شده',
+    };
+
+    function renderClaimsDashboard(data) {
+        const cfgObj = data.config || {};
+        const s = data.summary || {};
+        const modeSel = document.getElementById('s4ReconcileMode');
+        const graceIn = document.getElementById('s4GraceHours');
+        if (modeSel && cfgObj.oms_fbs_reconcile_mode) modeSel.value = cfgObj.oms_fbs_reconcile_mode;
+        if (graceIn && cfgObj.fbs_claim_grace_hours) graceIn.value = cfgObj.fbs_claim_grace_hours;
+
+        // Hide/disable Day-1 Cutover if already completed
+        const cutoverCompletedAt = (cfgObj.oms_fbs_cutover_completed_at || '').trim();
+        const cutoverBtn = document.getElementById('s4BtnOpenCutover');
+        const cutoverBadge = document.getElementById('s4CutoverDoneBadge');
+        if (cutoverCompletedAt) {
+            cutoverBtn?.classList.add('d-none');
+            if (cutoverBadge) {
+                cutoverBadge.innerHTML = `<i class="bi bi-check-circle-fill"></i> نقطه شروع روز اول تثبیت شد (${esc(cutoverCompletedAt)})`;
+                cutoverBadge.classList.remove('d-none');
+            }
+        } else {
+            cutoverBtn?.classList.remove('d-none');
+            cutoverBadge?.classList.add('d-none');
+        }
+
+        document.getElementById('s4StatPending').textContent = s.pending_stabilization_count ?? 0;
+        document.getElementById('s4StatOpen').textContent = s.open_discrepancies_count ?? 0;
+        document.getElementById('s4StatReady').textContent = s.ready_for_claim_count ?? 0;
+        document.getElementById('s4StatReq').textContent = (s.claims_requested_count ?? 0) + (s.claims_approved_count ?? 0);
+        document.getElementById('s4StatPaid').textContent = `${Number(s.total_approved_amount ?? 0).toLocaleString()} / ${Number(s.total_paid_amount ?? 0).toLocaleString()}`;
+
+        const readyBody = document.getElementById('s4ReadyTableBody');
+        const readyItems = data.ready_for_claim || [];
+        readyBody.innerHTML = readyItems.length === 0
+            ? '<tr><td colspan="7" class="text-center text-muted py-4">مورد آماده ثبت خسارت وجود ندارد.</td></tr>'
+            : readyItems.map((r) => {
+                const defaultAmt = Math.round(Number(r.unit_cost || r.purchase_price || 0));
+                return `
+                    <tr>
+                        <td><span class="badge bg-dark">#${r.unit_id}</span> <span class="font-monospace small">${esc(r.order_number || '-')}</span></td>
+                        <td>${esc(r.vendor_label || r.vendor_code || r.vendor_id)}</td>
+                        <td><div class="fw-bold">${esc(r.product_name || r.ordered_sku)}</div><small class="font-monospace text-muted">${esc(r.ordered_sku)} (${esc(r.size || '-')})</small></td>
+                        <td><span class="badge bg-danger">${esc(stateLabelFa(r.state))}</span></td>
+                        <td class="small"><div>${esc(r.label_serial || '-')}</div><span class="text-muted">${esc(r.handed_over_at || r.updated_at || '-')}</span></td>
+                        <td class="fw-bold">${defaultAmt.toLocaleString()}</td>
+                        <td>
+                            <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="OpsHub.requestFbsClaim(${r.unit_id}, ${defaultAmt})" data-bs-toggle="tooltip" title="ثبت رسمی پرونده مطالبه خسارت با مستندات انبار و عکس/اسنپ‌شات">
+                                ثبت درخواست خسارت
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+        const claimsBody = document.getElementById('s4ClaimsTableBody');
+        const claims = data.claims || [];
+        claimsBody.innerHTML = claims.length === 0
+            ? '<tr><td colspan="8" class="text-center text-muted py-4">پرونده خسارتی ثبت نشده است.</td></tr>'
+            : claims.map((c) => {
+                const stBadge = c.status === 'PAID' ? 'bg-success' : c.status === 'APPROVED' ? 'bg-info text-dark' : c.status === 'REVERSED_FOUND' ? 'bg-dark' : c.status === 'REJECTED' ? 'bg-secondary' : 'bg-warning text-dark';
+                let actionsHtml = '';
+                if (c.status === 'REQUESTED') {
+                    const defApp = Math.round(Number(c.amount_claimed || 0));
+                    actionsHtml = `
+                        <div class="d-flex gap-1">
+                            <button type="button" class="btn btn-sm btn-success fw-bold" onclick="OpsHub.approveFbsClaim(${c.id}, ${defApp})" data-bs-toggle="tooltip" title="ثبت مبلغ تاییدشده توسط اسنپ و صف‌بندی سند حسابداری">تایید مبلغ</button>
+                            ${cfg.isManager ? `<button type="button" class="btn btn-sm btn-outline-danger" onclick="OpsHub.rejectFbsClaim(${c.id})" data-bs-toggle="tooltip" title="بستن پرونده به عنوان زیان قطعی (محدود به مدیر)">رد (زیان قطعی)</button>` : ''}
+                        </div>
+                    `;
+                } else if (c.status === 'APPROVED') {
+                    const defPaid = Math.round(Number(c.amount_approved || c.amount_claimed || 0));
+                    actionsHtml = `<button type="button" class="btn btn-sm btn-primary fw-bold" onclick="OpsHub.markFbsClaimPaid(${c.id}, ${defPaid})" data-bs-toggle="tooltip" title="ثبت واریز مبلغ خسارت و صدور سند تسویه">ثبت تسویه نهایی</button>`;
+                } else if (c.status === 'REVERSED_FOUND') {
+                    actionsHtml = '<span class="badge bg-dark">پیداشده و برگشت به انبار</span>';
+                } else {
+                    actionsHtml = `<span class="text-muted small">${esc(c.decision_note || '-')}</span>`;
+                }
+                return `
+                    <tr>
+                        <td><div class="fw-bold">#${c.id}</div><small class="text-muted">${esc(c.snapp_ticket_no || '-')}</small></td>
+                        <td>${esc(c.vendor_label || c.vendor_code || c.vendor_id)}</td>
+                        <td><div class="small fw-bold">${esc(c.product_name || c.ordered_sku || '-')}</div><small class="font-monospace text-muted">${esc(c.order_number || '-')}</small></td>
+                        <td><span class="badge bg-light text-dark border">${esc(CLAIM_REASON_FA[c.claim_reason] || c.claim_reason)}</span></td>
+                        <td><span class="badge ${stBadge}">${esc(CLAIM_STATUS_FA[c.status] || c.status)}</span></td>
+                        <td class="small">
+                            <div>مطالبه: <strong>${Number(c.amount_claimed || 0).toLocaleString()}</strong></div>
+                            ${c.amount_approved !== null ? `<div>تایید: <strong class="text-info">${Number(c.amount_approved).toLocaleString()}</strong></div>` : ''}
+                            ${c.amount_paid !== null ? `<div>پرداخت: <strong class="text-success">${Number(c.amount_paid).toLocaleString()}</strong></div>` : ''}
+                        </td>
+                        <td>
+                            <button type="button" class="btn btn-sm btn-outline-dark" onclick="OpsHub.openClaimEvidence(${c.id})">مشاهده اسناد</button>
+                        </td>
+                        <td>${actionsHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+
+        const discBody = document.getElementById('s4DiscTableBody');
+        const discs = data.discrepancies || [];
+        discBody.innerHTML = discs.length === 0
+            ? '<tr><td colspan="7" class="text-center text-muted py-4">مغایرتی در جدول گزارش وجود ندارد.</td></tr>'
+            : discs.map((d) => {
+                const wb = d.would_be_actions || {};
+                const wbSummary = wb.would_transition
+                    ? `در حالت عملیاتی: انتقال ${(wb.candidate_unit_ids || []).length} جفت به انتظار تایید خسارت`
+                    : (wb.tag ? `${wb.tag}` : (d.resolution_note || '-'));
+                const modeLabel = d.reconcile_mode === 'ACTIVE' ? 'عملیاتی فعال' : 'حالت گزارش';
+                const statusLabel = DISC_STATUS_FA[d.status] || d.status;
+                return `
+                    <tr>
+                        <td>${esc(d.vendor_label || d.vendor_code || d.vendor_id)}</td>
+                        <td><div class="font-monospace small fw-bold">${esc(d.vendor_product_info_id)}</div><small class="text-muted">${esc(d.local_sku)}</small></td>
+                        <td class="fw-bold ${d.delta < 0 ? 'text-danger' : (d.delta > 0 ? 'text-primary' : 'text-success')}">${d.delta}</td>
+                        <td class="text-center">${d.consecutive_hits}</td>
+                        <td><span class="badge bg-secondary">${esc(modeLabel)}</span> <span class="badge bg-warning text-dark">${esc(statusLabel)}</span></td>
+                        <td class="small">${esc(wbSummary)}</td>
+                        <td class="small text-muted">${esc(d.updated_at || d.opened_at)}</td>
+                    </tr>
+                `;
+            }).join('');
+        initTooltips(document.getElementById('stationClaims'));
+    }
+
+    async function saveFbsConfig() {
+        const mode = document.getElementById('s4ReconcileMode').value;
+        const graceHours = parseInt(document.getElementById('s4GraceHours').value, 10) || 72;
+        try {
+            await apiCall('fbs_ops.php?action=config', 'POST', {
+                oms_fbs_reconcile_mode: mode,
+                fbs_claim_grace_hours: graceHours,
+                is_manager: Boolean(cfg.isManager),
+                actor_id: currentUserId,
+            });
+            playDing();
+            const modeFa = mode === 'ACTIVE' ? 'حالت عملیاتی فعال' : 'حالت گزارش';
+            showToast(`تنظیمات تطبیق انبار اسنپ ذخیره شد (${modeFa} / مهلت ${graceHours} ساعت).`);
+            await refreshHubSummary();
+            await loadClaimsDashboard();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function promoteGraceExpired() {
+        const vendorId = document.getElementById('s4VendorSelect')?.value || '';
+        try {
+            const res = await apiCall('fbs_ops.php?action=promote_grace', 'POST', {
+                vendor_id: vendorId ? parseInt(vendorId, 10) : null,
+            });
+            playDing();
+            showToast(`${res.promoted_count || 0} مورد منقضی‌شده به صف آماده ثبت خسارت منتقل شد.`, 'info');
+            await refreshHubSummary();
+            await loadClaimsDashboard();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function requestFbsClaim(unitId, defaultAmt) {
+        const dlg = await openActionModal({
+            title: 'ثبت درخواست خسارت به اسنپ‌شاپ',
+            message: `ثبت پرونده خسارت برای واحد #${unitId} همراه با ضمیمه مستندات انبار و اسنپ‌شات‌ها:`,
+            headerClass: 'bg-danger text-white',
+            submitLabel: 'ثبت درخواست خسارت',
+            submitClass: 'btn-danger',
+            fields: [
+                { name: 'amount_claimed', label: 'مبلغ مطالبه خسارت (تومان/ریال)', type: 'number', min: 1, dir: 'ltr', defaultValue: String(defaultAmt || 0), required: true },
+                { name: 'snapp_ticket_no', label: 'شماره تیکت ثبت‌شده در پنل اسنپ (اختیاری)', type: 'text', dir: 'ltr', placeholder: 'مثلاً 104523' },
+            ],
+        });
+        if (!dlg.confirmed) return;
+        try {
+            await apiCall('fbs_ops.php?action=claim_request', 'POST', {
+                unit_id: unitId,
+                amount_claimed: Number(dlg.values.amount_claimed) || 0,
+                snapp_ticket_no: (dlg.values.snapp_ticket_no || '').trim(),
+                actor_id: currentUserId,
+            });
+            playDing();
+            showToast('درخواست خسارت همراه با بسته مستندات ثبت شد.');
+            await refreshHubSummary();
+            await loadClaimsDashboard();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function approveFbsClaim(claimId, defaultAmt) {
+        const dlg = await openActionModal({
+            title: 'تایید مبلغ خسارت توسط اسنپ‌شاپ',
+            message: `مبلغ نهایی تاییدشده برای پرونده #${claimId} را وارد کنید:`,
+            headerClass: 'bg-success text-white',
+            submitLabel: 'ثبت تایید خسارت',
+            submitClass: 'btn-success',
+            fields: [
+                { name: 'amount_approved', label: 'مبلغ تاییدشده', type: 'number', min: 1, dir: 'ltr', defaultValue: String(defaultAmt || 0), required: true },
+            ],
+        });
+        if (!dlg.confirmed) return;
+        const amt = Number(dlg.values.amount_approved);
+        if (!amt || amt <= 0) {
+            showToast('مبلغ تاییدشده باید بزرگتر از صفر باشد.', 'warning');
+            return;
+        }
+        try {
+            await apiCall('fbs_ops.php?action=claim_approve', 'POST', {
+                claim_id: claimId,
+                amount_approved: amt,
+                actor_id: currentUserId,
+            });
+            playDing();
+            showToast('خسارت تایید و سند حسابداری برلیان صف‌بندی شد.');
+            await loadClaimsDashboard();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function rejectFbsClaim(claimId) {
+        const dlg = await openActionModal({
+            title: 'رد پرونده و ثبت زیان قطعی (محدود به مدیر)',
+            message: `آیا به‌عنوان مدیر مطمئن هستید که پرونده #${claimId} رد و به عنوان زیان قطعی بسته شود؟`,
+            headerClass: 'bg-danger text-white',
+            submitLabel: 'تایید مدیر و بستن پرونده',
+            submitClass: 'btn-danger',
+            fields: [
+                { name: 'note', label: 'علت رد / ثبت زیان قطعی', type: 'text', defaultValue: 'رد شده توسط اسنپ‌شاپ', required: true },
+            ],
+        });
+        if (!dlg.confirmed) return;
+        try {
+            await apiCall('fbs_ops.php?action=claim_reject', 'POST', {
+                claim_id: claimId,
+                is_manager: Boolean(cfg.isManager),
+                confirm_write_off: true,
+                note: dlg.values.note || 'رد شده توسط مدیر',
+                actor_id: currentUserId,
+            });
+            playDing();
+            showToast('پرونده خسارت با تایید مدیر رد و بسته شد.', 'warning');
+            await loadClaimsDashboard();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function markFbsClaimPaid(claimId, defaultAmt) {
+        const dlg = await openActionModal({
+            title: 'ثبت واریز و تسویه نهایی خسارت',
+            message: `مبلغ واریزشده به حساب برای پرونده #${claimId} را وارد کنید:`,
+            headerClass: 'bg-primary text-white',
+            submitLabel: 'ثبت تسویه نهایی',
+            submitClass: 'btn-primary',
+            fields: [
+                { name: 'amount_paid', label: 'مبلغ تسویه‌شده', type: 'number', min: 1, dir: 'ltr', defaultValue: String(defaultAmt || 0), required: true },
+            ],
+        });
+        if (!dlg.confirmed) return;
+        const amt = Number(dlg.values.amount_paid);
+        if (!amt || amt <= 0) {
+            showToast('مبلغ تسویه‌شده باید بزرگتر از صفر باشد.', 'warning');
+            return;
+        }
+        try {
+            await apiCall('fbs_ops.php?action=claim_paid', 'POST', {
+                claim_id: claimId,
+                amount_paid: amt,
+                actor_id: currentUserId,
+            });
+            playDing();
+            showToast('پرداخت خسارت ثبت و سند تسویه برلیان ایجاد شد.');
+            await loadClaimsDashboard();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    function openClaimEvidence(claimId) {
+        const claim = (state.claimsData?.claims || []).find((c) => c.id === claimId);
+        if (!claim) return;
+        const ev = claim.evidence || {};
+        const snaps = ev.snapshots_before_after || [];
+        const body = document.getElementById('fbsEvidenceModalBody');
+        body.innerHTML = `
+            <div class="mb-3">
+                <div><strong>سریال لیبل:</strong> <span class="font-monospace">${esc(ev.label_serial || claim.label_serial || '-')}</span></div>
+                <div><strong>زمان تحویل:</strong> ${esc(ev.handover_timestamp || '-')}</div>
+                <div><strong>SKU / VPI:</strong> <span class="font-monospace">${esc(ev.ordered_sku || claim.ordered_sku || '-')} / ${esc(ev.vendor_product_info_id || '-')}</span></div>
+                ${ev.note ? `<div><strong>توضیح:</strong> ${esc(ev.note)}</div>` : ''}
+            </div>
+            ${ev.photo_data ? `<div class="mb-3"><img src="${esc(ev.photo_data)}" class="img-fluid rounded border" style="max-height:240px;"></div>` : ''}
+            <h6 class="fw-bold">تایم‌لاین اسنپ‌شات‌های موجودی انبار اسنپ (قبل/بعد)</h6>
+            <table class="table table-sm table-bordered">
+                <thead class="table-light"><tr><th>شناسه</th><th>زمان</th><th>warehouse_stock</th><th>remote_stock</th></tr></thead>
+                <tbody>
+                    ${snaps.length === 0 ? '<tr><td colspan="4" class="text-center text-muted">اسنپ‌شاتی ثبت نشده است.</td></tr>' : snaps.map((s) => `
+                        <tr><td>#${s.id}</td><td>${esc(s.fetched_at)}</td><td class="fw-bold">${s.warehouse_stock}</td><td>${s.remote_stock}</td></tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('fbsEvidenceModal')).show();
+    }
+
+    async function runFbsCutover(dryRun) {
+        if (!dryRun) {
+            const c1 = document.getElementById('s4CutoverStep1Check')?.checked;
+            const c2 = (document.getElementById('s4CutoverStep2Input')?.value || '').trim() === 'تثبیت';
+            if (!c1 || !c2) {
+                showToast('لطفاً تایید دو مرحله‌ای مدیر را تکمیل کنید.', 'warning');
+                return;
+            }
+        }
+        const allowCached = document.getElementById('s4CutoverAllowCached')?.checked ?? true;
+        const vendorId = document.getElementById('s4VendorSelect')?.value || '';
+        const box = document.getElementById('fbsCutoverReportBody');
+        box.innerHTML = '<div class="text-center py-3">در حال محاسبه و ارتباط با اسنپ‌شاپ...</div>';
+        try {
+            const res = await apiCall('fbs_ops.php?action=cutover', 'POST', {
+                dry_run: Boolean(dryRun),
+                vendor_id: vendorId ? parseInt(vendorId, 10) : null,
+                allow_cached_fallback: allowCached,
+                actor_id: currentUserId,
+            });
+            const warns = (res.warnings || []).map((w) => `<div class="alert alert-${w.severity === 'WARNING' ? 'warning' : 'info'} py-2 mb-2">${esc(w.message)}</div>`).join('');
+            const rows = (res.vendors || []).map((v) => `
+                <tr>
+                    <td class="fw-bold">${esc(v.vendor_label)} (${esc(v.vendor_code)})</td>
+                    <td class="text-success fw-bold">${v.opening_live_fbs_count}</td>
+                    <td>${Number(v.opening_live_fbs_value || 0).toLocaleString()}</td>
+                    <td>${v.legacy_guessed_total}</td>
+                    <td class="text-warning fw-bold">${v.quarantined_legacy_count}</td>
+                    <td>${Number(v.quarantined_legacy_value || 0).toLocaleString()}</td>
+                </tr>
+            `).join('');
+            box.innerHTML = `
+                <div class="badge bg-${res.dry_run ? 'info text-dark' : 'success'} mb-2 fs-6">${res.dry_run ? 'پیش‌نمایش آزمایشی (بدون تغییر در دیتابیس)' : 'تثبیت و اجرا شده در دیتابیس'}</div>
+                ${warns}
+                <table class="table table-sm table-bordered mt-2">
+                    <thead class="table-light">
+                        <tr><th>پنل</th><th>موجودی زنده افتتاحیه در اسنپ</th><th>ارزش افتتاحیه</th><th>تخمین افزونه قدیم</th><th>موارد نیازمند بررسی قرنطینه</th><th>ارزش قرنطینه</th></tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            `;
+            const applyBtn = document.getElementById('s4BtnCutoverApply');
+            const alreadyDone = Boolean(state.claimsData?.config?.oms_fbs_cutover_completed_at);
+            if (applyBtn) {
+                applyBtn.classList.toggle('d-none', !res.dry_run || alreadyDone);
+            }
+            if (!res.dry_run) {
+                playDing();
+                showToast('تثبیت نقطه شروع روز اول با موفقیت انجام شد!');
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('s4CutoverConfirmModal')).hide();
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('fbsCutoverModal')).hide();
+                await refreshHubSummary();
+                await loadClaimsDashboard();
+            }
+        } catch (err) {
+            playBuzzer();
+            box.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
         }
     }
 
@@ -1125,26 +2963,290 @@
     document.addEventListener('DOMContentLoaded', () => {
         refreshHubSummary().then(() => loadNormalQueue());
         setInterval(refreshHubSummary, 15000);
+        initTooltips(document);
+
+        // Mobile input real-time ^09\d{9}$ validation bindings
+        bindMobileInputValidation('mcCustomerMobile', 'mcCustomerMobileErr', true);
+        bindMobileInputValidation('s2CrmPhone', 's2CrmPhoneErr', true);
+        bindMobileInputValidation('s2EditCrmPhone', 's2EditCrmPhoneErr', false);
+
+        // Unified Pachin Fast Search across ALL 5 required places (+ exchange picker)
+        attachPachinFastSearch({
+            input: 's1BarcodeInput',
+            dropdown: 's1FastSearchResults',
+            actionLabel: 'انتخاب و اسکن',
+            onSelect: (it) => {
+                document.getElementById('s1BarcodeInput').value = '';
+                handleNormalScan(it.sku);
+            },
+        });
+        attachPachinFastSearch({
+            input: 's2FreeSubSearchInput',
+            dropdown: 's2FreeSubResults',
+            dropdownMode: 'inline',
+            clearOnEmpty: true,
+            renderActions: (it, slot) => {
+                slot.innerHTML = `
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-success">توافقی</button>
+                        <button type="button" class="btn btn-outline-warning text-dark">کسری</button>
+                    </div>
+                `;
+                slot.querySelector('.btn-outline-success')?.addEventListener('click', () => applyFreeSubstitution(it.sku, 'AGREED'));
+                slot.querySelector('.btn-outline-warning')?.addEventListener('click', () => applyFreeSubstitution(it.sku, 'STOCKOUT'));
+            },
+        });
+        attachPachinFastSearch({
+            input: 'mcSkuSearchInput',
+            dropdown: 'mcSkuSearchResults',
+            dropdownMode: 'inline',
+            clearOnEmpty: true,
+            actionLabel: 'افزودن به سفارش',
+            onSelect: (it) => {
+                addMcCartItem({ sku: it.sku, name: it.full_name || it.sku, price: it.base_selling_price || it.purchase_price || 0 });
+                document.getElementById('mcSkuSearchInput').value = '';
+                document.getElementById('mcSkuSearchResults').innerHTML = '';
+            },
+        });
+        attachPachinFastSearch({
+            input: 'mistakeActualBarcode',
+            dropdown: 'mistakeSkuSearchResults',
+            actionLabel: 'انتخاب کالا',
+            onSelect: (it) => {
+                document.getElementById('mistakeActualBarcode').value = it.sku;
+            },
+        });
+        attachPachinFastSearch({
+            input: 's3BoxBarcodeInput',
+            dropdown: 's3FastSearchResults',
+            actionLabel: 'انتخاب کالا',
+            onSelect: (it) => {
+                document.getElementById('s3BoxBarcodeInput').value = it.sku;
+                handleReturnBoxScan(it.sku);
+            },
+        });
+        attachPachinFastSearch({
+            input: 'exchSearchInput',
+            dropdown: 'exchSearchResults',
+            dropdownMode: 'inline',
+            clearOnEmpty: true,
+            actionLabel: 'تعویض به این کالا',
+            onSelect: (it) => submitExchange(it.sku),
+        });
 
         document.getElementById('btnOpenDlqModal')?.addEventListener('click', openDlqModal);
         document.getElementById('s1VendorSelect')?.addEventListener('change', loadNormalQueue);
-        document.getElementById('s1BtnBatchHandover')?.addEventListener('click', executeNormalBatchHandover);
+        document.getElementById('s1BtnOpenRtsCreate')?.addEventListener('click', openRtsCreateModal);
+        document.getElementById('s1RtsDateToday')?.addEventListener('change', renderRtsDatePreview);
+        document.getElementById('s1RtsDateTomorrow')?.addEventListener('change', renderRtsDatePreview);
+        document.getElementById('s1BtnConfirmRtsCreate')?.addEventListener('click', confirmRtsCreate);
+        document.getElementById('s1BtnOpenGateScan')?.addEventListener('click', () => openGateScanModal(null));
+        document.getElementById('s1GateShipmentSelect')?.addEventListener('change', renderGateShipmentDetails);
+        document.getElementById('s1GateManualConfirmBtn')?.addEventListener('click', confirmGateScanManual);
+        document.getElementById('s1GateScanInput')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const val = normalizeDigits(e.target.value).trim();
+                if (!val) return;
+                e.target.value = '';
+                handleGateScanInput(val);
+            }
+        });
 
         document.getElementById('s1BarcodeInput')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const val = e.target.value.trim();
+                const val = normalizeDigits(e.target.value).trim();
                 if (!val) return;
                 e.target.value = '';
                 handleNormalScan(val);
             }
         });
+        document.getElementById('s1BtnNoBarcodeStage')?.addEventListener('click', () => {
+            if (!state.selectedExpectedUnitId) {
+                showToast('ابتدا یک ردیف از لیست انتظار انتخاب (هدف‌گذاری) کنید یا روی دکمه «کنار گذاشته شد» همان ردیف بزنید.', 'warning');
+                return;
+            }
+            stageNormalUnit(state.selectedExpectedUnitId);
+        });
+        document.getElementById('s1BtnNoBarcodePrint')?.addEventListener('click', () => {
+            if (!state.selectedExpectedUnitId) {
+                showToast('ابتدا یک ردیف را از لیست انتظار هدف‌گذاری کنید.', 'warning');
+                return;
+            }
+            handleNormalScan('', true);
+        });
 
         document.getElementById('s2VendorFilter')?.addEventListener('change', loadExpressQueue);
+        document.getElementById('s2QueueSearchInput')?.addEventListener('input', (e) => {
+            state.expressQueueFilter = e.target.value || '';
+            renderExpressQueue();
+        });
+        document.getElementById('s2SourceWarehouseSelect')?.addEventListener('change', renderActiveExpressOrder);
+        document.getElementById('s1SourceWarehouseSelect')?.addEventListener('change', () => {
+            if (state.selectedExpectedUnitId) selectNormalUnit(state.selectedExpectedUnitId);
+        });
+        document.getElementById('s3ReturnDestWarehouseSelect')?.addEventListener('change', syncReturnDestButtonLabel);
+
+        document.getElementById('btnOpenHubSettingsModal')?.addEventListener('click', () => {
+            const s = state.hubSettings || {};
+            document.getElementById('hubSetReqMobManual').checked = Boolean(s.require_mobile_manual_order);
+            document.getElementById('hubSetReqNbManual').checked = Boolean(s.require_neighborhood_manual_order);
+            document.getElementById('hubSetReqMobPop').checked = Boolean(s.require_mobile_express_pop);
+            document.getElementById('hubSetReqNbPop').checked = Boolean(s.require_neighborhood_express_pop);
+            document.getElementById('hubSetUnitPrintMode').value = s.unit_barcode_print_mode || 'BIXOLON';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('hubSettingsModal')).show();
+        });
+
+        document.getElementById('hubSettingsModalForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                const res = await apiCall('hub_summary.php?action=save_settings', 'POST', {
+                    action: 'save_settings',
+                    require_mobile_manual_order: document.getElementById('hubSetReqMobManual').checked,
+                    require_neighborhood_manual_order: document.getElementById('hubSetReqNbManual').checked,
+                    require_mobile_express_pop: document.getElementById('hubSetReqMobPop').checked,
+                    require_neighborhood_express_pop: document.getElementById('hubSetReqNbPop').checked,
+                    unit_barcode_print_mode: document.getElementById('hubSetUnitPrintMode').value,
+                });
+                state.hubSettings = res.settings || state.hubSettings;
+                applyHubSettingsToForms();
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('hubSettingsModal')).hide();
+                showToast('تنظیمات با موفقیت ذخیره شد.');
+            } catch (err) {
+                playBuzzer();
+                showToast(err.message, 'danger');
+            }
+        });
+
+        document.getElementById('s2BtnNoBarcodePack')?.addEventListener('click', () => {
+            if (!state.selectedExpressOrder) return;
+            handleExpressScan('', 'NONE', false, '', { allow_no_barcode: true });
+        });
+        document.getElementById('s2BasketScanInput')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const val = normalizeDigits(e.target.value).trim();
+                if (!val) return;
+                e.target.value = '';
+                handleBasketExitCheck(val, false);
+            }
+        });
+        document.getElementById('s2BtnBasketManualFallback')?.addEventListener('click', () => {
+            handleBasketExitCheck('', true);
+        });
+        document.getElementById('s2BtnOpenManualOrderModal')?.addEventListener('click', openManualChannelOrderModal);
+        document.getElementById('s2BtnOpenUnitHistory')?.addEventListener('click', () => {
+            const actU = getOrderActionUnit(state.selectedExpressOrder);
+            if (actU) openUnitHistoryModal(actU.unit_id || actU.id);
+        });
+        document.getElementById('s2BtnEditCrm')?.addEventListener('click', openEditCrmModal);
+        document.getElementById('s2BtnPrintReceipt57')?.addEventListener('click', () => {
+            if (!state.selectedExpressOrder) return;
+            printStation2InitialOrderBundle(state.selectedExpressOrder);
+        });
+        document.getElementById('sbBtnPrintLabelsOnly')?.addEventListener('click', () => {
+            printLabelsOnlyIsolated();
+        });
+        document.getElementById('s2EditCrmForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const mobCheck = validateIranianMobile(document.getElementById('s2EditCrmPhone').value, false);
+            if (!mobCheck.valid) {
+                playBuzzer();
+                document.getElementById('s2EditCrmPhone')._validateMobile?.();
+                document.getElementById('s2EditCrmPhone').focus();
+                showToast(mobCheck.message, 'danger');
+                return;
+            }
+            try {
+                await apiCall('express_ops.php?action=update_crm', 'POST', {
+                    unit_id: parseInt(document.getElementById('s2EditCrmUnitId').value, 10),
+                    customer_name: document.getElementById('s2EditCrmName').value.trim(),
+                    customer_mobile: mobCheck.normalized,
+                    customer_neighborhood: document.getElementById('s2EditCrmNeighborhood').value.trim(),
+                });
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('s2EditCrmModal')).hide();
+                flashGreenSuccess();
+                showToast('اطلاعات موبایل و محله مشتری در باشگاه مشتریان ذخیره شد.');
+                await loadExpressQueue();
+            } catch (err) {
+                playBuzzer();
+                showToast(err.message, 'danger');
+            }
+        });
+
+        document.getElementById('manualChannelOrderForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (state.mcCart.length === 0) {
+                showToast('حداقل یک کالا به سفارش اضافه کنید.', 'warning');
+                return;
+            }
+            const reqMob = Boolean(state.hubSettings?.require_mobile_manual_order);
+            const reqNb = Boolean(state.hubSettings?.require_neighborhood_manual_order);
+            const mobCheck = validateIranianMobile(document.getElementById('mcCustomerMobile').value, !reqMob);
+            if (!mobCheck.valid) {
+                playBuzzer();
+                document.getElementById('mcCustomerMobile')._validateMobile?.();
+                document.getElementById('mcCustomerMobile').focus();
+                showToast(mobCheck.message, 'danger');
+                return;
+            }
+            const neighborhood = (document.getElementById('mcCustomerNeighborhood')?.value || '').trim();
+            if (reqNb && neighborhood === '') {
+                playBuzzer();
+                document.getElementById('mcCustomerNeighborhood')?.focus();
+                showToast('ثبت منطقه / محله طبق تنظیمات سیستم الزامی است.', 'danger');
+                return;
+            }
+            const wantPrint = document.getElementById('mcPrintReceipt').checked;
+            const srcWh = document.getElementById('mcSourceWarehouseSelect')?.value || '';
+            try {
+                const res = await apiCall('channels_ops.php?action=create_order', 'POST', {
+                    channel_code: document.getElementById('mcChannelCode').value,
+                    external_order_number: normalizeDigits(document.getElementById('mcOrderNum').value).trim(),
+                    customer_name: document.getElementById('mcCustomerName').value.trim(),
+                    customer_mobile: mobCheck.normalized,
+                    customer_neighborhood: neighborhood,
+                    purchase_method: document.getElementById('mcPurchaseMethod').value,
+                    source_location_id: srcWh ? parseInt(srcWh, 10) : null,
+                    print_receipt: wantPrint,
+                    skip_print_queue: isSandboxMode,
+                    items: state.mcCart.map((it) => ({ sku: it.sku, qty: it.qty, unit_price: it.unit_price })),
+                    actor_id: currentUserId,
+                    actor_username: currentUsername,
+                });
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('manualChannelOrderModal')).hide();
+                flashGreenSuccess();
+                showToast(`سفارش #${res.manual_order?.order_number} ثبت و موجودی کسر شد.`);
+                if (wantPrint && res.receipt_payload) {
+                    showStation2ReceiptAndLabelsPreview(res.receipt_payload, res.unit_labels || [], res.print_mode || 'BIXOLON');
+                }
+                await refreshHubSummary();
+                await loadExpressQueue();
+            } catch (err) {
+                playBuzzer();
+                showToast(err.message, 'danger');
+            }
+        });
+        document.getElementById('s3BtnNoBarcodeReturn')?.addEventListener('click', () => submitReturnDisposition('SALABLE', false, true));
+        document.getElementById('s3McSearchInput')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                loadMultiChannelOrders();
+            }
+        });
+        document.getElementById('s3McChannelFilter')?.addEventListener('change', loadMultiChannelOrders);
+
+        if (isSandboxMode) {
+            document.getElementById('sbBtnInitReset')?.addEventListener('click', sandboxInitOrReset);
+            document.getElementById('sbBtnSeedScenarios')?.addEventListener('click', sandboxSeedScenarios);
+            document.getElementById('sbBtnSpawnOrder')?.addEventListener('click', () => sandboxSpawnOrder('express'));
+            document.getElementById('sbBtnUnlock24h')?.addEventListener('click', sandboxUnlock24h);
+        }
         document.getElementById('s2BarcodeInput')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const val = e.target.value.trim();
+                const val = normalizeDigits(e.target.value).trim();
                 if (!val) return;
                 e.target.value = '';
                 handleExpressScan(val);
@@ -1171,7 +3273,7 @@
             try {
                 await apiCall('express_ops.php?action=correct_mistake', 'POST', {
                     unit_id: parseInt(document.getElementById('mistakeUnitId').value, 10),
-                    actual_shipped_barcode: document.getElementById('mistakeActualBarcode').value.trim(),
+                    actual_shipped_barcode: normalizeDigits(document.getElementById('mistakeActualBarcode').value).trim(),
                     note: document.getElementById('mistakeNote').value.trim(),
                     actor_id: currentUserId,
                 });
@@ -1181,7 +3283,7 @@
                 await loadExpressQueue();
             } catch (err) {
                 playBuzzer();
-                alert(err.message);
+                showToast(err.message, 'danger');
             }
         });
 
@@ -1189,14 +3291,14 @@
         document.getElementById('s3LookupInput')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const val = e.target.value.trim();
+                const val = normalizeDigits(e.target.value).trim();
                 if (val) handleReturnLookup(val);
             }
         });
         document.getElementById('s3BoxBarcodeInput')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const val = e.target.value.trim();
+                const val = normalizeDigits(e.target.value).trim();
                 if (val && state.scannedReturnBoxBarcode !== val) {
                     handleReturnBoxScan(val);
                 } else if (state.selectedReturnUnit) {
@@ -1208,14 +3310,104 @@
         document.getElementById('s3BtnDamaged')?.addEventListener('click', () => submitReturnDisposition('DAMAGED', false));
         document.getElementById('s3BtnQuarantine')?.addEventListener('click', () => submitReturnDisposition('QUARANTINE', true));
         document.getElementById('s3BtnCloseBatchLost')?.addEventListener('click', closeReturnBatchLost);
+        document.getElementById('s3BtnConfirmCloseBatch')?.addEventListener('click', confirmCloseReturnBatchLost);
 
         document.getElementById('s3AgreedPezhvakReturn')?.addEventListener('change', (e) => {
             const feeCb = document.getElementById('s3RefundPezhvakFee');
+            document.getElementById('s3PezhvakGuardNote')?.classList.add('d-none');
             if (feeCb) {
                 feeCb.disabled = !e.target.checked;
                 if (!e.target.checked) feeCb.checked = false;
             }
         });
+
+        document.getElementById('s3DeclareReturnForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                await apiCall('returns_ops.php?action=declare_in_transit', 'POST', {
+                    unit_id: parseInt(document.getElementById('s3DeclUnitId').value, 10),
+                    return_shipping_method: document.getElementById('s3DeclMethod').value,
+                    return_tracking_code: normalizeDigits(document.getElementById('s3DeclTracking').value).trim(),
+                    note: document.getElementById('s3DeclNote').value.trim(),
+                    actor_id: currentUserId,
+                    actor_username: currentUsername,
+                });
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('s3DeclareReturnModal')).hide();
+                flashGreenSuccess();
+                showToast('سفارش در وضعیت «در مسیر برگشت» ثبت و به صف انتظار مرجوعی اضافه شد (بدون تغییر موجودی).');
+                await refreshHubSummary();
+                await loadReturnsQueue();
+                await loadMultiChannelOrders();
+            } catch (err) {
+                playBuzzer();
+                showToast(err.message, 'danger');
+            }
+        });
+
+        document.getElementById('s3EditInTransitForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                await apiCall('returns_ops.php?action=update_in_transit', 'POST', {
+                    unit_id: parseInt(document.getElementById('s3EditItUnitId').value, 10),
+                    return_shipping_method: document.getElementById('s3EditItMethod').value,
+                    return_tracking_code: normalizeDigits(document.getElementById('s3EditItTracking').value).trim(),
+                    note: document.getElementById('s3EditItNote').value.trim(),
+                    actor_id: currentUserId,
+                    actor_username: currentUsername,
+                });
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('s3EditInTransitModal')).hide();
+                flashGreenSuccess();
+                showToast('کد رهگیری و یادداشت مرجوعی بروزرسانی شد.');
+                await loadReturnsQueue();
+            } catch (err) {
+                playBuzzer();
+                showToast(err.message, 'danger');
+            }
+        });
+
+        document.getElementById('s3CancelReturnForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                await apiCall('returns_ops.php?action=cancel_in_transit', 'POST', {
+                    unit_id: parseInt(document.getElementById('s3CancelItUnitId').value, 10),
+                    reason: document.getElementById('s3CancelItReason').value.trim(),
+                    actor_id: currentUserId,
+                    actor_username: currentUsername,
+                });
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('s3CancelReturnModal')).hide();
+                flashGreenSuccess();
+                showToast('انصراف از مرجوعی ثبت و سفارش به وضعیت قبلی بازگردانده شد (بدون تغییر موجودی).');
+                await refreshHubSummary();
+                await loadReturnsQueue();
+                await loadMultiChannelOrders();
+            } catch (err) {
+                playBuzzer();
+                showToast(err.message, 'danger');
+            }
+        });
+
+        document.getElementById('s4VendorSelect')?.addEventListener('change', loadClaimsDashboard);
+        document.getElementById('s4BtnSaveConfig')?.addEventListener('click', saveFbsConfig);
+        document.getElementById('s4BtnPromoteGrace')?.addEventListener('click', promoteGraceExpired);
+        document.getElementById('s4BtnOpenCutover')?.addEventListener('click', () => {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('fbsCutoverModal')).show();
+        });
+        document.getElementById('s4BtnCutoverDryRun')?.addEventListener('click', () => runFbsCutover(true));
+        document.getElementById('s4BtnCutoverApply')?.addEventListener('click', () => {
+            document.getElementById('s4CutoverStep1Check').checked = false;
+            document.getElementById('s4CutoverStep2Input').value = '';
+            document.getElementById('s4BtnCutoverFinalExecute').disabled = true;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('s4CutoverConfirmModal')).show();
+        });
+        const updateCutoverConfirmGate = () => {
+            const c1 = document.getElementById('s4CutoverStep1Check')?.checked;
+            const c2 = (document.getElementById('s4CutoverStep2Input')?.value || '').trim() === 'تثبیت';
+            const btn = document.getElementById('s4BtnCutoverFinalExecute');
+            if (btn) btn.disabled = !(c1 && c2);
+        };
+        document.getElementById('s4CutoverStep1Check')?.addEventListener('change', updateCutoverConfirmGate);
+        document.getElementById('s4CutoverStep2Input')?.addEventListener('input', updateCutoverConfirmGate);
+        document.getElementById('s4BtnCutoverFinalExecute')?.addEventListener('click', () => runFbsCutover(false));
 
         // Global F1-F4 & ESC keyboard-wedge shortcuts
         document.addEventListener('keydown', (e) => {
@@ -1240,7 +3432,417 @@
         });
     });
 
+    // =========================================================================
+    // PHASE 6 HELPERS: FREE SUBSTITUTION, MULTI-CHANNEL ORDERS, HISTORY, RETURNS
+    // =========================================================================
+
+    async function applyFreeSubstitution(sku, substitutionType) {
+        await handleExpressScan(sku, substitutionType, false, '', { free_substitution: true });
+        const inp = document.getElementById('s2FreeSubSearchInput');
+        if (inp) inp.value = '';
+        const resBox = document.getElementById('s2FreeSubResults');
+        if (resBox) resBox.innerHTML = '';
+    }
+
+    function openManualChannelOrderModal() {
+        state.mcCart = [];
+        document.getElementById('mcOrderNum').value = '';
+        document.getElementById('mcCustomerName').value = '';
+        const mobEl = document.getElementById('mcCustomerMobile');
+        mobEl.value = '';
+        mobEl.classList.remove('is-invalid', 'is-valid');
+        document.getElementById('mcCustomerMobileErr')?.classList.add('d-none');
+        const nbEl = document.getElementById('mcCustomerNeighborhood');
+        if (nbEl) nbEl.value = '';
+        document.getElementById('mcSkuSearchInput').value = '';
+        document.getElementById('mcSkuSearchResults').innerHTML = '';
+        renderMcCart();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('manualChannelOrderModal')).show();
+    }
+
+    function addMcCartItem(item) {
+        const existing = state.mcCart.find((x) => x.sku === item.sku);
+        if (existing) {
+            existing.qty += 1;
+        } else {
+            state.mcCart.push({ sku: item.sku, name: item.name, qty: 1, unit_price: Number(item.price || 0) });
+        }
+        renderMcCart();
+    }
+
+    function removeMcCartItem(idx) {
+        state.mcCart.splice(idx, 1);
+        renderMcCart();
+    }
+
+    function renderMcCart() {
+        const tbody = document.getElementById('mcSelectedItemsBody');
+        if (!tbody) return;
+        tbody.innerHTML = state.mcCart.length === 0
+            ? '<tr><td colspan="5" class="text-center text-muted small py-2">کالایی انتخاب نشده است.</td></tr>'
+            : state.mcCart.map((it, idx) => `
+                <tr>
+                    <td class="font-monospace small">${esc(it.sku)}</td>
+                    <td class="small">${esc(it.name)}</td>
+                    <td><input type="number" min="1" class="form-control form-control-sm" style="width:65px" value="${it.qty}" onchange="OpsHub.updateMcQty(${idx}, this.value)"></td>
+                    <td><input type="number" min="0" class="form-control form-control-sm" style="width:100px" value="${it.unit_price}" onchange="OpsHub.updateMcPrice(${idx}, this.value)"></td>
+                    <td><button type="button" class="btn btn-xs btn-outline-danger" onclick="OpsHub.removeMcCartItem(${idx})">حذف</button></td>
+                </tr>
+            `).join('');
+    }
+    function updateMcQty(idx, val) { if (state.mcCart[idx]) state.mcCart[idx].qty = Math.max(1, parseInt(val, 10) || 1); }
+    function updateMcPrice(idx, val) { if (state.mcCart[idx]) state.mcCart[idx].unit_price = Math.max(0, Number(val) || 0); }
+
+    async function openUnitHistoryModal(unitId) {
+        const modalEl = document.getElementById('unitHistoryModal');
+        const bodyEl = document.getElementById('unitHistoryModalBody');
+        bodyEl.innerHTML = 'در حال بارگذاری تاریخچه...';
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        try {
+            const res = await apiCall(`express_ops.php?action=unit_history&unit_id=${encodeURIComponent(unitId)}`);
+            const logs = res.history || [];
+            bodyEl.innerHTML = logs.length === 0
+                ? '<div class="text-muted">لاگی یافت نشد.</div>'
+                : `<table class="table table-sm table-striped">
+                    <thead><tr><th>زمان</th><th>کاربر</th><th>تغییر وضعیت</th><th>منبع</th><th>توضیح</th></tr></thead>
+                    <tbody>
+                        ${logs.map((l) => `
+                            <tr>
+                                <td class="small" dir="ltr">${esc(fmtShamsiDateTime(l.created_at))}</td>
+                                <td><span class="badge bg-dark">${esc(l.actor_username || 'system')}</span>${l.external_actor_code ? ` <small>(برلیان:${esc(l.external_actor_code)})</small>` : ''}</td>
+                                <td class="small">${esc(l.from_state || '-')} ← <strong>${esc(l.to_state)}</strong></td>
+                                <td class="small">${esc(l.trigger_source)}</td>
+                                <td class="small">${esc(l.note || '')}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>`;
+        } catch (err) {
+            bodyEl.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+        }
+    }
+
+    async function loadMultiChannelOrders() {
+        const q = document.getElementById('s3McSearchInput')?.value.trim() || '';
+        const ch = document.getElementById('s3McChannelFilter')?.value || '';
+        const tbody = document.getElementById('s3McOrdersTableBody');
+        if (!tbody) return;
+        try {
+            const res = await apiCall(`returns_ops.php?action=recent_orders&q=${encodeURIComponent(q)}&channel_code=${encodeURIComponent(ch)}&limit=40`);
+            const items = res.items || [];
+            state.mcOrders = items;
+            tbody.innerHTML = items.length === 0
+                ? '<tr><td colspan="6" class="text-center text-muted py-3">سفارشی یافت نشد.</td></tr>'
+                : items.map((r) => `
+                    <tr>
+                        <td>${thumbTag(r.image_url, 36)}</td>
+                        <td>
+                            <div class="fw-bold font-monospace">#${esc(r.order_number)}</div>
+                            <span class="badge bg-info text-dark">${esc(r.channel_label || r.channel_code || r.channel)}</span>
+                        </td>
+                        <td class="small">
+                            <div>${esc(r.customer_name || '-')}</div>
+                            <div class="text-muted" dir="ltr">${esc(r.customer_mobile || '')}</div>
+                            ${r.customer_neighborhood ? `<div class="text-muted small">${esc(r.customer_neighborhood)}</div>` : ''}
+                        </td>
+                        <td class="small">
+                            <div>${esc(r.shipped_name || r.ordered_name || r.ordered_sku)}</div>
+                            <span class="font-monospace">${esc(r.shipped_sku || r.ordered_sku)}</span> (سایز ${esc(r.shipped_size || r.ordered_size || '-')})
+                        </td>
+                        <td class="small">
+                            <span class="badge bg-secondary">${esc(stateLabelFa(r.state))}</span>
+                            <div class="text-muted">کاربر: ${esc(r.last_actor_username || r.order_actor_username || '-')}</div>
+                        </td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-1">
+                                ${['PICKED_AND_PACKED', 'IN_TRANSIT_TO_SNAPP', 'WITH_COURIER', 'DELIVERED', 'HANDOVER_PENDING_VERIFICATION', 'FBS_SOLD'].includes(r.state) ? `
+                                    <button type="button" class="btn btn-xs btn-warning fw-bold" onclick="OpsHub.openDeclareReturnModal(${r.unit_id})" data-bs-toggle="tooltip" title="ثبت سفارش در لیست انتظار مرجوعی بدون کسر یا افزایش موجودی فعلی">
+                                        اعلام مرجوعی (در مسیر برگشت)
+                                    </button>
+                                ` : ''}
+                                <div class="btn-group btn-group-sm">
+                                    <button type="button" class="btn btn-outline-success" onclick="OpsHub.processMcAction(${r.unit_id}, 'RETURN')">مرجوعی W1</button>
+                                    <button type="button" class="btn btn-outline-primary" onclick="OpsHub.openExchangeModal(${r.unit_id})">تعویض</button>
+                                    <button type="button" class="btn btn-outline-danger" onclick="OpsHub.processMcAction(${r.unit_id}, 'CANCEL')">کنسلی</button>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="OpsHub.openUnitHistoryModal(${r.unit_id})"><i class="bi bi-clock-history"></i></button>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                `).join('');
+            initTooltips(tbody);
+        } catch (err) {
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function processMcAction(unitId, actionType) {
+        const label = actionType === 'CANCEL' ? 'کنسلی و برگشت به انبار منتخب' : 'ثبت مرجوعی سالم به انبار منتخب';
+        const whOpts = (state.warehouses || []).map((w) => ({ value: String(w.id), label: `${w.name || w.code} (${w.code})` }));
+        const dlg = await openActionModal({
+            title: label,
+            message: `آیا مطمئن هستید که ${label} انجام شود؟`,
+            headerClass: actionType === 'CANCEL' ? 'bg-danger text-white' : 'bg-success text-white',
+            submitLabel: 'تایید و ثبت موجودی',
+            submitClass: actionType === 'CANCEL' ? 'btn-danger' : 'btn-success',
+            fields: [
+                ...(whOpts.length > 0 ? [{ name: 'destination_location_id', label: 'انبار مقصد', type: 'select', options: whOpts, defaultValue: whOpts[0].value }] : []),
+                { name: 'note', label: 'توضیح (اختیاری)', type: 'text', defaultValue: label },
+            ],
+        });
+        if (!dlg.confirmed) return;
+        try {
+            await apiCall('returns_ops.php?action=multi_channel_process', 'POST', {
+                unit_id: unitId,
+                action_type: actionType,
+                condition: 'SALABLE',
+                destination_location_id: dlg.values.destination_location_id ? parseInt(dlg.values.destination_location_id, 10) : null,
+                note: dlg.values.note || label,
+                is_manager: Boolean(cfg.isManager),
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            flashGreenSuccess();
+            showToast(`${label} با موفقیت انجام شد.`);
+            await refreshHubSummary();
+            await loadMultiChannelOrders();
+            await loadReturnsQueue();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    function openExchangeModal(unitId) {
+        const u = state.mcOrders.find((x) => x.unit_id === unitId);
+        document.getElementById('exchUnitId').value = unitId;
+        document.getElementById('exchOrderInfo').textContent = u
+            ? `سفارش #${u.order_number} (${u.channel_label || u.channel}) — کالای فعلی: ${u.shipped_sku || u.ordered_sku} (سایز ${u.shipped_size || u.ordered_size || '-'})`
+            : `واحد #${unitId}`;
+        document.getElementById('exchSearchInput').value = '';
+        document.getElementById('exchSearchResults').innerHTML = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('multiChannelExchangeModal')).show();
+    }
+
+    async function submitExchange(exchangeSku) {
+        const unitId = parseInt(document.getElementById('exchUnitId').value, 10);
+        const condition = document.getElementById('exchCondition').value;
+        const destWhId = document.getElementById('exchReturnDestLoc')?.value || '';
+        const note = document.getElementById('exchNote').value.trim();
+        try {
+            await apiCall('returns_ops.php?action=multi_channel_process', 'POST', {
+                unit_id: unitId,
+                action_type: 'EXCHANGE',
+                condition,
+                destination_location_id: (condition === 'SALABLE' && destWhId) ? parseInt(destWhId, 10) : null,
+                exchange_sku: exchangeSku,
+                substitution_type: 'AGREED',
+                note,
+                is_manager: Boolean(cfg.isManager),
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('multiChannelExchangeModal')).hide();
+            flashGreenSuccess();
+            showToast(`تعویض با ${exchangeSku} ثبت و موجودی‌ها بروزرسانی شدند.`);
+            await refreshHubSummary();
+            await loadMultiChannelOrders();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    function renderReceipt57Html(slip) {
+        const itemsHtml = (slip.items || []).map((it) => `
+            <div class="border-bottom py-1">
+                <div class="fw-bold">${esc(it.product_name || it.sku)}</div>
+                <div class="d-flex justify-content-between font-monospace small">
+                    <span>${esc(it.sku)}</span>
+                    <span>سایز: ${esc(it.size || '-')} × ${esc(it.quantity || 1)}</span>
+                </div>
+                ${it.location_code ? `<div class="small text-muted">انبار: ${esc(it.location_code)}</div>` : ''}
+            </div>
+        `).join('');
+        return `
+            <div class="text-center border-bottom pb-2 mb-2">
+                <div class="fw-bold fs-6">پاچین — فیش ۵۷mm</div>
+                <div class="badge bg-dark">${esc(slip.channel_name || 'اسنپ‌شاپ')} | ${esc(slip.delivery_type || '')}</div>
+                <div class="font-monospace fw-bold mt-1">#${esc(slip.order_id)}</div>
+                <div class="fw-bold small">${esc(slip.buyer_name || '')} ${slip.buyer_phone ? `(${esc(slip.buyer_phone)})` : ''}</div>
+                ${slip.buyer_neighborhood ? `<div class="small">محله: ${esc(slip.buyer_neighborhood)}</div>` : ''}
+                ${slip.biker_name ? `<div class="small">پیک: ${esc(slip.biker_name)}</div>` : ''}
+                <div class="small text-muted">${esc(fmtShamsiDateTime(slip.order_date))}</div>
+            </div>
+            ${itemsHtml}
+            <div class="text-center small text-muted mt-2">${isSandboxMode ? '--- پیش‌نمایش آموزشی (بدون ارسال به صف واقعی) ---' : '--- نسخه چاپ مجزای ۵۷mm ---'}</div>
+        `;
+    }
+
+    function buildSingleLabelHtml(lbl, svgId = null) {
+        return `
+            <div class="text-center border border-dark rounded p-2 mb-2 bg-white" style="width: 210px; page-break-after: always;">
+                <div class="fw-bold" style="font-size:13px;">${esc(lbl.customer_name || lbl.panel_label || 'مشتری')}</div>
+                <div class="d-flex justify-content-between small border-bottom pb-1 mb-1">
+                    <span class="font-monospace fw-bold">#${esc(lbl.order_number || '-')}</span>
+                    <span class="badge bg-dark text-white">${esc(lbl.counter_fa || lbl.counter_label || '')}</span>
+                </div>
+                <div class="fw-bold small mb-1">${esc(lbl.model_color_size || lbl.product_name || lbl.sku)}</div>
+                ${svgId
+                    ? `<svg id="${svgId}" class="w-100" style="max-height:48px;"></svg>`
+                    : `<div class="my-1 p-1 bg-light border font-monospace fw-bold">||| ${esc(lbl.barcode)} |||</div>`}
+                <div class="font-monospace small fw-bold">${esc(lbl.barcode)}</div>
+            </div>
+        `;
+    }
+
+    function showStation2ReceiptAndLabelsPreview(slip, unitLabels = [], printMode = 'BIXOLON') {
+        const titleEl = document.getElementById('sbPrintPreviewTitle');
+        const bodyEl = document.getElementById('sbPrintPreviewBody');
+        if (!titleEl || !bodyEl || !slip) return;
+        const labelsHtml = (unitLabels || []).map((lbl, idx) => buildSingleLabelHtml(lbl, `sbCode128_${idx}`)).join('');
+        state.lastPreviewPayload = { printType: 'ORDER_RECEIPT', slip, unitLabels, printMode };
+        titleEl.innerHTML = `<i class="bi bi-receipt"></i> فیش ۵۷mm تجمیعی و ${unitLabels.length} برچسب سبد (${esc(printMode)})`;
+        bodyEl.innerHTML = `
+            <div id="sbPrintPreviewArea" class="bg-white border border-dark p-3 shadow-sm" style="width: 240px; font-family: Tahoma, sans-serif; font-size: 12px; direction: rtl;">
+                ${renderReceipt57Html(slip)}
+            </div>
+            ${unitLabels.length > 0 ? `
+                <div id="sbLabelsPreviewArea" class="d-flex flex-column gap-2" style="font-family: Tahoma, sans-serif; direction: rtl;">
+                    ${labelsHtml}
+                </div>
+            ` : ''}
+        `;
+        if (typeof window.JsBarcode === 'function') {
+            (unitLabels || []).forEach((lbl, idx) => {
+                const svgEl = document.getElementById(`sbCode128_${idx}`);
+                if (svgEl) {
+                    try {
+                        window.JsBarcode(svgEl, String(lbl.barcode), {
+                            format: 'CODE128',
+                            width: 1.5,
+                            height: 38,
+                            displayValue: false,
+                            margin: 2,
+                        });
+                    } catch (e) {}
+                }
+            });
+        }
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('sandboxPrintPreviewModal')).show();
+    }
+
+    function printLabelsOnlyIsolated() {
+        const labelsArea = document.getElementById('sbLabelsPreviewArea');
+        if (!labelsArea) {
+            showToast('برچسبی برای چاپ یافت نشد.', 'warning');
+            return;
+        }
+        printIsolatedHtml(labelsArea.innerHTML, 'WAREHOUSE_LABEL');
+    }
+
+    function showSandboxReceiptPreview(slip) {
+        showStation2ReceiptAndLabelsPreview(slip, [], 'ORDER_RECEIPT');
+    }
+
+    function showSandboxBixolonPreview(lbl) {
+        const titleEl = document.getElementById('sbPrintPreviewTitle');
+        const bodyEl = document.getElementById('sbPrintPreviewBody');
+        if (!titleEl || !bodyEl || !lbl) return;
+        state.lastPreviewPayload = { printType: 'WAREHOUSE_LABEL', lbl };
+        titleEl.innerHTML = '<i class="bi bi-upc-scan"></i> پیش‌نمایش لیبل BIXOLON (آموزشی)';
+        bodyEl.innerHTML = `
+            <div id="sbPrintPreviewArea" class="bg-white border border-dark p-3 shadow-sm" style="width: 240px; font-family: Tahoma, sans-serif; font-size: 12px; direction: rtl;">
+                <div class="text-center border border-dark rounded p-2">
+                    <div class="badge bg-dark w-100 mb-1">${esc(lbl.panel_label || 'اسنپ‌شاپ')}</div>
+                    <div class="fw-bold small mb-1">${esc(lbl.product_name || lbl.sku)}</div>
+                    <div class="font-monospace small mb-1">${esc(lbl.sku)} ${lbl.size ? `| سایز ${esc(lbl.size)}` : ''}</div>
+                    <svg id="sbBixBarcodeSvg" class="w-100" style="max-height:46px;"></svg>
+                    <div class="font-monospace fw-bold small">${esc(lbl.barcode)}</div>
+                    <div class="small text-muted">سفارش: ${esc(lbl.order_number || '-')}</div>
+                </div>
+            </div>
+        `;
+        if (typeof window.JsBarcode === 'function' && lbl.barcode) {
+            try {
+                window.JsBarcode('#sbBixBarcodeSvg', String(lbl.barcode), {
+                    format: 'CODE128',
+                    width: 1.5,
+                    height: 36,
+                    displayValue: false,
+                    margin: 2,
+                });
+            } catch (e) {}
+        }
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('sandboxPrintPreviewModal')).show();
+    }
+
+    async function sandboxInitOrReset() {
+        const dlg = await openActionModal({
+            title: 'ریست محیط آموزش',
+            message: 'آیا مطمئن هستید که محیط آموزش از دیتابیس واقعی ریست و بازسازی شود؟',
+            headerClass: 'bg-danger text-white',
+            submitLabel: 'تایید و ریست کامل',
+            submitClass: 'btn-danger',
+            fields: [],
+        });
+        if (!dlg.confirmed) return;
+        try {
+            const res = await apiCall('sandbox/init-or-reset', 'POST', {});
+            flashGreenSuccess();
+            showToast(res.message || 'محیط آموزش ریست شد.');
+            await refreshHubSummary();
+            switchStation(state.activeStation);
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        }
+    }
+
+    async function sandboxSeedScenarios() {
+        try {
+            const res = await apiCall('sandbox/seed-scenarios', 'POST', {});
+            flashGreenSuccess();
+            showToast(`${res.created_count} سفارش آزمایشی در ایستگاه‌های ۱ تا ۴ ساخته شد.`);
+            await refreshHubSummary();
+            switchStation(state.activeStation);
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        }
+    }
+
+    async function sandboxSpawnOrder(type = 'express') {
+        try {
+            const res = await apiCall('sandbox/spawn-order', 'POST', { type });
+            flashGreenSuccess();
+            showToast(`سفارش #${res.summary?.order_number} ثبت شد.`);
+            if (res.picking_slip) {
+                showSandboxReceiptPreview(res.picking_slip);
+            }
+            await refreshHubSummary();
+            switchStation(state.activeStation);
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        }
+    }
+
+    async function sandboxUnlock24h() {
+        try {
+            const res = await apiCall('sandbox/unlock-staged-barcodes', 'POST', {});
+            playDing();
+            showToast(res.message || 'بارکد ۲۴ ساعته باز شد.');
+            await refreshHubSummary();
+            await loadNormalQueue();
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        }
+    }
+
     window.OpsHub = {
+        sandboxSpawnOrder,
         switchStation,
         dismissFlash,
         openUrgentRecallModal,
@@ -1249,14 +3851,42 @@
         mapAndReplayDlq,
         replayDlqOnly,
         selectNormalUnit,
+        stageNormalUnit,
+        printStagedNormalUnit,
         confirmNormalPrintLock,
         failAndRollbackPrint,
         retryLastNormalScan,
         reprintNormalLabel,
+        printPackedWebLabel,
+        openRtsCreateModal,
+        openGateScanModal,
+        openGateManualConfirm,
         setExpressSubtab,
         selectExpressOrder,
         submitExpressSubstitution,
+        applyFreeSubstitution,
         openMistakeModal,
+        openManualChannelOrderModal,
+        addMcCartItem,
+        removeMcCartItem,
+        updateMcQty,
+        updateMcPrice,
+        openUnitHistoryModal,
         selectReturnUnit,
+        openDeclareReturnModal,
+        openEditInTransitModal,
+        openCancelReturnModal,
+        loadMultiChannelOrders,
+        processMcAction,
+        openExchangeModal,
+        submitExchange,
+        printCurrentPreviewIsolated,
+        setClaimsSubtab,
+        loadClaimsDashboard,
+        requestFbsClaim,
+        approveFbsClaim,
+        rejectFbsClaim,
+        markFbsClaimPaid,
+        openClaimEvidence,
     };
 })();

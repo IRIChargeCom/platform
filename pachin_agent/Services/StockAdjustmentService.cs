@@ -68,7 +68,9 @@ namespace pachin_agent.Services
             request.Comment = marker;
             request.Sku = normalizedItems[0].Sku;
 
-            var existingDocument = await FindOrderProformaDocumentAsync(marker);
+            int targetTCode = (request.TCode.HasValue && request.TCode.Value > 0) ? request.TCode.Value : ProformaInvoiceTCode;
+
+            var existingDocument = await FindOrderProformaDocumentAsync(marker, targetTCode);
             if (existingDocument != null)
             {
                 existingDocument.AlreadyExisted = true;
@@ -78,7 +80,7 @@ namespace pachin_agent.Services
 
             await AdjustStockAsync(request);
 
-            var createdDocument = await FindOrderProformaDocumentAsync(marker);
+            var createdDocument = await FindOrderProformaDocumentAsync(marker, targetTCode);
             if (createdDocument == null)
                 throw new InvalidOperationException($"Brilian did not return a proforma for Pachin order {orderId}; no document with marker {marker} was found.");
 
@@ -93,8 +95,9 @@ namespace pachin_agent.Services
             return "PCHORD-" + BitConverter.ToString(hash).Replace("-", "").Substring(0, 16);
         }
 
-        private async Task<OrderProformaResult?> FindOrderProformaDocumentAsync(string marker)
+        private async Task<OrderProformaResult?> FindOrderProformaDocumentAsync(string marker, int? tcode = null)
         {
+            int effectiveTCode = (tcode.HasValue && tcode.Value > 0) ? tcode.Value : ProformaInvoiceTCode;
             var connectionString = _config.GetConnectionString("DefaultConnection");
             using var connection = new SqlConnection(connectionString);
             await connection.OpenAsync();
@@ -103,7 +106,7 @@ namespace pachin_agent.Services
                   FROM khoroj
                   WHERE CHARINDEX(@Marker, ISNULL(sh, '')) > 0 AND tcode = @TCode
                   ORDER BY code DESC",
-                new { Marker = marker, TCode = ProformaInvoiceTCode });
+                new { Marker = marker, TCode = effectiveTCode });
         }
 
         public async Task<int> AdjustStockAsync(StockAdjustmentServiceRequest request)
@@ -144,10 +147,11 @@ namespace pachin_agent.Services
                             new { Resource = "PachinOrderProforma:" + marker },
                             transaction);
 
+                        int lookupTCode = (request.TCode.HasValue && request.TCode.Value > 0) ? request.TCode.Value : ProformaInvoiceTCode;
                         var existingNumber = await connection.QuerySingleOrDefaultAsync<int?>(
                             @"SELECT TOP 1 fshom FROM khoroj
                               WHERE CHARINDEX(@Marker, ISNULL(sh, '')) > 0 AND tcode = @TCode",
-                            new { Marker = marker, TCode = ProformaInvoiceTCode }, transaction);
+                            new { Marker = marker, TCode = lookupTCode }, transaction);
                         if (existingNumber.HasValue)
                         {
                             await transaction.CommitAsync();
@@ -278,9 +282,14 @@ namespace pachin_agent.Services
 
         private async Task<int> CreateBulkPurchaseOrderAsync(SqlConnection connection, SqlTransaction transaction, List<dynamic> operations, StockAdjustmentServiceRequest request)
         {
-            decimal totalAmount = operations.Sum(o => (decimal)o.Item.PurchasePrice * (decimal)o.Difference);
-            // Inputs increase stock. Defaults to PurchaseOrderTCode (33)
-            int tcodeToUse = PurchaseOrderTCode;
+            decimal totalAmount = operations.Sum(o =>
+            {
+                var item = (StockAdjustmentItem)o.Item;
+                decimal itemMaliat = item.MaliatPercent ?? request.MaliatPercent ?? 0m;
+                return item.PurchasePrice * (decimal)o.Difference * (1m + (itemMaliat / 100m));
+            });
+            // Inputs increase stock. Respect request.TCode when provided; fallback to PurchaseOrderTCode (33)
+            int tcodeToUse = (request.TCode.HasValue && request.TCode.Value > 0) ? request.TCode.Value : PurchaseOrderTCode;
             
             var sUnique = (await connection.QuerySingleAsync<double>("SELECT ISNULL(MAX(s_unique), 0) FROM counter", transaction: transaction)) + 1;
             var newFshom = (await connection.QuerySingleAsync<int>("SELECT ISNULL(MAX(fshom), 0) FROM vorod", transaction: transaction)) + 1;
@@ -297,14 +306,19 @@ namespace pachin_agent.Services
             foreach (var op in operations)
             {
                 decimal quantity = op.Difference;
-                
+                var lineItem = (StockAdjustmentItem)op.Item;
+                decimal lineMaliatPercent = lineItem.MaliatPercent ?? request.MaliatPercent ?? 0m;
+                string lineComment = !string.IsNullOrWhiteSpace(lineItem.Comment)
+                    ? lineItem.Comment
+                    : (request.AdjustmentType == "stock_adjustment" ? "[STOCK_ADJ] اصلاح انبارگردانی سیستمی" : (request.Comment ?? ""));
+
                 var vorodrDetail = new {
-                    fcode = newCode, kcode = op.ItemCode, gh = op.Item.PurchasePrice, ted = quantity, ted2 = quantity, 
+                    fcode = newCode, kcode = op.ItemCode, gh = lineItem.PurchasePrice, ted = quantity, ted2 = quantity, 
                     s_index = sIndex, anbcode = op.TargetWarehouseId, tarikh = date, nfacsh = (short)1, node = _nodeId,
                     s_unique = sUnique, tcode = tcodeToUse, gindex = (long)newCode * 10000 + sIndex, fshom = newFshom,
-                    sh = Truncate(request.AdjustmentType == "stock_adjustment" ? "[STOCK_ADJ] اصلاح انبارگردانی سیستمی" : "", 50), 
+                    sh = Truncate(lineComment, 50), 
                     Ticked = false, Checked = false, 
-                    Takhdar = 0, Maliat = 0, tam4 = 0, takh = 0, tam5 = 0, tam6 = 0, nodechecked = 0,
+                    Takhdar = 0, Maliat = (double)lineMaliatPercent, tam4 = 0, takh = 0, tam5 = 0, tam6 = 0, nodechecked = 0,
                     seri = 0, fshom2 = 0, bid = 0, Project = 0, Arz = (short)1, Arzzarib = 1.0
                 };
 
@@ -330,7 +344,8 @@ namespace pachin_agent.Services
                 // مرجع: CoVe Analysis — باگ ۱ (Double-Entry Prevention)
                 // ---------------------------------------------------------------
                 bool shouldSkipMojpish = request.AdjustmentType == "retail_purchase_invoice"
-                    || request.AdjustmentType == "stock_adjustment";
+                    || request.AdjustmentType == "stock_adjustment"
+                    || request.AdjustmentType == "online_return";
 
                 if (!shouldSkipMojpish)
                 {
@@ -371,9 +386,15 @@ namespace pachin_agent.Services
 
         private async Task<int> CreateBulkProformaInvoiceAsync(SqlConnection connection, SqlTransaction transaction, List<dynamic> operations, StockAdjustmentServiceRequest request)
         {
-            decimal totalAmount = operations.Sum(o => ProformaUnitPrice((StockAdjustmentItem)o.Item, request.AdjustmentType) * Math.Abs((decimal)o.Difference));
-            // Outputs decrease stock. Defaults to ProformaInvoiceTCode (13)
-            int tcodeToUse = ProformaInvoiceTCode;
+            decimal totalAmount = operations.Sum(o =>
+            {
+                var item = (StockAdjustmentItem)o.Item;
+                decimal itemMaliat = item.MaliatPercent ?? request.MaliatPercent ?? 0m;
+                decimal unitPrice = ProformaUnitPrice(item, request.AdjustmentType);
+                return unitPrice * Math.Abs((decimal)o.Difference) * (1m + (itemMaliat / 100m));
+            });
+            // Outputs decrease stock. Respect request.TCode when provided; fallback to ProformaInvoiceTCode (13)
+            int tcodeToUse = (request.TCode.HasValue && request.TCode.Value > 0) ? request.TCode.Value : ProformaInvoiceTCode;
 
             var sUnique = (await connection.QuerySingleAsync<double>("SELECT ISNULL(MAX(s_unique), 0) FROM counter", transaction: transaction)) + 1;
             var newFshom = (await connection.QuerySingleAsync<int>("SELECT ISNULL(MAX(fshom), 0) FROM khoroj", transaction: transaction)) + 1;
@@ -433,13 +454,18 @@ namespace pachin_agent.Services
             foreach (var op in operations)
             {
                 decimal qty = Math.Abs((decimal)op.Difference);
-                
+                var lineItem = (StockAdjustmentItem)op.Item;
+                decimal lineMaliatPercent = lineItem.MaliatPercent ?? request.MaliatPercent ?? 0m;
+                string lineComment = !string.IsNullOrWhiteSpace(lineItem.Comment)
+                    ? lineItem.Comment
+                    : (request.AdjustmentType == "stock_adjustment" ? "[STOCK_ADJ] " + (request.Comment ?? "اصلاح انبارگردانی سیستمی") : (request.Comment ?? ""));
+
                 var khorojrDetail = new {
-                    fcode = newCode, kcode = op.ItemCode, gh = ProformaUnitPrice((StockAdjustmentItem)op.Item, request.AdjustmentType), ted = qty, ted2 = qty,
+                    fcode = newCode, kcode = op.ItemCode, gh = ProformaUnitPrice(lineItem, request.AdjustmentType), ted = qty, ted2 = qty,
                     s_index = sIndex, anbcode = op.TargetWarehouseId, tarikh = date, nfacsh = (short)5, node = _nodeId,
-                    s_unique = sUnique, tcode = tcodeToUse, gindex = (long)newCode * 10000 + sIndex, fshom = newFshom, sh = Truncate(request.AdjustmentType == "stock_adjustment" ? "[STOCK_ADJ] " + (request.Comment ?? "اصلاح انبارگردانی سیستمی") : (request.Comment ?? ""), 50),
+                    s_unique = sUnique, tcode = tcodeToUse, gindex = (long)newCode * 10000 + sIndex, fshom = newFshom, sh = Truncate(lineComment, 50),
                     Ticked = false, Checked = false, 
-                    Takhdar = 0, Maliat = 0, takh = 0, nodechecked = 0,
+                    Takhdar = 0, Maliat = (double)lineMaliatPercent, takh = 0, nodechecked = 0,
                     seri = 0, fshom2 = 0, bid = 0, Project = 0, Arz = (short)1, Arzzarib = 1.0
                 };
 

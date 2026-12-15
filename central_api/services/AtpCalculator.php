@@ -9,7 +9,9 @@
 class AtpCalculator
 {
     public const WAREHOUSE_VIANZA = 1;
+    public const WAREHOUSE_PANDA = 1;
     public const WAREHOUSE_PEZHVAK = 2;
+    public const WAREHOUSE_VIANZA_SECONDARY = 3;
 
     /**
      * Calculate clamped ATP using the exact Phase-1 formula:
@@ -128,6 +130,102 @@ class AtpCalculator
         $result['wh2_raw'] = $wh2Raw;
 
         return $result;
+    }
+
+    /**
+     * Calculate clamped ATP across OMS sellable locations:
+     * every PHYSICAL_OWN location (W1, W3, W4, ...) is clamped individually via max(0, on_hand - reserved)
+     * before summing with clamped W2_safe = max(0, max(0, w2_on_hand - w2_reserved) - safety_buffer).
+     * Locations marked is_out_of_orbit = 1 are excluded automatically.
+     *
+     * @param array $ownLocations Each element: ['code'=>string, 'on_hand'=>int, 'reserved'=>int, 'is_out_of_orbit'?:int|bool]
+     */
+    public static function calculateForOmsLocations(
+        array $ownLocations,
+        int $w2OnHand,
+        int $w2Reserved = 0,
+        ?int $pezhvakSafetyBuffer = null,
+        bool $w2OutOfOrbit = false
+    ): array {
+        $buffer = $pezhvakSafetyBuffer !== null
+            ? max(0, $pezhvakSafetyBuffer)
+            : self::getConfiguredPezhvakSafetyBuffer();
+
+        $ownTotalAvail = 0;
+        $ownBreakdown = [];
+        $w1Raw = 0;
+        $w1Avail = 0;
+        $w3Raw = 0;
+        $w3Avail = 0;
+
+        foreach ($ownLocations as $loc) {
+            if (!empty($loc['is_out_of_orbit'])) {
+                continue;
+            }
+            $code = (string) ($loc['code'] ?? '');
+            $onHand = (int) ($loc['on_hand'] ?? 0);
+            $reserved = max(0, (int) ($loc['reserved'] ?? 0));
+            $avail = max(0, $onHand - $reserved);
+            $ownTotalAvail += $avail;
+
+            $ownBreakdown[$code] = [
+                'on_hand' => $onHand,
+                'reserved' => $reserved,
+                'avail' => $avail,
+            ];
+
+            if ($code === 'W1') {
+                $w1Raw = $onHand;
+                $w1Avail = $avail;
+            } elseif ($code === 'W3') {
+                $w3Raw = $onHand;
+                $w3Avail = $avail;
+            }
+        }
+
+        $w2Avail = $w2OutOfOrbit ? 0 : max(0, $w2OnHand - max(0, $w2Reserved));
+        $w2Safe = $w2OutOfOrbit ? 0 : max(0, $w2Avail - $buffer);
+        $onlineAtp = $ownTotalAvail + $w2Safe;
+
+        return [
+            'online_atp' => $onlineAtp,
+            'own_avail_total' => $ownTotalAvail,
+            'own_breakdown' => $ownBreakdown,
+            'wh1_raw' => $w1Raw,
+            'wh1_avail' => $w1Avail,
+            'wh3_raw' => $w3Raw,
+            'wh3_avail' => $w3Avail,
+            'wh2_raw' => $w2OnHand,
+            'wh2_avail' => $w2Avail,
+            'wh2_safe' => $w2Safe,
+            'pezhvak_safety_buffer' => $buffer,
+        ];
+    }
+
+    /**
+     * Authoritative SnappShop per-vendor desired_stock policy (100% parity with WSC_Stock_Policy).
+     */
+    public static function computeSnappDesiredStock(
+        int $onlineAtp,
+        int $apiWarehouseStock,
+        array $vendorConfig = []
+    ): int {
+        $normalizedAtp = max(0, $onlineAtp);
+        $warehouseStock = max(0, $apiWarehouseStock);
+        $preferFbsDrain = !empty($vendorConfig['prefer_fbs_drain']);
+        $lastUnitGuard = !isset($vendorConfig['last_unit_guard_enabled']) || !empty($vendorConfig['last_unit_guard_enabled']);
+        $lastUnitThreshold = isset($vendorConfig['last_unit_threshold']) ? max(0, (int) $vendorConfig['last_unit_threshold']) : 1;
+        $isPrimaryVendor = !empty($vendorConfig['is_primary']) || !empty($vendorConfig['is_primary_vendor']);
+
+        if ($preferFbsDrain && $warehouseStock > 0) {
+            return 0;
+        }
+
+        if ($lastUnitGuard && $normalizedAtp <= $lastUnitThreshold && !$isPrimaryVendor) {
+            return 0;
+        }
+
+        return $normalizedAtp;
     }
 
     /**

@@ -39,6 +39,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
+// Handle Update Berelian UserNo
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_berelian_userno') {
+    try {
+        $result = api_post('/users.php', [
+            'action' => 'update_berelian_userno',
+            'id' => $_POST['id'],
+            'berelian_userno' => $_POST['berelian_userno'] ?? ''
+        ]);
+        if (isset($result['success']) && $result['success']) {
+            $message = "کد کاربر برلیان با موفقیت ذخیره شد.";
+            $msg_type = "success";
+        } else {
+            throw new Exception($result['error'] ?? 'خطا در ذخیره کد برلیان');
+        }
+    } catch (Exception $e) {
+        $message = $e->getMessage();
+        $msg_type = "danger";
+    }
+}
+
 // Handle Form Submission (Add User)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'create') {
     $payload = [
@@ -47,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         'password' => $_POST['password'],
         'role_id' => $_POST['role_id'], // Send ID
         'full_name' => $_POST['full_name'],
+        'berelian_userno' => $_POST['berelian_userno'] ?? '',
         'is_local_only' => isset($_POST['is_local_only']) ? 1 : 0
     ];
     
@@ -138,6 +159,7 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
                                 <th>#</th>
                                 <th>نام کاربری</th>
                                 <th>نام کامل</th>
+                                <th>کد کاربر در برلیان</th>
                                 <th>نقش</th>
                                 <th>محدوده دسترسی</th>
                                 <th>عملیات</th>
@@ -150,6 +172,14 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
                                         <td data-label="#"><?= $user['id'] ?></td>
                                         <td data-label="نام کاربری"><?= htmlspecialchars($user['username']) ?></td>
                                         <td data-label="نام کامل"><?= htmlspecialchars($user['full_name']) ?></td>
+                                        <td data-label="کد کاربر در برلیان">
+                                            <form method="POST" class="d-flex align-items-center gap-1" style="max-width: 140px;">
+                                                <input type="hidden" name="action" value="update_berelian_userno">
+                                                <input type="hidden" name="id" value="<?= $user['id'] ?>">
+                                                <input type="number" name="berelian_userno" class="form-control form-control-sm text-center" value="<?= htmlspecialchars((string)($user['berelian_userno'] ?? '')) ?>" placeholder="مثلاً 1">
+                                                <button type="submit" class="btn btn-sm btn-outline-primary" title="ذخیره کد برلیان"><i class="bi bi-check2"></i></button>
+                                            </form>
+                                        </td>
                                         <td data-label="نقش">
                                             <span class="badge bg-info text-dark"><?= htmlspecialchars($user['role_name'] ?? 'نامشخص'); ?></span>
                                         </td>
@@ -182,7 +212,7 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
                                     </tr>
                                 <?php endforeach; ?>
                             <?php else: ?>
-                                <tr><td colspan="6" class="text-center text-muted p-3">کاربری یافت نشد.</td></tr>
+                                <tr><td colspan="7" class="text-center text-muted p-3">کاربری یافت نشد.</td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
@@ -210,6 +240,10 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
                         <div class="mb-3">
                             <label class="form-label">نام کامل</label>
                             <input type="text" name="full_name" class="form-control">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">کد کاربر در برلیان (`berelian_userno` - اختیاری)</label>
+                            <input type="number" name="berelian_userno" class="form-control" placeholder="مثلاً 1 یا 5">
                         </div>
                         <div class="mb-3">
                             <label class="form-label">نقش کاربری</label>

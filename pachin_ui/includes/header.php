@@ -664,6 +664,13 @@ $menu_items = [
         'fallback_permissions' => ['orders_manage']
     ],
     [
+        'href' => 'warehouse_transfers.php',
+        'icon' => 'bi-arrow-left-right',
+        'title' => 'انتقال کالا بین انبارها',
+        'permission' => 'stock_adjust',
+        'fallback_permissions' => ['warehouse_manage', 'snapp_orders', 'orders_manage']
+    ],
+    [
         'href' => 'snapp.php', 
         'icon' => 'bi-bicycle', 
         'title' => 'تحویل سفارشات اسنپ', 
@@ -697,6 +704,13 @@ $menu_items = [
         'title' => 'اسناد حسابداری (محلی)', 
         'permission' => 'accounting_documents',
         'fallback_permissions' => ['orders_manage']
+    ],
+    [
+        'href' => 'berelian_settlement.php',
+        'icon' => 'bi-bank2',
+        'title' => 'تسویه برلیان، پژواک و کانال‌ها',
+        'permission' => 'accounting_documents',
+        'fallback_permissions' => ['orders_manage', 'stock_adjust']
     ],
 ];
 

@@ -87,6 +87,12 @@ namespace pachin_agent.Services
 
         [JsonProperty("is_delta")]
         public bool IsDelta { get; set; }
+
+        [JsonProperty("tcode")]
+        public int? TCode { get; set; }
+
+        [JsonProperty("maliat_percent")]
+        public decimal? MaliatPercent { get; set; }
     }
 
     public class StockAdjustmentItem
@@ -108,6 +114,12 @@ namespace pachin_agent.Services
 
         [JsonProperty("warehouse_id")]
         public int? WarehouseId { get; set; }
+
+        [JsonProperty("comment")]
+        public string? Comment { get; set; }
+
+        [JsonProperty("maliat_percent")]
+        public decimal? MaliatPercent { get; set; }
     }
 
     /// <summary>
@@ -172,7 +184,7 @@ namespace pachin_agent.Services
         public string Payload { get; set; } = ""; 
     }
     
-    public class InvoiceHeader { public int Code { get; set; } public int CustomerCode { get; set; } public double InvoiceNumber { get; set; } public int Date { get; set; } public double TotalAmount { get; set; } public int WarehouseId { get; set; } public string? Status { get; set; } }
+    public class InvoiceHeader { public int Code { get; set; } public int CustomerCode { get; set; } public double InvoiceNumber { get; set; } public int Date { get; set; } public double TotalAmount { get; set; } public int WarehouseId { get; set; } public string? Status { get; set; } public string? Comment { get; set; } }
     public class InvoiceItem { public int ItemCode { get; set; } public string? SKU { get; set; } public double Quantity { get; set; } public double Price { get; set; } public string? Description { get; set; } public int WarehouseId { get; set; } }
 
     // Result returned only after an order proforma is created or safely found by idempotency marker.
@@ -242,6 +254,9 @@ namespace pachin_agent.Services
         [JsonProperty("label_height_mm")]
         public float LabelHeightMm { get; set; } = 30f;
 
+        [JsonProperty("continuous_label_height_mm")]
+        public float ContinuousLabelHeightMm { get; set; } = 30f;
+
         [JsonProperty("columns")]
         public int Columns { get; set; } = 1;
 
@@ -264,13 +279,37 @@ namespace pachin_agent.Services
         public bool ShowSku { get; set; } = true;
 
         [JsonProperty("show_panel_label")]
-        public bool ShowPanelLabel { get; set; } = false;
+        public bool ShowPanelLabel { get; set; } = true;
+
+        [JsonProperty("panel_position")]
+        public string PanelPosition { get; set; } = "top"; // top | bottom
+
+        [JsonProperty("panel_style")]
+        public string PanelStyle { get; set; } = "pill-dark"; // pill-dark | pill-outline | bold-plain
+
+        [JsonProperty("panel_font_size_pt")]
+        public float PanelFontSizePt { get; set; } = 8.5f;
+
+        [JsonProperty("panel_height_px")]
+        public int PanelHeightPx { get; set; } = 28;
 
         [JsonProperty("font_size_pt")]
         public float FontSizePt { get; set; } = 7.5f;
 
+        [JsonProperty("title_height_px")]
+        public int TitleHeightPx { get; set; } = 38;
+
         [JsonProperty("barcode_height_px")]
         public int BarcodeHeightPx { get; set; } = 54;
+
+        [JsonProperty("barcode_module_px")]
+        public int BarcodeModulePx { get; set; } = 0;
+
+        [JsonProperty("meta_height_px")]
+        public int MetaHeightPx { get; set; } = 22;
+
+        [JsonProperty("section_gap_px")]
+        public int SectionGapPx { get; set; } = 4;
     }
 
     public class OrderPrintTask

@@ -20,19 +20,84 @@ RewriteRule ^normal/scan-lock/?$ normal_ops.php?action=scan_lock [L,QSA]
 RewriteRule ^normal/confirm-print/?$ normal_ops.php?action=confirm_print [L,QSA]
 RewriteRule ^normal/rollback-print/?$ normal_ops.php?action=rollback_print [L,QSA]
 RewriteRule ^normal/reprint-label/?$ normal_ops.php?action=reprint_label [L,QSA]
+RewriteRule ^normal/create-rts-shipment/?$ normal_ops.php?action=create_rts_shipment [L,QSA]
+RewriteRule ^normal/gate-scan/?$ normal_ops.php?action=gate_scan [L,QSA]
 RewriteRule ^normal/batch-handover/?$ normal_ops.php?action=batch_handover [L,QSA]
 
 RewriteRule ^express/queue/?$ express_ops.php?action=queue [L,QSA]
 RewriteRule ^express/scan/?$ express_ops.php?action=scan [L,QSA]
 RewriteRule ^express/verify-pop/?$ express_ops.php?action=verify_pop [L,QSA]
 RewriteRule ^express/correct-mistake/?$ express_ops.php?action=correct_mistake [L,QSA]
+RewriteRule ^express/snapp-details/?$ express_ops.php?action=snapp_details [L,QSA]
+RewriteRule ^express/update-crm/?$ express_ops.php?action=update_crm [L,QSA]
 
 RewriteRule ^returns/queue/?$ returns_ops.php?action=queue [L,QSA]
 RewriteRule ^returns/lookup/?$ returns_ops.php?action=lookup [L,QSA]
 RewriteRule ^returns/receive/?$ returns_ops.php?action=receive [L,QSA]
 RewriteRule ^returns/mark-lost/?$ returns_ops.php?action=mark_lost [L,QSA]
+RewriteRule ^returns/declare-in-transit/?$ returns_ops.php?action=declare_in_transit [L,QSA]
+RewriteRule ^returns/update-in-transit/?$ returns_ops.php?action=update_in_transit [L,QSA]
+RewriteRule ^returns/cancel-in-transit/?$ returns_ops.php?action=cancel_in_transit [L,QSA]
 
 RewriteRule ^inventory/negative-workbench/?$ inventory_workbench.php?action=list [L,QSA]
 RewriteRule ^inventory/reconcile-sibling/?$ inventory_workbench.php?action=reconcile_sibling [L,QSA]
 RewriteRule ^inventory/manual-adjust/?$ inventory_workbench.php?action=manual_adjust [L,QSA]
+
+# Phase 5 3-Way FBS Reconciliation, Cutover & Claims Lifecycle routes
+RewriteRule ^fbs/snapshots/ingest/?$ fbs_ops.php?action=ingest_snapshots [L,QSA]
+RewriteRule ^fbs/dashboard/?$ fbs_ops.php?action=dashboard [L,QSA]
+RewriteRule ^fbs/config/?$ fbs_ops.php?action=config [L,QSA]
+RewriteRule ^fbs/reconcile/promote-grace/?$ fbs_ops.php?action=promote_grace [L,QSA]
+RewriteRule ^fbs/cutover/?$ fbs_ops.php?action=cutover [L,QSA]
+RewriteRule ^claims/request/?$ fbs_ops.php?action=claim_request [L,QSA]
+RewriteRule ^claims/approve/?$ fbs_ops.php?action=claim_approve [L,QSA]
+RewriteRule ^claims/reject/?$ fbs_ops.php?action=claim_reject [L,QSA]
+RewriteRule ^claims/paid/?$ fbs_ops.php?action=claim_paid [L,QSA]
+RewriteRule ^claims/reverse-found/?$ fbs_ops.php?action=claim_reverse_found [L,QSA]
+
+# Phase 6 Brilian Daily Batch, Edit Alerts, Pezhvak Settlement & Multi-Channel Ops routes
+RewriteRule ^normal/stage-item/?$ normal_ops.php?action=stage_item [L,QSA]
+RewriteRule ^normal/print-staged/?$ normal_ops.php?action=print_staged [L,QSA]
+RewriteRule ^express/unit-history/?$ express_ops.php?action=unit_history [L,QSA]
+RewriteRule ^returns/recent-orders/?$ returns_ops.php?action=recent_orders [L,QSA]
+RewriteRule ^returns/multi-channel-process/?$ returns_ops.php?action=multi_channel_process [L,QSA]
+
+RewriteRule ^berelian/dashboard/?$ berelian_ops.php?action=dashboard [L,QSA]
+RewriteRule ^berelian/settings/?$ berelian_ops.php?action=settings [L,QSA]
+RewriteRule ^berelian/preview-batch/?$ berelian_ops.php?action=preview_batch [L,QSA]
+RewriteRule ^berelian/dispatch-batch/?$ berelian_ops.php?action=dispatch_batch [L,QSA]
+RewriteRule ^berelian/resolve-alert/?$ berelian_ops.php?action=resolve_alert [L,QSA]
+
+RewriteRule ^channels/?$ channels_ops.php?action=list [L,QSA]
+RewriteRule ^channels/save/?$ channels_ops.php?action=save [L,QSA]
+RewriteRule ^channels/create-order/?$ channels_ops.php?action=create_order [L,QSA]
+RewriteRule ^channels/orders/?$ channels_ops.php?action=orders [L,QSA]
+
+RewriteRule ^pezhvak/dashboard/?$ pezhvak_ops.php?action=dashboard [L,QSA]
+RewriteRule ^pezhvak/settle/?$ pezhvak_ops.php?action=settle [L,QSA]
+RewriteRule ^pezhvak/reverse/?$ pezhvak_ops.php?action=reverse [L,QSA]
+
+# Training & Simulation Sandbox routes
+RewriteRule ^sandbox/init-or-reset/?$ sandbox_ops.php?action=init_or_reset [L,QSA]
+RewriteRule ^sandbox/seed-scenarios/?$ sandbox_ops.php?action=seed_scenarios [L,QSA]
+RewriteRule ^sandbox/spawn-order/?$ sandbox_ops.php?action=spawn_order [L,QSA]
+RewriteRule ^sandbox/unlock-staged-barcodes/?$ sandbox_ops.php?action=unlock_staged_barcodes [L,QSA]
+
+# Package 2 Warehouse Management, Settings, Transfers & Station 2 Basket routes
+RewriteRule ^warehouses/?$ warehouses_ops.php?action=list [L,QSA]
+RewriteRule ^warehouses/reorder/?$ warehouses_ops.php?action=reorder [L,QSA]
+RewriteRule ^warehouses/toggle-orbit/?$ warehouses_ops.php?action=toggle_orbit [L,QSA]
+RewriteRule ^warehouses/create/?$ warehouses_ops.php?action=create [L,QSA]
+RewriteRule ^settings/?$ warehouses_ops.php?action=settings [L,QSA]
+RewriteRule ^settings/save/?$ warehouses_ops.php?action=save_settings [L,QSA]
+
+RewriteRule ^transfers/?$ transfers_ops.php?action=list [L,QSA]
+RewriteRule ^transfers/execute/?$ transfers_ops.php?action=execute [L,QSA]
+
+RewriteRule ^express/basket-check/?$ express_ops.php?action=basket_check [L,QSA]
+RewriteRule ^express/print-initial/?$ express_ops.php?action=print_initial [L,QSA]
+
+RewriteRule ^pezhvak/ledger/?$ pezhvak_ops.php?action=ledger [L,QSA]
+RewriteRule ^pezhvak/payment/?$ pezhvak_ops.php?action=payment [L,QSA]
+RewriteRule ^pezhvak/voucher/?$ pezhvak_ops.php?action=voucher [L,QSA]
 </IfModule>

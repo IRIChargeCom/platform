@@ -13,12 +13,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WSC_Reconciliation_Cron {
 
-    const HOOK_NAME = 'wsc_reconcile_mismatched_products';
-    const LOCK_TRANSIENT = 'wsc_reconciliation_running';
+    const HOOK_NAME         = 'wsc_reconcile_mismatched_products';
+    const HOOK_FBS_SNAPSHOT = 'wsc_fbs_snapshot_collector';
+    const LOCK_TRANSIENT    = 'wsc_reconciliation_running';
 
     public function __construct() {
         add_action( 'init', array( $this, 'schedule_events_if_needed' ) );
         add_action( self::HOOK_NAME, array( $this, 'run_reconciliation' ) );
+        add_action( self::HOOK_FBS_SNAPSHOT, array( $this, 'run_fbs_snapshot_collector' ) );
         add_filter( 'cron_schedules', array( $this, 'add_cron_intervals' ) );
     }
 
@@ -78,6 +80,35 @@ class WSC_Reconciliation_Cron {
 
         if ( ! $timestamp ) {
             wp_schedule_event( time() + 300, $interval, self::HOOK_NAME, array() );
+        }
+
+        // Phase 5: Schedule 30-60 min FBS warehouse_stock snapshot collector per active vendor
+        $snap_ts = wp_next_scheduled( self::HOOK_FBS_SNAPSHOT );
+        $oms_on  = class_exists( 'WSC_Settings' ) && WSC_Settings::is_central_oms_enabled();
+        if ( ! $oms_on ) {
+            if ( $snap_ts ) {
+                wp_unschedule_event( $snap_ts, self::HOOK_FBS_SNAPSHOT );
+            }
+        } elseif ( ! $snap_ts ) {
+            $snap_interval = WSC_Settings::get( 'fbs_snapshot_interval', 'every_thirty_minutes' );
+            if ( ! in_array( $snap_interval, array( 'every_thirty_minutes', 'every_hour' ), true ) ) {
+                $snap_interval = 'every_thirty_minutes';
+            }
+            wp_schedule_event( time() + 120, $snap_interval, self::HOOK_FBS_SNAPSHOT, array() );
+        }
+    }
+
+    /**
+     * Phase 5: Poll GET /vendors/{vendor_id}/products per active vendor and push snapshots to OMS.
+     */
+    public function run_fbs_snapshot_collector() {
+        if ( ! class_exists( 'WooCommerce' ) || ! class_exists( 'WSC_Settings' ) || ! WSC_Settings::is_central_oms_enabled() ) {
+            return;
+        }
+        if ( class_exists( 'WSC_Queue_Manager' ) ) {
+            $queue = new WSC_Queue_Manager();
+            $queue->schedule_id_fetch_job( 1, null );
+            WSC_Logger::info( 'WSC Phase 5 FBS Snapshot Collector: Scheduled GET /vendors/{vendor_id}/products polling for active vendors.' );
         }
     }
 

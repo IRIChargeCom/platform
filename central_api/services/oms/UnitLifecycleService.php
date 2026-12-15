@@ -19,6 +19,7 @@ require_once __DIR__ . '/OmsExceptions.php';
 require_once __DIR__ . '/OmsLocationService.php';
 require_once __DIR__ . '/LedgerService.php';
 require_once __DIR__ . '/OutboxService.php';
+require_once __DIR__ . '/PezhvakSettlementService.php';
 
 class UnitLifecycleService
 {
@@ -34,14 +35,25 @@ class UnitLifecycleService
             'HANDOVER_PENDING_VERIFICATION',
             'WITH_COURIER',
             'IN_TRANSIT_TO_SNAPP',
+            'RETURN_IN_TRANSIT',
         ],
         'CANCELLED_POST_PICK_RESTOCKED_W1' => [],
-        'HANDOVER_PENDING_VERIFICATION' => ['WITH_COURIER', 'RETURN_REQUESTED', 'RETURNED_TO_SNAPP', 'DELIVERED'],
-        'IN_TRANSIT_TO_SNAPP' => ['AT_FBS', 'DELIVERED', 'RETURNED_TO_SNAPP', 'LOST_SUSPECTED', 'SNAPP_UNEXPLAINED'],
-        'WITH_COURIER' => ['DELIVERED', 'RETURN_REQUESTED', 'RETURNED_TO_SNAPP', 'LOST_SUSPECTED'],
+        'HANDOVER_PENDING_VERIFICATION' => [
+            'WITH_COURIER', 'RETURN_REQUESTED', 'RETURN_IN_TRANSIT', 'RETURNED_TO_SNAPP', 'DELIVERED',
+            'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC',
+        ],
+        'IN_TRANSIT_TO_SNAPP' => [
+            'AT_FBS', 'DELIVERED', 'RETURN_REQUESTED', 'RETURN_IN_TRANSIT', 'RETURNED_TO_SNAPP',
+            'LOST_SUSPECTED', 'SNAPP_UNEXPLAINED', 'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC',
+        ],
+        'WITH_COURIER' => [
+            'DELIVERED', 'RETURN_REQUESTED', 'RETURN_IN_TRANSIT', 'RETURNED_TO_SNAPP',
+            'LOST_SUSPECTED', 'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC',
+        ],
         'AT_FBS' => [
             'FBS_SOLD',
             'RETURN_REQUESTED',
+            'RETURN_IN_TRANSIT',
             'RETURNED_TO_SNAPP',
             'RECEIVED_OK_W1',
             'RECEIVED_DAMAGED',
@@ -49,9 +61,20 @@ class UnitLifecycleService
             'LOST_SUSPECTED',
             'SNAPP_UNEXPLAINED',
         ],
-        'FBS_SOLD' => ['DELIVERED', 'RETURN_REQUESTED', 'RETURNED_TO_SNAPP', 'LOST_SUSPECTED'],
-        'DELIVERED' => ['RETURN_REQUESTED', 'RETURNED_TO_SNAPP'],
-        'RETURN_REQUESTED' => ['RETURNED_TO_SNAPP', 'DELIVERED', 'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC', 'LOST_SUSPECTED'],
+        'FBS_SOLD' => [
+            'DELIVERED', 'RETURN_REQUESTED', 'RETURN_IN_TRANSIT', 'RETURNED_TO_SNAPP',
+            'LOST_SUSPECTED', 'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC',
+        ],
+        'DELIVERED' => [
+            'RETURN_REQUESTED', 'RETURN_IN_TRANSIT', 'RETURNED_TO_SNAPP',
+            'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC',
+        ],
+        'RETURN_REQUESTED' => ['RETURN_IN_TRANSIT', 'RETURNED_TO_SNAPP', 'DELIVERED', 'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC', 'LOST_SUSPECTED'],
+        'RETURN_IN_TRANSIT' => [
+            'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC',
+            'DELIVERED', 'WITH_COURIER', 'PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION', 'IN_TRANSIT_TO_SNAPP', 'FBS_SOLD',
+            'RETURNED_TO_SNAPP', 'LOST_SUSPECTED',
+        ],
         'RETURNED_TO_SNAPP' => ['FBS_SOLD', 'AT_FBS', 'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC', 'LOST_SUSPECTED', 'SNAPP_UNEXPLAINED'],
         'SNAPP_UNEXPLAINED' => ['AT_FBS', 'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC', 'LOST_SUSPECTED'],
         'RECEIVED_OK_W1' => [],
@@ -111,6 +134,9 @@ class UnitLifecycleService
 
         if ((int) $sourceLoc['is_sellable_online'] !== 1) {
             throw new OmsValidationException("Source location {$sourceLoc['code']} is not a sellable physical warehouse.");
+        }
+        if (!empty($sourceLoc['is_out_of_orbit'])) {
+            throw new OmsValidationException("انبار «{$sourceLoc['name']}» موقتاً خارج از مدار است و مجاز به برداشت نیست.");
         }
 
         $pickMoveKey = "pick:{$idempotencyKey}";
@@ -503,7 +529,7 @@ class UnitLifecycleService
 
             if ($fromState === 'PICKED_AND_PACKED') {
                 $this->assertTransition($fromState, 'CANCELLED_POST_PICK_RESTOCKED_W1');
-                $w1Loc = $this->locationService->getByCode(OmsLocationService::CODE_W1);
+                $w1Loc = $this->locationService->getTopPrioritySellableLocation();
                 $restockSku = $unit['shipped_sku'] ?: $unit['ordered_sku'];
 
                 // Always restock into W1 (Vianza) even if picked from W2; NEVER touch oms_pezhvak_payables!
@@ -637,7 +663,7 @@ class UnitLifecycleService
                     "UPDATE oms_units
                      SET state = 'IN_TRANSIT_TO_SNAPP',
                          current_location_id = :loc,
-                         handed_over_at = NOW()
+                         handed_over_at = NOW()" . ($this->hasColumn('oms_units', 'dispatched_at') ? ", dispatched_at = COALESCE(dispatched_at, NOW())" : "") . "
                      WHERE id = :uid"
                 )->execute([':loc' => $transitLoc['id'], ':uid' => $unitId]);
 
@@ -687,14 +713,19 @@ class UnitLifecycleService
     /**
      * Confirm Normal Consignment unit arrival at Snapp FBS warehouse (IN_TRANSIT_TO_SNAPP -> AT_FBS).
      */
-    public function confirmFbsArrival(int $unitId, string $idempotencyKey, ?int $actorId = null, string $actorSource = 'SYSTEM'): array
-    {
+    public function confirmFbsArrival(
+        int $unitId,
+        string $idempotencyKey,
+        ?int $actorId = null,
+        string $actorSource = 'SYSTEM',
+        ?string $note = null
+    ): array {
         $idempotencyKey = trim($idempotencyKey);
         if ($unitId <= 0 || $idempotencyKey === '') {
             throw new OmsValidationException('unit_id and idempotency_key are required.');
         }
 
-        return OmsDb::transactional($this->db, function () use ($unitId, $idempotencyKey, $actorId, $actorSource): array {
+        return OmsDb::transactional($this->db, function () use ($unitId, $idempotencyKey, $actorId, $actorSource, $note): array {
             $unit = $this->lockUnit($unitId);
             $ref = "FBS_ARRIVAL:{$idempotencyKey}";
             if ($this->hasStateLogRef($unitId, $ref)) {
@@ -709,6 +740,8 @@ class UnitLifecycleService
             $fbsLoc = $vendorLocs['SNAPP_FBS'];
             $fromLocId = ((int) $unit['current_location_id'] === $transitLoc['id']) ? $transitLoc['id'] : null;
 
+            $effectiveNote = $note !== null && trim($note) !== '' ? trim($note) : 'Unit confirmed AT_FBS';
+
             $movement = $this->ledgerService->move(
                 $unit['ordered_sku'],
                 $fromLocId,
@@ -721,7 +754,7 @@ class UnitLifecycleService
                 'FBS_ARRIVAL',
                 $unit['order_number'] ?? (string) $unitId,
                 $actorId,
-                'Confirmed in Snapp FBS',
+                $effectiveNote,
                 $actorSource,
                 false
             );
@@ -734,7 +767,7 @@ class UnitLifecycleService
                  WHERE id = :uid"
             )->execute([':fbs' => $fbsLoc['id'], ':uid' => $unitId]);
 
-            $this->logStateTransition($unitId, $unit['state'], 'AT_FBS', 'SNAPSHOT_RECON', $ref, $actorId, $actorSource, 'Unit confirmed AT_FBS');
+            $this->logStateTransition($unitId, $unit['state'], 'AT_FBS', 'SNAPSHOT_RECON', $ref, $actorId, $actorSource, $effectiveNote);
 
             return ['idempotent_replay' => false, 'unit' => $this->getUnit($unitId), 'movement' => $movement];
         });
@@ -919,18 +952,20 @@ class UnitLifecycleService
         $actorSource = strtoupper(trim((string) ($params['actor_source'] ?? 'PACHIN')));
         $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ''));
         $note = isset($params['note']) ? trim((string) $params['note']) : null;
+        $destLocationId = isset($params['destination_location_id']) && $params['destination_location_id'] !== '' ? (int) $params['destination_location_id'] : null;
+        $destLocationCode = isset($params['destination_location_code']) ? trim((string) $params['destination_location_code']) : '';
 
         if ($unitId <= 0 || $actualScannedSku === '' || $idempotencyKey === '') {
-            throw new OmsValidationException('unit_id, actual_scanned_sku, and idempotency_key are required.');
+            throw new OmsValidationException('شناسه واحد، بارکد اسکن‌شده و کلید یکتایی الزامی است.');
         }
         if (!in_array($condition, ['SALABLE', 'DAMAGED', 'QUARANTINE'], true)) {
-            throw new OmsValidationException("Invalid return condition: {$condition}");
+            throw new OmsValidationException("وضعیت سلامت مرجوعی نامعتبر است: {$condition}");
         }
         if ($agreedPezhvakReturn && !$isManager) {
-            throw new UnauthorizedManagerActionException('agreed_pezhvak_return requires manager authorization.');
+            throw new UnauthorizedManagerActionException('عودت توافقی به پژواک نیازمند تایید مدیر است.');
         }
         if ($agreedPezhvakReturn && $condition !== 'SALABLE') {
-            throw new OmsValidationException('agreed_pezhvak_return is only valid for SALABLE returns.');
+            throw new OmsValidationException('عودت توافقی به پژواک فقط برای مرجوعی سالم مجاز است.');
         }
 
         return OmsDb::transactional($this->db, function () use (
@@ -942,7 +977,9 @@ class UnitLifecycleService
             $actorId,
             $actorSource,
             $idempotencyKey,
-            $note
+            $note,
+            $destLocationId,
+            $destLocationCode
         ): array {
             $unit = $this->lockUnit($unitId);
             $ref = "PHYS_RET:{$idempotencyKey}";
@@ -955,26 +992,37 @@ class UnitLifecycleService
                 ];
             }
 
+            $fromState = $unit['state'];
+            $isFoundLostUnit = in_array($fromState, ['LOST_SUSPECTED', 'CLAIM_REQUESTED', 'CLAIM_APPROVED', 'CLAIM_PAID'], true);
+
             if ($condition === 'DAMAGED') {
                 $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W1_DAMAGED);
-                $targetState = 'RECEIVED_DAMAGED';
-                $restockReason = 'RETURN_RECEIVED_DAMAGED';
+                $targetState = $isFoundLostUnit ? 'FOUND_RETURNED_W1' : 'RECEIVED_DAMAGED';
+                $restockReason = $isFoundLostUnit ? 'FOUND_REVERSAL' : 'RETURN_RECEIVED_DAMAGED';
             } elseif ($condition === 'QUARANTINE') {
                 $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W1_QC);
-                $targetState = 'RECEIVED_QC';
-                $restockReason = 'RETURN_RECEIVED_QC';
+                $targetState = $isFoundLostUnit ? 'FOUND_RETURNED_W1' : 'RECEIVED_QC';
+                $restockReason = $isFoundLostUnit ? 'FOUND_REVERSAL' : 'RETURN_RECEIVED_QC';
             } else {
                 if ($agreedPezhvakReturn) {
                     $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W2);
-                    $restockReason = 'PEZH_AGREED_RETURN';
+                    $restockReason = $isFoundLostUnit ? 'FOUND_REVERSAL' : 'PEZH_AGREED_RETURN';
                 } else {
-                    $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W1);
-                    $restockReason = 'RETURN_RECEIVED_W1';
+                    if ($destLocationId !== null && $destLocationId > 0) {
+                        $destLoc = $this->locationService->getById($destLocationId);
+                    } elseif ($destLocationCode !== '') {
+                        $destLoc = $this->locationService->getByCode($destLocationCode);
+                    } else {
+                        $destLoc = $this->locationService->getTopPrioritySellableLocation();
+                    }
+                    if ((int) $destLoc['is_sellable_online'] !== 1 || !empty($destLoc['is_out_of_orbit'])) {
+                        throw new OmsValidationException("انبار مقصد «{$destLoc['name']}» فعال/در مدار نیست.");
+                    }
+                    $restockReason = $isFoundLostUnit ? 'FOUND_REVERSAL' : 'RETURN_RECEIVED_W1';
                 }
-                $targetState = 'RECEIVED_OK_W1';
+                $targetState = $isFoundLostUnit ? 'FOUND_RETURNED_W1' : 'RECEIVED_OK_W1';
             }
 
-            $fromState = $unit['state'];
             $this->assertTransition($fromState, $targetState);
 
             $orderedSku = (string) $unit['ordered_sku'];
@@ -982,9 +1030,9 @@ class UnitLifecycleService
             $locsToLock = [$destLoc['id'], (int) $unit['current_location_id']];
             OmsDb::lockSkusAndBalances($this->db, $skusToLock, $locsToLock);
 
-            // Check whether current_location_id is a balance-tracked FBS/transit/unexplained virtual pool
+            // Check whether current_location_id is a balance-tracked FBS/transit/unexplained/claim virtual pool
             $currLoc = $this->locationService->getById((int) $unit['current_location_id']);
-            $hasVirtualPoolBalance = in_array($currLoc['location_type'], ['SNAPP_FBS', 'TRANSIT_OUT', 'UNEXPLAINED'], true);
+            $hasVirtualPoolBalance = in_array($currLoc['location_type'], ['SNAPP_FBS', 'TRANSIT_OUT', 'UNEXPLAINED', 'CLAIM'], true);
             $virtualFromLocId = $hasVirtualPoolBalance ? $currLoc['id'] : null;
 
             $isSelfHealing = ($unit['substitution_type'] === 'NONE' && $actualScannedSku !== $orderedSku);
@@ -992,7 +1040,7 @@ class UnitLifecycleService
 
             if ($unit['substitution_type'] !== 'NONE' && $actualScannedSku !== ($unit['shipped_sku'] ?: $orderedSku)) {
                 throw new ReturnSkuMismatchException(
-                    "Returned SKU {$actualScannedSku} does not match recorded shipped SKU " . ($unit['shipped_sku'] ?: $orderedSku) . ".",
+                    "کالای اسکن‌شده ({$actualScannedSku}) با کالای ارسالی ثبت‌شده (" . ($unit['shipped_sku'] ?: $orderedSku) . ") مطابقت ندارد.",
                     ['unit_id' => $unitId, 'expected' => $unit['shipped_sku'] ?: $orderedSku, 'scanned' => $actualScannedSku]
                 );
             }
@@ -1096,12 +1144,18 @@ class UnitLifecycleService
                 $this->db->prepare(
                     "UPDATE oms_pezhvak_payables
                      SET status = 'REVERSED_BY_AGREEMENT',
-                         return_fee_refunded = :fee_refunded
+                         return_fee_refunded = :fee_refunded,
+                         settled_at = COALESCE(settled_at, NOW())
                      WHERE unit_id = :uid AND status = 'OPEN'"
                 )->execute([
                     ':fee_refunded' => $refundPezhvakFee ? 1 : 0,
                     ':uid' => $unitId,
                 ]);
+                $revPayStmt = $this->db->prepare("SELECT id FROM oms_pezhvak_payables WHERE unit_id = :uid AND status = 'REVERSED_BY_AGREEMENT'");
+                $revPayStmt->execute([':uid' => $unitId]);
+                while ($revPid = $revPayStmt->fetchColumn()) {
+                    PezhvakSettlementService::syncPayableRowToLedger($this->db, (int) $revPid);
+                }
             }
 
             $this->logStateTransition(
@@ -1114,8 +1168,17 @@ class UnitLifecycleService
                 $actorSource,
                 $isSelfHealing
                     ? "Self-healed unrecorded substitution: ordered {$orderedSku}, scanned {$actualScannedSku} -> {$destLoc['code']} (POST_RETURN_FIXED)"
-                    : ($note ?? "Physical return received into {$destLoc['code']} ({$condition})")
+                    : ($note ?? ($isFoundLostUnit
+                        ? "Late physical return found & reversed from {$fromState} into {$destLoc['code']} ({$condition})"
+                        : "Physical return received into {$destLoc['code']} ({$condition})"))
             );
+
+            $reversedClaims = [];
+            if ($isFoundLostUnit) {
+                $reversedClaims = $this->reverseClaimsOnLatePhysicalReturn($unit, $actualScannedSku, $condition, $actorId, $note);
+            }
+
+            $matchedDiscrepancy = $this->autoMatchFbsDiscrepancyOnReturn($unit, $reversedClaims);
 
             foreach ($skusToLock as $s) {
                 $this->outboxService->syncSkuPushTargets($s, true, OutboxService::PRIORITY_HIGH);
@@ -1124,6 +1187,9 @@ class UnitLifecycleService
             return [
                 'idempotent_replay' => false,
                 'self_healed' => $isSelfHealing,
+                'found_reversed' => $isFoundLostUnit,
+                'claim_reversed' => $reversedClaims,
+                'matched_discrepancy' => $matchedDiscrepancy,
                 'unit' => $this->getUnit($unitId),
                 'restock_movement' => $restockMovement,
                 'reconcile_movement' => $reconcileMovement,
@@ -1192,6 +1258,64 @@ class UnitLifecycleService
             );
             $uStmt->execute([':vid' => $vendorId, ':sku' => $orderedSku]);
             $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$unit) {
+                // Self-heal delayed WAREHOUSE sale webhooks when ACTIVE mode moved the unit into SNAPP_UNEXPLAINED
+                $unexpStmt = $this->db->prepare(
+                    "SELECT * FROM oms_units
+                     WHERE vendor_id = :vid
+                       AND ordered_sku = :sku
+                       AND state = 'SNAPP_UNEXPLAINED'
+                     ORDER BY COALESCE(fbs_entered_at, created_at) ASC, id ASC
+                     LIMIT 1
+                     FOR UPDATE"
+                );
+                $unexpStmt->execute([':vid' => $vendorId, ':sku' => $orderedSku]);
+                $unexpUnit = $unexpStmt->fetch(PDO::FETCH_ASSOC);
+
+                if ($unexpUnit) {
+                    $unexpUid = (int) $unexpUnit['id'];
+                    $unexpLoc = $vendorLocs['SNAPP_UNEXPLAINED'];
+                    $fromUnexpLocId = ((int) $unexpUnit['current_location_id'] === $unexpLoc['id']) ? $unexpLoc['id'] : null;
+                    $this->assertTransition('SNAPP_UNEXPLAINED', 'AT_FBS');
+
+                    $this->ledgerService->move(
+                        $orderedSku,
+                        $fromUnexpLocId,
+                        $fbsLoc['id'],
+                        1,
+                        'FBS_CONFIRMED',
+                        "fbs_recover_unexp:{$idempotencyKey}",
+                        $unexpUid,
+                        null,
+                        'FBS_SALE_RECOVERY',
+                        $orderNumber,
+                        $actorId,
+                        "Recovered SNAPP_UNEXPLAINED unit #{$unexpUid} on delayed WAREHOUSE sale {$orderNumber}",
+                        $actorSource,
+                        false
+                    );
+
+                    $this->db->prepare(
+                        "UPDATE oms_units SET state = 'AT_FBS', current_location_id = :fbs WHERE id = :uid"
+                    )->execute([':fbs' => $fbsLoc['id'], ':uid' => $unexpUid]);
+
+                    $this->logStateTransition(
+                        $unexpUid,
+                        'SNAPP_UNEXPLAINED',
+                        'AT_FBS',
+                        'SNAPP_EVENT',
+                        "FBS_RECOVER:{$idempotencyKey}",
+                        $actorId,
+                        $actorSource,
+                        "Recovered on delayed WAREHOUSE sale {$orderNumber}"
+                    );
+
+                    // Quietly close/decrement matching open negative discrepancy
+                    $this->resolveOrDecrementDiscrepancy($vendorId, $orderedSku, $unexpUid, 'RESOLVED', "Auto-resolved by delayed WAREHOUSE sale {$orderNumber}");
+                    $unit = $this->lockUnit($unexpUid);
+                }
+            }
 
             if (!$unit) {
                 throw new OmsNotFoundException(
@@ -1343,7 +1467,7 @@ class UnitLifecycleService
         $allowed = self::ALLOWED_TRANSITIONS[$fromState] ?? [];
         if (!in_array($toState, $allowed, true)) {
             throw new InvalidStateTransitionException(
-                "Invalid state transition: {$fromState} -> {$toState}.",
+                "تغییر وضعیت از «{$fromState}» به «{$toState}» مجاز نیست.",
                 ['from_state' => $fromState, 'to_state' => $toState, 'allowed' => $allowed]
             );
         }
@@ -1390,6 +1514,11 @@ class UnitLifecycleService
             ':total_payable' => (string) $totalPayable,
             ':pricing_basis' => $pricingBasis,
         ]);
+
+        $payableId = (int) $this->db->lastInsertId();
+        if ($payableId > 0) {
+            PezhvakSettlementService::syncPayableRowToLedger($this->db, $payableId);
+        }
 
         return $this->findPayableByUnitId($unitId);
     }
@@ -1497,5 +1626,279 @@ class UnitLifecycleService
         );
         $stmt->execute([':uid' => $unitId, ':ref' => $refId]);
         return (bool) $stmt->fetchColumn();
+    }
+
+    private function hasColumn(string $table, string $column): bool
+    {
+        static $cache = [];
+        $key = $table . '.' . $column;
+        if (isset($cache[$key])) {
+            return $cache[$key];
+        }
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :tbl AND COLUMN_NAME = :col"
+        );
+        $stmt->execute([':tbl' => $table, ':col' => $column]);
+        return $cache[$key] = ((int) $stmt->fetchColumn()) > 0;
+    }
+
+    private function reverseClaimsOnLatePhysicalReturn(
+        array $unit,
+        string $actualScannedSku,
+        string $condition,
+        ?int $actorId,
+        ?string $note
+    ): array {
+        $unitId = (int) $unit['id'];
+        $stmt = $this->db->prepare(
+            "SELECT * FROM oms_claims
+             WHERE unit_id = :uid AND status IN ('REQUESTED', 'APPROVED', 'PAID')
+             ORDER BY id ASC
+             FOR UPDATE"
+        );
+        $stmt->execute([':uid' => $unitId]);
+        $claims = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (empty($claims)) {
+            return [];
+        }
+
+        $hasRevCols = $this->hasColumn('oms_claims', 'reversed_at');
+        $hasResCols = $this->hasColumn('oms_fbs_discrepancies', 'resolved_at');
+        $reversed = [];
+
+        foreach ($claims as $claim) {
+            $claimId = (int) $claim['id'];
+            $prevStatus = (string) $claim['status'];
+            $reasonNote = $note ?: "Physical unit #{$unitId} arrived and scanned at Station 3; claim reversed from {$prevStatus}";
+
+            if ($hasRevCols) {
+                $this->db->prepare(
+                    "UPDATE oms_claims
+                     SET status = 'REVERSED_FOUND',
+                         reversed_by = :aid,
+                         reversed_at = NOW(),
+                         decision_note = :dnote
+                     WHERE id = :cid"
+                )->execute([':aid' => $actorId, ':dnote' => mb_substr($reasonNote, 0, 255, 'UTF-8'), ':cid' => $claimId]);
+            } else {
+                $this->db->prepare("UPDATE oms_claims SET status = 'REVERSED_FOUND' WHERE id = :cid")
+                    ->execute([':cid' => $claimId]);
+            }
+
+            if (!empty($claim['discrepancy_id'])) {
+                $did = (int) $claim['discrepancy_id'];
+                if ($hasResCols) {
+                    $this->db->prepare(
+                        "UPDATE oms_fbs_discrepancies
+                         SET status = 'MATCHED_RETURN',
+                             delta = 0,
+                             matched_unit_id = :uid,
+                             resolved_at = NOW(),
+                             resolution_note = :rnote
+                         WHERE id = :did"
+                    )->execute([':uid' => $unitId, ':rnote' => "Closed via late physical return of unit #{$unitId}", ':did' => $did]);
+                } else {
+                    $this->db->prepare(
+                        "UPDATE oms_fbs_discrepancies SET status = 'MATCHED_RETURN', delta = 0, matched_unit_id = :uid WHERE id = :did"
+                    )->execute([':uid' => $unitId, ':did' => $did]);
+                }
+            }
+
+            // ONLY emit a Berelian reversal accounting event if the claim had already been APPROVED or PAID
+            $needsBerelianReversal = in_array($prevStatus, ['APPROVED', 'PAID'], true);
+            if ($needsBerelianReversal) {
+                $this->outboxService->enqueue(
+                    'BERELIAN',
+                    'CLAIM_REVERSAL',
+                    "claim:{$claimId}",
+                    [
+                        'claim_id' => $claimId,
+                        'vendor_id' => (int) $claim['vendor_id'],
+                        'unit_id' => $unitId,
+                        'previous_claim_status' => $prevStatus,
+                        'amount_claimed' => $claim['amount_claimed'],
+                        'amount_approved' => $claim['amount_approved'],
+                        'amount_paid' => $claim['amount_paid'],
+                        'actual_scanned_sku' => $actualScannedSku,
+                        'condition' => $condition,
+                        'reversed_at' => date('Y-m-d H:i:s'),
+                    ],
+                    "berelian_claim_reversal:{$claimId}",
+                    null,
+                    OutboxService::PRIORITY_HIGH
+                );
+            }
+
+            $reversed[] = [
+                'claim_id' => $claimId,
+                'previous_status' => $prevStatus,
+                'new_status' => 'REVERSED_FOUND',
+                'berelian_reversal_queued' => $needsBerelianReversal,
+            ];
+        }
+
+        return $reversed;
+    }
+
+    private function autoMatchFbsDiscrepancyOnReturn(array $unit, array $reversedClaims): ?array
+    {
+        if (empty($unit['vendor_id'])) {
+            return null;
+        }
+        $vendorId = (int) $unit['vendor_id'];
+        $unitId = (int) $unit['id'];
+        $sku = (string) $unit['ordered_sku'];
+
+        // Try direct unit match first, then vendor+vpi/sku match on negative open/lost discrepancies
+        $disc = null;
+        $byUnit = $this->db->prepare(
+            "SELECT * FROM oms_fbs_discrepancies
+             WHERE vendor_id = :vid
+               AND matched_unit_id = :uid
+               AND status IN ('PENDING_STABILIZATION', 'OPEN', 'LOST_SUSPECTED')
+             ORDER BY id ASC
+             LIMIT 1
+             FOR UPDATE"
+        );
+        $byUnit->execute([':vid' => $vendorId, ':uid' => $unitId]);
+        $disc = $byUnit->fetch(PDO::FETCH_ASSOC);
+
+        if (!$disc) {
+            $vpi = null;
+            if (!empty($unit['order_item_id'])) {
+                $oiStmt = $this->db->prepare("SELECT vendor_product_info_id FROM oms_snapp_order_items WHERE id = :id LIMIT 1");
+                $oiStmt->execute([':id' => (int) $unit['order_item_id']]);
+                $vpi = $oiStmt->fetchColumn() ?: null;
+            }
+            if ($vpi !== null && strpos((string) $vpi, 'ADHOC:') !== 0) {
+                $byVpi = $this->db->prepare(
+                    "SELECT * FROM oms_fbs_discrepancies
+                     WHERE vendor_id = :vid
+                       AND vendor_product_info_id = :vpi
+                       AND delta < 0
+                       AND status IN ('PENDING_STABILIZATION', 'OPEN', 'LOST_SUSPECTED')
+                     ORDER BY FIELD(status, 'LOST_SUSPECTED', 'OPEN', 'PENDING_STABILIZATION'), id ASC
+                     LIMIT 1
+                     FOR UPDATE"
+                );
+                $byVpi->execute([':vid' => $vendorId, ':vpi' => (string) $vpi]);
+                $disc = $byVpi->fetch(PDO::FETCH_ASSOC);
+            }
+        }
+
+        if (!$disc) {
+            $bySku = $this->db->prepare(
+                "SELECT * FROM oms_fbs_discrepancies
+                 WHERE vendor_id = :vid
+                   AND local_sku = :sku
+                   AND delta < 0
+                   AND status IN ('PENDING_STABILIZATION', 'OPEN', 'LOST_SUSPECTED')
+                 ORDER BY FIELD(status, 'LOST_SUSPECTED', 'OPEN', 'PENDING_STABILIZATION'), id ASC
+                 LIMIT 1
+                 FOR UPDATE"
+            );
+            $bySku->execute([':vid' => $vendorId, ':sku' => $sku]);
+            $disc = $bySku->fetch(PDO::FETCH_ASSOC);
+        }
+
+        if (!$disc) {
+            return null;
+        }
+
+        return $this->applyDiscrepancyReturnClose(
+            $disc,
+            $unitId,
+            'MATCHED_RETURN',
+            "Matched by physical return scan of unit #{$unitId}"
+        );
+    }
+
+    private function resolveOrDecrementDiscrepancy(
+        int $vendorId,
+        string $sku,
+        int $unitId,
+        string $targetClosedStatus,
+        string $note
+    ): ?array {
+        $stmt = $this->db->prepare(
+            "SELECT * FROM oms_fbs_discrepancies
+             WHERE vendor_id = :vid
+               AND local_sku = :sku
+               AND delta < 0
+               AND status IN ('PENDING_STABILIZATION', 'OPEN')
+             ORDER BY (matched_unit_id = :uid) DESC, id ASC
+             LIMIT 1
+             FOR UPDATE"
+        );
+        $stmt->execute([':vid' => $vendorId, ':sku' => $sku, ':uid' => $unitId]);
+        $disc = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$disc) {
+            return null;
+        }
+
+        return $this->applyDiscrepancyReturnClose($disc, $unitId, $targetClosedStatus, $note);
+    }
+
+    private function applyDiscrepancyReturnClose(
+        array $disc,
+        int $unitId,
+        string $closedStatus,
+        string $note
+    ): array {
+        $discId = (int) $disc['id'];
+        $delta = (int) $disc['delta'];
+        $hasResCols = $this->hasColumn('oms_fbs_discrepancies', 'resolved_at');
+
+        if ($delta >= -1) {
+            if ($hasResCols) {
+                $this->db->prepare(
+                    "UPDATE oms_fbs_discrepancies
+                     SET status = :st,
+                         delta = 0,
+                         matched_unit_id = COALESCE(matched_unit_id, :uid),
+                         resolved_at = NOW(),
+                         resolution_note = :rnote
+                     WHERE id = :id"
+                )->execute([
+                    ':st' => $closedStatus,
+                    ':uid' => $unitId,
+                    ':rnote' => mb_substr($note, 0, 255, 'UTF-8'),
+                    ':id' => $discId,
+                ]);
+            } else {
+                $this->db->prepare(
+                    "UPDATE oms_fbs_discrepancies
+                     SET status = :st, delta = 0, matched_unit_id = COALESCE(matched_unit_id, :uid)
+                     WHERE id = :id"
+                )->execute([':st' => $closedStatus, ':uid' => $unitId, ':id' => $discId]);
+            }
+        } else {
+            $newDelta = $delta + 1;
+            if ($hasResCols) {
+                $this->db->prepare(
+                    "UPDATE oms_fbs_discrepancies
+                     SET delta = :d,
+                         matched_unit_id = COALESCE(matched_unit_id, :uid),
+                         resolution_note = :rnote
+                     WHERE id = :id"
+                )->execute([
+                    ':d' => $newDelta,
+                    ':uid' => $unitId,
+                    ':rnote' => mb_substr($note . " (remaining delta {$newDelta})", 0, 255, 'UTF-8'),
+                    ':id' => $discId,
+                ]);
+            } else {
+                $this->db->prepare(
+                    "UPDATE oms_fbs_discrepancies
+                     SET delta = :d, matched_unit_id = COALESCE(matched_unit_id, :uid)
+                     WHERE id = :id"
+                )->execute([':d' => $newDelta, ':uid' => $unitId, ':id' => $discId]);
+            }
+        }
+
+        $sel = $this->db->prepare("SELECT * FROM oms_fbs_discrepancies WHERE id = :id");
+        $sel->execute([':id' => $discId]);
+        return $sel->fetch(PDO::FETCH_ASSOC) ?: $disc;
     }
 }

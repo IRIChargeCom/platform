@@ -10,6 +10,12 @@ class Database {
     private $password = DB_PASS;
     private $conn;
 
+    public function __construct(?string $dbName = null) {
+        if ($dbName !== null && trim($dbName) !== '') {
+            $this->db_name = trim($dbName);
+        }
+    }
+
     /**
      * Creates and returns a database connection object (PDO).
      * This method uses the Singleton pattern to ensure only one connection is made.

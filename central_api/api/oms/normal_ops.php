@@ -9,11 +9,12 @@ if ($action === '' && isset($body['action'])) {
     $action = strtolower(trim((string) $body['action']));
 }
 
-$notifyFastPush = in_array($action, ['confirm_print', 'batch_handover'], true);
+$notifyFastPush = in_array($action, ['confirm_print', 'batch_handover', 'stage_item', 'print_staged', 'gate_scan'], true);
 
 oms_handle_endpoint(function (PDO $db) use ($method, $action, $body): array {
     $svc = new Phase4OpsService($db);
     $headerActorId = !empty($_SERVER['HTTP_X_USER_ID']) ? (int) $_SERVER['HTTP_X_USER_ID'] : null;
+    $headerUsername = !empty($_SERVER['HTTP_X_USERNAME']) ? trim((string) $_SERVER['HTTP_X_USERNAME']) : null;
 
     if ($method === 'GET') {
         if ($action === 'print_status') {
@@ -27,21 +28,32 @@ oms_handle_endpoint(function (PDO $db) use ($method, $action, $body): array {
         if (!isset($body['actor_id']) && $headerActorId !== null) {
             $body['actor_id'] = $headerActorId;
         }
+        if (!isset($body['actor_username']) && $headerUsername !== null) {
+            $body['actor_username'] = $headerUsername;
+        }
         switch ($action) {
             case 'scan_lock':
                 return $svc->normalScanLock($body);
+            case 'stage_item':
+                return $svc->stageNormalItem($body);
+            case 'print_staged':
+                return $svc->printStagedNormal($body);
             case 'confirm_print':
                 return $svc->normalConfirmPrint($body);
             case 'rollback_print':
                 return $svc->normalRollbackPrint($body);
             case 'reprint_label':
                 return $svc->normalReprintLabel($body);
+            case 'create_rts_shipment':
+                return $svc->normalCreateRtsShipment($body);
+            case 'gate_scan':
+                return $svc->normalGateScan($body);
             case 'batch_handover':
                 return $svc->normalBatchHandover($body);
             default:
-                throw new OmsValidationException("Unsupported Normal action: {$action}");
+                throw new OmsValidationException("عملیات نامعتبر در ایستگاه ۱: {$action}");
         }
     }
 
-    throw new OmsValidationException("Unsupported method: {$method}");
+    throw new OmsValidationException("متد درخواست پشتیبانی نمی‌شود: {$method}");
 }, $notifyFastPush);

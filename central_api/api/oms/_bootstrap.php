@@ -10,8 +10,20 @@ require_once __DIR__ . '/../auth_check.php';
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/Database.php';
 require_once __DIR__ . '/../../services/oms/OmsExceptions.php';
+require_once __DIR__ . '/../../services/oms/OmsDb.php';
 
 check_api_key([UI_API_KEY, WORDPRESS_PLUGIN_SECRET]);
+
+function oms_is_sandbox(): bool
+{
+    if (PHP_SAPI === 'cli') {
+        return false;
+    }
+    if (defined('OMS_SANDBOX_ACTIVE')) {
+        return OMS_SANDBOX_ACTIVE === true;
+    }
+    return (trim((string) ($_SERVER['HTTP_X_OMS_SANDBOX'] ?? '')) === '1');
+}
 
 function oms_require_method(string $expectedMethod): void
 {
@@ -20,7 +32,7 @@ function oms_require_method(string $expectedMethod): void
         echo json_encode([
             'success' => false,
             'error_code' => 'METHOD_NOT_ALLOWED',
-            'message' => "Method not allowed; expected {$expectedMethod}.",
+            'message' => "متد درخواست مجاز نیست؛ متد مورد انتظار {$expectedMethod} است.",
         ]);
         exit();
     }
@@ -38,7 +50,7 @@ function oms_read_json_body(): array
         echo json_encode([
             'success' => false,
             'error_code' => 'INVALID_JSON',
-            'message' => 'Request body must be a valid JSON object.',
+            'message' => 'بدنه درخواست باید یک آبجکت JSON معتبر باشد.',
         ]);
         exit();
     }
@@ -47,6 +59,31 @@ function oms_read_json_body(): array
 
 function oms_get_db(): PDO
 {
+    $wantsSandbox = (PHP_SAPI !== 'cli' && trim((string) ($_SERVER['HTTP_X_OMS_SANDBOX'] ?? '')) === '1');
+    if ($wantsSandbox && !defined('OMS_ALLOW_SANDBOX_BOOTSTRAP')) {
+        $probe = (new Database())->getConnection();
+        $chk = $probe->prepare(
+            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = :sn"
+        );
+        $chk->execute([':sn' => OmsDb::SANDBOX_DB_NAME]);
+        if ((int) $chk->fetchColumn() <= 0) {
+            throw new OmsDomainException(
+                'دیتابیس محیط آموزش هنوز ساخته نشده است. ابتدا روی «ریست / راه‌اندازی محیط آموزش» کلیک کنید.',
+                409,
+                'SANDBOX_NOT_INITIALIZED'
+            );
+        }
+        if (!defined('OMS_SANDBOX_ACTIVE')) {
+            define('OMS_SANDBOX_ACTIVE', true);
+        }
+        $db = (new Database(OmsDb::SANDBOX_DB_NAME))->getConnection();
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        return $db;
+    }
+
+    if (!defined('OMS_SANDBOX_ACTIVE')) {
+        define('OMS_SANDBOX_ACTIVE', false);
+    }
     $database = new Database();
     $db = $database->getConnection();
     $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -61,6 +98,9 @@ function oms_send_json(int $statusCode, array $payload): void
 
 function oms_trigger_fast_push_wakeup(PDO $db): void
 {
+    if (oms_is_sandbox() || OmsDb::isSandbox($db)) {
+        return;
+    }
     $wakeupUrl = '';
     if (defined('WSC_PUSH_WAKEUP_URL') && WSC_PUSH_WAKEUP_URL !== '') {
         $wakeupUrl = (string) WSC_PUSH_WAKEUP_URL;

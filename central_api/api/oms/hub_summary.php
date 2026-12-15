@@ -27,8 +27,8 @@ oms_handle_endpoint(function (PDO $db): array {
                 $body['note'] ?? null
             );
         }
-        throw new OmsValidationException("Unsupported POST action: {$postAction}");
+        throw new OmsValidationException("عملیات POST نامعتبر است: {$postAction}");
     }
 
-    throw new OmsValidationException("Unsupported method: {$method}");
+    throw new OmsValidationException("متد درخواست نامعتبر است: {$method}");
 });

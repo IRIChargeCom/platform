@@ -66,6 +66,37 @@ class WSC_OMS_Client {
         );
     }
 
+    public function ingest_fbs_snapshots( array $snapshots ) {
+        if ( empty( $snapshots ) ) {
+            return array( 'success' => true, 'ingested_count' => 0, 'skipped_count' => 0, 'stock_push_triggered_count' => 0 );
+        }
+        return $this->request_with_fallback(
+            'POST',
+            '/fbs/snapshots/ingest',
+            '/fbs_ops.php?action=ingest_snapshots',
+            array( 'snapshots' => array_values( $snapshots ) )
+        );
+    }
+
+    public function run_fbs_cutover( bool $dry_run = true, ?int $vendor_id = null, bool $allow_cached_fallback = false, ?array $live_products = null ) {
+        $payload = array(
+            'dry_run'               => $dry_run,
+            'allow_cached_fallback' => $allow_cached_fallback,
+        );
+        if ( $vendor_id !== null && $vendor_id > 0 ) {
+            $payload['vendor_id'] = $vendor_id;
+        }
+        if ( $live_products !== null ) {
+            $payload['live_products'] = array_values( $live_products );
+        }
+        return $this->request_with_fallback(
+            'POST',
+            '/fbs/cutover',
+            '/fbs_ops.php?action=cutover',
+            $payload
+        );
+    }
+
     /**
      * Stream existing wp_wsc_snappshop_mapping rows into central_api oms_snapp_vpi_map.
      */
