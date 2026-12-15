@@ -57,11 +57,14 @@ try {
 }
 
 // Permissions
-$can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permissions'] ?? []) || ($_SESSION['user_role'] ?? '') === 'admin';
+$eff_fields = $_SESSION['user_field_permissions'] ?? [];
+$is_eff_admin = (($_SESSION['user_role'] ?? '') === 'admin');
+$show_prices = $is_eff_admin || (($eff_fields['show_prices'] ?? true) !== false);
+$can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purchase_price', $_SESSION['user_permissions'] ?? []));
 
 ?>
 
-<h1 class="mb-4"><?php echo $page_title; ?></h1>
+<h1 class="mb-4" data-rbac-section="module_products"><?php echo $page_title; ?></h1>
 
 <?php if ($error_message): ?>
     <div class="alert alert-danger"><?= htmlspecialchars($error_message) ?></div>
@@ -210,7 +213,7 @@ $can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permi
                     <th>نام محصول</th>
                     <th>موجودی</th>
                     <?php if ($can_view_purchase_price): ?><th>قیمت خرید</th><?php endif; ?>
-                    <th>قیمت فروش</th>
+                    <?php if ($show_prices): ?><th>قیمت فروش</th><?php endif; ?>
                     <th>عملیات</th>
                     <th>همگام سازی</th>
                 </tr>
@@ -241,7 +244,9 @@ $can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permi
                             <?php if ($can_view_purchase_price): ?>
                                 <td data-label="قیمت خرید" class="text-muted"><?= number_format((float)$variant['purchase_price']); ?> <small>تومان</small></td>
                             <?php endif; ?>
-                            <td data-label="قیمت فروش" class="text-success fw-bold"><?= number_format((float)$variant['base_selling_price']); ?> <small>تومان</small></td>
+                            <?php if ($show_prices): ?>
+                                <td data-label="قیمت فروش" class="text-success fw-bold"><?= number_format((float)$variant['base_selling_price']); ?> <small>تومان</small></td>
+                            <?php endif; ?>
                             <td data-label="عملیات">
                                 <div class="d-flex gap-1">
                                     <a href="variant_form_legacy.php?action=edit&sku=<?= htmlspecialchars($variant['sku']); ?>" class="btn btn-sm btn-outline-warning flex-grow-1"><i class="bi bi-pencil-square"></i> ویرایش</a>
@@ -380,6 +385,7 @@ $can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permi
         const apiKey = '<?php echo UI_API_KEY; ?>';
         const currentUserId = <?php echo isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 'null'; ?>;
         const canViewPurchasePrice = <?php echo $can_view_purchase_price ? 'true' : 'false'; ?>;
+        const showPrices = <?php echo $show_prices ? 'true' : 'false'; ?>;
         const totalColumns = canViewPurchasePrice ? 7 : 6;
         
         // Live Search Elements
@@ -847,13 +853,17 @@ $can_view_purchase_price = in_array('view_purchase_price', $_SESSION['user_permi
                 // Size badge
                 const sizeDisplay = variant.size ? `<span class="badge bg-light text-dark border">${escapeHtml(variant.size)}</span>` : '';
 
+                const sellingPriceHtml = showPrices
+                    ? `<td data-label="قیمت فروش" class="text-success fw-bold">${sellingPrice} <small>تومان</small></td>`
+                    : '';
+
                 html += `
                     <tr>
                         <td data-label="SKU"><span class="badge bg-light text-dark border">${variant.sku}</span></td>
                         <td data-label="نام محصول" class="fw-bold">${variant.full_name} ${sizeDisplay}</td>
                         <td data-label="موجودی">${inventoryHtml}</td>
                         ${purchasePriceHtml}
-                        <td data-label="قیمت فروش" class="text-success fw-bold">${sellingPrice} <small>تومان</small></td>
+                        ${sellingPriceHtml}
                         <td data-label="عملیات">
                             <div class="d-flex gap-1">
                                 <a href="variant_form_legacy.php?action=edit&sku=${variant.sku}" class="btn btn-sm btn-outline-warning flex-grow-1"><i class="bi bi-pencil-square"></i> ویرایش</a>

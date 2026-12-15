@@ -13,7 +13,8 @@ if ($action === '' && isset($body['action'])) {
     $action = strtolower(trim((string) $body['action']));
 }
 
-oms_handle_endpoint(function (PDO $db) use ($method, $action, $body): array {
+oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action, $body): array {
+    $rbac->requirePermission('oms_hub', ['snapp_orders', 'orders_manage'], 'شما مجوز استفاده از محیط آموزش را ندارید.');
     $svc = new OmsSandboxService();
 
     if ($method === 'POST') {

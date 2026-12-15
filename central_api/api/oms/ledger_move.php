@@ -61,4 +61,4 @@ oms_handle_endpoint(function (PDO $db) use ($body): array {
             $actorSource
         ),
     ];
-}, true);
+}, true, false);

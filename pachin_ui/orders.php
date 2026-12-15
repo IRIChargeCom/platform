@@ -4,8 +4,10 @@ require_once 'includes/header.php';
 require_once 'config.php';
 
 // Access Control
-if (!isset($_SESSION['user_role']) || $_SESSION['user_role'] !== 'admin') {
-    echo '<div class="basalam-container" style="margin-top: 40px;"><div class="alert alert-danger">دسترسی غیرمجاز. این صفحه مخصوص مدیر سیستم است.</div></div>';
+$user_perms = $_SESSION['user_permissions'] ?? [];
+$user_role_slug = $_SESSION['user_role'] ?? '';
+if (!pachin_has_effective_permission('orders_manage', [], $user_perms, $user_role_slug)) {
+    echo '<div class="basalam-container" style="margin-top: 40px;"><div class="alert alert-danger">دسترسی غیرمجاز. شما مجوز مشاهده سفارشات را ندارید.</div></div>';
     require_once 'includes/footer.php';
     exit();
 }
@@ -15,7 +17,7 @@ if (!isset($_SESSION['user_role']) || $_SESSION['user_role'] !== 'admin') {
     <div class="basalam-header">
         <div class="basalam-header-data" style="display: flex; justify-content: space-between; align-items: center;">
             <div style="text-align: right; flex: 1;">
-                <h2 class="basalam-h" style="margin-bottom: 8px !important;">مدیریت سفارشات</h2>
+                <h2 class="basalam-h" style="margin-bottom: 8px !important;" data-rbac-section="module_orders">مدیریت سفارشات</h2>
                 <p class="basalam-p" style="text-align: right;">
                     لیست سفارشات دریافتی از ووکامرس و سایر کانال‌ها.
                 </p>

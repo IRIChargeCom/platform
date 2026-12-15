@@ -8,4 +8,4 @@ $body = oms_read_json_body();
 oms_handle_endpoint(function (PDO $db) use ($body): array {
     $processor = new SnappEventProcessorService($db);
     return $processor->processOrderDetails($body);
-}, true);
+}, true, false);

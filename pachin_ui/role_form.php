@@ -8,7 +8,7 @@ require_once __DIR__ . '/includes/permissions_config.php';
 // کنترل دسترسی
 $user_perms = $_SESSION['user_permissions'] ?? [];
 $user_role_slug = $_SESSION['user_role'] ?? '';
-if (!in_array('roles_manage', $user_perms) && !in_array('users_manage', $user_perms) && $user_role_slug !== 'admin') {
+if (!pachin_has_effective_permission('roles_manage', ['users_manage', 'users_roles'], $user_perms, $user_role_slug)) {
     echo '<div class="container my-5"><div class="alert alert-danger"><i class="bi bi-shield-x me-2"></i> دسترسی غیرمجاز. شما مجوز مدیریت نقش‌ها را ندارید.</div></div>';
     require_once 'includes/footer.php';
     exit();
@@ -22,15 +22,45 @@ $role = [
     'slug' => '',
     'description' => '',
     'permissions' => [],
-    'allowed_categories' => []
+    'field_permissions' => [],
+    'allowed_categories' => [],
+    'allowed_location_codes' => null,
+    'access_policy' => 'ONLINE',
+    'allowed_store_code' => '',
+    'allowed_static_ips' => '',
+    'require_trusted_device' => 0,
+    'work_hours_enabled' => 0,
+    'work_hours_start' => '',
+    'work_hours_end' => '',
 ];
 
 if ($action === 'edit' && $id) {
     try {
-        $role = api_get('/roles.php?id=' . $id);
+        $role = array_merge($role, api_get('/roles.php?id=' . $id) ?: []);
     } catch (Exception $e) {
         echo "<div class='alert alert-danger'>خطا: " . htmlspecialchars($e->getMessage()) . "</div>";
     }
+}
+
+$field_perms_meta = get_field_permissions_meta();
+$role_field_perms = [];
+foreach ($field_perms_meta as $fk => $fm) {
+    $role_field_perms[$fk] = !isset($role['field_permissions'][$fk]) || (bool) $role['field_permissions'][$fk];
+}
+$role_allowed_locs = isset($role['allowed_location_codes']) && is_array($role['allowed_location_codes'])
+    ? $role['allowed_location_codes']
+    : null;
+
+$oms_warehouses = [];
+try {
+    $polRes = api_get('/rbac_policies.php?action=list');
+    $oms_warehouses = $polRes['warehouses'] ?? [];
+} catch (Exception $ignoreWh) {
+    $oms_warehouses = [
+        ['code' => 'W1', 'name' => 'پاندا (انبار ۱)'],
+        ['code' => 'W3', 'name' => 'ویانزا (انبار ۳)'],
+        ['code' => 'W2', 'name' => 'پژواک (امانی)'],
+    ];
 }
 
 // اطمینان از اینکه دسترسی‌ها آرایه هستند
@@ -191,10 +221,99 @@ $allowed_cats = !empty($role['allowed_categories'])
                 </div>
             </div>
 
-            <!-- ستون سمت چپ: محدودیت دسته‌بندی‌ها و دکمه‌های ذخیره -->
+            <!-- ستون سمت چپ: محدودیت فیلدها، انبارها، سیاست شبکه، دسته‌بندی‌ها و دکمه‌های ذخیره -->
             <div class="col-lg-4">
+                <!-- تنظیمات فیلدها و ماسک داده‌ها -->
+                <div class="card shadow-sm border-0 rounded-3 mb-3">
+                    <div class="card-header bg-dark text-white py-2">
+                        <h6 class="mb-0 fw-bold"><i class="bi bi-eye-slash-fill text-warning me-2"></i>نمایش فیلدها و اختیارات عملیاتی</h6>
+                    </div>
+                    <div class="card-body py-2">
+                        <?php foreach ($field_perms_meta as $fk => $fm): ?>
+                        <div class="form-check form-switch border-bottom py-2">
+                            <input class="form-check-input field-perm-switch" type="checkbox" id="fp_<?= $fk ?>" data-key="<?= $fk ?>" <?= $role_field_perms[$fk] ? 'checked' : ''; ?>>
+                            <label class="form-check-label fw-bold small" for="fp_<?= $fk ?>"><?= htmlspecialchars($fm['label']); ?></label>
+                            <div class="text-muted" style="font-size:0.74rem;"><?= htmlspecialchars($fm['desc']); ?></div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+
+                <!-- محدوده انبارها -->
+                <div class="card shadow-sm border-0 rounded-3 mb-3">
+                    <div class="card-header bg-info-subtle py-2 d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-building-lock me-2"></i>محدوده انبار مجاز</h6>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" id="whAllSwitch" <?= ($role_allowed_locs === null) ? 'checked' : ''; ?>>
+                            <label class="form-check-label small fw-bold" for="whAllSwitch">همه انبارها</label>
+                        </div>
+                    </div>
+                    <div class="card-body py-2" id="whScopeBox">
+                        <?php foreach ($oms_warehouses as $wh):
+                            $wCode = strtoupper((string) ($wh['code'] ?? ''));
+                            $wChecked = ($role_allowed_locs === null) || in_array($wCode, $role_allowed_locs, true);
+                        ?>
+                        <div class="form-check py-1">
+                            <input class="form-check-input wh-scope-chk" type="checkbox" value="<?= htmlspecialchars($wCode); ?>" id="wh_<?= htmlspecialchars($wCode); ?>" <?= $wChecked ? 'checked' : ''; ?> <?= ($role_allowed_locs === null) ? 'disabled' : ''; ?>>
+                            <label class="form-check-label small fw-semibold" for="wh_<?= htmlspecialchars($wCode); ?>">
+                                <?= htmlspecialchars(($wh['name'] ?? $wCode) . " ({$wCode})"); ?>
+                            </label>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+
+                <!-- سیاست دسترسی شبکه، قفل دستگاه و ساعات کاری -->
+                <div class="card shadow-sm border-0 rounded-3 mb-3">
+                    <div class="card-header bg-warning-subtle py-2">
+                        <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-wifi me-2"></i>سیاست دسترسی شبکه و ساعات کاری</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">سیاست اتصال</label>
+                            <select id="accessPolicySel" class="form-select form-select-sm" <?= ($role['slug'] === 'admin') ? 'disabled' : ''; ?>>
+                                <option value="ONLINE" <?= ($role['access_policy'] ?? 'ONLINE') === 'ONLINE' ? 'selected' : ''; ?>>آنلاین (از همه جا مجاز)</option>
+                                <option value="SHOP_NETWORK_ONLY" <?= ($role['access_policy'] ?? '') === 'SHOP_NETWORK_ONLY' ? 'selected' : ''; ?>>فقط شبکه فروشگاه (LAN / IP / ضربان ایجنت)</option>
+                                <option value="TRUSTED_DEVICE" <?= ($role['access_policy'] ?? '') === 'TRUSTED_DEVICE' ? 'selected' : ''; ?>>فقط دستگاه تاییدشده (Trusted Device)</option>
+                            </select>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-bold">کد شعبه (Store Code)</label>
+                                <input type="text" id="allowedStoreCode" class="form-control form-control-sm text-uppercase" dir="ltr" value="<?= htmlspecialchars((string)($role['allowed_store_code'] ?? '')); ?>" placeholder="PACHIN / PEZHVAK">
+                            </div>
+                            <div class="col-6 d-flex align-items-end">
+                                <div class="form-check form-switch mb-1">
+                                    <input class="form-check-input" type="checkbox" id="requireTrustedDeviceChk" <?= !empty($role['require_trusted_device']) ? 'checked' : ''; ?> <?= ($role['slug'] === 'admin') ? 'disabled' : ''; ?>>
+                                    <label class="form-check-label small fw-bold" for="requireTrustedDeviceChk">قفل دستگاه (اختیاری)</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">لیست آی‌پی / CIDR مجاز ثابت (جداشده با کاما یا خط جدید)</label>
+                            <textarea id="allowedStaticIps" class="form-control form-control-sm font-monospace" rows="2" dir="ltr" placeholder="5.120.10.25, 185.10.20.0/24"><?= htmlspecialchars((string)($role['allowed_static_ips'] ?? '')); ?></textarea>
+                        </div>
+                        <div class="border-top pt-2 mt-2">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="workHoursEnabledChk" <?= !empty($role['work_hours_enabled']) ? 'checked' : ''; ?> <?= ($role['slug'] === 'admin') ? 'disabled' : ''; ?>>
+                                <label class="form-check-label small fw-bold" for="workHoursEnabledChk">محدودیت ساعات کاری (به وقت تهران)</label>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <label class="form-label small">شروع</label>
+                                    <input type="time" id="workHoursStart" class="form-control form-control-sm" value="<?= htmlspecialchars(substr((string)($role['work_hours_start'] ?? ''), 0, 5)); ?>">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small">پایان</label>
+                                    <input type="time" id="workHoursEnd" class="form-control form-control-sm" value="<?= htmlspecialchars(substr((string)($role['work_hours_end'] ?? ''), 0, 5)); ?>">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- دسترسی به دسته‌بندی‌ها -->
-                <div class="card shadow-sm border-0 rounded-3 mb-4 sticky-top" style="top: 85px; z-index: 10;">
+                <div class="card shadow-sm border-0 rounded-3 mb-4">
                     <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
                         <div class="d-flex align-items-center gap-2">
                             <i class="bi bi-tags-fill text-warning fs-5"></i>
@@ -340,6 +459,14 @@ document.querySelectorAll('.perm-checkbox').forEach(cb => {
 // مقداردهی اولیه شمارنده
 updateSelectedCounter();
 
+// کنترل همه‌انبارها
+document.getElementById('whAllSwitch')?.addEventListener('change', function() {
+    document.querySelectorAll('.wh-scope-chk').forEach(cb => {
+        cb.disabled = this.checked;
+        if (this.checked) cb.checked = true;
+    });
+});
+
 // ارسال فرم
 document.getElementById('roleForm').addEventListener('submit', async function(e) {
     e.preventDefault();
@@ -358,12 +485,35 @@ document.getElementById('roleForm').addEventListener('submit', async function(e)
     const cats = [];
     this.querySelectorAll('input[name="allowed_categories[]"]:checked').forEach(cb => cats.push(cb.value));
 
+    // جمع‌آوری فیلدهای نمایش و اختیارات
+    const fieldPerms = {};
+    document.querySelectorAll('.field-perm-switch').forEach(sw => {
+        fieldPerms[sw.dataset.key] = sw.checked;
+    });
+
+    // جمع‌آوری محدوده انبارها
+    const whAll = document.getElementById('whAllSwitch')?.checked;
+    let allowedLocs = null;
+    if (!whAll) {
+        allowedLocs = [];
+        document.querySelectorAll('.wh-scope-chk:checked').forEach(cb => allowedLocs.push(cb.value));
+    }
+
     const payload = {
         name: formData.get('name'),
         slug: formData.get('slug'),
         description: formData.get('description'),
         permissions: perms,
-        allowed_categories: cats
+        field_permissions: fieldPerms,
+        allowed_categories: cats,
+        allowed_location_codes: allowedLocs,
+        access_policy: document.getElementById('accessPolicySel')?.value || 'ONLINE',
+        allowed_store_code: document.getElementById('allowedStoreCode')?.value.trim() || null,
+        allowed_static_ips: document.getElementById('allowedStaticIps')?.value.trim() || null,
+        require_trusted_device: document.getElementById('requireTrustedDeviceChk')?.checked ? 1 : 0,
+        work_hours_enabled: document.getElementById('workHoursEnabledChk')?.checked ? 1 : 0,
+        work_hours_start: document.getElementById('workHoursStart')?.value || null,
+        work_hours_end: document.getElementById('workHoursEnd')?.value || null,
     };
 
     const method = '<?= ($action === 'create') ? 'POST' : 'PUT'; ?>';
@@ -381,16 +531,16 @@ document.getElementById('roleForm').addEventListener('submit', async function(e)
         
         const data = await res.json();
         if (res.ok) {
-            alert('نقش و سطوح دسترسی با موفقیت ذخیره شد.');
-            window.location.href = 'roles.php';
+            showToast('نقش و سطوح دسترسی با موفقیت ذخیره شد.');
+            setTimeout(() => { window.location.href = 'roles.php'; }, 650);
         } else {
-            alert('خطا: ' + (data.message || 'خطای ناشناخته'));
+            showToast('خطا: ' + (data.message || 'خطای ناشناخته'), 'error');
             saveBtn.disabled = false;
             saveBtn.innerHTML = originalBtnText;
         }
     } catch (err) {
         console.error(err);
-        alert('خطای ارتباط با سرور.');
+        showToast('خطای ارتباط با سرور.', 'error');
         saveBtn.disabled = false;
         saveBtn.innerHTML = originalBtnText;
     }

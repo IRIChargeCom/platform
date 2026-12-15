@@ -17,7 +17,7 @@ if (!isset($_SESSION['user_id'])) {
     <div class="card mb-4 border-0 shadow-sm" style="border-radius: 16px; background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white;">
         <div class="card-body p-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
             <div>
-                <div class="d-flex align-items-center gap-2 mb-1">
+                <div class="d-flex align-items-center gap-2 mb-1" data-rbac-section="module_crm">
                     <i class="bi bi-people-fill fs-2"></i>
                     <h3 class="fw-bold mb-0" style="font-family: inherit;">باشگاه مشتریان و CRM چندکاناله</h3>
                 </div>

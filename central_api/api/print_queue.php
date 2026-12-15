@@ -12,7 +12,7 @@
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With, X-Api-Key, X-Pachin-Secret");
+header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With, X-Api-Key, X-Pachin-Secret, X-User-Session-Token, X-Preview-Role-Id");
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
@@ -22,6 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../repositories/OrderPrintQueueRepository.php';
+require_once __DIR__ . '/../includes/RbacContext.php';
 
 // --- بررسی و احراز هویت (Authentication) ---
 if (!function_exists('getallheaders')) {
@@ -66,6 +67,10 @@ try {
         http_response_code(500);
         echo json_encode(["success" => false, "message" => "خطا در اتصال به پایگاه داده."]);
         exit();
+    }
+    $rbac = RbacContext::fromRequest($db, false);
+    if (!$rbac->isSystemContext()) {
+        $rbac->requirePermission('print_queue', ['oms_station_2_print', 'oms_station_1', 'oms_station_2', 'orders_manage'], 'شما مجوز دسترسی به صف چاپ را ندارید.');
     }
 
     $repo = new OrderPrintQueueRepository($db);
@@ -131,12 +136,29 @@ try {
 
         $action = $payload['action'] ?? 'update_status';
 
-        // ۰) افزودن تسک چاپ لیبل انبار اسنپ (WAREHOUSE_LABEL) به صف
+        // ۰) افزودن تسک چاپ لیبل انبار اسنپ (WAREHOUSE_LABEL) یا فیش ۵۷mm (ORDER_RECEIPT) به صف
         if ($action === 'enqueue') {
             $printType = strtoupper(trim((string)($payload['print_type'] ?? 'WAREHOUSE_LABEL')));
-            if ($printType !== 'WAREHOUSE_LABEL') {
+            if (!in_array($printType, ['WAREHOUSE_LABEL', 'ORDER_RECEIPT'], true)) {
                 http_response_code(400);
-                echo json_encode(["success" => false, "message" => "نوع چاپ پشتیبانی‌شده برای enqueue فقط WAREHOUSE_LABEL است."]);
+                echo json_encode(["success" => false, "message" => "نوع چاپ پشتیبانی‌شده برای صف چاپ فقط WAREHOUSE_LABEL یا ORDER_RECEIPT است."]);
+                exit();
+            }
+
+            if ($printType === 'ORDER_RECEIPT') {
+                $newId = $repo->enqueueOrderReceipt($payload);
+                if ($newId <= 0) {
+                    http_response_code(400);
+                    echo json_encode(["success" => false, "message" => "شماره سفارش یا لیست اقلام فیش نامعتبر است."]);
+                    exit();
+                }
+
+                echo json_encode([
+                    "success" => true,
+                    "id" => $newId,
+                    "print_type" => "ORDER_RECEIPT",
+                    "message" => "فیش ۵۷mm با موفقیت در صف پرینتر ثبت شد."
+                ], JSON_UNESCAPED_UNICODE);
                 exit();
             }
 
@@ -150,6 +172,7 @@ try {
             echo json_encode([
                 "success" => true,
                 "id" => $newId,
+                "print_type" => "WAREHOUSE_LABEL",
                 "message" => "لیبل‌ها با موفقیت در صف پرینتر حرارتی ثبت شدند."
             ], JSON_UNESCAPED_UNICODE);
             exit();
@@ -211,6 +234,9 @@ try {
     http_response_code(405);
     echo json_encode(["success" => false, "message" => "متد درخواست مجاز نیست."]);
 
+} catch (OmsDomainException $e) {
+    http_response_code($e->getHttpStatus());
+    echo json_encode(["success" => false, "error_code" => $e->getErrorCode(), "message" => $e->getMessage()], JSON_UNESCAPED_UNICODE);
 } catch (Exception $e) {
     http_response_code(500);
     error_log("print_queue.php API Error: " . $e->getMessage());

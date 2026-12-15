@@ -1,6 +1,7 @@
 <?php
 // central_api/api/users.php
 ob_start();
+require_once __DIR__ . '/cors.php';
 header('Content-Type: application/json; charset=UTF-8');
 
 if (!function_exists('sendJsonResponse')) {
@@ -15,196 +16,238 @@ if (!function_exists('sendJsonResponse')) {
     }
 }
 
-if (!function_exists('isClientIpLocal')) {
-    function isClientIpLocal($ip) {
-        if (empty($ip)) return false;
-        if ($ip === '127.0.0.1' || $ip === '::1' || $ip === 'localhost') {
-            return true;
-        }
-        // FILTER_FLAG_NO_PRIV_RANGE: fails if IP is in private range (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16)
-        // FILTER_FLAG_NO_RES_RANGE: fails if IP is in reserved range
-        $isPublic = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
-        return ($isPublic === false && filter_var($ip, FILTER_VALIDATE_IP) !== false);
-    }
-}
-
 require_once __DIR__ . '/../config/Database.php';
-require_once 'auth_check.php'; // To secure admin actions later
-
+require_once __DIR__ . '/auth_check.php';
+require_once __DIR__ . '/../includes/RbacContext.php';
 require_once __DIR__ . '/../services/ActivityLogger.php';
+
 $logger = new ActivityLogger();
 
 $method = $_SERVER['REQUEST_METHOD'];
-$input = json_decode(file_get_contents('php://input'), true);
+$input = json_decode((string) file_get_contents('php://input'), true) ?: [];
 
 $database = new Database();
 $db = $database->getConnection();
+$db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+$realIp = RbacContext::extractRealClientIp();
 
 // --- LOGIN ACTION (Publicly accessible with correct credentials) ---
 if ($method === 'POST' && isset($input['action']) && $input['action'] === 'login') {
-    $username = trim($input['username'] ?? '');
-    $password = $input['password'] ?? '';
-    $deviceInfo = substr($input['device_info'] ?? ($_SERVER['HTTP_USER_AGENT'] ?? 'Assistant Pachin App'), 0, 250);
-    $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    $username = trim((string) ($input['username'] ?? ''));
+    $password = (string) ($input['password'] ?? '');
+    $deviceInfo = substr((string) ($input['device_info'] ?? ($_SERVER['HTTP_USER_AGENT'] ?? 'Assistant Pachin App')), 0, 250);
 
-    if (empty($username) || empty($password)) {
+    if ($username === '' || $password === '') {
         sendJsonResponse(['success' => false, 'error' => 'نام کاربری و رمز عبور الزامی است.'], 400);
     }
 
     // Rate Limiting: Check failed attempts in last 15 minutes
     try {
         $stmtRate = $db->prepare("SELECT COUNT(*) FROM login_attempts WHERE (ip_address = :ip OR username = :username) AND attempt_time > DATE_SUB(NOW(), INTERVAL 15 MINUTE)");
-        $stmtRate->execute([':ip' => $ip, ':username' => $username]);
-        if ((int)$stmtRate->fetchColumn() >= 5) {
+        $stmtRate->execute([':ip' => $realIp, ':username' => $username]);
+        if ((int) $stmtRate->fetchColumn() >= 5) {
             sendJsonResponse(['success' => false, 'error' => 'تعداد تلاش‌های ناموفق بیش از حد مجاز است. لطفاً ۱۵ دقیقه صبر کنید.'], 429);
         }
     } catch (Exception $e) {
         error_log("Rate limit check error: " . $e->getMessage());
     }
 
-    // Query to fetch user with role permissions
-    $query = "SELECT u.id, u.username, u.password_hash, u.full_name, u.is_local_only, r.slug as role_slug, r.permissions, r.allowed_categories 
-              FROM users u 
-              LEFT JOIN roles r ON u.role_id = r.id 
-              WHERE u.username = :username LIMIT 1";
-              
+    // Never trust client-submitted $input['client_ip']; always use server-extracted $realIp
+    $query = "SELECT u.id, u.username, u.password_hash, u.full_name, u.is_local_only,
+                     u.access_policy_override, u.require_trusted_device_override, u.role_id,
+                     r.id AS r_id, r.name AS role_name, r.slug AS role_slug,
+                     r.permissions, r.field_permissions, r.allowed_categories,
+                     r.allowed_location_codes, r.access_policy, r.allowed_store_code,
+                     r.allowed_static_ips, r.require_trusted_device,
+                     r.work_hours_enabled, r.work_hours_start, r.work_hours_end
+              FROM users u
+              LEFT JOIN roles r ON u.role_id = r.id
+              WHERE u.username = :username
+              LIMIT 1";
+
     $stmt = $db->prepare($query);
     $stmt->bindParam(':username', $username);
     $stmt->execute();
-    
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if ($user && password_verify($password, $user['password_hash'])) {
-        // Enforce Local-Only access restriction
-        if (!empty($user['is_local_only'])) {
-            $clientIp = trim($input['client_ip'] ?? $ip);
-            if (!isClientIpLocal($clientIp)) {
-                $logger->log('login_blocked_ip', "ورود مسدود شد: کاربر {$user['username']} فقط از شبکه محلی مجاز است. آی‌پی کلاینت: $clientIp", $user['username'], $user['id']);
-                sendJsonResponse([
-                    'success' => false,
-                    'error' => 'دسترسی غیرمجاز: این حساب کاربری فقط از داخل شبکه محلی (لوکال) مجاز به ورود است.'
-                ], 403);
-            }
+        $roleRow = [
+            'id' => $user['r_id'] !== null ? (int) $user['r_id'] : null,
+            'name' => $user['role_name'] ?? '',
+            'slug' => $user['role_slug'] ?? '',
+            'access_policy' => $user['access_policy'] ?? 'ONLINE',
+            'allowed_store_code' => $user['allowed_store_code'] ?? null,
+            'allowed_static_ips' => $user['allowed_static_ips'] ?? null,
+            'require_trusted_device' => (int) ($user['require_trusted_device'] ?? 0),
+            'work_hours_enabled' => (int) ($user['work_hours_enabled'] ?? 0),
+            'work_hours_start' => $user['work_hours_start'] ?? null,
+            'work_hours_end' => $user['work_hours_end'] ?? null,
+        ];
+        $userRow = [
+            'id' => (int) $user['id'],
+            'username' => $user['username'],
+            'is_local_only' => (int) ($user['is_local_only'] ?? 0),
+            'access_policy_override' => $user['access_policy_override'] ?? 'INHERIT',
+            'require_trusted_device_override' => $user['require_trusted_device_override'],
+        ];
+
+        $trustedDeviceToken = $_COOKIE[RbacContext::TRUSTED_DEVICE_COOKIE]
+            ?? ($_SERVER['HTTP_X_TRUSTED_DEVICE_TOKEN'] ?? null);
+
+        try {
+            RbacContext::enforceSessionPolicy($db, $userRow, $roleRow, $realIp, $trustedDeviceToken, null);
+        } catch (OmsDomainException $e) {
+            $logger->log('login_blocked_policy', $e->getMessage() . " (IP: {$realIp})", $user['username'], $user['id']);
+            sendJsonResponse([
+                'success' => false,
+                'error_code' => $e->getErrorCode(),
+                'error' => $e->getMessage(),
+            ], $e->getHttpStatus());
         }
 
-        // Password is correct - Clear failed attempts
+        // Clear failed attempts
         try {
             $stmtClear = $db->prepare("DELETE FROM login_attempts WHERE ip_address = :ip OR username = :username");
-            $stmtClear->execute([':ip' => $ip, ':username' => $username]);
+            $stmtClear->execute([':ip' => $realIp, ':username' => $username]);
         } catch (Exception $e) {
             error_log("Clear login attempts error: " . $e->getMessage());
         }
 
-        // Generate secure 64-char hex session token
         $sessionToken = bin2hex(random_bytes(32));
         try {
             $stmtSess = $db->prepare("INSERT INTO user_sessions (user_id, token, device_info) VALUES (:user_id, :token, :device_info)");
             $stmtSess->execute([
                 ':user_id' => $user['id'],
                 ':token' => $sessionToken,
-                ':device_info' => $deviceInfo
+                ':device_info' => $deviceInfo,
             ]);
         } catch (Exception $e) {
             error_log("Session insert error: " . $e->getMessage());
         }
 
-        $logger->log('login', 'ورود موفق', $user['username'], $user['id']);
-        
+        $logger->log('login', "ورود موفق (IP: {$realIp})", $user['username'], $user['id']);
+
         sendJsonResponse([
             'success' => true,
             'token' => $sessionToken,
             'user' => [
-                'id' => (int)$user['id'],
+                'id' => (int) $user['id'],
                 'username' => $user['username'],
                 'full_name' => $user['full_name'],
-                'role' => $user['role_slug'], // For backward compatibility in UI displays
-                'permissions' => $user['permissions'], // JSON string
-                'allowed_categories' => $user['allowed_categories'] // JSON string
-            ]
+                'role' => $user['role_slug'],
+                'role_id' => $user['role_id'] !== null ? (int) $user['role_id'] : null,
+                'role_name' => $user['role_name'] ?? '',
+                'permissions' => $user['permissions'],
+                'field_permissions' => RbacContext::decodeFieldPermissions($user['field_permissions'] ?? null),
+                'allowed_location_codes' => RbacContext::decodeAllowedLocationCodes($user['allowed_location_codes'] ?? null),
+                'allowed_categories' => $user['allowed_categories'],
+            ],
         ], 200);
     } else {
-        // Record failed attempt
         try {
             $stmtRecord = $db->prepare("INSERT INTO login_attempts (ip_address, username) VALUES (:ip, :username)");
-            $stmtRecord->execute([':ip' => $ip, ':username' => $username]);
+            $stmtRecord->execute([':ip' => $realIp, ':username' => $username]);
         } catch (Exception $e) {
             error_log("Record failed attempt error: " . $e->getMessage());
         }
 
-        $logger->log('login_failed', "تلاش ناموفق برای کاربر: $username");
+        $logger->log('login_failed', "تلاش ناموفق برای کاربر: {$username} (IP: {$realIp})");
         sendJsonResponse(['success' => false, 'error' => 'نام کاربری یا رمز عبور اشتباه است.'], 401);
     }
 }
 
-// --- VERIFY SESSION ACTION (Publicly accessible with session token) ---
+// --- VERIFY SESSION ACTION (Enforces Real-Time Policy & Returns Fresh Permissions + Optional Admin Preview) ---
 if ($method === 'POST' && isset($input['action']) && $input['action'] === 'verify_session') {
-    $token = trim($input['token'] ?? '');
-    if (empty($token)) {
-        // Try Authorization header
+    $token = trim((string) ($input['token'] ?? ''));
+    if ($token === '') {
         $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
         if (preg_match('/Bearer\s+(\S+)/i', $authHeader, $matches)) {
             $token = $matches[1];
         }
     }
-
-    if (empty($token)) {
+    if ($token === '') {
         sendJsonResponse(['success' => false, 'valid' => false, 'error' => 'توکن الزامی است.'], 400);
     }
 
-    $sessQuery = "SELECT s.id as session_id, s.token, u.id as user_id, u.username, u.full_name, r.slug as role_slug, r.permissions, r.allowed_categories 
-                  FROM user_sessions s
-                  JOIN users u ON s.user_id = u.id
-                  LEFT JOIN roles r ON u.role_id = r.id
-                  WHERE s.token = :token LIMIT 1";
-    $sessStmt = $db->prepare($sessQuery);
-    $sessStmt->bindParam(':token', $token);
-    $sessStmt->execute();
-    $session = $sessStmt->fetch(PDO::FETCH_ASSOC);
+    $trustedDeviceToken = $_COOKIE[RbacContext::TRUSTED_DEVICE_COOKIE]
+        ?? ($_SERVER['HTTP_X_TRUSTED_DEVICE_TOKEN'] ?? null);
 
-    if ($session) {
-        // Update last used timestamp
-        try {
-            $upd = $db->prepare("UPDATE user_sessions SET last_used_at = NOW() WHERE id = :id");
-            $upd->execute([':id' => $session['session_id']]);
-        } catch (Exception $e) {}
+    $previewRoleId = null;
+    if (isset($input['preview_role_id']) && (int) $input['preview_role_id'] > 0) {
+        $previewRoleId = (int) $input['preview_role_id'];
+    } elseif (!empty($_SERVER['HTTP_X_PREVIEW_ROLE_ID']) && ctype_digit((string) $_SERVER['HTTP_X_PREVIEW_ROLE_ID'])) {
+        $previewRoleId = (int) $_SERVER['HTTP_X_PREVIEW_ROLE_ID'];
+    }
+
+    try {
+        $ctx = RbacContext::resolveFromSessionToken($db, $token, $realIp, $trustedDeviceToken, $previewRoleId, true);
+        $u = $ctx->getUser();
+        $effRole = $ctx->getEffectiveRole();
 
         sendJsonResponse([
             'success' => true,
             'valid' => true,
+            'is_preview_mode' => $ctx->isPreviewMode(),
+            'preview_role_id' => $ctx->getPreviewRoleId(),
+            'is_true_super_admin' => $ctx->isTrueSuperAdmin(),
+            'client_ip' => $ctx->getClientIp(),
             'user' => [
-                'id' => (int)$session['user_id'],
-                'username' => $session['username'],
-                'full_name' => $session['full_name'],
-                'role' => $session['role_slug'],
-                'permissions' => $session['permissions'],
-                'allowed_categories' => $session['allowed_categories']
-            ]
+                'id' => (int) ($u['id'] ?? 0),
+                'username' => $u['username'] ?? '',
+                'full_name' => $u['full_name'] ?? '',
+                'role' => $effRole['slug'] ?? ($u['role_slug'] ?? ''),
+                'actual_role' => $u['role_slug'] ?? '',
+                'role_id' => $effRole['id'] !== null ? (int) $effRole['id'] : null,
+                'role_name' => $effRole['name'] ?? ($u['role_name'] ?? ''),
+                'permissions' => $ctx->getPermissions(),
+                'field_permissions' => $ctx->getFieldPermissions(),
+                'allowed_location_codes' => $ctx->getAllowedLocationCodes(),
+                'allowed_categories' => $effRole['allowed_categories'] ?? null,
+            ],
         ], 200);
-    } else {
-        sendJsonResponse(['success' => false, 'valid' => false, 'error' => 'نشست منقضی شده یا تغییر کرده است.'], 401);
+    } catch (OmsDomainException $e) {
+        sendJsonResponse([
+            'success' => false,
+            'valid' => false,
+            'error_code' => $e->getErrorCode(),
+            'error' => $e->getMessage(),
+        ], $e->getHttpStatus());
     }
 }
 
 // --- LOGOUT ACTION ---
 if ($method === 'POST' && isset($input['action']) && $input['action'] === 'logout') {
-    $token = trim($input['token'] ?? '');
-    if (!empty($token)) {
+    $token = trim((string) ($input['token'] ?? ''));
+    if ($token !== '') {
         $delStmt = $db->prepare("DELETE FROM user_sessions WHERE token = :token");
         $delStmt->execute([':token' => $token]);
     }
     sendJsonResponse(['success' => true, 'message' => 'خروج با موفقیت انجام شد.'], 200);
 }
 
-// --- OTHER ACTIONS (Require API Key) ---
-check_api_key([UI_API_KEY]); 
+// --- OTHER ACTIONS (Require API Key + Admin/users_manage RBAC when session token present) ---
+check_api_key([UI_API_KEY]);
+
+try {
+    $rbac = RbacContext::fromRequest($db, false);
+    if (!$rbac->isSystemContext()) {
+        $rbac->requirePermission('users_manage', ['roles_manage', 'users_roles'], 'شما مجوز مدیریت کاربران را ندارید.');
+    }
+} catch (OmsDomainException $e) {
+    sendJsonResponse([
+        'success' => false,
+        'error_code' => $e->getErrorCode(),
+        'error' => $e->getMessage(),
+    ], $e->getHttpStatus());
+}
 
 if ($method === 'GET') {
-    // List users with Role Name, Local-Only status, and Brilian UserNo mapping
-    $query = "SELECT u.id, u.username, u.full_name, u.is_local_only, u.berelian_userno, r.name as role_name, r.slug as role_slug 
-              FROM users u 
-              LEFT JOIN roles r ON u.role_id = r.id 
+    $query = "SELECT u.id, u.username, u.full_name, u.is_local_only, u.access_policy_override, u.require_trusted_device_override,
+                     u.berelian_userno, u.role_id, r.name as role_name, r.slug as role_slug, r.access_policy as role_access_policy
+              FROM users u
+              LEFT JOIN roles r ON u.role_id = r.id
               ORDER BY u.id ASC";
-              
     $stmt = $db->prepare($query);
     $stmt->execute();
     $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -215,53 +258,53 @@ if ($method === 'POST') {
     $action = $input['action'] ?? '';
 
     if ($action === 'create') {
-        $username = trim($input['username'] ?? '');
-        $password = $input['password'] ?? '';
-        $role_id = isset($input['role_id']) ? (int)$input['role_id'] : null;
-        $fullName = trim($input['full_name'] ?? '');
+        $username = trim((string) ($input['username'] ?? ''));
+        $password = (string) ($input['password'] ?? '');
+        $role_id = isset($input['role_id']) ? (int) $input['role_id'] : null;
+        $fullName = trim((string) ($input['full_name'] ?? ''));
         $isLocalOnly = !empty($input['is_local_only']) ? 1 : 0;
-        $berelianUserNo = (isset($input['berelian_userno']) && trim((string)$input['berelian_userno']) !== '')
-            ? (int)$input['berelian_userno']
+        $policyOverride = strtoupper(trim((string) ($input['access_policy_override'] ?? 'INHERIT')));
+        if (!in_array($policyOverride, ['INHERIT', 'ONLINE', 'SHOP_NETWORK_ONLY', 'TRUSTED_DEVICE'], true)) {
+            $policyOverride = 'INHERIT';
+        }
+        $berelianUserNo = (isset($input['berelian_userno']) && trim((string) $input['berelian_userno']) !== '')
+            ? (int) $input['berelian_userno']
             : null;
 
-        if (empty($username) || empty($password) || empty($role_id)) {
+        if ($username === '' || $password === '' || empty($role_id)) {
             sendJsonResponse(['success' => false, 'error' => 'نام کاربری، رمز عبور و نقش الزامی است.'], 400);
         }
 
-        // Check if username exists
-        $checkQuery = "SELECT COUNT(*) FROM users WHERE username = :username";
-        $checkStmt = $db->prepare($checkQuery);
-        $checkStmt->bindParam(':username', $username);
-        $checkStmt->execute();
+        $checkStmt = $db->prepare("SELECT COUNT(*) FROM users WHERE username = :username");
+        $checkStmt->execute([':username' => $username]);
         if ($checkStmt->fetchColumn() > 0) {
             sendJsonResponse(['success' => false, 'error' => 'نام کاربری تکراری است.'], 409);
         }
 
         $passwordHash = password_hash($password, PASSWORD_BCRYPT);
-
-        // Insert with role_id, is_local_only, and optional berelian_userno
-        $query = "INSERT INTO users (username, password_hash, role_id, full_name, is_local_only, berelian_userno) VALUES (:username, :password_hash, :role_id, :full_name, :is_local_only, :berelian_userno)";
+        $query = "INSERT INTO users (username, password_hash, role_id, full_name, is_local_only, access_policy_override, berelian_userno)
+                  VALUES (:username, :password_hash, :role_id, :full_name, :is_local_only, :policy_override, :berelian_userno)";
         $stmt = $db->prepare($query);
-        $stmt->bindParam(':username', $username);
-        $stmt->bindParam(':password_hash', $passwordHash);
-        $stmt->bindParam(':role_id', $role_id, PDO::PARAM_INT);
-        $stmt->bindParam(':full_name', $fullName);
-        $stmt->bindParam(':is_local_only', $isLocalOnly, PDO::PARAM_INT);
+        $stmt->bindValue(':username', $username);
+        $stmt->bindValue(':password_hash', $passwordHash);
+        $stmt->bindValue(':role_id', $role_id, PDO::PARAM_INT);
+        $stmt->bindValue(':full_name', $fullName);
+        $stmt->bindValue(':is_local_only', $isLocalOnly, PDO::PARAM_INT);
+        $stmt->bindValue(':policy_override', $policyOverride);
         $stmt->bindValue(':berelian_userno', $berelianUserNo, $berelianUserNo === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
 
         if ($stmt->execute()) {
             sendJsonResponse(['success' => true, 'message' => 'کاربر با موفقیت ایجاد شد.'], 200);
         } else {
             $errorInfo = $stmt->errorInfo();
-            error_log("User create error: " . print_r($errorInfo, true));
             sendJsonResponse(['success' => false, 'error' => 'خطا در ایجاد کاربر: ' . $errorInfo[2]], 500);
         }
     }
 
     if ($action === 'update_berelian_userno') {
         $id = intval($input['id'] ?? 0);
-        $rawBu = trim((string)($input['berelian_userno'] ?? ''));
-        $berelianUserNo = ($rawBu !== '') ? (int)$rawBu : null;
+        $rawBu = trim((string) ($input['berelian_userno'] ?? ''));
+        $berelianUserNo = ($rawBu !== '') ? (int) $rawBu : null;
 
         if ($id <= 0) {
             sendJsonResponse(['success' => false, 'error' => 'ID نامعتبر است.'], 400);
@@ -288,8 +331,8 @@ if ($method === 'POST') {
 
         $query = "UPDATE users SET is_local_only = :is_local_only WHERE id = :id";
         $stmt = $db->prepare($query);
-        $stmt->bindParam(':is_local_only', $isLocalOnly, PDO::PARAM_INT);
-        $stmt->bindParam(':id', $id, PDO::PARAM_INT);
+        $stmt->bindValue(':is_local_only', $isLocalOnly, PDO::PARAM_INT);
+        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
 
         if ($stmt->execute()) {
             sendJsonResponse(['success' => true, 'message' => 'محدوده دسترسی کاربر با موفقیت تغییر یافت.'], 200);
@@ -298,18 +341,44 @@ if ($method === 'POST') {
         }
     }
 
+    if ($action === 'update_policy') {
+        $id = intval($input['id'] ?? 0);
+        if ($id <= 0) {
+            sendJsonResponse(['success' => false, 'error' => 'ID نامعتبر است.'], 400);
+        }
+        $policyOverride = strtoupper(trim((string) ($input['access_policy_override'] ?? 'INHERIT')));
+        if (!in_array($policyOverride, ['INHERIT', 'ONLINE', 'SHOP_NETWORK_ONLY', 'TRUSTED_DEVICE'], true)) {
+            $policyOverride = 'INHERIT';
+        }
+        $reqTrusted = array_key_exists('require_trusted_device_override', $input) && $input['require_trusted_device_override'] !== '' && $input['require_trusted_device_override'] !== null
+            ? (int) (!empty($input['require_trusted_device_override']))
+            : null;
+        $roleId = isset($input['role_id']) && (int) $input['role_id'] > 0 ? (int) $input['role_id'] : null;
+
+        $sql = "UPDATE users SET access_policy_override = :po, require_trusted_device_override = :rtd"
+             . ($roleId !== null ? ", role_id = :rid" : "")
+             . " WHERE id = :id";
+        $stmt = $db->prepare($sql);
+        $stmt->bindValue(':po', $policyOverride);
+        $stmt->bindValue(':rtd', $reqTrusted, $reqTrusted === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+        if ($roleId !== null) {
+            $stmt->bindValue(':rid', $roleId, PDO::PARAM_INT);
+        }
+        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+        $stmt->execute();
+
+        sendJsonResponse(['success' => true, 'message' => 'سیاست دسترسی کاربر ذخیره شد.'], 200);
+    }
+
     if ($action === 'delete') {
         $id = intval($input['id'] ?? 0);
-        
         if ($id <= 0) {
             sendJsonResponse(['success' => false, 'error' => 'ID نامعتبر است.'], 400);
         }
 
-        // Prevent deleting the last admin (optional but recommended)
-        // For now, just delete
         $query = "DELETE FROM users WHERE id = :id";
         $stmt = $db->prepare($query);
-        $stmt->bindParam(':id', $id);
+        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
 
         if ($stmt->execute()) {
             sendJsonResponse(['success' => true, 'message' => 'کاربر حذف شد.'], 200);

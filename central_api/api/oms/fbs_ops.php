@@ -10,10 +10,12 @@ if ($action === '' && isset($body['action'])) {
 }
 
 $notifyFastPush = ($action === 'ingest_snapshots' || $action === 'claim_reverse_found');
+$requireUserSessionOnUiKey = !($method === 'POST' && $action === 'ingest_snapshots');
 
-oms_handle_endpoint(function (PDO $db) use ($method, $action, $body): array {
+oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action, $body): array {
+    $rbac->requirePermission('oms_station_4', [], 'شما مجوز دسترسی به ایستگاه ۴ (تطبیق FBS و خسارت) را ندارید.');
     $svc = new FbsReconciliationService($db);
-    $headerActorId = !empty($_SERVER['HTTP_X_USER_ID']) ? (int) $_SERVER['HTTP_X_USER_ID'] : null;
+    $headerActorId = $rbac->getUserId() ?? (!empty($_SERVER['HTTP_X_USER_ID']) ? (int) $_SERVER['HTTP_X_USER_ID'] : null);
 
     if ($method === 'GET') {
         $vendorId = isset($_GET['vendor_id']) && $_GET['vendor_id'] !== '' ? (int) $_GET['vendor_id'] : null;
@@ -29,7 +31,9 @@ oms_handle_endpoint(function (PDO $db) use ($method, $action, $body): array {
     }
 
     if ($method === 'POST') {
-        if (!isset($body['actor_id']) && $headerActorId !== null) {
+        if ($rbac->getUserId() !== null) {
+            $body['actor_id'] = $rbac->getUserId();
+        } elseif (!isset($body['actor_id']) && $headerActorId !== null) {
             $body['actor_id'] = $headerActorId;
         }
 
@@ -90,4 +94,4 @@ oms_handle_endpoint(function (PDO $db) use ($method, $action, $body): array {
     }
 
     throw new OmsValidationException("متد درخواست پشتیبانی نمی‌شود: {$method}");
-}, $notifyFastPush);
+}, $notifyFastPush, $requireUserSessionOnUiKey);

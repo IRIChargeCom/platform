@@ -14,4 +14,4 @@ oms_handle_endpoint(function (PDO $db) use ($body): array {
         $body['note'] ?? null,
         strtoupper(trim((string) ($body['actor_source'] ?? 'PACHIN')))
     );
-}, true);
+}, true, false);

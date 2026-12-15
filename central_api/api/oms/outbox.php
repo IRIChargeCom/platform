@@ -45,4 +45,4 @@ oms_handle_endpoint(function (PDO $db): array {
     }
 
     throw new OmsValidationException("Unsupported method: {$method}");
-});
+}, false, false);

@@ -3,8 +3,10 @@ $page_title = "مدیریت انبارها، اولویت تخصیص و تنظی
 require_once 'includes/header.php';
 require_once 'api_client.php';
 
-if (!isset($_SESSION['user_role']) || $_SESSION['user_role'] !== 'admin') {
-    echo '<div class="alert alert-danger mt-3">دسترسی غیرمجاز. این صفحه مخصوص مدیر سیستم است.</div>';
+$user_perms = $_SESSION['user_permissions'] ?? [];
+$user_role_slug = $_SESSION['user_role'] ?? '';
+if (!pachin_has_effective_permission('warehouse_management', ['warehouse_out_of_orbit', 'warehouse_manage', 'base_info_manage'], $user_perms, $user_role_slug)) {
+    echo '<div class="alert alert-danger mt-3">دسترسی غیرمجاز. شما مجوز مدیریت انبارها را ندارید.</div>';
     require_once 'includes/footer.php';
     exit();
 }
@@ -83,7 +85,7 @@ try {
     <div class="col-lg-8">
         <div class="card shadow-sm h-100">
             <div class="card-header bg-dark text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span class="fw-bold"><i class="bi bi-diagram-3-fill text-warning"></i> مدیریت پویا انبارهای OMS و وضعیت مدار</span>
+                <span class="fw-bold" data-rbac-section="warehouse_priority_orbit"><i class="bi bi-diagram-3-fill text-warning"></i> مدیریت پویا انبارهای OMS و وضعیت مدار</span>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-sm btn-success fw-bold" id="btnOpenNewOmsWhModal">
                         <i class="bi bi-plus-circle"></i> افزودن انبار OMS جدید
@@ -122,7 +124,7 @@ try {
     <!-- Required Fields & Station 2 Barcode Settings Card -->
     <div class="col-lg-4">
         <div class="card shadow-sm h-100 border-primary">
-            <div class="card-header bg-primary text-white fw-bold">
+            <div class="card-header bg-primary text-white fw-bold" data-rbac-section="warehouse_settings">
                 <i class="bi bi-sliders2-vertical"></i> تنظیمات فیلدهای اجباری و چاپ برچسب
             </div>
             <div class="card-body">

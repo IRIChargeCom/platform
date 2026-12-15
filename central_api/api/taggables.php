@@ -42,6 +42,8 @@ header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Methods: GET, POST"); // Added GET
 
 require_once __DIR__ . '/auth_check.php';
+require_once __DIR__ . '/cors.php';
+check_api_key([UI_API_KEY]);
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/Database.php';

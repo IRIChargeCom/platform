@@ -8,4 +8,4 @@ $body = oms_read_json_body();
 oms_handle_endpoint(function (PDO $db) use ($body): array {
     $lifecycle = new UnitLifecycleService($db);
     return $lifecycle->scanPickUnit($body);
-}, true);
+}, true, false);

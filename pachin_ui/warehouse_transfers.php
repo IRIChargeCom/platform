@@ -56,7 +56,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
 <div class="trf-header-card mb-3">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <h4 class="mb-1 fw-bold"><i class="bi bi-arrow-left-right text-info"></i> انتقال فیزیکی کالا بین انبارها (تغییر مکان بدون ثبت فروش)</h4>
+            <h4 class="mb-1 fw-bold" data-rbac-section="warehouse_transfers"><i class="bi bi-arrow-left-right text-info"></i> انتقال فیزیکی کالا بین انبارها (تغییر مکان بدون ثبت فروش)</h4>
             <div class="small text-white-50">جابه‌جایی اتمیک موجودی فیزیکی بین انبارهای تعریف‌شده بدون ثبت سند فروش، مرجوعی، برلیان یا بدهی پژواک — با به‌روزرسانی خودکار ATP</div>
         </div>
         <div class="d-flex gap-2 flex-wrap">

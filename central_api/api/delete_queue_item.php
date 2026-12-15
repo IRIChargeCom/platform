@@ -4,6 +4,8 @@ header('Content-Type: application/json');
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../services/ProductService.php';
 require_once 'auth_check.php';
+require_once __DIR__ . '/cors.php';
+check_api_key([UI_API_KEY]);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);

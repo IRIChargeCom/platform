@@ -375,3 +375,19 @@ function get_snapp_db() {
     }
     return $pdo;
 }
+
+if (!function_exists('pachin_extract_client_ip')) {
+    /**
+     * Extract real browser IP safely without trusting arbitrary client headers unless REMOTE_ADDR is trusted.
+     */
+    function pachin_extract_client_ip() {
+        $rbacFile = dirname(__DIR__) . '/central_api/includes/RbacContext.php';
+        if (file_exists($rbacFile)) {
+            require_once $rbacFile;
+            if (class_exists('RbacContext')) {
+                return RbacContext::extractRealClientIp();
+            }
+        }
+        return $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+    }
+}

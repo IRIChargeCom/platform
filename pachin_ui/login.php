@@ -2,46 +2,46 @@
 session_start();
 require_once 'config.php';
 
-// If user is already logged in, redirect to index
-if (isset($_SESSION['user_logged_in'])) {
+// If user is already logged in with a valid session token, redirect to index
+if (isset($_SESSION['user_logged_in']) && !empty($_SESSION['api_session_token'])) {
     header('Location: index.php');
     exit();
 }
 
 $error_message = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $username = $_POST['username'];
-    $password = $_POST['password'];
+if (!empty($_GET['policy_msg'])) {
+    $error_message = trim((string) $_GET['policy_msg']);
+}
 
-    // Call Central API for authentication
-	// بعد از require_once 'config.php';
-	$api_base_for_curl = defined('INTERNAL_API_BASE') ? INTERNAL_API_BASE : API_BASE_URL;
-	$api_url = $api_base_for_curl . '/users.php';
-    // تشخیص آی‌پی واقعی کاربر جهت بررسی دسترسی شبکه محلی (Local-Only)
-    $client_ip = $_SERVER['HTTP_CF_CONNECTING_IP'] 
-              ?? $_SERVER['HTTP_X_FORWARDED_FOR'] 
-              ?? $_SERVER['REMOTE_ADDR'] 
-              ?? '127.0.0.1';
-    if (strpos($client_ip, ',') !== false) {
-        $client_ip = trim(explode(',', $client_ip)[0]);
-    }
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $username = $_POST['username'] ?? '';
+    $password = $_POST['password'] ?? '';
+
+    $api_base_for_curl = defined('INTERNAL_API_BASE') ? INTERNAL_API_BASE : API_BASE_URL;
+    $api_url = $api_base_for_curl . '/users.php';
+    $realClientIp = pachin_extract_client_ip();
 
     $data = [
         'action' => 'login',
         'username' => $username,
         'password' => $password,
-        'client_ip' => $client_ip
+        'device_info' => $_SERVER['HTTP_USER_AGENT'] ?? 'Pachin UI Browser',
     ];
+
+    $headers = [
+        'Content-Type: application/json',
+        'X-API-KEY: ' . UI_API_KEY,
+        'X-Forwarded-For: ' . $realClientIp,
+    ];
+    if (!empty($_COOKIE['pachin_trusted_device'])) {
+        $headers[] = 'X-Trusted-Device-Token: ' . $_COOKIE['pachin_trusted_device'];
+    }
 
     $ch = curl_init($api_url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'Content-Type: application/json',
-        'X-API-KEY: ' . UI_API_KEY
-    ]);
-    // Disable SSL verification for local/dev environments if needed
+    curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
     curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
 
@@ -49,33 +49,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
 
-    $result = json_decode($response, true);
+    $result = json_decode((string) $response, true);
 
     if ($http_code === 200 && isset($result['success']) && $result['success']) {
+        session_regenerate_id(true);
         $_SESSION['user_logged_in'] = true;
-        $_SESSION['user_id'] = $result['user']['id']; // Store user ID
+        $_SESSION['api_session_token'] = $result['token'] ?? '';
+        $_SESSION['user_id'] = $result['user']['id'];
         $_SESSION['username'] = $result['user']['username'];
-        $_SESSION['user_role'] = $result['user']['role']; // Slug (e.g. 'admin') - kept for backward compat if needed
+        $_SESSION['actual_user_role'] = $result['user']['role'];
+        $_SESSION['user_role'] = $result['user']['role'];
+        $_SESSION['user_role_id'] = $result['user']['role_id'] ?? null;
+        $_SESSION['effective_role_name'] = $result['user']['role_name'] ?? '';
         $_SESSION['full_name'] = $result['user']['full_name'];
-        
-        // Store permissions array
-        $perms = $result['user']['permissions'];
+        unset($_SESSION['preview_role_id'], $_SESSION['is_preview_mode']);
+
+        $perms = $result['user']['permissions'] ?? [];
         if (is_string($perms)) {
             $perms = json_decode($perms, true);
         }
         $_SESSION['user_permissions'] = is_array($perms) ? $perms : [];
 
-        // Store allowed categories
-        $cats = $result['user']['allowed_categories'];
+        $fperms = $result['user']['field_permissions'] ?? [];
+        $_SESSION['user_field_permissions'] = is_array($fperms) ? $fperms : [];
+
+        $locs = $result['user']['allowed_location_codes'] ?? null;
+        $_SESSION['user_allowed_location_codes'] = is_array($locs) ? $locs : null;
+
+        $cats = $result['user']['allowed_categories'] ?? [];
         if (is_string($cats)) {
             $cats = json_decode($cats, true);
         }
         $_SESSION['user_allowed_categories'] = is_array($cats) ? $cats : [];
-        
+
         header('Location: index.php');
         exit();
     } else {
-        $error_message = $result['error'] ?? "نام کاربری یا رمز عبور اشتباه است.";
+        $error_message = $result['error'] ?? ($result['message'] ?? "نام کاربری یا رمز عبور اشتباه است.");
     }
 }
 ?>
@@ -120,7 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php if ($error_message): ?>
             <div class="login-error">
                 <i class="bi bi-exclamation-triangle-fill"></i>
-                <span><?php echo $error_message; ?></span>
+                <span><?php echo htmlspecialchars($error_message); ?></span>
             </div>
         <?php endif; ?>
 

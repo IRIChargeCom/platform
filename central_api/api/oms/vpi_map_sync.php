@@ -19,4 +19,4 @@ oms_handle_endpoint(function (PDO $db) use ($body): array {
     }
 
     return $inbox->bulkSyncVpiMap($rows);
-});
+}, false, false);

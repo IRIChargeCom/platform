@@ -3,6 +3,8 @@
 header('Content-Type: application/json');
 require_once __DIR__ . '/../config/Database.php';
 require_once 'auth_check.php'; // Use the same authentication as other API endpoints
+require_once __DIR__ . '/cors.php';
+check_api_key([UI_API_KEY]);
 
 try {
     $database = new Database();

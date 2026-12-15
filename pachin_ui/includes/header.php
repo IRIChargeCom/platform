@@ -55,11 +55,68 @@ if (!function_exists('format_jalali_datetime')) {
     }
 }
 
-// Check if user is logged in
+// Check if user is logged in and enforce real-time session + IP/work-hours/trusted-device policy
 $current_page = basename($_SERVER['PHP_SELF']);
-if (!isset($_SESSION['user_logged_in']) && $current_page !== 'login.php') {
-    header('Location: login.php');
-    exit();
+$pachin_preview_roles = [];
+if ($current_page !== 'login.php') {
+    if (!isset($_SESSION['user_logged_in']) || empty($_SESSION['api_session_token'])) {
+        session_unset();
+        session_destroy();
+        header('Location: login.php');
+        exit();
+    }
+
+    try {
+        $verifyRes = api_post('/users.php', [
+            'action' => 'verify_session',
+            'token' => $_SESSION['api_session_token'],
+            'preview_role_id' => $_SESSION['preview_role_id'] ?? null,
+        ]);
+        if (empty($verifyRes['valid']) || empty($verifyRes['user'])) {
+            throw new Exception($verifyRes['error'] ?? 'نشست کاربری نامعتبر است.', 401);
+        }
+        $vUser = $verifyRes['user'];
+        $_SESSION['user_id'] = (int) $vUser['id'];
+        $_SESSION['username'] = $vUser['username'];
+        $_SESSION['full_name'] = $vUser['full_name'];
+        $_SESSION['actual_user_role'] = $vUser['actual_role'] ?? $vUser['role'];
+        $_SESSION['user_role'] = $vUser['role'];
+        $_SESSION['user_role_id'] = $vUser['role_id'] ?? null;
+        $_SESSION['effective_role_name'] = $vUser['role_name'] ?? '';
+        $_SESSION['is_preview_mode'] = !empty($verifyRes['is_preview_mode']);
+        $_SESSION['preview_role_id'] = $verifyRes['preview_role_id'] ?? null;
+        $_SESSION['user_permissions'] = is_array($vUser['permissions'] ?? null) ? $vUser['permissions'] : [];
+        $_SESSION['user_field_permissions'] = is_array($vUser['field_permissions'] ?? null) ? $vUser['field_permissions'] : [];
+        $_SESSION['user_allowed_location_codes'] = is_array($vUser['allowed_location_codes'] ?? null) ? $vUser['allowed_location_codes'] : null;
+
+        $cats = $vUser['allowed_categories'] ?? [];
+        if (is_string($cats)) {
+            $cats = json_decode($cats, true);
+        }
+        $_SESSION['user_allowed_categories'] = is_array($cats) ? $cats : [];
+
+        if (($_SESSION['actual_user_role'] ?? '') === 'admin') {
+            try {
+                $savedPreview = $_SESSION['preview_role_id'] ?? null;
+                unset($_SESSION['preview_role_id']);
+                $pachin_preview_roles = api_get('/roles.php') ?: [];
+                if ($savedPreview) {
+                    $_SESSION['preview_role_id'] = $savedPreview;
+                }
+            } catch (Exception $ignoreRoles) {
+                $pachin_preview_roles = [];
+            }
+        }
+    } catch (Exception $e) {
+        $code = (int) $e->getCode();
+        if (in_array($code, [401, 403], true)) {
+            $msg = $e->getMessage();
+            session_unset();
+            session_destroy();
+            header('Location: login.php?policy_msg=' . urlencode($msg));
+            exit();
+        }
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -594,7 +651,7 @@ $menu_items = [
             ['href' => 'tags.php', 'title' => 'مدیریت تگ‌ها', 'permission' => 'tags_manage', 'fallback_permissions' => ['base_info_manage']],
             ['href' => 'categories.php', 'title' => 'مدیریت دسته‌بندی‌ها', 'permission' => 'category_manage', 'fallback_permissions' => ['base_info_manage']],
             ['href' => 'woo_category_sync_logs.php', 'title' => 'لاگ تطبیق ووکامرس', 'permission' => 'woo_category_sync_logs', 'fallback_permissions' => ['category_manage', 'base_info_manage']],
-            ['href' => 'warehouses.php', 'title' => 'مدیریت انبارها', 'permission' => 'warehouse_manage', 'fallback_permissions' => ['base_info_manage']],
+            ['href' => 'warehouses.php', 'title' => 'مدیریت انبارها', 'permission' => 'warehouse_management', 'fallback_permissions' => ['warehouse_out_of_orbit', 'warehouse_manage', 'base_info_manage']],
         ]
     ],
     [
@@ -645,8 +702,8 @@ $menu_items = [
             ['href' => 'seo_sync.php', 'title' => 'همگام‌سازی برند و سئو', 'permission' => 'seo_sync', 'fallback_permissions' => ['settings_manage']],
             ['href' => 'image_sync.php', 'title' => 'تایید تصاویر هوش مصنوعی', 'permission' => 'image_sync', 'fallback_permissions' => ['settings_manage']],
             ['href' => 'api_connections.php', 'title' => 'مدیریت اتصالات (API & Sessions)', 'permission' => 'api_connections', 'fallback_permissions' => ['admin_only', 'settings_manage']],
-            ['href' => 'roles.php', 'title' => 'مدیریت نقش‌ها', 'permission' => 'roles_manage', 'fallback_permissions' => ['users_manage']],
-            ['href' => 'users.php', 'title' => 'مدیریت کاربران', 'permission' => 'users_manage'],
+            ['href' => 'roles.php', 'title' => 'مدیریت نقش‌ها', 'permission' => 'roles_manage', 'fallback_permissions' => ['users_manage', 'users_roles']],
+            ['href' => 'users.php', 'title' => 'مدیریت کاربران', 'permission' => 'users_manage', 'fallback_permissions' => ['roles_manage', 'users_roles']],
             ['href' => 'events_log.php', 'title' => 'لاگ رویدادها', 'permission' => 'logs_view'],
         ]
     ],
@@ -660,15 +717,15 @@ $menu_items = [
         'href' => 'online_ops_hub.php',
         'icon' => 'bi-upc-scan',
         'title' => 'مرکز عملیات سفارشات آنلاین',
-        'permission' => 'snapp_orders',
-        'fallback_permissions' => ['orders_manage']
+        'permission' => 'oms_hub',
+        'fallback_permissions' => ['snapp_orders', 'orders_manage', 'oms_station_1', 'oms_station_2', 'oms_station_3', 'oms_station_4']
     ],
     [
         'href' => 'warehouse_transfers.php',
         'icon' => 'bi-arrow-left-right',
         'title' => 'انتقال کالا بین انبارها',
-        'permission' => 'stock_adjust',
-        'fallback_permissions' => ['warehouse_manage', 'snapp_orders', 'orders_manage']
+        'permission' => 'warehouse_transfers',
+        'fallback_permissions' => ['stock_adjust', 'warehouse_management', 'warehouse_manage']
     ],
     [
         'href' => 'snapp.php', 
@@ -681,8 +738,8 @@ $menu_items = [
         'href' => 'crm.php', 
         'icon' => 'bi-people-fill', 
         'title' => 'باشگاه مشتریان (CRM)', 
-        'permission' => 'crm_manage',
-        'fallback_permissions' => ['orders_manage']
+        'permission' => 'crm',
+        'fallback_permissions' => ['crm_manage', 'orders_manage']
     ],
     [
         'href' => 'print_queue.php', 
@@ -709,8 +766,8 @@ $menu_items = [
         'href' => 'berelian_settlement.php',
         'icon' => 'bi-bank2',
         'title' => 'تسویه برلیان، پژواک و کانال‌ها',
-        'permission' => 'accounting_documents',
-        'fallback_permissions' => ['orders_manage', 'stock_adjust']
+        'permission' => 'berelian_settlement',
+        'fallback_permissions' => ['pezhvak_ledger', 'accounting_documents']
     ],
 ];
 
@@ -784,6 +841,31 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
         </form>
         
         <div class="d-flex align-items-center gap-3">
+            <?php if (($_SESSION['actual_user_role'] ?? ($_SESSION['user_role'] ?? '')) === 'admin'): ?>
+            <div class="dropdown d-none d-md-block">
+                <button class="btn btn-sm <?= !empty($_SESSION['is_preview_mode']) ? 'btn-warning text-dark fw-bold' : 'btn-outline-secondary' ?> dropdown-toggle rounded-pill px-3" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="مشاهده پنل از دید هر گروه کاربری با اعمال واقعی سرور">
+                    <i class="bi bi-eye-fill me-1"></i>
+                    <?= !empty($_SESSION['is_preview_mode']) ? 'چشم گروه: ' . htmlspecialchars($_SESSION['effective_role_name'] ?? '') : 'مشاهده با چشم گروه…' ?>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0" style="min-width: 230px;">
+                    <li class="dropdown-header small text-muted">تغییر دید (اعمال واقعی محدودیت‌های سرور)</li>
+                    <li>
+                        <a class="dropdown-item fw-bold <?= empty($_SESSION['is_preview_mode']) ? 'active' : '' ?>" href="preview_role.php?role_id=0&redirect=<?= urlencode($current_page) ?>">
+                            <i class="bi bi-shield-fill-check text-danger me-1"></i> حالت اصلی مدیرکل
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <?php foreach ($pachin_preview_roles as $pr): if (($pr['slug'] ?? '') === 'admin') continue; ?>
+                    <li>
+                        <a class="dropdown-item <?= ((int)($_SESSION['preview_role_id'] ?? 0) === (int)$pr['id']) ? 'active' : '' ?>" href="preview_role.php?role_id=<?= (int)$pr['id'] ?>&redirect=<?= urlencode($current_page) ?>">
+                            <i class="bi bi-person-badge me-1"></i> <?= htmlspecialchars($pr['name']) ?>
+                            <small class="text-muted ms-1">(<?= htmlspecialchars($pr['slug']) ?>)</small>
+                        </a>
+                    </li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+            <?php endif; ?>
             <div class="notification-badge">
                 <i class="bi bi-bell fs-5" style="color: var(--text-primary); cursor: pointer;" aria-label="اعلان‌ها"></i>
                 <span class="badge-dot"></span>
@@ -850,6 +932,20 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
     <!-- Main Content -->
     <div class="content-container" id="main-app-content">
         <div class="container-fluid">
+            <?php if (!empty($_SESSION['is_preview_mode']) && ($_SESSION['actual_user_role'] ?? '') === 'admin'): ?>
+            <div class="alert alert-warning border-2 border-warning shadow-sm sticky-top mb-3 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2" style="background: #fef3c7; color: #78350f; z-index: 1025;">
+                <div class="fw-bold small d-flex align-items-center gap-2">
+                    <i class="bi bi-eye-fill fs-5 text-danger"></i>
+                    <span>
+                        در حال مشاهده پنل با چشم گروه <strong>«<?= htmlspecialchars($_SESSION['effective_role_name'] ?? $_SESSION['user_role']) ?>»</strong>
+                        — تمامی محدودیت‌های انبار، قیمت، منبع فروش و دسترسی‌ها به‌صورت واقعی در سرور اعمال شده‌اند.
+                    </span>
+                </div>
+                <a href="preview_role.php?role_id=0&redirect=<?= urlencode($current_page) ?>" class="btn btn-sm btn-dark fw-bold rounded-pill px-3">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> بازگشت به حالت مدیرکل
+                </a>
+            </div>
+            <?php endif; ?>
             <?php
             if (isset($_SESSION['message'])) {
                 echo '<div class="alert alert-' . ($_SESSION['message_type'] ?? 'info') . ' alert-dismissible fade show shadow-sm border-0 rounded-3 animate__animated animate__bounceInRight" role="alert">';
@@ -1033,6 +1129,146 @@ if ('serviceWorker' in navigator) {
     });
 }
 </script>
+
+<!-- Package 3: Global Auth Context, Session Token Propagation & Real-Time Policy Enforcement -->
+<script>
+(function () {
+    const authCtx = {
+        userId: <?php echo json_encode((int) ($_SESSION['user_id'] ?? 0)); ?>,
+        username: <?php echo json_encode((string) ($_SESSION['username'] ?? '')); ?>,
+        sessionToken: <?php echo json_encode((string) ($_SESSION['api_session_token'] ?? '')); ?>,
+        actualRoleSlug: <?php echo json_encode((string) ($_SESSION['actual_user_role'] ?? ($_SESSION['user_role'] ?? ''))); ?>,
+        effectiveRoleSlug: <?php echo json_encode((string) ($_SESSION['user_role'] ?? '')); ?>,
+        effectiveRoleName: <?php echo json_encode((string) ($_SESSION['effective_role_name'] ?? '')); ?>,
+        isTrueSuperAdmin: <?php echo (($_SESSION['actual_user_role'] ?? ($_SESSION['user_role'] ?? '')) === 'admin') ? 'true' : 'false'; ?>,
+        isSuperAdmin: <?php echo (($_SESSION['user_role'] ?? '') === 'admin') ? 'true' : 'false'; ?>,
+        isPreviewMode: <?php echo !empty($_SESSION['is_preview_mode']) ? 'true' : 'false'; ?>,
+        previewRoleId: <?php echo !empty($_SESSION['preview_role_id']) ? (int) $_SESSION['preview_role_id'] : 'null'; ?>,
+        permissions: <?php echo json_encode(array_values($_SESSION['user_permissions'] ?? []), JSON_UNESCAPED_UNICODE); ?>,
+        fieldPermissions: <?php echo json_encode($_SESSION['user_field_permissions'] ?? [], JSON_UNESCAPED_UNICODE); ?>,
+        allowedLocationCodes: <?php echo json_encode($_SESSION['user_allowed_location_codes'] ?? null, JSON_UNESCAPED_UNICODE); ?>,
+        apiBaseUrl: <?php echo json_encode(rtrim(API_BASE_URL, '/')); ?>,
+        currentPage: <?php echo json_encode($current_page); ?>
+    };
+
+    authCtx.hasPermission = function (perm, fallbacks = []) {
+        if (authCtx.isSuperAdmin) return true;
+        const aliases = {
+            crm: ['crm', 'crm_manage'],
+            crm_manage: ['crm_manage', 'crm'],
+            users_roles: ['users_roles', 'users_manage', 'roles_manage'],
+            users_manage: ['users_manage', 'users_roles'],
+            roles_manage: ['roles_manage', 'users_roles'],
+            warehouse_management: ['warehouse_management', 'warehouse_manage'],
+            warehouse_manage: ['warehouse_manage', 'warehouse_management']
+        };
+        const candidates = [].concat(aliases[perm] || [perm], Array.isArray(fallbacks) ? fallbacks : []);
+        return candidates.some((c) => authCtx.permissions.includes(c) || (aliases[c] && aliases[c].some((a) => authCtx.permissions.includes(a))));
+    };
+
+    authCtx.getFieldPermission = function (key) {
+        if (authCtx.isSuperAdmin) return true;
+        if (!authCtx.fieldPermissions || typeof authCtx.fieldPermissions !== 'object') return true;
+        return authCtx.fieldPermissions[key] !== false;
+    };
+
+    window.PACHIN_AUTH_CONTEXT = authCtx;
+
+    const POLICY_KICK_CODES = new Set([
+        'ACCESS_POLICY_VIOLATION',
+        'TRUSTED_DEVICE_REQUIRED',
+        'OUTSIDE_WORK_HOURS',
+        'INVALID_SESSION',
+        'SESSION_REQUIRED'
+    ]);
+
+    function handlePolicyKick(msg) {
+        const target = 'logout.php?policy_msg=' + encodeURIComponent(msg || 'دسترسی نشست شما منقضی یا قطع شد.');
+        window.location.href = target;
+    }
+
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async function (input, init = {}) {
+        const urlStr = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+        const isCentralApi = urlStr.indexOf('/central_api/') !== -1 || urlStr.indexOf('central_api/api') !== -1;
+
+        if (isCentralApi && authCtx.sessionToken) {
+            const headers = new Headers(init.headers || (typeof input !== 'string' && input.headers ? input.headers : undefined));
+            if (!headers.has('X-User-Session-Token')) {
+                headers.set('X-User-Session-Token', authCtx.sessionToken);
+            }
+            if (authCtx.isTrueSuperAdmin && authCtx.previewRoleId && !headers.has('X-Preview-Role-Id')) {
+                headers.set('X-Preview-Role-Id', String(authCtx.previewRoleId));
+            }
+            init = Object.assign({}, init, { headers });
+        }
+
+        const resp = await origFetch(input, init);
+        if (isCentralApi && (resp.status === 401 || resp.status === 403)) {
+            try {
+                const clone = resp.clone();
+                const data = await clone.json();
+                if (data && data.error_code && POLICY_KICK_CODES.has(data.error_code)) {
+                    handlePolicyKick(data.message || data.error);
+                }
+            } catch (e) {}
+        }
+        return resp;
+    };
+
+    if (window.jQuery && window.jQuery.ajaxSetup) {
+        window.jQuery.ajaxSetup({
+            beforeSend: function (xhr, settings) {
+                const u = settings && settings.url ? settings.url : '';
+                if ((u.indexOf('/central_api/') !== -1 || u.indexOf('central_api/api') !== -1) && authCtx.sessionToken) {
+                    xhr.setRequestHeader('X-User-Session-Token', authCtx.sessionToken);
+                    if (authCtx.isTrueSuperAdmin && authCtx.previewRoleId) {
+                        xhr.setRequestHeader('X-Preview-Role-Id', String(authCtx.previewRoleId));
+                    }
+                }
+            }
+        });
+    }
+
+    if (authCtx.sessionToken && authCtx.currentPage !== 'login.php') {
+        setInterval(async () => {
+            try {
+                const res = await origFetch(`${authCtx.apiBaseUrl}/users.php`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'verify_session',
+                        token: authCtx.sessionToken,
+                        preview_role_id: authCtx.previewRoleId
+                    })
+                });
+                if (res.status === 401 || res.status === 403) {
+                    const data = await res.json().catch(() => ({}));
+                    handlePolicyKick(data.error || data.message || 'نشست کاربری بر اساس سیاست دسترسی قطع شد.');
+                }
+            } catch (ignore) {}
+        }, 30000);
+    }
+})();
+</script>
+
+<?php
+$pagePermMap = get_page_permission_map();
+if ($current_page !== 'login.php' && isset($pagePermMap[$current_page])) {
+    [$reqPerm, $reqFallbacks] = $pagePermMap[$current_page];
+    if (!pachin_has_effective_permission($reqPerm, $reqFallbacks, $user_permissions, $user_role_slug)) {
+        http_response_code(403);
+        echo '<div class="container my-5"><div class="card border-danger shadow-sm"><div class="card-body p-4 text-center">';
+        echo '<i class="bi bi-shield-lock-fill text-danger display-4 d-block mb-3"></i>';
+        echo '<h4 class="fw-bold text-danger mb-2">دسترسی غیرمجاز (403)</h4>';
+        echo '<p class="text-muted mb-3">شما مجوز دسترسی به صفحه <code>' . htmlspecialchars($current_page) . '</code> را ندارید.</p>';
+        echo '<a href="' . (pachin_has_effective_permission('oms_hub', ['snapp_orders'], $user_permissions, $user_role_slug) ? 'online_ops_hub.php' : 'index.php') . '" class="btn btn-primary rounded-pill px-4">بازگشت به بخش مجاز</a>';
+        echo '</div></div></div>';
+        echo '</body></html>';
+        exit();
+    }
+}
+?>
 
 </body>
 </html>

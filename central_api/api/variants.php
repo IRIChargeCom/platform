@@ -39,16 +39,24 @@ require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../services/ProductService.php'; // Changed to ProductService
+require_once __DIR__ . '/../includes/RbacContext.php';
+
+check_api_key([UI_API_KEY, WORDPRESS_PLUGIN_SECRET, LOCAL_AGENT_API_KEY]);
 
 $database = new Database();
 $db = $database->getConnection();
 
+try {
+$rbac = RbacContext::fromRequest($db, false);
 $productService = new ProductService($db); // Changed to ProductService
 
 $method = $_SERVER['REQUEST_METHOD'];
 
 switch ($method) {
     case 'GET':
+        if (!$rbac->isSystemContext()) {
+            $rbac->requirePermission('product_search', ['oms_hub', 'oms_station_2', 'product_create', 'product_edit']);
+        }
         $filters = $_GET;
         
         // Pagination logic
@@ -67,11 +75,17 @@ switch ($method) {
         }
 
         $variants = $productService->searchProducts($filters, $limit, $offset, $allowed_cats);
+        if (is_array($variants)) {
+            $variants = $rbac->sanitizeLegacyVariantsOrProducts($variants);
+        }
         http_response_code(200);
         echo json_encode($variants);
         break;
 
     case 'DELETE':
+        if (!$rbac->isSystemContext()) {
+            $rbac->requirePermission('product_delete');
+        }
         $data = json_decode(file_get_contents("php://input"));
         if (!empty($data->sku)) {
             if ($productService->deleteProduct($data->sku)) {
@@ -91,5 +105,9 @@ switch ($method) {
         http_response_code(405);
         echo json_encode(["message" => "Method not allowed."]);
         break;
+}
+} catch (OmsDomainException $e) {
+    http_response_code($e->getHttpStatus());
+    echo json_encode(['success' => false, 'error_code' => $e->getErrorCode(), 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
 }
 ?>

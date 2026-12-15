@@ -11,10 +11,11 @@ if ($action === '' && isset($body['action'])) {
 
 $notifyFastPush = in_array($action, ['receive', 'multi_channel_process'], true);
 
-oms_handle_endpoint(function (PDO $db) use ($method, $action, $body): array {
+oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action, $body): array {
+    $rbac->requirePermission('oms_station_3', [], 'شما مجوز دسترسی به ایستگاه ۳ (مرجوعی‌ها) را ندارید.');
     $svc = new Phase4OpsService($db);
-    $headerActorId = !empty($_SERVER['HTTP_X_USER_ID']) ? (int) $_SERVER['HTTP_X_USER_ID'] : null;
-    $headerUsername = !empty($_SERVER['HTTP_X_USERNAME']) ? trim((string) $_SERVER['HTTP_X_USERNAME']) : null;
+    $headerActorId = $rbac->getUserId() ?? (!empty($_SERVER['HTTP_X_USER_ID']) ? (int) $_SERVER['HTTP_X_USER_ID'] : null);
+    $headerUsername = $rbac->getUsername() ?? (!empty($_SERVER['HTTP_X_USERNAME']) ? trim((string) $_SERVER['HTTP_X_USERNAME']) : null);
 
     if ($method === 'GET') {
         $vendorId = isset($_GET['vendor_id']) && $_GET['vendor_id'] !== '' ? (int) $_GET['vendor_id'] : null;
@@ -36,11 +37,19 @@ oms_handle_endpoint(function (PDO $db) use ($method, $action, $body): array {
     }
 
     if ($method === 'POST') {
-        if (!isset($body['actor_id']) && $headerActorId !== null) {
-            $body['actor_id'] = $headerActorId;
+        if ($rbac->getUserId() !== null) {
+            $body['actor_id'] = $rbac->getUserId();
+            $body['actor_username'] = $rbac->getUsername();
+        } else {
+            if (!isset($body['actor_id']) && $headerActorId !== null) {
+                $body['actor_id'] = $headerActorId;
+            }
+            if (!isset($body['actor_username']) && $headerUsername !== null) {
+                $body['actor_username'] = $headerUsername;
+            }
         }
-        if (!isset($body['actor_username']) && $headerUsername !== null) {
-            $body['actor_username'] = $headerUsername;
+        if (isset($body['unit_id']) && (int) $body['unit_id'] > 0) {
+            $rbac->requireUnitLocationAccess($db, (int) $body['unit_id']);
         }
         switch ($action) {
             case 'receive':

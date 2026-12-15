@@ -5,7 +5,8 @@ require_once 'api_client.php';
 
 // Access Control (New RBAC)
 $user_perms = $_SESSION['user_permissions'] ?? [];
-if (!in_array('users_manage', $user_perms) && $_SESSION['user_role'] !== 'admin') { // Fallback for super admin
+$user_role_slug = $_SESSION['user_role'] ?? '';
+if (!pachin_has_effective_permission('users_manage', ['roles_manage', 'users_roles'], $user_perms, $user_role_slug)) {
     echo '<div class="alert alert-danger mt-3">دسترسی غیرمجاز. شما مجوز مدیریت کاربران را ندارید.</div>';
     require_once 'includes/footer.php';
     exit();
@@ -59,6 +60,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
+// Handle Update Policy Override
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_policy') {
+    try {
+        $result = api_post('/users.php', [
+            'action' => 'update_policy',
+            'id' => (int) $_POST['id'],
+            'access_policy_override' => $_POST['access_policy_override'] ?? 'INHERIT',
+        ]);
+        if (!empty($result['success'])) {
+            $message = "سیاست اتصال کاربر بروزرسانی شد.";
+            $msg_type = "info";
+        } else {
+            throw new Exception($result['error'] ?? 'خطا در بروزرسانی سیاست اتصال');
+        }
+    } catch (Exception $e) {
+        $message = $e->getMessage();
+        $msg_type = "danger";
+    }
+}
+
 // Handle Form Submission (Add User)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'create') {
     $payload = [
@@ -68,7 +89,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         'role_id' => $_POST['role_id'], // Send ID
         'full_name' => $_POST['full_name'],
         'berelian_userno' => $_POST['berelian_userno'] ?? '',
-        'is_local_only' => isset($_POST['is_local_only']) ? 1 : 0
+        'is_local_only' => isset($_POST['is_local_only']) ? 1 : 0,
+        'access_policy_override' => $_POST['access_policy_override'] ?? 'INHERIT',
     ];
     
     try {
@@ -125,7 +147,7 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
 
 <div class="container-fluid">
     <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1><?php echo $page_title; ?></h1>
+        <h1 data-rbac-section="module_users_roles"><?php echo $page_title; ?></h1>
         <div>
             <?php if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin'): ?>
             <a href="activity_log.php" class="btn btn-outline-info me-2">
@@ -184,10 +206,22 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
                                             <span class="badge bg-info text-dark"><?= htmlspecialchars($user['role_name'] ?? 'نامشخص'); ?></span>
                                         </td>
                                         <td data-label="محدوده دسترسی">
+                                            <?php
+                                                $po = $user['access_policy_override'] ?? 'INHERIT';
+                                                $rolePol = $user['role_access_policy'] ?? 'ONLINE';
+                                            ?>
+                                            <form method="POST" class="d-flex align-items-center gap-1">
+                                                <input type="hidden" name="action" value="update_policy">
+                                                <input type="hidden" name="id" value="<?= (int)$user['id'] ?>">
+                                                <select name="access_policy_override" class="form-select form-select-sm" style="max-width: 170px;" onchange="this.form.submit()" <?= ($user['username'] === 'admin') ? 'disabled' : '' ?>>
+                                                    <option value="INHERIT" <?= $po === 'INHERIT' ? 'selected' : '' ?>>ارث‌بری از گروه (<?= $rolePol === 'SHOP_NETWORK_ONLY' ? 'فقط فروشگاه' : ($rolePol === 'TRUSTED_DEVICE' ? 'دستگاه مجاز' : 'آنلاین') ?>)</option>
+                                                    <option value="ONLINE" <?= $po === 'ONLINE' ? 'selected' : '' ?>>اجباری: آنلاین</option>
+                                                    <option value="SHOP_NETWORK_ONLY" <?= $po === 'SHOP_NETWORK_ONLY' ? 'selected' : '' ?>>اجباری: فقط شبکه فروشگاه</option>
+                                                    <option value="TRUSTED_DEVICE" <?= $po === 'TRUSTED_DEVICE' ? 'selected' : '' ?>>اجباری: دستگاه تاییدشده</option>
+                                                </select>
+                                            </form>
                                             <?php if (!empty($user['is_local_only'])): ?>
-                                                <span class="badge bg-warning text-dark"><i class="bi bi-hdd-network me-1"></i>فقط شبکه محلی</span>
-                                            <?php else: ?>
-                                                <span class="badge bg-success"><i class="bi bi-globe me-1"></i>اینترنت و لوکال</span>
+                                                <span class="badge bg-warning text-dark mt-1"><i class="bi bi-hdd-network me-1"></i>Local-Only</span>
                                             <?php endif; ?>
                                         </td>
                                         <td data-label="عملیات">
@@ -200,10 +234,10 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
                                                         <i class="bi bi-arrow-repeat"></i>
                                                     </button>
                                                 </form>
-                                                <form method="POST" class="d-inline" onsubmit="return confirm('آیا مطمئن هستید؟');">
+                                                <form method="POST" class="d-inline user-delete-form">
                                                     <input type="hidden" name="action" value="delete">
                                                     <input type="hidden" name="id" value="<?= $user['id'] ?>">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger">حذف</button>
+                                                    <button type="button" class="btn btn-sm btn-outline-danger btn-user-del" data-username="<?= htmlspecialchars($user['username']) ?>">حذف</button>
                                                 </form>
                                             <?php else: ?>
                                                 <span class="text-muted small">غیرقابل حذف</span>
@@ -305,6 +339,38 @@ if (in_array('logs_view', $user_perms) || $_SESSION['user_role'] === 'admin') {
         </div>
     </div>
     <?php endif; ?>
+    <!-- Delete User Confirm Modal -->
+    <div class="modal fade" id="userDeleteModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" dir="rtl">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold">حذف کاربر</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="userDeleteModalBody">آیا از حذف این کاربر اطمینان دارید؟</div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">انصراف</button>
+                    <button type="button" class="btn btn-danger fw-bold" id="userDeleteConfirmBtn">حذف قطعی</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
+
+<script>
+document.querySelectorAll('.btn-user-del').forEach((btn) => {
+    btn.addEventListener('click', () => {
+        const uname = btn.dataset.username || '';
+        document.getElementById('userDeleteModalBody').textContent = `آیا از حذف کاربر «${uname}» اطمینان دارید؟`;
+        const confirmBtn = document.getElementById('userDeleteConfirmBtn');
+        const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('userDeleteModal'));
+        confirmBtn.onclick = () => {
+            modal.hide();
+            btn.closest('form').submit();
+        };
+        modal.show();
+    });
+});
+</script>
 
 <?php require_once 'includes/footer.php'; ?>

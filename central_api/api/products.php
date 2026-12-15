@@ -7,10 +7,8 @@ ini_set('display_startup_errors', 1);
 error_reporting(E_ALL);
 // --- پایان بخش عیب‌یابی ---
 
-header("Access-Control-Allow-Origin: *");
+require_once __DIR__ . '/cors.php';
 header("Content-Type: application/json; charset=UTF-8");
-header("Access-Control-Allow-Methods: GET, POST");
-header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
 
 require_once __DIR__ . '/auth_check.php';
 
@@ -18,6 +16,9 @@ require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../services/ProductService.php';
+require_once __DIR__ . '/../includes/RbacContext.php';
+
+check_api_key([UI_API_KEY, WORDPRESS_PLUGIN_SECRET, LOCAL_AGENT_API_KEY]);
 
 try {
     $database = new Database();
@@ -29,10 +30,14 @@ try {
         exit();
     }
 
+    $rbac = RbacContext::fromRequest($db, false);
     $productService = new ProductService($db);
     $method = $_SERVER['REQUEST_METHOD'];
 
     if ($method === 'GET') {
+        if (!$rbac->isSystemContext()) {
+            $rbac->requirePermission('product_search', ['oms_hub', 'oms_station_2', 'product_create', 'product_edit']);
+        }
         // Sanitize and build filters from $_GET parameters
         $filters = [];
         if (isset($_GET['sku'])) {
@@ -50,11 +55,17 @@ try {
         // Add more filters as needed
 
         $products = $productService->searchProducts($filters);
+        if (is_array($products)) {
+            $products = $rbac->sanitizeLegacyVariantsOrProducts($products);
+        }
         
         http_response_code(200);
         echo json_encode($products);
 
     } elseif ($method === 'POST') {
+        if (!$rbac->isSystemContext()) {
+            $rbac->requirePermission('product_create', ['product_edit']);
+        }
         $data = json_decode(file_get_contents("php://input"));
 
         // Basic validation for single product creation

@@ -4,6 +4,7 @@ header('Content-Type: application/json');
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../repositories/ProductSyncQueueRepository.php';
 require_once 'auth_check.php'; // This line handles authentication and exits on failure.
+check_api_key([UI_API_KEY, LOCAL_AGENT_API_KEY]);
 
 // --- DEBUGGING: Log incoming request ---
 $raw_input = file_get_contents('php://input');

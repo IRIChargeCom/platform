@@ -4,6 +4,7 @@
 require_once __DIR__ . '/cors.php';
 header("Content-Type: application/json");
 require_once __DIR__ . '/auth_check.php';
+check_api_key([UI_API_KEY]);
 require_once __DIR__ . '/../config/Database.php';
 
 try {

@@ -16,6 +16,8 @@ require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../services/WarehouseService.php';
 
+check_api_key([UI_API_KEY, WORDPRESS_PLUGIN_SECRET, LOCAL_AGENT_API_KEY]);
+
 try {
     $database = new Database();
     $db = $database->getConnection();

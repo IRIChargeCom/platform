@@ -11,8 +11,13 @@ require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/Database.php';
 require_once __DIR__ . '/../../services/oms/OmsExceptions.php';
 require_once __DIR__ . '/../../services/oms/OmsDb.php';
+require_once __DIR__ . '/../../includes/RbacContext.php';
 
-check_api_key([UI_API_KEY, WORDPRESS_PLUGIN_SECRET]);
+$allowedOmsKeys = [UI_API_KEY, WORDPRESS_PLUGIN_SECRET];
+if (defined('LOCAL_AGENT_API_KEY')) {
+    $allowedOmsKeys[] = LOCAL_AGENT_API_KEY;
+}
+check_api_key($allowedOmsKeys);
 
 function oms_is_sandbox(): bool
 {
@@ -148,11 +153,19 @@ function oms_trigger_fast_push_wakeup(PDO $db): void
     }
 }
 
-function oms_handle_endpoint(callable $handler, bool $notifyFastPush = false): void
-{
+function oms_handle_endpoint(
+    callable $handler,
+    bool $notifyFastPush = false,
+    bool $requireUserSessionOnUiKey = true
+): void {
     try {
         $db = oms_get_db();
-        $result = $handler($db);
+        $rbac = RbacContext::fromRequest($db, $requireUserSessionOnUiKey);
+        $GLOBALS['OMS_RBAC_CONTEXT'] = $rbac;
+
+        $result = $handler($db, $rbac);
+        $result = $rbac->sanitizeOmsResponse($result, $db);
+
         if ($notifyFastPush && !$db->inTransaction()) {
             oms_trigger_fast_push_wakeup($db);
         }

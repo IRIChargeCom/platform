@@ -5,7 +5,10 @@ require_once 'includes/header.php';
 $current_user_id = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : 0;
 $current_username = $_SESSION['username'] ?? '';
 $current_user_role = $_SESSION['user_role'] ?? '';
-$is_manager_user = ($current_user_role === 'admin' || in_array('accounting_documents', $_SESSION['user_permissions'] ?? [], true) || in_array('stock_adjust', $_SESSION['user_permissions'] ?? [], true));
+$eff_perms = $_SESSION['user_permissions'] ?? [];
+$can_berelian_tab = pachin_has_effective_permission('berelian_settlement', ['accounting_documents'], $eff_perms, $current_user_role);
+$can_pezhvak_tab = pachin_has_effective_permission('pezhvak_ledger', ['berelian_settlement', 'accounting_documents'], $eff_perms, $current_user_role);
+$is_manager_user = ($current_user_role === 'admin' || $can_berelian_tab || $can_pezhvak_tab);
 $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
 ?>
 <link rel="stylesheet" href="assets/css/persian-datepicker.min.css">
@@ -87,37 +90,43 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
 
 <!-- Workbench Tabs -->
 <ul class="nav nav-pills mb-3 gap-2" id="berTabs" role="tablist">
+    <?php if ($can_berelian_tab): ?>
     <li class="nav-item">
-        <button class="nav-link active" id="tabBtnDailySync" data-bs-toggle="pill" data-bs-target="#paneDailySync" type="button">
+        <button class="nav-link active" id="tabBtnDailySync" data-rbac-section="berelian_daily_sync" data-bs-toggle="pill" data-bs-target="#paneDailySync" type="button">
             <i class="bi bi-calendar2-check"></i> ارسال تجمیعی روزانه برلیان
         </button>
     </li>
     <li class="nav-item">
-        <button class="nav-link" id="tabBtnEditAlerts" data-bs-toggle="pill" data-bs-target="#paneEditAlerts" type="button">
+        <button class="nav-link" id="tabBtnEditAlerts" data-rbac-section="berelian_edit_alerts" data-bs-toggle="pill" data-bs-target="#paneEditAlerts" type="button">
             <i class="bi bi-exclamation-triangle-fill text-warning"></i> هشدارهای ویرایش برلیان
             <span class="badge bg-danger ms-1 d-none" id="tabEditAlertPill">0</span>
         </button>
     </li>
+    <?php endif; ?>
+    <?php if ($can_pezhvak_tab): ?>
     <li class="nav-item">
-        <button class="nav-link" id="tabBtnPezhvak" data-bs-toggle="pill" data-bs-target="#panePezhvak" type="button">
+        <button class="nav-link <?= !$can_berelian_tab ? 'active' : '' ?>" id="tabBtnPezhvak" data-rbac-section="pezhvak_ledger" data-bs-toggle="pill" data-bs-target="#panePezhvak" type="button">
             <i class="bi bi-journal-bookmark-fill"></i> حساب جاری / دفتر معین پژواک
         </button>
     </li>
+    <?php endif; ?>
+    <?php if ($can_berelian_tab): ?>
     <li class="nav-item">
-        <button class="nav-link" id="tabBtnChannels" data-bs-toggle="pill" data-bs-target="#paneChannels" type="button">
+        <button class="nav-link" id="tabBtnChannels" data-rbac-section="berelian_channels" data-bs-toggle="pill" data-bs-target="#paneChannels" type="button">
             <i class="bi bi-diagram-3-fill"></i> کانال‌های فروش پویا
         </button>
     </li>
     <li class="nav-item">
-        <button class="nav-link" id="tabBtnSettings" data-bs-toggle="pill" data-bs-target="#paneSettings" type="button">
+        <button class="nav-link" id="tabBtnSettings" data-rbac-section="berelian_settings" data-bs-toggle="pill" data-bs-target="#paneSettings" type="button">
             <i class="bi bi-sliders"></i> تنظیمات برلیان
         </button>
     </li>
+    <?php endif; ?>
 </ul>
 
 <div class="tab-content">
     <!-- TAB 1: DAILY BATCH SYNC -->
-    <div class="tab-pane fade show active" id="paneDailySync">
+    <div class="tab-pane fade <?= $can_berelian_tab ? 'show active' : '' ?>" id="paneDailySync">
         <div class="card shadow-sm mb-3">
             <div class="card-body">
                 <div class="row g-3 align-items-end">
@@ -179,7 +188,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
     </div>
 
     <!-- TAB 3: PEZHVAK CURRENT ACCOUNT LEDGER & UNIT SETTLEMENT -->
-    <div class="tab-pane fade" id="panePezhvak">
+    <div class="tab-pane fade <?= (!$can_berelian_tab && $can_pezhvak_tab) ? 'show active' : '' ?>" id="panePezhvak">
         <!-- 6 Current Account KPI Cards -->
         <div class="row g-2 mb-3">
             <div class="col-md-2 col-6">
@@ -1076,15 +1085,21 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
             }
         });
 
-        loadDashboard().catch((e) => {
-            if (sandboxMode && String(e.message).includes('ساخته نشده')) {
-                apiCall('sandbox/init-or-reset', 'POST', {}).then(() => loadDashboard()).catch((e2) => showToast(e2.message, 'danger'));
-            } else {
-                showToast(e.message, 'danger');
-            }
-        });
-        loadPezhvak().catch(() => {});
-        loadChannels().catch(() => {});
+        const canBerelianTab = <?= $can_berelian_tab ? 'true' : 'false' ?>;
+        const canPezhvakTab = <?= $can_pezhvak_tab ? 'true' : 'false' ?>;
+        if (canBerelianTab) {
+            loadDashboard().catch((e) => {
+                if (sandboxMode && String(e.message).includes('ساخته نشده')) {
+                    apiCall('sandbox/init-or-reset', 'POST', {}).then(() => loadDashboard()).catch((e2) => showToast(e2.message, 'danger'));
+                } else {
+                    showToast(e.message, 'danger');
+                }
+            });
+            loadChannels().catch(() => {});
+        }
+        if (canPezhvakTab) {
+            loadPezhvak().catch(() => {});
+        }
 
         document.getElementById('btnPreviewBatch').addEventListener('click', () => loadDashboard().catch((e) => showToast(e.message, 'danger')));
         document.getElementById('btnDispatchBatch').addEventListener('click', async () => {

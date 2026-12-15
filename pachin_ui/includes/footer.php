@@ -46,6 +46,14 @@ async function api_request(endpoint, method = 'GET', data = null) {
         'Content-Type': 'application/json',
         'X-Api-Key': API_KEY
     };
+    if (window.PACHIN_AUTH_CONTEXT) {
+        if (window.PACHIN_AUTH_CONTEXT.sessionToken) {
+            headers['X-User-Session-Token'] = window.PACHIN_AUTH_CONTEXT.sessionToken;
+        }
+        if (window.PACHIN_AUTH_CONTEXT.isTrueSuperAdmin && window.PACHIN_AUTH_CONTEXT.previewRoleId) {
+            headers['X-Preview-Role-Id'] = String(window.PACHIN_AUTH_CONTEXT.previewRoleId);
+        }
+    }
 
     const config = {
         method: method,
@@ -83,5 +91,8 @@ function api_get_js(endpoint) {
 }
 
 </script>
+<?php if (($_SESSION['actual_user_role'] ?? ($_SESSION['user_role'] ?? '')) === 'admin'): ?>
+<script src="assets/js/rbac_gear.js?v=<?= @filemtime(__DIR__ . '/../assets/js/rbac_gear.js') ?: 1; ?>"></script>
+<?php endif; ?>
 </body>
 </html>

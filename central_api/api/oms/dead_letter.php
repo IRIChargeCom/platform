@@ -3,7 +3,8 @@ require_once __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../services/oms/SnappInboxService.php';
 require_once __DIR__ . '/../../services/oms/SnappEventProcessorService.php';
 
-oms_handle_endpoint(function (PDO $db): array {
+oms_handle_endpoint(function (PDO $db, RbacContext $rbac): array {
+    $rbac->requirePermission('oms_station_1', ['oms_station_4', 'warehouse_management'], 'شما مجوز دسترسی به صف خطاهای همگام‌سازی (DLQ) را ندارید.');
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
     if ($method === 'GET') {
@@ -32,12 +33,12 @@ oms_handle_endpoint(function (PDO $db): array {
             $id = (int) ($body['id'] ?? ($body['raw_event_id'] ?? 0));
         }
         if ($id <= 0) {
-            throw new OmsValidationException('Dead-letter event id is required for replay.');
+            throw new OmsValidationException('شناسه رویداد ناموفق برای بازپخش الزامی است.');
         }
 
         $processor = new SnappEventProcessorService($db);
         return $processor->replayDeadLetter($id);
     }
 
-    throw new OmsValidationException("Unsupported method: {$method}");
+    throw new OmsValidationException("متد درخواست نامعتبر است: {$method}");
 });

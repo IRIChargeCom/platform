@@ -17,4 +17,4 @@ oms_handle_endpoint(function (PDO $db) use ($body): array {
     }
 
     return $processor->ingestAndProcessEvent($body);
-}, true);
+}, true, false);

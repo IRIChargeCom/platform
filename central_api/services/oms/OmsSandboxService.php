@@ -43,7 +43,7 @@ class OmsSandboxService
             'brands', 'models', 'categories', 'colors', 'products', 'product_variants',
             'product_images', 'warehouses', 'users', 'roles',
             'oms_locations', 'oms_vendors', 'oms_sales_channels', 'system_settings',
-            'inventory', 'snapp_panels',
+            'inventory', 'snapp_panels', 'store_network_heartbeats', 'trusted_devices',
         ];
         foreach ($refTables as $tbl) {
             if (in_array($tbl, $tables, true)) {

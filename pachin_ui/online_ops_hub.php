@@ -5,7 +5,30 @@ require_once 'includes/header.php';
 $current_user_id = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : 0;
 $current_username = $_SESSION['username'] ?? '';
 $current_user_role = $_SESSION['user_role'] ?? '';
-$is_manager_user = ($current_user_role === 'admin' || in_array('stock_adjust', $_SESSION['user_permissions'] ?? [], true));
+$eff_perms = $_SESSION['user_permissions'] ?? [];
+$eff_fields = $_SESSION['user_field_permissions'] ?? [];
+$is_eff_admin = ($current_user_role === 'admin');
+$can_st1 = pachin_has_effective_permission('oms_station_1', [], $eff_perms, $current_user_role);
+$can_st2 = pachin_has_effective_permission('oms_station_2', ['oms_station_2_express_pop', 'oms_station_2_manual_order', 'oms_station_2_print'], $eff_perms, $current_user_role);
+$can_st2_manual = pachin_has_effective_permission('oms_station_2_manual_order', ['oms_station_2'], $eff_perms, $current_user_role);
+$can_st2_pop = pachin_has_effective_permission('oms_station_2_express_pop', ['oms_station_2'], $eff_perms, $current_user_role);
+$can_st2_print = pachin_has_effective_permission('oms_station_2_print', ['oms_station_2'], $eff_perms, $current_user_role);
+$can_st3 = pachin_has_effective_permission('oms_station_3', [], $eff_perms, $current_user_role);
+$can_st4 = pachin_has_effective_permission('oms_station_4', [], $eff_perms, $current_user_role);
+$can_wh_transfers = pachin_has_effective_permission('warehouse_transfers', ['stock_adjust', 'warehouse_management'], $eff_perms, $current_user_role);
+$can_berelian = pachin_has_effective_permission('berelian_settlement', ['pezhvak_ledger', 'accounting_documents'], $eff_perms, $current_user_role);
+$can_neg_stock = pachin_has_effective_permission('stock_adjust', ['warehouse_management'], $eff_perms, $current_user_role);
+$can_dlq = ($can_st1 || $can_st4);
+$is_manager_user = ($is_eff_admin || pachin_has_effective_permission('warehouse_management', ['stock_adjust'], $eff_perms, $current_user_role));
+
+$show_prices = $is_eff_admin || (($eff_fields['show_prices'] ?? true) !== false);
+$show_sales_source = $is_eff_admin || (($eff_fields['show_sales_source'] ?? true) !== false);
+$show_customer_phone = $is_eff_admin || (($eff_fields['show_customer_phone'] ?? true) !== false);
+$allow_wh_override = $is_eff_admin || (($eff_fields['allow_manual_warehouse_override'] ?? true) !== false);
+$allow_free_sub = $is_eff_admin || (($eff_fields['allow_free_substitution'] ?? true) !== false);
+$allow_no_barcode = $is_eff_admin || (($eff_fields['allow_without_barcode'] ?? true) !== false);
+
+$default_station = $can_st1 ? 'normal' : ($can_st2 ? 'express' : ($can_st3 ? 'returns' : ($can_st4 ? 'claims' : 'express')));
 $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
 ?>
 
@@ -173,7 +196,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
 <div class="ops-hub-header mb-3">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <h4 class="mb-1 fw-bold d-flex align-items-center gap-2">
+            <h4 class="mb-1 fw-bold d-flex align-items-center gap-2" data-rbac-section="oms_hub_header">
                 <i class="bi bi-upc-scan text-info"></i>
                 <span>مرکز عملیات سفارشات آنلاین</span>
                 <span class="badge bg-success-subtle text-success border border-success fs-6">Zero-Mouse WMS</span>
@@ -184,27 +207,34 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
         </div>
 
         <div class="d-flex flex-wrap gap-2 align-items-center">
-            <div class="ops-counter-pill" onclick="OpsHub.switchStation('normal')" title="پرش به صف بسته‌بندی">
+            <div class="ops-counter-pill" onclick="OpsHub.switchStation('<?= $can_st1 ? 'normal' : 'express' ?>')" title="پرش به صف بسته‌بندی">
                 <div class="small text-white-50">آماده بسته‌بندی</div>
                 <div class="fw-bold fs-5">
                     <span id="hdrPackTotal">0</span>
+                    <?php if ($show_sales_source && $can_st1): ?>
                     <small class="fs-6 text-info fw-normal">(N:<span id="hdrPackNormal">0</span> | E:<span id="hdrPackExpress">0</span> | FBM:<span id="hdrPackFbm">0</span>)</small>
+                    <?php endif; ?>
                 </div>
             </div>
 
-            <div class="ops-counter-pill" onclick="OpsHub.switchStation('normal')" title="پرش به تحویل">
-                <div class="small text-white-50">آماده تحویل اسنپ/پیک</div>
+            <div class="ops-counter-pill" onclick="OpsHub.switchStation('<?= $can_st1 ? 'normal' : 'express' ?>')" title="پرش به تحویل">
+                <div class="small text-white-50">آماده تحویل<?= $show_sales_source ? ' اسنپ/پیک' : ' پیک' ?></div>
                 <div class="fw-bold fs-5 text-warning">
                     <span id="hdrHandoverTotal">0</span>
+                    <?php if ($show_sales_source && $can_st1): ?>
                     <small class="fs-6 text-white-50 fw-normal">(N:<span id="hdrHandoverNormal">0</span> | E:<span id="hdrHandoverExpress">0</span>)</small>
+                    <?php endif; ?>
                 </div>
             </div>
 
+            <?php if ($can_st3): ?>
             <div class="ops-counter-pill" onclick="OpsHub.switchStation('returns')" title="پرش به دریافت مرجوعی">
                 <div class="small text-white-50">انتظار مرجوعی</div>
                 <div class="fw-bold fs-5 text-light" id="hdrReturnExpected">0</div>
             </div>
+            <?php endif; ?>
 
+            <?php if ($can_st4): ?>
             <div class="ops-counter-pill" onclick="OpsHub.switchStation('claims')" title="تطبیق موجودی انبار اسنپ (FBS) و پرونده‌های خسارت">
                 <div class="small text-white-50">آماده ثبت خسارت اسنپ</div>
                 <div class="fw-bold fs-5 text-danger-emphasis">
@@ -212,15 +242,20 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                     <small class="fs-6 text-white-50 fw-normal">(<span id="hdrFbsModeBadge">حالت گزارش</span>)</small>
                 </div>
             </div>
+            <?php endif; ?>
 
+            <?php if ($can_dlq): ?>
             <button type="button" class="btn btn-outline-warning fw-bold position-relative px-3 py-2" id="btnOpenDlqModal">
                 <i class="bi bi-bug-fill"></i> صف خطا (DLQ)
                 <span class="badge bg-danger ms-1" id="hdrDlqCount">0</span>
             </button>
+            <?php endif; ?>
 
+            <?php if ($can_neg_stock): ?>
             <a href="products.php?negative_stock=1" class="btn btn-outline-danger fw-bold px-3 py-2">
                 <i class="bi bi-exclamation-octagon"></i> موجودی منفی
             </a>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -272,20 +307,28 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
 
 <!-- STATION TABS -->
 <div class="d-flex flex-wrap gap-2 mb-3">
-    <button type="button" class="btn btn-primary station-tab-btn" id="tabBtnNormal" onclick="OpsHub.switchStation('normal')">
+    <?php if ($can_st1): ?>
+    <button type="button" class="btn btn-primary station-tab-btn" id="tabBtnNormal" data-rbac-section="oms_station_1" onclick="OpsHub.switchStation('normal')">
         <i class="bi bi-printer-fill"></i> ایستگاه ۱: تحویل Normal + چاپ BIXOLON
     </button>
-    <button type="button" class="btn btn-outline-primary station-tab-btn" id="tabBtnExpress" onclick="OpsHub.switchStation('express')">
-        <i class="bi bi-lightning-charge-fill"></i> ایستگاه ۲: Express / FBM / SBS + POP
+    <?php endif; ?>
+    <?php if ($can_st2): ?>
+    <button type="button" class="btn <?= !$can_st1 ? 'btn-primary' : 'btn-outline-primary' ?> station-tab-btn" id="tabBtnExpress" data-rbac-section="oms_station_2" onclick="OpsHub.switchStation('express')">
+        <i class="bi bi-lightning-charge-fill"></i> ایستگاه ۲: بسته‌بندی و تحویل پیک<?= $show_sales_source ? ' (Express / FBM / POP)' : ' (POP)' ?>
     </button>
-    <button type="button" class="btn btn-outline-primary station-tab-btn" id="tabBtnReturns" onclick="OpsHub.switchStation('returns')">
+    <?php endif; ?>
+    <?php if ($can_st3): ?>
+    <button type="button" class="btn btn-outline-primary station-tab-btn" id="tabBtnReturns" data-rbac-section="oms_station_3" onclick="OpsHub.switchStation('returns')">
         <i class="bi bi-arrow-return-left"></i> ایستگاه ۳: دریافت مرجوعی فیزیکی
     </button>
-    <button type="button" class="btn btn-outline-primary station-tab-btn" id="tabBtnClaims" onclick="OpsHub.switchStation('claims')">
+    <?php endif; ?>
+    <?php if ($can_st4): ?>
+    <button type="button" class="btn btn-outline-primary station-tab-btn" id="tabBtnClaims" data-rbac-section="oms_station_4" onclick="OpsHub.switchStation('claims')">
         <i class="bi bi-shield-exclamation"></i> ایستگاه ۴: تطبیق و خسارت اسنپ
     </button>
+    <?php endif; ?>
     <div class="ms-auto d-flex align-items-center gap-2">
-        <?php if (!$is_sandbox_mode): ?>
+        <?php if (!$is_sandbox_mode && $is_manager_user): ?>
         <form method="POST" action="sandbox_toggle.php" class="d-inline">
             <input type="hidden" name="enable" value="1">
             <input type="hidden" name="redirect" value="online_ops_hub.php">
@@ -294,17 +337,21 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
             </button>
         </form>
         <?php endif; ?>
+        <?php if ($can_wh_transfers): ?>
         <button type="button" class="btn btn-sm btn-outline-info fw-bold" id="btnOpenHubTransferModal">
             <i class="bi bi-arrow-left-right"></i> انتقال انبارها
         </button>
-        <?php if ($is_manager_user || $current_user_role === 'admin'): ?>
-        <button type="button" class="btn btn-sm btn-outline-primary fw-bold" id="btnOpenHubSettingsModal">
+        <?php endif; ?>
+        <?php if ($is_manager_user || $can_st2_print): ?>
+        <button type="button" class="btn btn-sm btn-outline-primary fw-bold" id="btnOpenHubSettingsModal" data-rbac-section="oms_station_2_print">
             <i class="bi bi-sliders2"></i> تنظیمات فیلدها/چاپ
         </button>
         <?php endif; ?>
+        <?php if ($can_berelian): ?>
         <a href="berelian_settlement.php" class="btn btn-sm btn-outline-dark fw-bold">
             <i class="bi bi-bank2"></i> تسویه برلیان و پژواک
         </a>
+        <?php endif; ?>
         <span id="opsToastBox" class="badge bg-dark fs-6 py-2 px-3 d-none"></span>
     </div>
 </div>
@@ -487,10 +534,14 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                         </button>
                     </div>
                     <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="btn btn-sm btn-success fw-bold" id="s2BtnOpenManualOrderModal">
-                            <i class="bi bi-plus-circle"></i> ثبت سفارش چندکاناله
-                        </button>
-                        <select id="s2VendorFilter" class="form-select form-select-sm" style="width: auto;"></select>
+                        <?php if ($can_st2_manual): ?>
+                        <span data-rbac-section="oms_station_2_manual_order" class="d-inline-flex align-items-center">
+                            <button type="button" class="btn btn-sm btn-success fw-bold" id="s2BtnOpenManualOrderModal">
+                                <i class="bi bi-plus-circle"></i> <?= $show_sales_source ? 'ثبت سفارش چندکاناله' : 'ثبت سفارش حضوری (از پاچین)' ?>
+                            </button>
+                        </span>
+                        <?php endif; ?>
+                        <select id="s2VendorFilter" class="form-select form-select-sm <?= !$show_sales_source ? 'd-none' : '' ?>" style="width: auto;"></select>
                     </div>
                 </div>
                 <div class="p-2 border-bottom bg-light">
@@ -540,18 +591,24 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                                     <div>
                                         <span class="fw-bold text-dark"><i class="bi bi-person-badge"></i> مشتری: <span id="s2CrmName">-</span></span>
-                                        <span class="mx-1 text-muted">|</span>
-                                        <span class="font-monospace" id="s2CrmMobileDisplay">-</span>
+                                        <span class="<?= !$show_customer_phone ? 'd-none' : '' ?>">
+                                            <span class="mx-1 text-muted">|</span>
+                                            <span class="font-monospace" id="s2CrmMobileDisplay">-</span>
+                                        </span>
                                         <span class="mx-1 text-muted">|</span>
                                         <span>محله: <strong id="s2CrmNeighborhoodDisplay">-</strong></span>
                                     </div>
                                     <div class="d-flex gap-1">
-                                        <button type="button" class="btn btn-xs btn-outline-primary" id="s2BtnEditCrm" data-bs-toggle="tooltip" title="ثبت یا ویرایش شماره موبایل و محله مشتری در باشگاه مشتریان">
-                                            <i class="bi bi-pencil-square"></i> ویرایش موبایل / محله
+                                        <?php if ($can_st2_pop): ?>
+                                        <button type="button" class="btn btn-xs btn-outline-primary" id="s2BtnEditCrm" data-bs-toggle="tooltip" title="ثبت یا ویرایش اطلاعات مشتری در باشگاه مشتریان">
+                                            <i class="bi bi-pencil-square"></i> ویرایش اطلاعات مشتری
                                         </button>
+                                        <?php endif; ?>
+                                        <?php if ($can_st2_print): ?>
                                         <button type="button" class="btn btn-xs btn-outline-dark" id="s2BtnPrintReceipt57" data-bs-toggle="tooltip" title="چاپ فیش ۵۷mm تجمیعی و برچسب‌های تکی سبد">
                                             <i class="bi bi-printer"></i> چاپ فیش ۵۷mm و برچسب سبد
                                         </button>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
                                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1 text-muted">
@@ -578,9 +635,14 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                     <hr>
 
                     <!-- Step A: Scan Box Barcode + No-Barcode 1-Click + Free Substitution Picker -->
-                    <div id="s2ScanSection" class="mb-3">
+                    <div id="s2ScanSection" class="mb-3 <?= !$can_st2_pop ? 'd-none' : '' ?>">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold small text-primary" data-rbac-section="oms_station_2_express_pop">
+                                <i class="bi bi-box-seam"></i> اسکن بسته‌بندی و تحویل پیک (POP)
+                            </span>
+                        </div>
                         <div class="row g-2 align-items-center mb-2">
-                            <div class="col-md-5">
+                            <div class="col-md-5 <?= !$allow_wh_override ? 'd-none' : '' ?>">
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text fw-bold bg-light">انبار مبدا:</span>
                                     <select id="s2SourceWarehouseSelect" class="form-select form-select-sm fw-bold">
@@ -588,17 +650,19 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                                     </select>
                                 </div>
                             </div>
-                            <div class="col-md-7" id="s2SelectedSkuStocks"></div>
+                            <div class="<?= !$allow_wh_override ? 'col-12' : 'col-md-7' ?>" id="s2SelectedSkuStocks"></div>
                         </div>
                         <label class="form-label fw-bold text-primary"><i class="bi bi-upc-scan"></i> اسکن بارکد جعبه کفش</label>
                         <div class="input-group">
                             <input type="text" id="s2BarcodeInput" class="form-control scanner-input-giant" placeholder="اسکن جعبه کفش..." autocomplete="off">
+                            <?php if ($allow_no_barcode): ?>
                             <button type="button" class="btn btn-primary fw-bold px-3" id="s2BtnNoBarcodePack">
                                 <i class="bi bi-hand-index-thumb"></i> بدون بارکد (۱ کلیک)
                             </button>
+                            <?php endif; ?>
                         </div>
 
-                        <div class="mt-3 p-2 border rounded bg-light">
+                        <div class="mt-3 p-2 border rounded bg-light <?= !$allow_free_sub ? 'd-none' : '' ?>">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="fw-bold small text-secondary"><i class="bi bi-arrow-left-right"></i> جایگزینی آزاد (جستجوی چندکلمه‌ای نام، رنگ، سایز یا SKU)</span>
                             </div>
@@ -623,17 +687,17 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                             <div id="s2BasketUnitsBadges" class="d-flex flex-wrap gap-1"></div>
                         </div>
                         <div class="row g-2 mb-2">
-                            <div class="col-md-6">
+                            <div class="col-md-6 <?= !$show_customer_phone ? 'd-none' : '' ?>">
                                 <label class="form-label small fw-bold mb-1" id="s2CrmPhoneLabel">شماره موبایل مشتری (۰۹xxxxxxxxx — اختیاری)</label>
                                 <input type="text" id="s2CrmPhone" class="form-control form-control-sm" style="direction:ltr;" placeholder="مثلاً 09123456789">
                                 <div id="s2CrmPhoneErr" class="text-danger small d-none mt-1"></div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="<?= !$show_customer_phone ? 'col-12' : 'col-md-6' ?>">
                                 <label class="form-label small fw-bold mb-1" id="s2CrmNeighborhoodLabel">محله / محدوده تحویل (اختیاری)</label>
                                 <input type="text" id="s2CrmNeighborhood" class="form-control form-control-sm" placeholder="مثلاً هفت‌حوض / سعادت‌آباد...">
                             </div>
                         </div>
-                        <label class="form-label fw-bold text-success"><i class="bi bi-shield-check"></i> کد تحویل پیک اسنپ (POP Code) — <span class="kbd-hint bg-dark text-white">Enter</span></label>
+                        <label class="form-label fw-bold text-success"><i class="bi bi-shield-check"></i> کد تحویل پیک (POP Code) — <span class="kbd-hint bg-dark text-white">Enter</span></label>
                         <div class="input-group input-group-lg">
                             <input type="text" id="s2PopInput" class="form-control scanner-input-giant border-success" placeholder="کد POP پیک را وارد و Enter بزنید..." autocomplete="off">
                             <button type="button" class="btn btn-success fw-bold px-4" id="s2BtnVerifyPop">تایید تحویل</button>
@@ -1133,7 +1197,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
             <form id="manualChannelOrderForm">
                 <div class="modal-body">
                     <div class="row g-2 mb-3">
-                        <div class="col-md-4">
+                        <div class="col-md-4 <?= !$show_sales_source ? 'd-none' : '' ?>">
                             <label class="form-label small fw-bold">کانال فروش *</label>
                             <select id="mcChannelCode" class="form-select" required></select>
                         </div>
@@ -1152,7 +1216,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                             <label class="form-label small fw-bold">نام مشتری</label>
                             <input type="text" id="mcCustomerName" class="form-control" placeholder="نام و نام خانوادگی">
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-3 <?= !$show_customer_phone ? 'd-none' : '' ?>">
                             <label class="form-label small fw-bold" id="mcCustomerMobileLabel">شماره موبایل (۰۹xxxxxxxxx)</label>
                             <input type="text" id="mcCustomerMobile" class="form-control" style="direction:ltr;" placeholder="09123456789">
                             <div id="mcCustomerMobileErr" class="text-danger small d-none mt-1"></div>
@@ -1161,7 +1225,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                             <label class="form-label small fw-bold" id="mcCustomerNeighborhoodLabel">محله / محدوده آدرس</label>
                             <input type="text" id="mcCustomerNeighborhood" class="form-control" placeholder="مثلاً هفت‌حوض / نیاوران...">
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-4 <?= !$allow_wh_override ? 'd-none' : '' ?>">
                             <label class="form-label small fw-bold">انبار مبدا (کسر موجودی)</label>
                             <select id="mcSourceWarehouseSelect" class="form-select form-select-sm fw-bold">
                                 <option value="">خودکار طبق اولویت فعال</option>
@@ -1185,7 +1249,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                                     <th>SKU</th>
                                     <th>نام</th>
                                     <th>تعداد</th>
-                                    <th>قیمت واحد</th>
+                                    <?php if ($show_prices): ?><th>قیمت واحد</th><?php endif; ?>
                                     <th>حذف</th>
                                 </tr>
                             </thead>
@@ -1786,7 +1850,24 @@ window.OPS_HUB_CONFIG = {
     currentUserId: <?php echo $current_user_id > 0 ? $current_user_id : 'null'; ?>,
     currentUsername: <?php echo json_encode($current_username); ?>,
     isManager: <?php echo $is_manager_user ? 'true' : 'false'; ?>,
-    sandboxMode: <?php echo $is_sandbox_mode ? 'true' : 'false'; ?>
+    sandboxMode: <?php echo $is_sandbox_mode ? 'true' : 'false'; ?>,
+    defaultStation: <?php echo json_encode($default_station); ?>,
+    rbac: {
+        canStation1: <?php echo $can_st1 ? 'true' : 'false'; ?>,
+        canStation2: <?php echo $can_st2 ? 'true' : 'false'; ?>,
+        canStation2Manual: <?php echo $can_st2_manual ? 'true' : 'false'; ?>,
+        canStation2Pop: <?php echo $can_st2_pop ? 'true' : 'false'; ?>,
+        canStation2Print: <?php echo $can_st2_print ? 'true' : 'false'; ?>,
+        canStation3: <?php echo $can_st3 ? 'true' : 'false'; ?>,
+        canStation4: <?php echo $can_st4 ? 'true' : 'false'; ?>,
+        canDlq: <?php echo $can_dlq ? 'true' : 'false'; ?>,
+        showPrices: <?php echo $show_prices ? 'true' : 'false'; ?>,
+        showSalesSource: <?php echo $show_sales_source ? 'true' : 'false'; ?>,
+        showCustomerPhone: <?php echo $show_customer_phone ? 'true' : 'false'; ?>,
+        allowManualWarehouseOverride: <?php echo $allow_wh_override ? 'true' : 'false'; ?>,
+        allowFreeSubstitution: <?php echo $allow_free_sub ? 'true' : 'false'; ?>,
+        allowWithoutBarcode: <?php echo $allow_no_barcode ? 'true' : 'false'; ?>
+    }
 };
 </script>
 <script src="assets/js/JsBarcode.all.min.js?v=<?= @filemtime(__DIR__ . '/assets/js/JsBarcode.all.min.js') ?: 1; ?>"></script>

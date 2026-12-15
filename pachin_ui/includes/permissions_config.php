@@ -8,6 +8,74 @@
 if (!function_exists('get_system_permissions_structure')) {
     function get_system_permissions_structure() {
         return [
+            'oms_operations' => [
+                'title' => 'مرکز عملیات آنلاین (OMS)، انبارها و تسویه',
+                'icon' => 'bi-upc-scan',
+                'badge' => 'OMS / عملیات',
+                'badge_class' => 'bg-danger',
+                'permissions' => [
+                    'oms_hub' => [
+                        'label' => 'دسترسی به مرکز عملیات سفارشات آنلاین (Hub)',
+                        'desc' => 'ورود به صفحه online_ops_hub.php و جستجوی کالاها'
+                    ],
+                    'oms_station_1' => [
+                        'label' => 'ایستگاه ۱: تحویل Normal + چاپ BIXOLON',
+                        'desc' => 'مشاهده صف Normal، مرحله آماده‌سازی، چاپ لیبل BIXOLON و تحویل پست/اسنپ'
+                    ],
+                    'oms_station_2' => [
+                        'label' => 'ایستگاه ۲: صف Express / FBM / SBS',
+                        'desc' => 'مشاهده صف سفارشات اکسپرس و سبد بسته‌بندی ایستگاه ۲'
+                    ],
+                    'oms_station_2_manual_order' => [
+                        'label' => 'ایستگاه ۲: ثبت سفارش دستی / حضوری / چندکاناله',
+                        'desc' => 'ثبت سفارش مشتری حضوری یا تلفنی از داخل ایستگاه ۲'
+                    ],
+                    'oms_station_2_express_pop' => [
+                        'label' => 'ایستگاه ۲: اسکن بسته‌بندی و تحویل پیک (POP)',
+                        'desc' => 'اسکن کالا، ثبت تحویل پیک، تایید POP و ویرایش CRM مشتری'
+                    ],
+                    'oms_station_2_print' => [
+                        'label' => 'ایستگاه ۲: چاپ برچسب سبد و فیش ۵۷mm',
+                        'desc' => 'ارسال دستور چاپ برچسب تکی و فیش حرارتی در ایستگاه ۲'
+                    ],
+                    'oms_station_3' => [
+                        'label' => 'ایستگاه ۳: دریافت مرجوعی فیزیکی',
+                        'desc' => 'اسکن مرجوعی، تعویض، ثبت گم‌شده و رسیدگی به کالاهای برگشتی'
+                    ],
+                    'oms_station_4' => [
+                        'label' => 'ایستگاه ۴: تطبیق FBS و پرونده‌های خسارت',
+                        'desc' => 'گزارش مغایرت انبار اسنپ، ثبت و پیگیری خسارت و Cutover'
+                    ],
+                    'berelian_settlement' => [
+                        'label' => 'پل حسابداری برلیان و هشدارهای ویرایش',
+                        'desc' => 'ارسال تجمیعی روزانه برلیان، هشدارهای ویرایش، تنظیمات برلیان و کانال‌ها'
+                    ],
+                    'pezhvak_ledger' => [
+                        'label' => 'دفتر معین امانی پژواک و تسویه حساب',
+                        'desc' => 'مشاهده حساب جاری امانی پژواک، ثبت پرداخت و تسویه حساب'
+                    ],
+                    'warehouse_management' => [
+                        'label' => 'مدیریت پویا انبارها و اولویت تخصیص',
+                        'desc' => 'تنظیم اولویت انبارها، افزودن انبار جدید و تنظیمات فیلدها (warehouses.php)'
+                    ],
+                    'warehouse_out_of_orbit' => [
+                        'label' => 'تغییر وضعیت «خارج از مدار» انبارها',
+                        'desc' => 'خارج از مدار یا بازگرداندن موقت انبارها از فروش آنلاین'
+                    ],
+                    'warehouse_transfers' => [
+                        'label' => 'انتقال فیزیکی کالا بین انبارها',
+                        'desc' => 'ثبت و مشاهده تاریخچه جابه‌جایی بین انبارها (warehouse_transfers.php)'
+                    ],
+                    'crm' => [
+                        'label' => 'باشگاه مشتریان (CRM)',
+                        'desc' => 'دسترسی به صفحه مشتریان و بانک موبایل (crm.php)'
+                    ],
+                    'users_roles' => [
+                        'label' => 'مدیریت کاربران و گروه‌های کاربری',
+                        'desc' => 'دسترسی به مدیریت کاربران و نقش‌ها (users.php / roles.php)'
+                    ],
+                ]
+            ],
             'general' => [
                 'title' => 'داشبورد و کالاها',
                 'icon' => 'bi-speedometer2',
@@ -316,20 +384,150 @@ if (!function_exists('has_menu_permission')) {
         if ($is_super_admin) {
             return true;
         }
-
         $perm = $item['permission'] ?? null;
-        if ($perm && in_array($perm, $user_permissions)) {
+        $fallbacks = !empty($item['fallback_permissions']) && is_array($item['fallback_permissions'])
+            ? $item['fallback_permissions']
+            : [];
+        if ($perm) {
+            return pachin_has_effective_permission($perm, $fallbacks, $user_permissions, '');
+        }
+        foreach ($fallbacks as $fb) {
+            if (pachin_has_effective_permission($fb, [], $user_permissions, '')) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+if (!function_exists('get_field_permissions_meta')) {
+    function get_field_permissions_meta() {
+        return [
+            'show_prices' => [
+                'label' => 'نمایش قیمت‌ها و مبالغ مالی',
+                'desc' => 'مشاهده قیمت خرید، قیمت فروش، جمع فاکتور و کارمزدها (در صورت خاموش بودن، از JSON سرور نیز حذف می‌شود)'
+            ],
+            'show_sales_source' => [
+                'label' => 'نمایش کانال و منبع فروش (اسنپ/سایت/باسلام)',
+                'desc' => 'مشاهده نام پلتفرم، کد پنل فروشنده و پیشوند سفارش (در صورت خاموش بودن با «سفارش آنلاین» جایگزین می‌شود)'
+            ],
+            'show_customer_phone' => [
+                'label' => 'نمایش شماره موبایل مشتری',
+                'desc' => 'مشاهده شماره تماس مشتری و پیک در صف سفارشات'
+            ],
+            'allow_manual_warehouse_override' => [
+                'label' => 'اجازه تغییر دستی انبار',
+                'desc' => 'امکان انتخاب یا تغییر دستی انبار مبدا هنگام بسته‌بندی یا ثبت سفارش'
+            ],
+            'allow_free_substitution' => [
+                'label' => 'اجازه جایگزینی آزاد کالا',
+                'desc' => 'امکان جایگزینی مدل، رنگ یا سایز دیگر در ایستگاه ۲'
+            ],
+            'allow_without_barcode' => [
+                'label' => 'اجازه ثبت بدون بارکد',
+                'desc' => 'امکان تایید و بسته‌بندی کالا بدون اسکن بارکد فیزیکی'
+            ],
+        ];
+    }
+}
+
+if (!function_exists('get_page_permission_map')) {
+    function get_page_permission_map() {
+        return [
+            'index.php' => ['dashboard_view', []],
+            'products.php' => ['product_search', ['oms_hub', 'oms_station_2', 'bulk_operations']],
+            'variant_form_legacy.php' => ['product_create', ['product_edit']],
+            'variant_form.php' => ['product_create', ['product_edit']],
+            'quick_add_color.php' => ['quick_add_color', ['product_create']],
+            'daily_preinvoices.php' => ['daily_preinvoices', ['orders_manage']],
+            'orders.php' => ['orders_manage', []],
+            'online_ops_hub.php' => ['oms_hub', ['snapp_orders', 'orders_manage', 'oms_station_1', 'oms_station_2', 'oms_station_3', 'oms_station_4']],
+            'warehouse_transfers.php' => ['warehouse_transfers', ['stock_adjust', 'warehouse_management', 'warehouse_manage']],
+            'warehouses.php' => ['warehouse_management', ['warehouse_out_of_orbit', 'warehouse_manage', 'base_info_manage']],
+            'warehouse_form.php' => ['warehouse_management', ['warehouse_manage', 'base_info_manage']],
+            'snapp.php' => ['snapp_orders', ['snapp_view_prices', 'snapp_view_customers', 'orders_manage']],
+            'crm.php' => ['crm', ['crm_manage', 'orders_manage']],
+            'print_queue.php' => ['print_queue', ['oms_station_2_print', 'orders_manage']],
+            'manual_invoices.php' => ['manual_invoices', ['orders_manage']],
+            'accounting_documents.php' => ['accounting_documents', ['berelian_settlement', 'orders_manage']],
+            'berelian_settlement.php' => ['berelian_settlement', ['pezhvak_ledger', 'accounting_documents']],
+            'brands.php' => ['brands_manage', ['base_info_manage']],
+            'brand_form.php' => ['brands_manage', ['base_info_manage']],
+            'models.php' => ['models_manage', ['base_info_manage']],
+            'model_form.php' => ['models_manage', ['base_info_manage']],
+            'colors.php' => ['colors_manage', ['base_info_manage']],
+            'color_form.php' => ['colors_manage', ['base_info_manage']],
+            'tags.php' => ['tags_manage', ['base_info_manage']],
+            'tag_form.php' => ['tags_manage', ['base_info_manage']],
+            'categories.php' => ['category_manage', ['base_info_manage']],
+            'category_form.php' => ['category_manage', ['base_info_manage']],
+            'woo_category_sync_logs.php' => ['woo_category_sync_logs', ['category_manage', 'base_info_manage']],
+            'bulk_entry.php' => ['bulk_entry', ['bulk_operations']],
+            'stock_adjustment_form.php' => ['stock_adjust', ['bulk_operations']],
+            'stock_take_wizard.php' => ['stock_take_wizard', ['stock_adjust', 'bulk_operations']],
+            'stock_take_wizard_v2.php' => ['stock_take_wizard_v2', ['stock_adjust', 'bulk_operations']],
+            'inventory_history.php' => ['inventory_history', ['product_search', 'bulk_operations']],
+            'smart_price_updater.php' => ['smart_price_updater', ['price_update', 'bulk_operations']],
+            'price_rules_manager.php' => ['price_settings_manage', ['bulk_operations']],
+            'price_history.php' => ['price_history', ['price_update', 'bulk_operations']],
+            'price_updater.php' => ['price_updater', ['price_update', 'bulk_operations']],
+            'warehouse_panel.php' => ['warehouse_panel', ['warehouse_manage', 'warehouse_management', 'bulk_operations']],
+            'bulk_products.php' => ['bulk_products', ['bulk_operations']],
+            'bulk_product_form.php' => ['bulk_products', ['bulk_operations']],
+            'currency_dashboard.php' => ['currency_dashboard', ['bulk_operations']],
+            'admin_families.php' => ['admin_families', ['bulk_operations']],
+            'inventory_report.php' => ['inventory_report', ['bulk_operations']],
+            'wholesale_sync_queue.php' => ['wholesale_sync_queue', ['queue_manage', 'bulk_operations']],
+            'bale_payment_dashboard.php' => ['bale_payment_dashboard', ['settings_manage']],
+            'telegram_channels.php' => ['telegram_channels', ['settings_manage']],
+            'telegram_users.php' => ['telegram_users', ['users_manage', 'settings_manage']],
+            'telegram_broadcast.php' => ['telegram_broadcast', ['users_manage', 'settings_manage']],
+            'bot_activities.php' => ['bot_activities', ['users_manage', 'settings_manage']],
+            'messenger_queue_monitor.php' => ['messenger_queue_monitor', ['queue_manage', 'settings_manage']],
+            'category_mapping.php' => ['category_mapping', ['settings_manage']],
+            'attribute_mapping.php' => ['attribute_mapping', ['settings_manage']],
+            'queue.php' => ['queue_manage', ['settings_manage']],
+            'woocommerce_queue.php' => ['woocommerce_queue', ['queue_manage', 'settings_manage']],
+            'seo_sync.php' => ['seo_sync', ['settings_manage']],
+            'image_sync.php' => ['image_sync', ['settings_manage']],
+            'api_connections.php' => ['api_connections', ['settings_manage']],
+            'roles.php' => ['roles_manage', ['users_manage', 'users_roles']],
+            'role_form.php' => ['roles_manage', ['users_manage', 'users_roles']],
+            'users.php' => ['users_manage', ['roles_manage', 'users_roles']],
+            'events_log.php' => ['logs_view', []],
+            'activity_log.php' => ['logs_view', []],
+        ];
+    }
+}
+
+if (!function_exists('pachin_has_effective_permission')) {
+    function pachin_has_effective_permission($perm, $fallbacks, $user_permissions, $effective_role_slug) {
+        if ($effective_role_slug === 'admin') {
             return true;
         }
-
-        if (!empty($item['fallback_permissions']) && is_array($item['fallback_permissions'])) {
-            foreach ($item['fallback_permissions'] as $fallback) {
-                if (in_array($fallback, $user_permissions)) {
-                    return true;
+        $perms = is_array($user_permissions) ? $user_permissions : [];
+        $aliases = [
+            'crm' => ['crm', 'crm_manage'],
+            'crm_manage' => ['crm_manage', 'crm'],
+            'users_roles' => ['users_roles', 'users_manage', 'roles_manage'],
+            'users_manage' => ['users_manage', 'users_roles'],
+            'roles_manage' => ['roles_manage', 'users_roles'],
+            'warehouse_management' => ['warehouse_management', 'warehouse_manage'],
+            'warehouse_manage' => ['warehouse_manage', 'warehouse_management'],
+        ];
+        $candidates = array_merge($aliases[$perm] ?? [$perm], is_array($fallbacks) ? $fallbacks : []);
+        foreach ($candidates as $cand) {
+            if (in_array($cand, $perms, true)) {
+                return true;
+            }
+            if (isset($aliases[$cand])) {
+                foreach ($aliases[$cand] as $al) {
+                    if (in_array($al, $perms, true)) {
+                        return true;
+                    }
                 }
             }
         }
-
         return false;
     }
 }

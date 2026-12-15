@@ -7,17 +7,17 @@
 ini_set('display_errors', 0);
 error_reporting(E_ALL);
 
-header("Access-Control-Allow-Origin: *");
+require_once __DIR__ . '/cors.php';
 header("Content-Type: application/json; charset=UTF-8");
-header("Access-Control-Allow-Methods: GET");
-header("Access-Control-Max-Age: 3600");
-header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
 
 require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../repositories/OrderRepository.php';
 require_once __DIR__ . '/../repositories/OrderItemRepository.php';
+require_once __DIR__ . '/../includes/RbacContext.php';
+
+check_api_key([UI_API_KEY, WORDPRESS_PLUGIN_SECRET, LOCAL_AGENT_API_KEY]);
 
 // --- Helper Function: Gregorian to Jalali (Dependency Free) ---
 function gregorian_to_jalali($gy, $gm, $gd, $mod = '') {
@@ -75,6 +75,11 @@ try {
         exit();
     }
 
+    $rbac = RbacContext::fromRequest($db, false);
+    if (!$rbac->isSystemContext()) {
+        $rbac->requirePermission('orders_manage', ['oms_hub', 'snapp_orders'], 'شما مجوز مشاهده سفارشات را ندارید.');
+    }
+
     $orderRepository = new OrderRepository($db);
     $orderItemRepository = new OrderItemRepository($db);
 
@@ -95,7 +100,7 @@ try {
                     ? $orderItemRepository->findWithProductDetailsByOrderId((string)$order['id']) 
                     : $orderItemRepository->findByOrderId((string)$order['id']);
                 http_response_code(200);
-                echo json_encode($order);
+                echo json_encode($rbac->sanitizeOmsResponse($order, $db));
             } else {
                 http_response_code(404);
                 echo json_encode(["message" => "Order not found."]);
@@ -114,12 +119,12 @@ try {
             unset($order);
 
             http_response_code(200);
-            echo json_encode([
+            echo json_encode($rbac->sanitizeOmsResponse([
                 'data' => $orders,
                 'delta' => true,
                 'since_id' => $sinceId,
                 'count' => count($orders)
-            ]);
+            ], $db));
         } else {
             $orders = $orderRepository->findAll($limit, $offset);
             
@@ -134,7 +139,7 @@ try {
             $total = $orderRepository->countAll();
             
             http_response_code(200);
-            echo json_encode([
+            echo json_encode($rbac->sanitizeOmsResponse([
                 'data' => $orders,
                 'pagination' => [
                     'current_page' => $page,
@@ -142,12 +147,15 @@ try {
                     'total_records' => $total,
                     'total_pages' => ceil($total / $limit)
                 ]
-            ]);
+            ], $db));
         }
     } else {
         http_response_code(405);
         echo json_encode(["message" => "Method not allowed."]);
     }
+} catch (OmsDomainException $e) {
+    http_response_code($e->getHttpStatus());
+    echo json_encode(["success" => false, "error_code" => $e->getErrorCode(), "message" => $e->getMessage()]);
 } catch (Exception $e) {
     http_response_code(500);
     echo json_encode(["message" => "خطا: " . $e->getMessage()]);

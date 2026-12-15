@@ -12,10 +12,11 @@ if ($action === '') {
     $action = ($method === 'GET') ? 'dashboard' : 'settle';
 }
 
-oms_handle_endpoint(function (PDO $db) use ($method, $action, $body): array {
+oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action, $body): array {
+    $rbac->requirePermission('pezhvak_ledger', ['berelian_settlement', 'accounting_documents'], 'شما مجوز دسترسی به دفتر معین و تسویه حساب پژواک را ندارید.');
     $svc = new PezhvakSettlementService($db);
-    $headerActorId = !empty($_SERVER['HTTP_X_USER_ID']) ? (int) $_SERVER['HTTP_X_USER_ID'] : null;
-    $headerUsername = !empty($_SERVER['HTTP_X_USERNAME']) ? trim((string) $_SERVER['HTTP_X_USERNAME']) : null;
+    $headerActorId = $rbac->getUserId() ?? (!empty($_SERVER['HTTP_X_USER_ID']) ? (int) $_SERVER['HTTP_X_USER_ID'] : null);
+    $headerUsername = $rbac->getUsername() ?? (!empty($_SERVER['HTTP_X_USERNAME']) ? trim((string) $_SERVER['HTTP_X_USERNAME']) : null);
 
     if ($method === 'GET') {
         $filters = [
@@ -33,8 +34,8 @@ oms_handle_endpoint(function (PDO $db) use ($method, $action, $body): array {
 
     if ($method === 'POST') {
         $actor = [
-            'actor_id' => $body['actor_id'] ?? $headerActorId,
-            'actor_username' => $body['actor_username'] ?? $headerUsername,
+            'actor_id' => $rbac->getUserId() ?? ($body['actor_id'] ?? $headerActorId),
+            'actor_username' => $rbac->getUsername() ?? ($body['actor_username'] ?? $headerUsername),
         ];
         switch ($action) {
             case 'payment':
