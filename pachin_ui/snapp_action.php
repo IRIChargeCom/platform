@@ -271,9 +271,30 @@ function enrich_batch_data_with_pachin_names($batchData) {
 }
 
 /**
+ * استخراج شناسه پنل با پشتیبانی از panel_id یا seller_code
+ */
+function resolve_snapp_panel_id($panelIdOrSellerCode) {
+    $token = trim((string)$panelIdOrSellerCode);
+    if ($token === '' || $token === 'all') {
+        return $token;
+    }
+    $full = get_snapp_full_config();
+    if (isset($full['panels'][$token])) {
+        return $token;
+    }
+    foreach ($full['panels'] as $pId => $pCfg) {
+        if (strcasecmp(trim((string)($pCfg['seller_code'] ?? '')), $token) === 0) {
+            return $pId;
+        }
+    }
+    return $token;
+}
+
+/**
  * استخراج لیست پنل‌های هدف بر اساس شناسه پنل یا حالت همه پنل‌ها
  */
 function resolve_snapp_target_panels($panelId) {
+    $panelId = resolve_snapp_panel_id($panelId);
     $full = get_snapp_full_config();
     $targetPanels = [];
     if ($panelId !== '' && $panelId !== 'all' && isset($full['panels'][$panelId])) {
@@ -667,12 +688,20 @@ switch ($action) {
     case 'verify_pickup':
         $orderNumber = trim($_POST['order_number'] ?? $_POST['batch_token'] ?? '');
         $code = trim($_POST['code'] ?? '');
-        $panelId = trim($_POST['panel_id'] ?? '');
+        $panelId = resolve_snapp_panel_id($_POST['panel_id'] ?? $_POST['seller_code'] ?? '');
         $config = get_snapp_config($panelId ?: null);
         $sellerCode = $config['seller_code'] ?? 'DoG2mo';
 
         if (empty($orderNumber) || empty($code)) {
             echo json_encode(['success' => false, 'message' => 'شماره سفارش یا کد تحویل پیک خالی است.']);
+            exit();
+        }
+
+        require_once __DIR__ . '/crm_service.php';
+        try {
+            $validatedCustomerPhone = crm_validate_iranian_mobile($_POST['customer_phone'] ?? '', true);
+        } catch (InvalidArgumentException $ve) {
+            echo json_encode(['success' => false, 'message' => $ve->getMessage()]);
             exit();
         }
 
@@ -699,7 +728,7 @@ switch ($action) {
                 $db = get_snapp_db();
                 $trackingId = trim($_POST['tracking_id'] ?? '');
                 $customerName = trim($_POST['customer_name'] ?? '');
-                $customerPhone = trim($_POST['customer_phone'] ?? '');
+                $customerPhone = $validatedCustomerPhone;
                 $addressArea = trim($_POST['address_area'] ?? '');
                 $bikerName = trim($_POST['biker_name'] ?? '');
                 $bikerPhone = trim($_POST['biker_phone'] ?? '');
@@ -946,10 +975,10 @@ switch ($action) {
             require_once __DIR__ . '/crm_service.php';
 
             $orderNumber = trim($_POST['order_number'] ?? '');
-            $customerPhone = trim($_POST['customer_phone'] ?? '');
+            $customerPhone = crm_validate_iranian_mobile($_POST['customer_phone'] ?? '', true);
             $addressArea = trim($_POST['address_area'] ?? '');
             $notes = isset($_POST['notes']) ? trim($_POST['notes']) : null;
-            $panelId = trim($_POST['panel_id'] ?? '');
+            $panelId = resolve_snapp_panel_id($_POST['panel_id'] ?? $_POST['seller_code'] ?? '');
 
             if (empty($orderNumber)) {
                 echo json_encode(['success' => false, 'message' => 'شماره سفارش الزامی است.']);
@@ -1095,7 +1124,7 @@ switch ($action) {
     // دریافت جزئیات سفارش‌ها و سریال‌های بارکد (labels[]) یک محصول در تعهدات عادی
     case 'get_normal_labels':
         $inventoryProductId = trim($_GET['inventory_product_id'] ?? $_POST['inventory_product_id'] ?? '');
-        $panelId = trim($_GET['panel_id'] ?? $_POST['panel_id'] ?? '');
+        $panelId = resolve_snapp_panel_id($_GET['panel_id'] ?? $_POST['panel_id'] ?? $_GET['seller_code'] ?? $_POST['seller_code'] ?? '');
         $pickupTime = trim($_GET['pickup_time'] ?? $_POST['pickup_time'] ?? '');
         $page = max(1, intval($_GET['page'] ?? 1));
         $perPage = min(100, max(10, intval($_GET['per_page'] ?? 100)));
@@ -1211,7 +1240,7 @@ switch ($action) {
 
     // ثبت درخواست آماده‌سازی ارسال به انبار (Ready To Ship) برای تعهدات یک روز
     case 'request_normal_rts':
-        $panelId = trim($_POST['panel_id'] ?? $_GET['panel_id'] ?? '');
+        $panelId = resolve_snapp_panel_id($_POST['panel_id'] ?? $_GET['panel_id'] ?? $_POST['seller_code'] ?? $_GET['seller_code'] ?? '');
         $pickupTime = trim($_POST['pickup_time'] ?? $_GET['pickup_time'] ?? '');
         $vehicleType = trim($_POST['vehicle_type'] ?? $_GET['vehicle_type'] ?? 'motorcycle');
 

@@ -165,6 +165,100 @@ class ProductVariantRepository {
         return $stmt->execute();
     }
 
+    /**
+     * تبدیل خودکار ارقام فارسی و عربی (۰-۹ / ٠-٩) به ارقام انگلیسی (0-9)
+     */
+    public static function normalizeDigits(string $text): string {
+        $persian = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+        $arabic  = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+        $latin   = ['0','1','2','3','4','5','6','7','8','9'];
+        return str_replace(array_merge($persian, $arabic), array_merge($latin, $latin), $text);
+    }
+
+    /**
+     * تولید حالات مختلف نوشتاری یک کلمه (ک/ك، ی/ي و ارقام لاتین/فارسی) برای جستجوی منعطف
+     */
+    public static function expandWordVariants(string $word): array {
+        $kp = 'ک'; $ka = 'ك';
+        $yp = 'ی'; $ya = 'ي';
+
+        $normalized = self::normalizeDigits(trim($word));
+        $base = str_replace([$ka, $ya], [$kp, $yp], $normalized);
+
+        $combos = [
+            $base,
+            str_replace([$kp, $yp], [$ka, $ya], $base),
+            str_replace($yp, $ya, $base),
+            str_replace($kp, $ka, $base),
+        ];
+
+        $latinDigits = ['0','1','2','3','4','5','6','7','8','9'];
+        $persianDigits = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+        if (preg_match('/[0-9]/', $base)) {
+            $withFa = [];
+            foreach ($combos as $c) {
+                $withFa[] = str_replace($latinDigits, $persianDigits, $c);
+            }
+            $combos = array_merge($combos, $withFa);
+        }
+
+        return array_values(array_unique(array_filter($combos, static fn($v) => $v !== '')));
+    }
+
+    /**
+     * ساخت شرط SQL جستجوی چندکلمه‌ای (AND بین کلمات + نرمال‌سازی ک/ی و ارقام)
+     */
+    public static function buildMultiWordSearchSql(
+        string $rawSearch,
+        array &$params,
+        array $textColumns = ['pv.full_name'],
+        string $skuColumn = 'pv.sku',
+        ?string $itemCodeColumn = null,
+        string $paramPrefix = 'w'
+    ): string {
+        $normalized = self::normalizeDigits(trim($rawSearch));
+        if ($normalized === '') {
+            return '1=1';
+        }
+
+        $searchWords = preg_split('/\s+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $nameClauses = [];
+
+        foreach ($searchWords as $index => $word) {
+            $combos = self::expandWordVariants($word);
+            if (empty($combos)) {
+                continue;
+            }
+            $wordClauses = [];
+            foreach ($combos as $cid => $combo) {
+                $pKey = ":{$paramPrefix}{$index}_{$cid}";
+                $params[$pKey] = '%' . $combo . '%';
+                foreach ($textColumns as $col) {
+                    $wordClauses[] = "{$col} LIKE {$pKey}";
+                }
+            }
+            if (!empty($wordClauses)) {
+                $nameClauses[] = '(' . implode(' OR ', $wordClauses) . ')';
+            }
+        }
+
+        $skuParam = ":{$paramPrefix}_sku";
+        $params[$skuParam] = '%' . $normalized . '%';
+        $directClauses = ["{$skuColumn} LIKE {$skuParam}"];
+
+        if ($itemCodeColumn !== null && $itemCodeColumn !== '' && ctype_digit($normalized)) {
+            $icParam = ":{$paramPrefix}_itemcode";
+            $params[$icParam] = $normalized;
+            $directClauses[] = "CAST({$itemCodeColumn} AS CHAR) = {$icParam}";
+        }
+
+        $directSql = implode(' OR ', $directClauses);
+        if (!empty($nameClauses)) {
+            return "({$directSql} OR (" . implode(' AND ', $nameClauses) . "))";
+        }
+        return "({$directSql})";
+    }
+
     public function search(array $filters, int $limit = 100, int $offset = 0, array $allowed_category_ids = []): array {
         $baseQuery = "SELECT 
                         pv.sku, pv.ItemCode, pv.full_name, pv.size, 
@@ -225,45 +319,14 @@ class ProductVariantRepository {
         }
         
         if (!empty($filters['search'])) {
-            $search_words = explode(' ', $filters['search']);
-            $name_clauses = [];
-            
-            foreach ($search_words as $index => $word) {
-                $word = trim($word);
-                if ($word !== '') {
-                    // Robust 4-state Normalization for Mixed Encodings
-                    $kp = 'ک'; $ka = 'ك';
-                    $yp = 'ی'; $ya = 'ي';
-
-                    // 1. Convert to Base Persian (P-K, P-Y)
-                    $base = str_replace([$ka, $ya], [$kp, $yp], $word);
-
-                    $combos = [];
-                    $combos[] = $base; // 1. Pure Persian
-                    $combos[] = str_replace([$kp, $yp], [$ka, $ya], $base); // 2. Pure Arabic
-                    $combos[] = str_replace($yp, $ya, $base); // 3. Persian K, Arabic Y (Common Legacy)
-                    $combos[] = str_replace($kp, $ka, $base); // 4. Arabic K, Persian Y
-
-                    $combos = array_unique($combos);
-                    
-                    $word_clauses = [];
-                    foreach($combos as $cid => $combo) {
-                        $pKey = ":w{$index}_{$cid}";
-                        $word_clauses[] = "pv.full_name LIKE $pKey";
-                        $params[$pKey] = '%' . $combo . '%';
-                    }
-                    $name_clauses[] = "(" . implode(' OR ', $word_clauses) . ")";
-                }
-            }
-            
-            $sku_clause = "pv.sku LIKE :search_sku";
-            $params[':search_sku'] = '%' . $filters['search'] . '%';
-            
-            if (!empty($name_clauses)) {
-                $whereClauses[] = "($sku_clause OR (" . implode(' AND ', $name_clauses) . "))";
-            } else {
-                $whereClauses[] = $sku_clause;
-            }
+            $whereClauses[] = self::buildMultiWordSearchSql(
+                (string)$filters['search'],
+                $params,
+                ['pv.full_name'],
+                'pv.sku',
+                null,
+                'w'
+            );
         }
         
         if (!empty($filters['brand_id'])) {

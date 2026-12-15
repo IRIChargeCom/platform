@@ -4,7 +4,34 @@
  * هسته یکپارچه مدیریت مشتریان و سفارشات چندکاناله (Omnichannel CRM Service)
  */
 
-require_once __DIR__ . '/config.php';
+if (!function_exists('get_snapp_db')) {
+    require_once __DIR__ . '/config.php';
+}
+
+/**
+ * تبدیل ارقام فارسی/عربی به انگلیسی، حذف فاصله و خط تیره و اعتبارسنجی موبایل ایران (^09\d{9}$)
+ */
+function crm_normalize_mobile($raw): string {
+    $persian = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+    $arabic  = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+    $latin   = ['0','1','2','3','4','5','6','7','8','9'];
+    $str = str_replace(array_merge($persian, $arabic), array_merge($latin, $latin), trim((string)$raw));
+    return preg_replace('/[\s\-ـ]+/u', '', $str);
+}
+
+function crm_validate_iranian_mobile($raw, bool $allowEmpty = true): string {
+    $normalized = crm_normalize_mobile($raw);
+    if ($normalized === '') {
+        if ($allowEmpty) {
+            return '';
+        }
+        throw new InvalidArgumentException('شماره موبایل مشتری الزامی است.');
+    }
+    if (!preg_match('/^09\d{9}$/', $normalized)) {
+        throw new InvalidArgumentException('شماره موبایل نامعتبر است؛ باید ۱۱ رقم و با 09 شروع شود (مثلاً 09123456789).');
+    }
+    return $normalized;
+}
 
 /**
  * ثبت یا به‌روزرسانی سفارش و مشتری در پایگاه داده مرکزی CRM
@@ -12,14 +39,17 @@ require_once __DIR__ . '/config.php';
  * @param string $channel       نام کانال (snapp_shop, basalam, woocommerce, telegram, bale, instagram, in_person, manual)
  * @param string $orderNumber   شماره سفارش
  * @param array  $customerData  ['phone', 'full_name', 'province', 'city', 'address_area', 'tags', 'notes']
- * @param array  $orderData     ['total_price', 'shipping_method', 'tracking_code', 'destination_address', 'items_summary', 'status', 'created_at']
+ * @param array  $orderData     ['total_price', 'shipping_method', 'tracking_code', 'destination_address', 'items_summary', 'status', 'created_at', 'delivered_at']
  * @param array  $metaData      فیلدهای خاص کانال ورودی (پیک، چت‌آیدی، شناسه باسلام و...)
+ * @param PDO|null $db          اتصال دیتابیس (برای جداسازی محیط واقعی و شبیه‌سازی)
  * @return array ['customer_id', 'order_id']
  */
-function crm_record_order($channel, $orderNumber, $customerData = [], $orderData = [], $metaData = []) {
-    $db = get_snapp_db();
+function crm_record_order($channel, $orderNumber, $customerData = [], $orderData = [], $metaData = [], ?PDO $db = null) {
+    if ($db === null) {
+        $db = get_snapp_db();
+    }
     
-    $phone = trim($customerData['phone'] ?? '');
+    $phone = crm_normalize_mobile($customerData['phone'] ?? '');
     $fullName = trim($customerData['full_name'] ?? 'مشتری نامشخص');
     $province = trim($customerData['province'] ?? '');
     $city = trim($customerData['city'] ?? '');
@@ -43,7 +73,7 @@ function crm_record_order($channel, $orderNumber, $customerData = [], $orderData
     $isNewOrder = true;
     $existingOrder = null;
     if (!empty($orderNumber)) {
-        $stmtCheck = $db->prepare("SELECT id FROM crm_orders WHERE channel = ? AND order_number = ? LIMIT 1");
+        $stmtCheck = $db->prepare("SELECT id, customer_id FROM crm_orders WHERE channel = ? AND order_number = ? LIMIT 1");
         $stmtCheck->execute([$channel, $orderNumber]);
         $existingOrder = $stmtCheck->fetch();
         if ($existingOrder) {
@@ -76,13 +106,13 @@ function crm_record_order($channel, $orderNumber, $customerData = [], $orderData
             $stmtUpd = $db->prepare("UPDATE crm_customers SET 
                 full_name = IF(full_name = 'مشتری نامشخص' OR full_name = 'مشتری اسنپ‌شاپ' OR full_name = '' OR full_name IS NULL, ?, full_name),
                 city = IF(city IS NULL OR city = '', ?, city),
-                address_area = IF(address_area IS NULL OR address_area = '', ?, address_area),
+                address_area = IF(? != '', ?, address_area),
                 channels_used = ?,
                 total_orders_count = total_orders_count + ?,
                 total_spent = total_spent + ?,
                 last_order_date = ?
                 WHERE id = ?");
-            $stmtUpd->execute([$fullName, $city, $addressArea, $newChannelsStr, $countDelta, $spentDelta, $orderDate, $customerId]);
+            $stmtUpd->execute([$fullName, $city, $addressArea, $addressArea, $newChannelsStr, $countDelta, $spentDelta, $orderDate, $customerId]);
         } else {
             // ساخت مشتری جدید
             $stmtIns = $db->prepare("INSERT INTO crm_customers 
@@ -90,6 +120,12 @@ function crm_record_order($channel, $orderNumber, $customerData = [], $orderData
                 VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)");
             $stmtIns->execute([$phone, $fullName, $province, $city, $addressArea, $channel, $channel, $totalPrice, $orderDate, $orderDate, $orderDate]);
             $customerId = $db->lastInsertId();
+        }
+    } elseif ($existingOrder && !empty($existingOrder['customer_id'])) {
+        $customerId = (int)$existingOrder['customer_id'];
+        if ($addressArea !== '') {
+            $db->prepare("UPDATE crm_customers SET address_area = ?, updated_at = NOW() WHERE id = ?")
+               ->execute([$addressArea, $customerId]);
         }
     } else {
         // در صورتی که تلفن نبود (ثبت موقت با نام و phone = NULL برای جلوگیری از تداخل UNIQUE)
@@ -107,7 +143,9 @@ function crm_record_order($channel, $orderNumber, $customerData = [], $orderData
 
         if ($existingOrder) {
             $orderId = $existingOrder['id'];
+            $oldCustId = (int)($existingOrder['customer_id'] ?? 0);
             $stmtUpdOrd = $db->prepare("UPDATE crm_orders SET 
+                customer_id = ?,
                 tracking_code = IF(? != '', ?, tracking_code),
                 shipping_method = IF(? != '', ?, shipping_method),
                 destination_address = IF(? != '', ?, destination_address),
@@ -117,6 +155,7 @@ function crm_record_order($channel, $orderNumber, $customerData = [], $orderData
                 meta_data = COALESCE(?, meta_data)
                 WHERE id = ?");
             $stmtUpdOrd->execute([
+                $customerId,
                 $trackingCode, $trackingCode,
                 $shippingMethod, $shippingMethod,
                 $destinationAddress, $destinationAddress,
@@ -126,6 +165,10 @@ function crm_record_order($channel, $orderNumber, $customerData = [], $orderData
                 $metaJson,
                 $orderId
             ]);
+            if ($oldCustId > 0 && $oldCustId !== (int)$customerId) {
+                crm_recalc_customer_totals($db, $oldCustId);
+                crm_recalc_customer_totals($db, (int)$customerId);
+            }
         } else {
             $stmtInsOrd = $db->prepare("INSERT INTO crm_orders 
                 (customer_id, channel, order_number, tracking_code, shipping_method, destination_address, total_price, items_summary, status, meta_data, created_at)
@@ -248,9 +291,10 @@ function crm_recalc_customer_totals(PDO $db, $customerId) {
  */
 function crm_upsert_snapp_customer_order(PDO $db, array $data) {
     $orderNumber   = trim($data['order_number'] ?? '');
-    $customerPhone = trim($data['customer_phone'] ?? '');
+    $customerPhone = crm_normalize_mobile($data['customer_phone'] ?? '');
     $addressArea   = trim($data['address_area'] ?? '');
     $notes         = array_key_exists('notes', $data) && $data['notes'] !== null ? trim((string)$data['notes']) : null;
+    $deliveredAt   = trim((string)($data['delivered_at'] ?? ''));
 
     $trackingId    = trim($data['tracking_id'] ?? '');
     $customerName  = trim($data['customer_name'] ?? '');
@@ -340,24 +384,38 @@ function crm_upsert_snapp_customer_order(PDO $db, array $data) {
     }
 
     // ۲. به‌روزرسانی یا ایجاد رکورد در جداول CRM مرکزی (crm_orders و crm_customers)
-    $stmtOrd = $db->prepare("SELECT id, customer_id FROM crm_orders WHERE order_number = ? AND channel = 'snapp_shop' LIMIT 1");
+    $stmtOrd = $db->prepare("SELECT id, customer_id, meta_data FROM crm_orders WHERE order_number = ? AND channel = 'snapp_shop' LIMIT 1");
     $stmtOrd->execute([$orderNumber]);
     $orderRow = $stmtOrd->fetch();
 
     $phoneNullable = ($customerPhone !== '') ? $customerPhone : null;
 
     if ($orderRow) {
+        $existingMeta = json_decode((string)($orderRow['meta_data'] ?? ''), true);
+        if (!is_array($existingMeta)) {
+            $existingMeta = [];
+        }
+        if ($bikerName !== '') $existingMeta['biker_name'] = $bikerName;
+        if ($bikerPhone !== '') $existingMeta['biker_phone'] = $bikerPhone;
+        if ($deliveryCode !== '') $existingMeta['delivery_code'] = $deliveryCode;
+        if ($deliveredAt !== '') $existingMeta['delivered_at'] = $deliveredAt;
+        if ($sellerCode !== '') $existingMeta['seller_code'] = $sellerCode;
+        if ($panelLabel !== '') $existingMeta['panel_label'] = $panelLabel;
+        $mergedMetaJson = !empty($existingMeta) ? json_encode($existingMeta, JSON_UNESCAPED_UNICODE) : null;
+
         $stmtUpdOrd = $db->prepare("UPDATE crm_orders SET
             destination_address = ?,
             tracking_code = IF(? != '' AND (tracking_code IS NULL OR tracking_code = ''), ?, tracking_code),
             items_summary = IF(? != '' AND (items_summary IS NULL OR items_summary = ''), ?, items_summary),
-            total_price = IF(? > 0 AND (total_price IS NULL OR total_price = 0), ?, total_price)
+            total_price = IF(? > 0 AND (total_price IS NULL OR total_price = 0), ?, total_price),
+            meta_data = COALESCE(?, meta_data)
             WHERE id = ?");
         $stmtUpdOrd->execute([
             $addressArea,
             $trackingId, $trackingId,
             $itemsSummary, $itemsSummary,
             $totalPrice, $totalPrice,
+            $mergedMetaJson,
             $orderRow['id']
         ]);
 
@@ -434,16 +492,18 @@ function crm_upsert_snapp_customer_order(PDO $db, array $data) {
             'destination_address' => $addressArea,
             'items_summary'       => $itemsSummary,
             'status'              => 'completed',
-            'created_at'          => date('Y-m-d H:i:s'),
+            'created_at'          => $deliveredAt !== '' ? $deliveredAt : date('Y-m-d H:i:s'),
         ],
         [
             'biker_name'    => $bikerName,
             'biker_phone'   => $bikerPhone,
             'delivery_code' => $deliveryCode,
+            'delivered_at'  => $deliveredAt !== '' ? $deliveredAt : date('Y-m-d H:i:s'),
             'source_note'   => $notes ?? '',
             'seller_code'   => $sellerCode,
             'panel_label'   => $panelLabel ?: 'پنل اسنپ‌شاپ اصلی',
-        ]
+        ],
+        $db
     );
 
     return [
@@ -534,4 +594,50 @@ function crm_get_saved_snapp_map(PDO $db, array $orderPairs) {
     }
 
     return $resultMap;
+}
+
+/**
+ * به‌روزرسانی شماره موبایل و محله مشتری برای یک سفارش در CRM (برای ویرایش بعدی از ایستگاه ۲)
+ */
+function crm_update_order_contact(PDO $db, string $channel, string $orderNumber, array $data): array {
+    $customerPhone = crm_validate_iranian_mobile($data['customer_phone'] ?? '', true);
+    $addressArea   = trim((string)($data['address_area'] ?? ''));
+    $customerName  = trim((string)($data['customer_name'] ?? ''));
+    $deliveredAt   = trim((string)($data['delivered_at'] ?? ''));
+
+    if ($channel === 'snapp_shop') {
+        return crm_upsert_snapp_customer_order($db, [
+            'order_number'   => $orderNumber,
+            'customer_phone' => $customerPhone,
+            'address_area'   => $addressArea,
+            'customer_name'  => $customerName,
+            'delivered_at'   => $deliveredAt,
+            'biker_name'     => trim((string)($data['biker_name'] ?? '')),
+            'biker_phone'    => trim((string)($data['biker_phone'] ?? '')),
+            'total_price'    => intval($data['total_price'] ?? 0),
+            'items_summary'  => trim((string)($data['items_summary'] ?? '')),
+        ]);
+    }
+
+    return crm_record_order(
+        $channel,
+        $orderNumber,
+        [
+            'phone'        => $customerPhone,
+            'full_name'    => $customerName ?: 'مشتری',
+            'address_area' => $addressArea,
+        ],
+        [
+            'destination_address' => $addressArea,
+            'items_summary'       => trim((string)($data['items_summary'] ?? '')),
+            'total_price'         => intval($data['total_price'] ?? 0),
+            'created_at'          => $deliveredAt !== '' ? $deliveredAt : date('Y-m-d H:i:s'),
+        ],
+        array_filter([
+            'delivered_at' => $deliveredAt !== '' ? $deliveredAt : null,
+            'biker_name'   => trim((string)($data['biker_name'] ?? '')) ?: null,
+            'biker_phone'  => trim((string)($data['biker_phone'] ?? '')) ?: null,
+        ], static fn($v) => $v !== null),
+        $db
+    );
 }
