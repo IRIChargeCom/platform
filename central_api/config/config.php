@@ -60,7 +60,9 @@ define('WOOCOMMERCE_CONSUMER_SECRET', 'cs_03bbb9ded73798e750a76e1040ba420bbcb649
 define('WOOCOMMERCE_WEBHOOK_SECRET', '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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');
 define('LOCAL_AGENT_API_KEY', 'Ag_3@!_K$y_L0c@l_@g3nt_2024'); // API Key for Local Agent
 define('GOOGLE_SHEET_IMPORTER_API_KEY', 'GS_Imp0rt3r_@pi_K$y_2024!'); // API Key for Google Sheet Importer
-define('UI_API_KEY', 'P@ch!n_U!_S3cr3t_K$y_2024'); // API Key for Pachin UI
+if (!defined('UI_API_KEY')) {
+    define('UI_API_KEY', 'P@ch!n_U!_S3cr3t_K$y_2024'); // API Key for Pachin UI
+}
 define('WORDPRESS_PLUGIN_SECRET', 'AIzaSyB6Kj9gU165WY7myU5BxA7tbr-kVOQa1-AAIzaSyCuZR1q6N7_myI1he6sJw0uNjg3T_mNKnk'); //برای ووکامرس 
 //define('GEMINI_API_KEY', 'AIzaSyCuZR1q6N7_myI1he6sJw0uNjg3T_mNKnk'); // Gemini API Key for AI Descriptions pachin
 define('GEMINI_API_KEY', 'AIzaSyB6Kj9gU165WY7myU5BxA7tbr-kVOQa1-A'); // Gemini API Key for AI Descriptions iran

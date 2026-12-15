@@ -32,11 +32,13 @@ namespace pachin_agent.Services
         // نگهداری آخرین سفارش/لیبل چاپ‌شده در حافظه برای قابلیت چاپ مجدد و تنظیمات اخیر لیبل
         private OrderPrintTask? _lastPrintedTask;
         private WarehouseLabelPrintSettings? _lastLabelSettings;
+        private DateTime _lastStoreHeartbeatUtc = DateTime.MinValue;
         private readonly SemaphoreSlim _syncLock = new SemaphoreSlim(1, 1);
 
         // رویدادهای اطلاع‌رسانی به فرم اصلی
         public event Action<string, string>? OnPrintCompleted;
         public event Action<string, string>? OnPrintError;
+        public event Action<string, bool>? OnActivityStatus;
 
         public PrintSyncService(ILogger<PrintSyncService> logger, IConfiguration config, ReceiptPrintService printService)
         {
@@ -65,6 +67,9 @@ namespace pachin_agent.Services
                 var apiKey = _config.GetValue<string>("ApiSettings:ApiKeyForCentral") ?? _config.GetValue<string>("ApiSettings:ApiKey");
 
                 if (string.IsNullOrEmpty(centralApiUrl) || string.IsNullOrEmpty(apiKey)) return;
+
+                // ارسال پینگ دوره‌ای آی‌پی فروشگاه برای امنیت شبکه محلی (هر ۵ دقیقه)
+                await SendStoreHeartbeatIfDueAsync(centralApiUrl, apiKey);
 
                 string endpoint = centralApiUrl.TrimEnd('/') + "/print_queue.php?limit=5";
 
@@ -115,9 +120,15 @@ namespace pachin_agent.Services
                     }
 
                     if (isWarehouseLabel)
+                    {
                         _logger.LogInformation($"در حال چاپ {task.Items?.Count ?? 0} لیبل انبار اسنپ ({task.BuyerName})...");
+                        OnActivityStatus?.Invoke($"در حال چاپ {task.Items?.Count ?? 0} لیبل انبار ({task.BuyerName})...", true);
+                    }
                     else
+                    {
                         _logger.LogInformation($"در حال چاپ فاکتور سفارش #{task.OrderId} (خریدار: {task.BuyerName})...");
+                        OnActivityStatus?.Invoke($"در حال چاپ فاکتور سفارش #{task.OrderId}...", true);
+                    }
 
                     var printResult = await DispatchPrintTaskAsync(task);
 
@@ -129,11 +140,13 @@ namespace pachin_agent.Services
                         if (isWarehouseLabel)
                         {
                             OnPrintCompleted?.Invoke("چاپ موفق لیبل انبار", $"{task.Items?.Count ?? 0} لیبل برای «{task.BuyerName}» با موفقیت چاپ شد.");
+                            OnActivityStatus?.Invoke($"{task.Items?.Count ?? 0} لیبل انبار ({task.BuyerName}) چاپ شد.", false);
                         }
                         else
                         {
                             string deliveryInfo = (task.IsExpress == 1 || task.DeliveryType == "EXPRESS") ? "🛵 پیک اسنپ (اکسپرس)" : "📦 ارسال عادی/انبار";
                             OnPrintCompleted?.Invoke("چاپ موفق فاکتور", $"فاکتور سفارش #{task.OrderId} ({task.BuyerName})\nنوع ارسال: {deliveryInfo}\nبا موفقیت چاپ شد.");
+                            OnActivityStatus?.Invoke($"فاکتور سفارش #{task.OrderId} چاپ شد.", false);
                         }
 
                         // مکث کوتاه بین چاپ دو برگه متوالی
@@ -145,6 +158,7 @@ namespace pachin_agent.Services
                         _logger.LogError($"خطا در چاپ تسک #{task.Id} ({task.OrderId}): {printResult.Message}");
                         await ReportStatusToCentralAsync(task.Id, "FAILED", printResult.Message);
                         OnPrintError?.Invoke(failTitle, $"چاپ #{task.OrderId} با خطا مواجه شد:\n{printResult.Message}");
+                        OnActivityStatus?.Invoke($"خطا در چاپ: {printResult.Message}", false);
 
                         // در صورت خطا در یک آیتم، ادامه نده تا وضعیت پرینتر رفع شود
                         break;
@@ -219,6 +233,51 @@ namespace pachin_agent.Services
 
             _logger.LogInformation($"درخواست چاپ مجدد آخرین تسک #{_lastPrintedTask.OrderId}...");
             return await DispatchPrintTaskAsync(_lastPrintedTask);
+        }
+
+        /// <summary>
+        /// ارسال پینگ دوره‌ای آی‌پی عمومی فروشگاه به سرور مرکزی برای کاربران محدود به شبکه فروشگاه (SHOP_NETWORK_ONLY)
+        /// </summary>
+        private async Task SendStoreHeartbeatIfDueAsync(string centralApiUrl, string apiKey)
+        {
+            bool heartbeatEnabled = _config.GetValue<bool?>("ApiSettings:StoreHeartbeatEnabled") ?? true;
+            if (!heartbeatEnabled) return;
+
+            int intervalMinutes = Math.Max(1, _config.GetValue<int?>("ApiSettings:StoreHeartbeatIntervalMinutes") ?? 5);
+            if ((DateTime.UtcNow - _lastStoreHeartbeatUtc) < TimeSpan.FromMinutes(intervalMinutes))
+            {
+                return;
+            }
+
+            _lastStoreHeartbeatUtc = DateTime.UtcNow;
+
+            try
+            {
+                string storeCode = _config.GetValue<string>("ApiSettings:StoreCode") ?? "PACHIN";
+                if (string.IsNullOrWhiteSpace(storeCode)) storeCode = "PACHIN";
+                string agentLabel = _config.GetValue<string>("ApiSettings:AgentLabel") ?? Environment.MachineName;
+
+                string hbEndpoint = centralApiUrl.TrimEnd('/') + "/store_heartbeat.php";
+                var payload = new
+                {
+                    store_code = storeCode.Trim().ToUpperInvariant(),
+                    agent_label = agentLabel
+                };
+
+                var body = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+                using var req = new HttpRequestMessage(HttpMethod.Post, hbEndpoint) { Content = body };
+                req.Headers.Add("X-API-KEY", apiKey);
+
+                var res = await _httpClient.SendAsync(req);
+                if (!res.IsSuccessStatusCode)
+                {
+                    _logger.LogWarning($"پینگ آی‌پی فروشگاه ({storeCode}) با وضعیت {res.StatusCode} پاسخ گرفت.");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "خطا در ارسال پینگ آی‌پی فروشگاه (store_heartbeat.php).");
+            }
         }
 
         /// <summary>

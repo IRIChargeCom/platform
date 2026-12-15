@@ -21,6 +21,7 @@ namespace pachin_agent.Services
         public event Action<string, string>? OnCriticalTaskCompleted; 
         public event Action<string, string>? OnGeneralNotification;   
         public event Action<bool, string>? OnConnectivityIssue;
+        public event Action<string, bool>? OnActivityStatus;
 
         public ProductPullService(ILogger<ProductPullService> logger, IConfiguration config, CentralApiService centralApi, ProductSyncService productSync, StockAdjustmentService stockAdjustment)
         {
@@ -57,6 +58,7 @@ namespace pachin_agent.Services
                 if (tasks != null && tasks.Any())
                 {
                     _logger.LogInformation($"Pulled {tasks.Count} tasks.");
+                    OnActivityStatus?.Invoke($"در حال دریافت و پردازش {tasks.Count} عملیات از سرور مرکزی...", true);
                     OnGeneralNotification?.Invoke("Pachin Agent", $"در حال دریافت و ثبت {tasks.Count} محصول جدید در حسابداری...");
 
                     var batchReports = new List<SyncStatusReport>();
@@ -80,6 +82,7 @@ namespace pachin_agent.Services
                     }
                     
                     OnGeneralNotification?.Invoke("بروزرسانی موفق", "محصولات با موفقیت به دیتابیس حسابداری اضافه شدند.");
+                    OnActivityStatus?.Invoke($"پردازش {tasks.Count} عملیات با موفقیت انجام شد.", false);
                 }
             }
             catch (Exception ex)
@@ -124,6 +127,12 @@ namespace pachin_agent.Services
                     case "PENDING_SYNC":
                     case "PENDING_CREATE":
                     case "PENDING_UPDATE":
+                        OnActivityStatus?.Invoke(
+                            task.TaskType == "PENDING_CREATE"
+                                ? $"در حال ساخت محصول جدید ({task.Sku})..."
+                                : $"در حال اعمال تغییر قیمت / بروزرسانی کالا ({task.Sku})...",
+                            true
+                        );
                         if (payload["adjustment_type"] != null)
                         {
                             report.TaskType = "FAILED";
@@ -149,6 +158,7 @@ namespace pachin_agent.Services
                     case "PENDING_ORDER_PROFORMA":
                         var orderRequest = payload.ToObject<StockAdjustmentServiceRequest>();
                         var orderId = payload["order_id"]?.ToString();
+                        OnActivityStatus?.Invoke($"در حال دریافت فاکتور جدید (سفارش {orderId})...", true);
                         if (orderRequest == null ||
                             string.IsNullOrWhiteSpace(orderId) ||
                             !task.QueueId.HasValue || task.QueueId.Value <= 0 ||
@@ -171,6 +181,7 @@ namespace pachin_agent.Services
                         break;
 
                     case "PENDING_STOCK_ADJUSTMENT":
+                        OnActivityStatus?.Invoke("در حال ثبت سند انبارگردانی...", true);
                         var stockReq = payload.ToObject<StockAdjustmentServiceRequest>();
                         if (stockReq != null)
                         {
@@ -200,6 +211,7 @@ namespace pachin_agent.Services
                     // برای هر آیتم رسید، یک سفارش خرید (TCode=33) جداگانه ثبت می‌شود.
                     // -----------------------------------------------------------
                     case "PENDING_RETAIL_PURCHASE":
+                        OnActivityStatus?.Invoke("در حال ثبت رسید خرید جدید در حسابداری...", true);
                         var retailPayload = payload.ToObject<RetailPurchasePayload>();
                         if (retailPayload == null || !retailPayload.Items.Any())
                         {

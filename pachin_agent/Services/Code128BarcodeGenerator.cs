@@ -136,7 +136,7 @@ namespace pachin_agent.Services
         /// <summary>
         /// رسم بارکد شارپ و پیکسل‌تراز داخل مستطیل هدف با حفظ Quiet Zone
         /// </summary>
-        public static void DrawBarcode(Graphics g, string value, RectangleF targetRect)
+        public static void DrawBarcode(Graphics g, string value, RectangleF targetRect, int forcedModulePx = 0)
         {
             string modules = EncodeToModules(value);
             int totalModules = modules.Length;
@@ -144,7 +144,9 @@ namespace pachin_agent.Services
             int requiredUnits = totalModules + (quietModules * 2);
 
             int availWidth = Math.Max(1, (int)Math.Floor(targetRect.Width));
-            int modulePx = Math.Max(1, availWidth / requiredUnits);
+            int modulePx = forcedModulePx > 0
+                ? Math.Min(forcedModulePx, Math.Max(1, availWidth / totalModules))
+                : Math.Max(1, availWidth / requiredUnits);
 
             // اگر با quiet zone 10 ماژولی 1px هم جا نشد، حداقل quiet zone را کاهش می‌دهیم تا بریده نشود
             int totalBarPx = totalModules * modulePx;

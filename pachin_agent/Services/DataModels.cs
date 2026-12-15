@@ -310,6 +310,24 @@ namespace pachin_agent.Services
 
         [JsonProperty("section_gap_px")]
         public int SectionGapPx { get; set; } = 4;
+
+        [JsonProperty("show_border")]
+        public bool ShowBorder { get; set; } = true;
+
+        [JsonProperty("show_order_number")]
+        public bool ShowOrderNumber { get; set; } = true;
+
+        [JsonProperty("show_size")]
+        public bool ShowSize { get; set; } = true;
+
+        [JsonProperty("header_full_width")]
+        public bool HeaderFullWidth { get; set; } = true;
+
+        [JsonProperty("font_family")]
+        public string FontFamily { get; set; } = string.Empty;
+
+        [JsonProperty("monochrome_threshold")]
+        public int MonochromeThreshold { get; set; } = 185;
     }
 
     public class OrderPrintTask
@@ -331,6 +349,18 @@ namespace pachin_agent.Services
 
         [JsonProperty("buyer_name")]
         public string BuyerName { get; set; } = string.Empty;
+
+        [JsonProperty("buyer_phone")]
+        public string? BuyerPhone { get; set; }
+
+        [JsonProperty("buyer_address")]
+        public string? BuyerAddress { get; set; }
+
+        [JsonProperty("buyer_neighborhood")]
+        public string? BuyerNeighborhood { get; set; }
+
+        [JsonProperty("biker_name")]
+        public string? BikerName { get; set; }
 
         [JsonProperty("delivery_type")]
         public string DeliveryType { get; set; } = "REGULAR";
@@ -376,5 +406,23 @@ namespace pachin_agent.Services
 
         [JsonProperty("pickup_time")]
         public string? PickupTime { get; set; }
+
+        [JsonProperty("order_number")]
+        public string? OrderNumber { get; set; }
+
+        [JsonProperty("customer_name")]
+        public string? CustomerName { get; set; }
+
+        [JsonProperty("counter_label")]
+        public string? CounterLabel { get; set; }
+
+        [JsonProperty("counter_fa")]
+        public string? CounterFa { get; set; }
+
+        [JsonProperty("model_color_size")]
+        public string? ModelColorSize { get; set; }
+
+        [JsonProperty("location_code")]
+        public string? LocationCode { get; set; }
     }
 }

@@ -11,7 +11,7 @@
     const isSandboxMode = Boolean(cfg.sandboxMode);
 
     const state = {
-        activeStation: 'normal',
+        activeStation: cfg.defaultStation || 'normal',
         vendors: [],
         warehouses: [],
         hubSettings: {
@@ -496,39 +496,89 @@
 <meta charset="utf-8">
 <style>
   @page { ${pageSizeCss} }
-  *, *::before, *::after { box-sizing: border-box; }
+  *, *::before, *::after {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   html, body {
     margin: 0;
-    padding: 2mm;
+    padding: ${isLabel ? '1.2mm' : '2mm'};
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
     font-family: Tahoma, Vazirmatn, sans-serif;
-    font-size: ${isLabel ? '9.5px' : '11px'};
-    color: #000;
-    background: #fff;
+    font-size: ${isLabel ? '11px' : '12px'};
+    font-weight: 700;
+    line-height: 1.35;
+    color: #000 !important;
+    background: #fff !important;
     direction: rtl;
+    -webkit-font-smoothing: none;
   }
-  .label-card, .wh-label, #sbPrintPreviewArea {
+  body * {
+    color: #000 !important;
+    font-weight: 700 !important;
+  }
+  #sbPrintPreviewArea {
     width: 100% !important;
     max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .label-card, .wh-label, .bix-label-inner {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto 2mm auto !important;
+    padding: 1.5mm !important;
+    border: 1.5px solid #000 !important;
+    border-radius: 3px;
     box-sizing: border-box !important;
+  }
+  svg, svg * {
+    shape-rendering: crispEdges !important;
   }
   svg {
     display: block;
     width: 100% !important;
     max-width: 100% !important;
     height: auto !important;
+    margin: 1mm auto !important;
   }
-  .border-bottom { border-bottom: 1px dashed #333; padding-bottom: 4px; margin-bottom: 4px; }
-  .border, .border-dark { border: 1px solid #000; padding: 3px; }
-  .fw-bold { font-weight: bold; }
+  .border-bottom { border-bottom: 1.5px dashed #000 !important; padding-bottom: 3px; margin-bottom: 4px; }
+  .border, .border-dark { border: 1.5px solid #000 !important; padding: 3px; }
+  .fw-bold { font-weight: 800 !important; }
   .text-center { text-align: center; }
   .d-flex { display: flex; }
-  .justify-content-between { justify-content: space-between; }
-  .font-monospace { font-family: monospace; direction: ltr; }
-  .small { font-size: 9px; }
-  .badge { display: inline-block; padding: 1px 4px; border: 1px solid #000; border-radius: 3px; font-weight: bold; }
+  .justify-content-between { justify-content: space-between; align-items: center; }
+  .font-monospace { font-family: 'Courier New', Consolas, monospace; direction: ltr; letter-spacing: 0.2px; }
+  .small { font-size: ${isLabel ? '10px' : '10.5px'}; font-weight: 700 !important; }
+  .text-muted { color: #000 !important; opacity: 1 !important; }
+  .w-100 { width: 100% !important; }
+  .mb-1 { margin-bottom: 3px !important; }
+  .mb-2 { margin-bottom: 5px !important; }
+  .mt-1 { margin-top: 3px !important; }
+  .mt-2 { margin-top: 5px !important; }
+  .py-1 { padding-top: 3px !important; padding-bottom: 3px !important; }
+  .pb-1 { padding-bottom: 3px !important; }
+  .pb-2 { padding-bottom: 5px !important; }
+  .badge {
+    display: inline-block;
+    padding: 2px 5px;
+    border: 1.5px solid #000 !important;
+    border-radius: 3px;
+    font-weight: 800 !important;
+    font-size: ${isLabel ? '10.5px' : '11px'};
+  }
+  .bg-dark, .badge.bg-dark {
+    background: #000 !important;
+    color: #fff !important;
+  }
+  .bg-dark *, .badge.bg-dark * {
+    color: #fff !important;
+  }
 </style>
 </head>
 <body>${innerHtml}</body>
@@ -562,14 +612,27 @@
         printIsolatedHtml(areaEl.innerHTML, type);
     }
 
+    function buildPrintQueueHeaders() {
+        const headers = {
+            'Content-Type': 'application/json',
+            'X-Api-Key': apiKey,
+        };
+        if (window.PACHIN_AUTH_CONTEXT) {
+            if (window.PACHIN_AUTH_CONTEXT.sessionToken) {
+                headers['X-User-Session-Token'] = window.PACHIN_AUTH_CONTEXT.sessionToken;
+            }
+            if (window.PACHIN_AUTH_CONTEXT.isTrueSuperAdmin && window.PACHIN_AUTH_CONTEXT.previewRoleId) {
+                headers['X-Preview-Role-Id'] = String(window.PACHIN_AUTH_CONTEXT.previewRoleId);
+            }
+        }
+        return headers;
+    }
+
     async function enqueueRealPrintQueue(printType, payload) {
         if (isSandboxMode) return { skipped_sandbox: true };
         const res = await fetch(`${apiBase}/print_queue.php`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-Api-Key': apiKey,
-            },
+            headers: buildPrintQueueHeaders(),
             body: JSON.stringify({
                 action: 'enqueue',
                 print_type: printType,
@@ -661,16 +724,16 @@
 
     function openSnappLabelWebPrint(labels) {
         if (!Array.isArray(labels) || labels.length === 0) return;
+        const normalized = labels.map((l) => ({
+            barcode: l.barcode || l.snapp_barcode || l.label_serial || '',
+            product_name: l.product_name || l.title || l.full_name || l.sku || '',
+            sku: l.sku || '',
+            size: l.size || '',
+            panel_label: l.panel_label || l.panel_name || 'اسنپ‌شاپ',
+            order_number: l.order_number || l.order_code || '-',
+        }));
         if (isSandboxMode) {
-            const l = labels[0];
-            showSandboxBixolonPreview({
-                barcode: l.snapp_barcode || l.label_serial || '',
-                product_name: l.title || l.product_name || l.sku,
-                sku: l.sku || '',
-                size: l.size || '',
-                panel_label: l.panel_name || 'اسنپ‌شاپ',
-                order_number: l.order_code || l.order_number || '-',
-            });
+            showSandboxBixolonPreview(normalized[0]);
             return;
         }
         const form = document.createElement('form');
@@ -679,8 +742,8 @@
         form.target = '_blank';
         const inp = document.createElement('input');
         inp.type = 'hidden';
-        inp.name = 'labels_json';
-        inp.value = JSON.stringify(labels);
+        inp.name = 'payload';
+        inp.value = JSON.stringify({ labels: normalized });
         form.appendChild(inp);
         document.body.appendChild(form);
         form.submit();
@@ -762,6 +825,14 @@
         if (isSandboxMode) headers['X-OMS-SANDBOX'] = '1';
         if (currentUserId) headers['X-User-Id'] = String(currentUserId);
         if (currentUsername) headers['X-Username'] = currentUsername;
+        if (window.PACHIN_AUTH_CONTEXT) {
+            if (window.PACHIN_AUTH_CONTEXT.sessionToken) {
+                headers['X-User-Session-Token'] = window.PACHIN_AUTH_CONTEXT.sessionToken;
+            }
+            if (window.PACHIN_AUTH_CONTEXT.isTrueSuperAdmin && window.PACHIN_AUTH_CONTEXT.previewRoleId) {
+                headers['X-Preview-Role-Id'] = String(window.PACHIN_AUTH_CONTEXT.previewRoleId);
+            }
+        }
         const opts = { method, headers };
         if (body !== null) {
             headers['Content-Type'] = 'application/json';
@@ -801,24 +872,34 @@
     }
 
     function switchStation(station) {
+        const rbac = cfg.rbac || {};
+        if (station === 'normal' && rbac.canStation1 === false) station = cfg.defaultStation || 'express';
+        if (station === 'express' && rbac.canStation2 === false) station = cfg.defaultStation || 'normal';
+        if (station === 'returns' && rbac.canStation3 === false) station = cfg.defaultStation || 'express';
+        if (station === 'claims' && rbac.canStation4 === false) station = cfg.defaultStation || 'express';
+
         state.activeStation = station;
-        document.getElementById('stationNormal').classList.toggle('d-none', station !== 'normal');
-        document.getElementById('stationExpress').classList.toggle('d-none', station !== 'express');
-        document.getElementById('stationReturns').classList.toggle('d-none', station !== 'returns');
-        document.getElementById('stationClaims').classList.toggle('d-none', station !== 'claims');
+        document.getElementById('stationNormal')?.classList.toggle('d-none', station !== 'normal');
+        document.getElementById('stationExpress')?.classList.toggle('d-none', station !== 'express');
+        document.getElementById('stationReturns')?.classList.toggle('d-none', station !== 'returns');
+        document.getElementById('stationClaims')?.classList.toggle('d-none', station !== 'claims');
 
-        document.getElementById('tabBtnNormal').className = station === 'normal' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
-        document.getElementById('tabBtnExpress').className = station === 'express' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
-        document.getElementById('tabBtnReturns').className = station === 'returns' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
-        document.getElementById('tabBtnClaims').className = station === 'claims' ? 'btn btn-danger station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
+        const tabNorm = document.getElementById('tabBtnNormal');
+        const tabExp = document.getElementById('tabBtnExpress');
+        const tabRet = document.getElementById('tabBtnReturns');
+        const tabClm = document.getElementById('tabBtnClaims');
+        if (tabNorm) tabNorm.className = station === 'normal' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
+        if (tabExp) tabExp.className = station === 'express' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
+        if (tabRet) tabRet.className = station === 'returns' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
+        if (tabClm) tabClm.className = station === 'claims' ? 'btn btn-danger station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
 
-        if (station === 'normal') loadNormalQueue();
-        if (station === 'express') loadExpressQueue();
-        if (station === 'returns') {
+        if (station === 'normal' && rbac.canStation1 !== false) loadNormalQueue();
+        if (station === 'express' && rbac.canStation2 !== false) loadExpressQueue();
+        if (station === 'returns' && rbac.canStation3 !== false) {
             loadReturnsQueue();
             loadMultiChannelOrders();
         }
-        if (station === 'claims') loadClaimsDashboard();
+        if (station === 'claims' && rbac.canStation4 !== false) loadClaimsDashboard();
         setTimeout(focusActiveInput, 60);
     }
 
@@ -830,19 +911,18 @@
         try {
             const data = await apiCall('hub_summary.php');
             const c = data.counts || {};
-            document.getElementById('hdrPackTotal').textContent = c.pack_pending_total ?? 0;
-            document.getElementById('hdrPackNormal').textContent = c.normal_pending ?? 0;
-            document.getElementById('hdrPackExpress').textContent = c.express_pending ?? 0;
-            document.getElementById('hdrPackFbm').textContent = c.fbm_pending ?? 0;
-            document.getElementById('hdrHandoverTotal').textContent = c.ready_handover_total ?? 0;
-            document.getElementById('hdrHandoverNormal').textContent = c.ready_handover_normal ?? 0;
-            document.getElementById('hdrHandoverExpress').textContent = c.ready_handover_express ?? 0;
-            document.getElementById('hdrReturnExpected').textContent = c.return_expected ?? 0;
-            document.getElementById('hdrDlqCount').textContent = c.dlq_count ?? 0;
-            const fbsReadyEl = document.getElementById('hdrFbsReadyClaim');
-            if (fbsReadyEl) fbsReadyEl.textContent = c.fbs_ready_for_claim_count ?? 0;
-            const fbsModeEl = document.getElementById('hdrFbsModeBadge');
-            if (fbsModeEl) fbsModeEl.textContent = c.fbs_reconcile_mode === 'ACTIVE' ? 'عملیاتی فعال' : 'حالت گزارش';
+            const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+            setTxt('hdrPackTotal', c.pack_pending_total ?? 0);
+            setTxt('hdrPackNormal', c.normal_pending ?? 0);
+            setTxt('hdrPackExpress', c.express_pending ?? 0);
+            setTxt('hdrPackFbm', c.fbm_pending ?? 0);
+            setTxt('hdrHandoverTotal', c.ready_handover_total ?? 0);
+            setTxt('hdrHandoverNormal', c.ready_handover_normal ?? 0);
+            setTxt('hdrHandoverExpress', c.ready_handover_express ?? 0);
+            setTxt('hdrReturnExpected', c.return_expected ?? 0);
+            setTxt('hdrDlqCount', c.dlq_count ?? 0);
+            setTxt('hdrFbsReadyClaim', c.fbs_ready_for_claim_count ?? 0);
+            setTxt('hdrFbsModeBadge', c.fbs_reconcile_mode === 'ACTIVE' ? 'عملیاتی فعال' : 'حالت گزارش');
 
             state.urgentRecallItems = data.urgent_recall_items || [];
             const banner = document.getElementById('urgentRecallBanner');
@@ -1300,7 +1380,20 @@
         }
     }
 
+    function findNormalQueueUnit(unitId) {
+        const q = state.normalQueue || {};
+        const pools = [
+            ...(q.staged_units || []),
+            ...(q.packed_units || []),
+            ...(q.expected_units || []),
+            ...(q.commitment_due || []),
+            ...(q.consignment_due || []),
+        ];
+        return pools.find((x) => Number(x.unit_id || x.id) === Number(unitId)) || null;
+    }
+
     async function printStagedNormalUnit(unitId) {
+        const cachedUnit = findNormalQueueUnit(unitId);
         try {
             const res = await apiCall('normal_ops.php?action=print_staged', 'POST', {
                 unit_id: unitId,
@@ -1310,13 +1403,16 @@
             flashGreenSuccess();
             showToast(`لیبل BIXOLON ارسال شد (سریال: ${res.snapp_label_serial})`);
             if (isSandboxMode && res.unit) {
+                const skuVal = res.unit.shipped_sku || res.unit.ordered_sku || cachedUnit?.ordered_sku || '';
+                const realTitle = res.unit.full_name || res.unit.product_name || cachedUnit?.full_name || cachedUnit?.model_name || '';
+                const realSize = res.unit.size || cachedUnit?.size || '';
                 showSandboxBixolonPreview({
                     barcode: res.snapp_label_serial,
-                    product_name: res.unit.shipped_sku || res.unit.ordered_sku,
-                    sku: res.unit.shipped_sku || res.unit.ordered_sku,
-                    size: '',
-                    panel_label: res.unit.vendor_id === 2 ? 'نصر' : 'ویانزا',
-                    order_number: res.unit.order_number,
+                    product_name: realTitle || skuVal,
+                    sku: skuVal,
+                    size: realSize,
+                    panel_label: res.unit.vendor_label || (Number(res.unit.vendor_id) === 2 ? 'نصر' : 'ویانزا'),
+                    order_number: res.unit.order_number || cachedUnit?.order_number || '-',
                 });
             }
             await refreshHubSummary();
@@ -1453,6 +1549,7 @@
     }
 
     async function reprintNormalLabel(unitId) {
+        const cachedUnit = findNormalQueueUnit(unitId);
         try {
             const res = await apiCall('normal_ops.php?action=reprint_label', 'POST', {
                 unit_id: unitId,
@@ -1462,13 +1559,16 @@
             playDing();
             showToast(`چاپ مجدد لیبل ثبت شد (سریال: ${res.reprinted_serial})`);
             if (isSandboxMode && res.unit) {
+                const skuVal = res.unit.shipped_sku || res.unit.ordered_sku || cachedUnit?.ordered_sku || '';
+                const realTitle = res.unit.full_name || res.unit.product_name || cachedUnit?.full_name || cachedUnit?.model_name || '';
+                const realSize = res.unit.size || cachedUnit?.size || '';
                 showSandboxBixolonPreview({
                     barcode: res.reprinted_serial,
-                    product_name: res.unit.shipped_sku || res.unit.ordered_sku,
-                    sku: res.unit.shipped_sku || res.unit.ordered_sku,
-                    size: '',
-                    panel_label: res.unit.vendor_id === 2 ? 'نصر' : 'ویانزا',
-                    order_number: res.unit.order_number,
+                    product_name: realTitle || skuVal,
+                    sku: skuVal,
+                    size: realSize,
+                    panel_label: res.unit.vendor_label || (Number(res.unit.vendor_id) === 2 ? 'نصر' : 'ویانزا'),
+                    order_number: res.unit.order_number || cachedUnit?.order_number || '-',
                 });
             }
             await loadNormalQueue();
@@ -2993,7 +3093,7 @@
     // =========================================================================
 
     document.addEventListener('DOMContentLoaded', () => {
-        refreshHubSummary().then(() => loadNormalQueue());
+        refreshHubSummary().then(() => switchStation(state.activeStation));
         setInterval(refreshHubSummary, 15000);
         initTooltips(document);
 
@@ -3560,14 +3660,16 @@
     function renderMcCart() {
         const tbody = document.getElementById('mcSelectedItemsBody');
         if (!tbody) return;
+        const showPrices = !cfg.rbac || cfg.rbac.showPrices !== false;
+        const colSpan = showPrices ? 5 : 4;
         tbody.innerHTML = state.mcCart.length === 0
-            ? '<tr><td colspan="5" class="text-center text-muted small py-2">کالایی انتخاب نشده است.</td></tr>'
+            ? `<tr><td colspan="${colSpan}" class="text-center text-muted small py-2">کالایی انتخاب نشده است.</td></tr>`
             : state.mcCart.map((it, idx) => `
                 <tr>
                     <td class="font-monospace small">${esc(it.sku)}</td>
                     <td class="small">${esc(it.name)}</td>
                     <td><input type="number" min="1" class="form-control form-control-sm" style="width:65px" value="${it.qty}" onchange="OpsHub.updateMcQty(${idx}, this.value)"></td>
-                    <td><input type="number" min="0" class="form-control form-control-sm" style="width:100px" value="${it.unit_price}" onchange="OpsHub.updateMcPrice(${idx}, this.value)"></td>
+                    ${showPrices ? `<td><input type="number" min="0" class="form-control form-control-sm" style="width:100px" value="${it.unit_price}" onchange="OpsHub.updateMcPrice(${idx}, this.value)"></td>` : ''}
                     <td><button type="button" class="btn btn-xs btn-outline-danger" onclick="OpsHub.removeMcCartItem(${idx})">حذف</button></td>
                 </tr>
             `).join('');
@@ -3736,44 +3838,49 @@
     }
 
     function renderReceipt57Html(slip) {
-        const itemsHtml = (slip.items || []).map((it) => `
+        const itemsHtml = (slip.items || []).map((it) => {
+            const pName = String(it.product_name || '').trim();
+            const skuVal = String(it.sku || '').trim();
+            const sameSku = pName !== '' && skuVal !== '' && pName.toLowerCase() === skuVal.toLowerCase();
+            return `
             <div class="border-bottom py-1">
-                <div class="fw-bold">${esc(it.product_name || it.sku)}</div>
-                <div class="d-flex justify-content-between font-monospace small">
-                    <span>${esc(it.sku)}</span>
+                <div class="fw-bold text-dark">${esc(pName || skuVal)}</div>
+                <div class="d-flex justify-content-between font-monospace small fw-bold text-dark">
+                    <span>${sameSku ? '' : esc(skuVal)}</span>
                     <span>سایز: ${esc(it.size || '-')} × ${esc(it.quantity || 1)}</span>
                 </div>
-                ${it.location_code ? `<div class="small text-muted">انبار: ${esc(it.location_code)}</div>` : ''}
+                ${it.location_code ? `<div class="small fw-bold text-dark">انبار: ${esc(it.location_code)}</div>` : ''}
             </div>
-        `).join('');
+        `;
+        }).join('');
         return `
             <div class="text-center border-bottom pb-2 mb-2">
-                <div class="fw-bold fs-6">پاچین — فیش ۵۷mm</div>
-                <div class="badge bg-dark">${esc(slip.channel_name || 'اسنپ‌شاپ')} | ${esc(slip.delivery_type || '')}</div>
-                <div class="font-monospace fw-bold mt-1">#${esc(slip.order_id)}</div>
-                <div class="fw-bold small">${esc(slip.buyer_name || '')} ${slip.buyer_phone ? `(${esc(slip.buyer_phone)})` : ''}</div>
-                ${slip.buyer_neighborhood ? `<div class="small">محله: ${esc(slip.buyer_neighborhood)}</div>` : ''}
-                ${slip.biker_name ? `<div class="small">پیک: ${esc(slip.biker_name)}</div>` : ''}
-                <div class="small text-muted">${esc(fmtShamsiDateTime(slip.order_date))}</div>
+                <div class="fw-bold fs-6 text-dark">پاچین — فیش ۵۷mm</div>
+                <div class="badge bg-dark text-white">${esc(slip.channel_name || 'اسنپ‌شاپ')} | ${esc(slip.delivery_type || '')}</div>
+                <div class="font-monospace fw-bold text-dark mt-1">#${esc(slip.order_id)}</div>
+                <div class="fw-bold small text-dark">${esc(slip.buyer_name || '')} ${slip.buyer_phone ? `(${esc(slip.buyer_phone)})` : ''}</div>
+                ${slip.buyer_neighborhood ? `<div class="small fw-bold text-dark">محله: ${esc(slip.buyer_neighborhood)}</div>` : ''}
+                ${slip.biker_name ? `<div class="small fw-bold text-dark">پیک: ${esc(slip.biker_name)}</div>` : ''}
+                <div class="small fw-bold text-dark">${esc(fmtShamsiDateTime(slip.order_date))}</div>
             </div>
             ${itemsHtml}
-            <div class="text-center small text-muted mt-2">${isSandboxMode ? '--- پیش‌نمایش آموزشی (بدون ارسال به صف واقعی) ---' : '--- نسخه چاپ مجزای ۵۷mm ---'}</div>
+            <div class="text-center small fw-bold text-dark mt-2">${isSandboxMode ? '--- پیش‌نمایش آموزشی (بدون ارسال به صف واقعی) ---' : '--- نسخه چاپ مجزای ۵۷mm ---'}</div>
         `;
     }
 
     function buildSingleLabelHtml(lbl, svgId = null) {
         return `
-            <div class="label-card text-center border border-dark rounded p-2 mb-2 bg-white" style="width: 100%; max-width: 220px; page-break-after: always;">
-                <div class="fw-bold" style="font-size:13px;">${esc(lbl.customer_name || lbl.panel_label || 'مشتری')}</div>
-                <div class="d-flex justify-content-between small border-bottom pb-1 mb-1">
+            <div class="label-card text-center border border-dark rounded p-2 mb-2 bg-white text-dark" style="width: 100%; max-width: 220px; page-break-after: always; color:#000; font-weight:700;">
+                <div class="fw-bold text-dark" style="font-size:13px;">${esc(lbl.customer_name || lbl.panel_label || 'مشتری')}</div>
+                <div class="d-flex justify-content-between small border-bottom pb-1 mb-1 fw-bold text-dark">
                     <span class="font-monospace fw-bold">#${esc(lbl.order_number || '-')}</span>
                     <span class="badge bg-dark text-white">${esc(lbl.counter_fa || lbl.counter_label || '')}</span>
                 </div>
-                <div class="fw-bold small mb-1">${esc(lbl.model_color_size || lbl.product_name || lbl.sku)}</div>
+                <div class="fw-bold small text-dark mb-1">${esc(lbl.model_color_size || lbl.product_name || lbl.sku)}</div>
                 ${svgId
                     ? `<svg id="${svgId}" class="w-100" style="max-height:48px;"></svg>`
                     : `<div class="my-1 p-1 bg-light border font-monospace fw-bold">||| ${esc(lbl.barcode)} |||</div>`}
-                <div class="font-monospace small fw-bold">${esc(lbl.barcode)}</div>
+                <div class="font-monospace small fw-bold text-dark">${esc(lbl.barcode)}</div>
             </div>
         `;
     }
@@ -3791,7 +3898,7 @@
             const postQueue = async (body) => {
                 const res = await fetch(`${apiBase}/print_queue.php`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-Api-Key': apiKey },
+                    headers: buildPrintQueueHeaders(),
                     body: JSON.stringify({ action: 'enqueue', ...body }),
                 });
                 const data = await res.json().catch(() => ({ success: false }));
@@ -3966,7 +4073,7 @@
                     try {
                         window.JsBarcode(svgEl, String(lbl.barcode), {
                             format: 'CODE128',
-                            width: 1.5,
+                            width: 1.7,
                             height: 38,
                             displayValue: false,
                             margin: 2,
@@ -3995,17 +4102,29 @@
         const titleEl = document.getElementById('sbPrintPreviewTitle');
         const bodyEl = document.getElementById('sbPrintPreviewBody');
         if (!titleEl || !bodyEl || !lbl) return;
+        const skuText = String(lbl.sku || '').trim();
+        const rawTitle = String(lbl.product_name || '').trim();
+        const sizeText = String(lbl.size || '').trim();
+        const titleText = rawTitle || skuText;
+        const isDuplicateSku = skuText !== '' && titleText.toLowerCase() === skuText.toLowerCase();
+        const metaParts = [];
+        if (skuText && !isDuplicateSku) metaParts.push(esc(skuText));
+        if (sizeText) metaParts.push(`سایز ${esc(sizeText)}`);
+        const metaLineHtml = metaParts.length > 0
+            ? `<div class="font-monospace fw-bold small text-dark mb-1">${metaParts.join(' | ')}</div>`
+            : '';
+
         state.lastPreviewPayload = { printType: 'WAREHOUSE_LABEL', lbl };
         titleEl.innerHTML = '<i class="bi bi-upc-scan"></i> پیش‌نمایش لیبل BIXOLON (آموزشی)';
         bodyEl.innerHTML = `
-            <div id="sbPrintPreviewArea" class="bg-white border border-dark p-3 shadow-sm" style="width: 240px; font-family: Tahoma, sans-serif; font-size: 12px; direction: rtl;">
-                <div class="text-center border border-dark rounded p-2">
-                    <div class="badge bg-dark w-100 mb-1">${esc(lbl.panel_label || 'اسنپ‌شاپ')}</div>
-                    <div class="fw-bold small mb-1">${esc(lbl.product_name || lbl.sku)}</div>
-                    <div class="font-monospace small mb-1">${esc(lbl.sku)} ${lbl.size ? `| سایز ${esc(lbl.size)}` : ''}</div>
+            <div id="sbPrintPreviewArea" class="bg-white p-2 shadow-sm" style="width: 240px; font-family: Tahoma, sans-serif; font-size: 12px; color:#000; font-weight:700; direction: rtl;">
+                <div class="bix-label-inner text-center border border-dark rounded p-2 bg-white text-dark">
+                    <div class="badge bg-dark text-white w-100 mb-1" style="font-size:11px;">${esc(lbl.panel_label || 'اسنپ‌شاپ')}</div>
+                    ${titleText ? `<div class="fw-bold text-dark mb-1" style="font-size:11.5px;">${esc(titleText)}</div>` : ''}
+                    ${metaLineHtml}
                     <svg id="sbBixBarcodeSvg" class="w-100" style="max-height:46px;"></svg>
-                    <div class="font-monospace fw-bold small">${esc(lbl.barcode)}</div>
-                    <div class="small text-muted">سفارش: ${esc(lbl.order_number || '-')}</div>
+                    <div class="font-monospace fw-bold small text-dark">${esc(lbl.barcode)}</div>
+                    ${lbl.order_number ? `<div class="small fw-bold text-dark mt-1">سفارش: ${esc(lbl.order_number)}</div>` : ''}
                 </div>
             </div>
         `;
@@ -4013,8 +4132,8 @@
             try {
                 window.JsBarcode('#sbBixBarcodeSvg', String(lbl.barcode), {
                     format: 'CODE128',
-                    width: 1.5,
-                    height: 36,
+                    width: 1.7,
+                    height: 38,
                     displayValue: false,
                     margin: 2,
                 });

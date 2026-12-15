@@ -13,12 +13,21 @@ if (!isset($_SESSION['user_id']) && !isset($_SESSION['user_role'])) {
 }
 
 $postedPayload = null;
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['payload'])) {
-    $decoded = json_decode($_POST['payload'], true);
-    if (is_array($decoded)) {
-        $postedPayload = $decoded;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!empty($_POST['payload'])) {
+        $decoded = json_decode($_POST['payload'], true);
+        if (is_array($decoded)) {
+            $postedPayload = isset($decoded['labels']) ? $decoded : ['labels' => $decoded];
+        }
+    } elseif (!empty($_POST['labels_json'])) {
+        $decoded = json_decode($_POST['labels_json'], true);
+        if (is_array($decoded)) {
+            $postedPayload = isset($decoded['labels']) ? $decoded : ['labels' => $decoded];
+        }
     }
 }
+$sessionApiToken = (string)($_SESSION['api_session_token'] ?? '');
+$previewRoleId   = (string)($_SESSION['preview_role_id'] ?? '');
 
 $getPanelId = trim($_GET['panel_id'] ?? '');
 $getInvId   = trim($_GET['inventory_product_id'] ?? '');
@@ -38,6 +47,67 @@ $getSku     = trim($_GET['sku'] ?? '');
         @page { size: 50mm 30mm; margin: 0; }
     </style>
     <link rel="stylesheet" href="assets/css/snapp_label_print.css?v=<?= filemtime(__DIR__ . '/assets/css/snapp_label_print.css') ?>">
+    <style>
+        /* Thermal 203 DPI sharpness override (BIXOLON SLP-T400 & 57mm) */
+        .wh-label,
+        .wh-label * {
+            box-sizing: border-box !important;
+            color: #000000 !important;
+            font-weight: 700 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        body.panel-style-pill-dark .wh-label .lbl-panel-badge {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border: 1.5px solid #000000 !important;
+        }
+        .wh-label .lbl-title {
+            font-weight: 800 !important;
+            line-height: 1.3 !important;
+        }
+        .wh-label .lbl-code-text,
+        .wh-label .lbl-sku,
+        .wh-label .lbl-order {
+            color: #000000 !important;
+            font-weight: 700 !important;
+            opacity: 1 !important;
+        }
+        .wh-label svg,
+        .wh-label svg * {
+            shape-rendering: crispEdges !important;
+        }
+        .wh-label svg {
+            max-width: 100% !important;
+            height: auto !important;
+        }
+        .thermal-toast {
+            position: fixed;
+            bottom: 16px;
+            left: 16px;
+            z-index: 99999;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            color: #fff;
+            background: #059669;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+            display: none;
+        }
+        .thermal-toast.is-error { background: #dc2626; }
+        .thermal-toast.is-warning { background: #d97706; }
+        .thermal-toast.show { display: block; }
+        @media print {
+            .thermal-toast { display: none !important; }
+            .wh-label {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 auto !important;
+                overflow: hidden !important;
+            }
+        }
+    </style>
 </head>
 <body class="preset-50x30 panel-style-pill-dark">
 
@@ -86,7 +156,7 @@ $getSku     = trim($_GET['sku'] ?? '');
         </div>
         <div class="style-ctrl">
             <span>فونت کالا (pt):</span>
-            <input type="number" id="st-title-size" min="6" max="11" step="0.5" value="7.5" style="width:62px;" onchange="onStyleSettingChange()">
+            <input type="number" id="st-title-size" min="6.5" max="12" step="0.5" value="8.5" style="width:62px;" onchange="onStyleSettingChange()">
         </div>
         <div class="style-ctrl">
             <span>ارتفاع بارکد:</span>
@@ -94,7 +164,7 @@ $getSku     = trim($_GET['sku'] ?? '');
         </div>
         <div class="style-ctrl">
             <span>ضخامت خط:</span>
-            <input type="number" id="st-bc-width" min="1.1" max="2.2" step="0.1" value="1.5" style="width:62px;" onchange="onStyleSettingChange()">
+            <input type="number" id="st-bc-width" min="1.2" max="2.4" step="0.1" value="1.7" style="width:62px;" onchange="onStyleSettingChange()">
         </div>
         <button type="button" class="btn-reset-style" onclick="resetWebPrintStyle()">بازنشانی پیش‌فرض</button>
     </div>
@@ -103,6 +173,7 @@ $getSku     = trim($_GET['sku'] ?? '');
 <div id="labels-stage" class="labels-stage">
     <div class="status-msg">در حال آماده‌سازی لیبل‌ها...</div>
 </div>
+<div id="thermal-toast" class="thermal-toast" role="alert"></div>
 
 <script src="assets/js/JsBarcode.all.min.js"></script>
 <script>
@@ -117,8 +188,10 @@ const GET_PARAMS = {
 };
 const CENTRAL_API_BASE = <?= json_encode(rtrim(API_BASE_URL, '/')) ?>;
 const UI_KEY = <?= json_encode(defined('UI_API_KEY') ? UI_API_KEY : '') ?>;
+const SESSION_API_TOKEN = <?= json_encode($sessionApiToken) ?>;
+const PREVIEW_ROLE_ID = <?= json_encode($previewRoleId) ?>;
 
-const WEB_STYLE_STORAGE_KEY = 'snapp_web_label_style_v1';
+const WEB_STYLE_STORAGE_KEY = 'snapp_web_label_style_v2';
 const DEFAULT_WEB_STYLE = {
     preset: '50x30',
     showPanel: true,
@@ -126,10 +199,10 @@ const DEFAULT_WEB_STYLE = {
     showSku: true,
     panelPos: 'top',
     panelStyle: 'pill-dark',
-    panelSize: 8.5,
-    titleSize: 7.5,
-    bcHeight: 36,
-    bcWidth: 1.5
+    panelSize: 9,
+    titleSize: 8.5,
+    bcHeight: 38,
+    bcWidth: 1.7
 };
 
 let loadedItems = [];
@@ -248,12 +321,20 @@ function renderLabels(items) {
     const panelOnTop = currentWebStyle.panelPos !== 'bottom';
 
     loadedItems.forEach((item, idx) => {
-        const barcode = String(item.barcode || item.label || '').trim();
-        const title = String(item.product_name || item.snapp_title || 'کالای انبار اسنپ').trim();
+        const barcode = String(item.barcode || item.snapp_barcode || item.label_serial || item.label || '').trim();
+        const rawTitle = String(item.product_name || item.title || item.snapp_title || '').trim();
         const sku = String(item.sku || '').trim();
-        const panel = String(item.panel_label || '').trim();
+        const size = String(item.size || '').trim();
+        const orderNum = String(item.order_number || item.order_code || '').trim();
+        const title = rawTitle || sku || 'کالای انبار اسنپ';
+        const isDuplicateSku = sku !== '' && title.toLowerCase() === sku.toLowerCase();
+        const panel = String(item.panel_label || item.panel_name || '').trim();
 
         const panelHtml = panel ? `<span class="lbl-panel-badge">${escapeHtml(panel)}</span>` : '';
+        const metaParts = [];
+        if (sku && !isDuplicateSku) metaParts.push(`<span class="lbl-sku">SKU: ${escapeHtml(sku)}</span>`);
+        if (size) metaParts.push(`<span class="lbl-sku">سایز: ${escapeHtml(size)}</span>`);
+        if (orderNum && orderNum !== '-') metaParts.push(`<span class="lbl-order">سفارش: ${escapeHtml(orderNum)}</span>`);
 
         const div = document.createElement('div');
         div.className = 'wh-label';
@@ -266,7 +347,7 @@ function renderLabels(items) {
             </div>
             <div class="lbl-meta">
                 ${!panelOnTop ? panelHtml : ''}
-                ${sku ? `<span class="lbl-sku">SKU: ${escapeHtml(sku)}</span>` : ''}
+                ${metaParts.join(' | ')}
             </div>
         `;
         stage.appendChild(div);
@@ -290,9 +371,18 @@ function renderLabels(items) {
     applyWebStyleToDom();
 }
 
+function showThermalToast(msg, type = 'success') {
+    const el = document.getElementById('thermal-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'thermal-toast show' + (type === 'error' ? ' is-error' : (type === 'warning' ? ' is-warning' : ''));
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => el.classList.remove('show'), 4500);
+}
+
 async function sendToThermalQueue() {
     if (!loadedItems.length) {
-        alert('هیچ لیبلی در لیست نیست.');
+        showThermalToast('هیچ لیبلی در لیست نیست.', 'warning');
         return;
     }
     const btn = document.getElementById('btn-send-thermal');
@@ -302,31 +392,35 @@ async function sendToThermalQueue() {
 
     try {
         const first = loadedItems[0] || {};
+        const headers = {
+            'Content-Type': 'application/json',
+            'X-Api-Key': UI_KEY
+        };
+        if (SESSION_API_TOKEN) headers['X-User-Session-Token'] = SESSION_API_TOKEN;
+        if (PREVIEW_ROLE_ID) headers['X-Preview-Role-Id'] = PREVIEW_ROLE_ID;
+
         const res = await fetch(`${CENTRAL_API_BASE}/print_queue.php`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-Api-Key': UI_KEY
-            },
+            headers,
             body: JSON.stringify({
                 action: 'enqueue',
                 print_type: 'WAREHOUSE_LABEL',
                 inventory_product_id: GET_PARAMS.inventory_product_id || '',
-                product_name: first.product_name || GET_PARAMS.product_name || 'لیبل انبار اسنپ',
+                product_name: first.product_name || first.title || GET_PARAMS.product_name || 'لیبل انبار اسنپ',
                 sku: first.sku || GET_PARAMS.sku || '',
-                panel_label: first.panel_label || '',
+                panel_label: first.panel_label || first.panel_name || '',
                 pickup_time: first.pickup_time || GET_PARAMS.pickup_time || '',
                 labels: loadedItems
             })
         });
         const data = await res.json();
         if (data.success) {
-            alert('✅ ' + (data.message || 'لیبل‌ها در صف چاپ حرارتی ثبت شدند.'));
+            showThermalToast('✅ ' + (data.message || 'لیبل‌ها در صف چاپ حرارتی ثبت شدند.'), 'success');
         } else {
-            alert('❌ ' + (data.message || 'خطا در ثبت صف پرینت.'));
+            showThermalToast('❌ ' + (data.message || 'خطا در ثبت صف پرینت.'), 'error');
         }
     } catch (e) {
-        alert('خطا در ارتباط با سرور مرکزی: ' + e.message);
+        showThermalToast('خطا در ارتباط با سرور مرکزی: ' + e.message, 'error');
     } finally {
         btn.disabled = false;
         btn.textContent = prev;
