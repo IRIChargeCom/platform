@@ -294,9 +294,9 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
             </button>
         </form>
         <?php endif; ?>
-        <a href="warehouse_transfers.php" class="btn btn-sm btn-outline-info fw-bold">
+        <button type="button" class="btn btn-sm btn-outline-info fw-bold" id="btnOpenHubTransferModal">
             <i class="bi bi-arrow-left-right"></i> انتقال انبارها
-        </a>
+        </button>
         <?php if ($is_manager_user || $current_user_role === 'admin'): ?>
         <button type="button" class="btn btn-sm btn-outline-primary fw-bold" id="btnOpenHubSettingsModal">
             <i class="bi bi-sliders2"></i> تنظیمات فیلدها/چاپ
@@ -549,7 +549,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                                         <button type="button" class="btn btn-xs btn-outline-primary" id="s2BtnEditCrm" data-bs-toggle="tooltip" title="ثبت یا ویرایش شماره موبایل و محله مشتری در باشگاه مشتریان">
                                             <i class="bi bi-pencil-square"></i> ویرایش موبایل / محله
                                         </button>
-                                        <button type="button" class="btn btn-xs btn-outline-dark" id="s2BtnPrintReceipt57" data-bs-toggle="tooltip" title="چاپ فیش ۵۷mm تجمیعی و برچسب‌های تکی هر جفت (U-{id})">
+                                        <button type="button" class="btn btn-xs btn-outline-dark" id="s2BtnPrintReceipt57" data-bs-toggle="tooltip" title="چاپ فیش ۵۷mm تجمیعی و برچسب‌های تکی سبد">
                                             <i class="bi bi-printer"></i> چاپ فیش ۵۷mm و برچسب سبد
                                         </button>
                                     </div>
@@ -611,7 +611,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                     <div id="s2PopSection" class="d-none">
                         <div id="s2BasketVerifyBox" class="border border-info rounded-3 p-2 mb-3 bg-info-subtle">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="fw-bold small text-dark"><i class="bi bi-upc-scan text-info"></i> اسکن خروج از سبد آماده‌سازی (برچسب <code>U-...</code> یا بارکد جعبه)</span>
+                                <span class="fw-bold small text-dark"><i class="bi bi-upc-scan text-info"></i> اسکن خروج از سبد آماده‌سازی (برچسب سبد یا بارکد جعبه کفش)</span>
                                 <span class="badge bg-info text-dark" id="s2BasketProgressBadge">0 / 0 تایید خروج</span>
                             </div>
                             <div class="input-group input-group-sm mb-2">
@@ -1263,8 +1263,11 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
             <div class="modal-body d-flex flex-wrap justify-content-center gap-3 bg-light" id="sbPrintPreviewBody">
                 <div id="sbPrintPreviewArea" class="bg-white border border-dark p-3 shadow-sm" style="width: 240px; font-family: Tahoma, sans-serif; font-size: 12px; direction: rtl;"></div>
             </div>
-            <div class="modal-footer">
+            <div class="modal-footer flex-wrap gap-2">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">بستن</button>
+                <button type="button" class="btn btn-warning fw-bold text-dark" id="sbBtnSendToLocalAgent">
+                    <i class="bi bi-send-fill"></i> ارسال به پرینتر ایجنت (صف چاپ محلی)
+                </button>
                 <button type="button" class="btn btn-outline-primary fw-bold" id="sbBtnPrintLabelsOnly">
                     <i class="bi bi-upc-scan"></i> چاپ تکی برچسب‌های سبد
                 </button>
@@ -1276,44 +1279,145 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
     </div>
 </div>
 
-<!-- Admin Settings Modal (Mobile / Neighborhood Requirement & Unit Label Print Mode) -->
+<!-- Admin Settings Modal (Mobile / Neighborhood Requirement & Printer/Label Settings) -->
 <div class="modal fade" id="hubSettingsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title fw-bold"><i class="bi bi-sliders2"></i> تنظیمات فیلدهای اجباری و چاپ برچسب</h5>
+                <h5 class="modal-title fw-bold"><i class="bi bi-sliders2"></i> تنظیمات فیلدهای اجباری، پرینتر و سایز لیبل</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form id="hubSettingsModalForm">
                 <div class="modal-body">
-                    <div class="form-check form-switch mb-2">
-                        <input class="form-check-input" type="checkbox" id="hubSetReqMobManual">
-                        <label class="form-check-label small fw-bold" for="hubSetReqMobManual">اجباری بودن موبایل در ثبت سفارش چندکاناله</label>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <h6 class="fw-bold text-primary border-bottom pb-1 mb-2">قواعد فیلدهای مشتری</h6>
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="hubSetReqMobManual">
+                                <label class="form-check-label small fw-bold" for="hubSetReqMobManual">اجباری بودن موبایل در ثبت سفارش چندکاناله</label>
+                            </div>
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" id="hubSetReqNbManual">
+                                <label class="form-check-label small fw-bold" for="hubSetReqNbManual">اجباری بودن منطقه/محله در ثبت سفارش چندکاناله</label>
+                            </div>
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="hubSetReqMobPop">
+                                <label class="form-check-label small fw-bold" for="hubSetReqMobPop">اجباری بودن موبایل در تحویل اکسپرس (POP)</label>
+                            </div>
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" id="hubSetReqNbPop">
+                                <label class="form-check-label small fw-bold" for="hubSetReqNbPop">اجباری بودن منطقه/محله در تحویل اکسپرس (POP)</label>
+                            </div>
+                            <label class="form-label small fw-bold">حالت پیش‌فرض چاپ برچسب‌های تکی سبد:</label>
+                            <select id="hubSetUnitPrintMode" class="form-select form-select-sm mb-2">
+                                <option value="BIXOLON">لیبل‌پرینتر BIXOLON (پیش‌فرض)</option>
+                                <option value="THERMAL_57_SLIP">فیش حرارتی ۵۷mm برش‌خورده</option>
+                            </select>
+                            <div class="small text-muted">در حالت اختیاری، وارد شدن موبایل با فرمت نادرست (غیراز ۱۱ رقم با شروع ۰۹) همچنان کنترل می‌شود.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <h6 class="fw-bold text-primary border-bottom pb-1 mb-2">تنظیمات پرینتر و سایز لیبل</h6>
+                            <div class="mb-2">
+                                <label class="form-label small fw-bold">نوع رول چاپگر لیبل</label>
+                                <select id="hubSetRollMode" class="form-select form-select-sm">
+                                    <option value="DIE_CUT">برچسب تکی پشت‌چسب‌دار (BIXOLON 50x30)</option>
+                                    <option value="CONTINUOUS_ROLL">رول حرارتی پیوسته (۵۷mm)</option>
+                                </select>
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-4">
+                                    <label class="form-label small fw-bold">عرض لیبل (mm)</label>
+                                    <input type="number" step="0.5" min="20" max="110" id="hubSetLabelW" class="form-control form-control-sm" value="50">
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small fw-bold">ارتفاع لیبل (mm)</label>
+                                    <input type="number" step="0.5" min="15" max="120" id="hubSetLabelH" class="form-control form-control-sm" value="30">
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small fw-bold">عرض کاغذ (mm)</label>
+                                    <input type="number" step="0.5" min="30" max="120" id="hubSetPaperW" class="form-control form-control-sm" value="55">
+                                </div>
+                            </div>
+                            <div class="form-check form-switch mb-1">
+                                <input class="form-check-input" type="checkbox" id="hubSetShowPanel" checked>
+                                <label class="form-check-label small" for="hubSetShowPanel">نمایش نام مشتری / فروشگاه روی لیبل</label>
+                            </div>
+                            <div class="form-check form-switch mb-1">
+                                <input class="form-check-input" type="checkbox" id="hubSetShowTitle" checked>
+                                <label class="form-check-label small" for="hubSetShowTitle">نمایش مدل / رنگ / سایز کالا</label>
+                            </div>
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="hubSetShowSku" checked>
+                                <label class="form-check-label small" for="hubSetShowSku">نمایش کد SKU / بارکد متنی</label>
+                            </div>
+                        </div>
                     </div>
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="hubSetReqNbManual">
-                        <label class="form-check-label small fw-bold" for="hubSetReqNbManual">اجباری بودن منطقه/محله در ثبت سفارش چندکاناله</label>
-                    </div>
-                    <div class="form-check form-switch mb-2">
-                        <input class="form-check-input" type="checkbox" id="hubSetReqMobPop">
-                        <label class="form-check-label small fw-bold" for="hubSetReqMobPop">اجباری بودن موبایل در تحویل اکسپرس (POP)</label>
-                    </div>
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="hubSetReqNbPop">
-                        <label class="form-check-label small fw-bold" for="hubSetReqNbPop">اجباری بودن منطقه/محله در تحویل اکسپرس (POP)</label>
-                    </div>
-                    <label class="form-label small fw-bold">حالت پیش‌فرض چاپ برچسب‌های تکی سبد (`U-{id}`):</label>
-                    <select id="hubSetUnitPrintMode" class="form-select form-select-sm mb-2">
-                        <option value="BIXOLON">لیبل‌پرینتر BIXOLON (پیش‌فرض)</option>
-                        <option value="THERMAL_57_SLIP">فیش حرارتی ۵۷mm برش‌خورده (Tear-Off)</option>
-                    </select>
-                    <div class="small text-muted">در حالت اختیاری، وارد شدن موبایل اشتباه همچنان به‌صورت هوشمند (`^09\d{9}$`) مسدود می‌شود.</div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">انصراف</button>
                     <button type="submit" class="btn btn-primary fw-bold">ذخیره تنظیمات</button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<!-- In-Page Inter-Warehouse Transfer Modal -->
+<div class="modal fade" id="hubTransferModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title fw-bold"><i class="bi bi-arrow-left-right text-info"></i> انتقال فیزیکی کالا بین انبارها</h5>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <a href="warehouse_transfers.php" class="btn btn-xs btn-outline-light">مشاهده تاریخچه کامل</a>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">انبار مبدا *</label>
+                        <select class="form-select form-select-sm fw-bold" id="hubTrfSourceLoc"></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">انبار مقصد *</label>
+                        <select class="form-select form-select-sm fw-bold" id="hubTrfDestLoc"></select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">جستجوی کالا یا اسکن بارکد جعبه (با Enter)</label>
+                        <input type="text" class="form-control form-control-sm fw-bold" id="hubTrfSkuInput" autocomplete="off" placeholder="نام مدل، رنگ، سایز یا کد SKU را تایپ/اسکن کنید...">
+                        <div id="hubTrfFastSearchMenu" class="list-group d-none"></div>
+                    </div>
+                </div>
+                <div class="table-responsive border rounded mb-3" style="max-height: 260px;">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>کالا</th>
+                                <th>SKU</th>
+                                <th>موجودی انبارها</th>
+                                <th style="width:95px;">تعداد</th>
+                                <th>یادداشت</th>
+                                <th style="width:55px;">حذف</th>
+                            </tr>
+                        </thead>
+                        <tbody id="hubTrfBasketBody">
+                            <tr><td colspan="6" class="text-center text-muted py-3">هنوز کالایی اضافه نشده است.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div>
+                    <label class="form-label small fw-bold">توضیحات انتقال (اختیاری)</label>
+                    <input type="text" class="form-control form-control-sm" id="hubTrfNote" placeholder="مثلاً: جابه‌جایی تکمیل سایز بین انبارها...">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <span class="small text-muted me-auto">انتقال فیزیکی بدون ثبت سند فروش، مرجوعی، برلیان یا بدهی پژواک</span>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">بستن</button>
+                <button type="button" class="btn btn-success fw-bold" id="hubTrfSubmitBtn">
+                    <i class="bi bi-check2-circle"></i> تایید و اجرای انتقال
+                </button>
+            </div>
         </div>
     </div>
 </div>

@@ -21,6 +21,16 @@
             require_neighborhood_express_pop: false,
             unit_barcode_print_mode: 'BIXOLON',
         },
+        labelSettings: {
+            roll_mode: 'DIE_CUT',
+            paper_width_mm: 55,
+            label_width_mm: 50,
+            label_height_mm: 30,
+            show_panel_label: true,
+            show_product_name: true,
+            show_sku: true,
+        },
+        hubTransferCart: [],
         salesChannels: [],
         mcCart: [],
         mcOrders: [],
@@ -473,32 +483,51 @@
      */
     function printIsolatedHtml(innerHtml, type = 'ORDER_RECEIPT') {
         const isLabel = type === 'WAREHOUSE_LABEL';
-        const pageSizeCss = isLabel ? 'size: 50mm 30mm; margin: 0;' : 'size: 57mm auto; margin: 0;';
-        const widthCss = isLabel ? '48mm' : '54mm';
+        const ls = state.labelSettings || {};
+        const lblW = Math.max(20, Number(ls.label_width_mm || 50));
+        const lblH = Math.max(15, Number(ls.label_height_mm || 30));
+        const isCont = ls.roll_mode === 'CONTINUOUS_ROLL';
+        const pageSizeCss = isLabel
+            ? (isCont ? `size: ${Number(ls.paper_width_mm || 55)}mm auto; margin: 0;` : `size: ${lblW}mm ${lblH}mm; margin: 0;`)
+            : 'size: 57mm auto; margin: 0;';
         const docHtml = `<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
 <style>
   @page { ${pageSizeCss} }
+  *, *::before, *::after { box-sizing: border-box; }
   html, body {
     margin: 0;
-    padding: 1.5mm;
-    width: ${widthCss};
+    padding: 2mm;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
     font-family: Tahoma, Vazirmatn, sans-serif;
-    font-size: ${isLabel ? '10px' : '11px'};
+    font-size: ${isLabel ? '9.5px' : '11px'};
     color: #000;
     background: #fff;
     direction: rtl;
   }
+  .label-card, .wh-label, #sbPrintPreviewArea {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  svg {
+    display: block;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+  }
   .border-bottom { border-bottom: 1px dashed #333; padding-bottom: 4px; margin-bottom: 4px; }
-  .border, .border-dark { border: 1px solid #000; padding: 4px; }
+  .border, .border-dark { border: 1px solid #000; padding: 3px; }
   .fw-bold { font-weight: bold; }
   .text-center { text-align: center; }
   .d-flex { display: flex; }
   .justify-content-between { justify-content: space-between; }
   .font-monospace { font-family: monospace; direction: ltr; }
-  .small { font-size: 9.5px; }
+  .small { font-size: 9px; }
   .badge { display: inline-block; padding: 1px 4px; border: 1px solid #000; border-radius: 3px; font-weight: bold; }
 </style>
 </head>
@@ -836,6 +865,9 @@
             if (data.hub_settings) {
                 state.hubSettings = data.hub_settings;
                 applyHubSettingsToForms();
+            }
+            if (data.label_settings) {
+                state.labelSettings = data.label_settings;
             }
             if (Array.isArray(data.sales_channels) && data.sales_channels.length > 0 && state.salesChannels.length === 0) {
                 state.salesChannels = data.sales_channels;
@@ -3090,11 +3122,20 @@
 
         document.getElementById('btnOpenHubSettingsModal')?.addEventListener('click', () => {
             const s = state.hubSettings || {};
+            const ls = state.labelSettings || {};
             document.getElementById('hubSetReqMobManual').checked = Boolean(s.require_mobile_manual_order);
             document.getElementById('hubSetReqNbManual').checked = Boolean(s.require_neighborhood_manual_order);
             document.getElementById('hubSetReqMobPop').checked = Boolean(s.require_mobile_express_pop);
             document.getElementById('hubSetReqNbPop').checked = Boolean(s.require_neighborhood_express_pop);
             document.getElementById('hubSetUnitPrintMode').value = s.unit_barcode_print_mode || 'BIXOLON';
+
+            document.getElementById('hubSetRollMode').value = ls.roll_mode || 'DIE_CUT';
+            document.getElementById('hubSetLabelW').value = ls.label_width_mm ?? 50;
+            document.getElementById('hubSetLabelH').value = ls.label_height_mm ?? 30;
+            document.getElementById('hubSetPaperW').value = ls.paper_width_mm ?? 55;
+            document.getElementById('hubSetShowPanel').checked = ls.show_panel_label !== false;
+            document.getElementById('hubSetShowTitle').checked = ls.show_product_name !== false;
+            document.getElementById('hubSetShowSku').checked = ls.show_sku !== false;
             bootstrap.Modal.getOrCreateInstance(document.getElementById('hubSettingsModal')).show();
         });
 
@@ -3108,14 +3149,52 @@
                     require_mobile_express_pop: document.getElementById('hubSetReqMobPop').checked,
                     require_neighborhood_express_pop: document.getElementById('hubSetReqNbPop').checked,
                     unit_barcode_print_mode: document.getElementById('hubSetUnitPrintMode').value,
+                    label_settings: {
+                        roll_mode: document.getElementById('hubSetRollMode').value,
+                        label_width_mm: Number(document.getElementById('hubSetLabelW').value || 50),
+                        label_height_mm: Number(document.getElementById('hubSetLabelH').value || 30),
+                        paper_width_mm: Number(document.getElementById('hubSetPaperW').value || 55),
+                        show_panel_label: document.getElementById('hubSetShowPanel').checked,
+                        show_product_name: document.getElementById('hubSetShowTitle').checked,
+                        show_sku: document.getElementById('hubSetShowSku').checked,
+                    },
                 });
                 state.hubSettings = res.settings || state.hubSettings;
+                state.labelSettings = res.label_settings || state.labelSettings;
                 applyHubSettingsToForms();
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('hubSettingsModal')).hide();
                 showToast('تنظیمات با موفقیت ذخیره شد.');
             } catch (err) {
                 playBuzzer();
                 showToast(err.message, 'danger');
+            }
+        });
+
+        document.getElementById('btnOpenHubTransferModal')?.addEventListener('click', openHubTransferModal);
+        document.getElementById('hubTrfSubmitBtn')?.addEventListener('click', submitHubTransfer);
+        attachPachinFastSearch({
+            input: 'hubTrfSkuInput',
+            dropdown: 'hubTrfFastSearchMenu',
+            actionLabel: 'افزودن به انتقال',
+            onSelect: (it) => {
+                addHubTransferItem(it);
+                document.getElementById('hubTrfSkuInput').value = '';
+            },
+        });
+        document.getElementById('hubTrfSkuInput')?.addEventListener('keydown', async (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const q = normalizeDigits(e.target.value).trim();
+                if (!q) return;
+                try {
+                    const res = await apiCall(`hub_summary.php?action=sku_search&q=${encodeURIComponent(q)}&limit=5`);
+                    const rows = res.items || [];
+                    const exact = rows.find((r) => r.sku === q) || (rows.length === 1 ? rows[0] : null);
+                    if (exact) {
+                        addHubTransferItem(exact);
+                        e.target.value = '';
+                    }
+                } catch (err) {}
             }
         });
 
@@ -3147,6 +3226,9 @@
         });
         document.getElementById('sbBtnPrintLabelsOnly')?.addEventListener('click', () => {
             printLabelsOnlyIsolated();
+        });
+        document.getElementById('sbBtnSendToLocalAgent')?.addEventListener('click', () => {
+            sendCurrentPreviewToLocalAgent();
         });
         document.getElementById('s2EditCrmForm')?.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -3681,7 +3763,7 @@
 
     function buildSingleLabelHtml(lbl, svgId = null) {
         return `
-            <div class="text-center border border-dark rounded p-2 mb-2 bg-white" style="width: 210px; page-break-after: always;">
+            <div class="label-card text-center border border-dark rounded p-2 mb-2 bg-white" style="width: 100%; max-width: 220px; page-break-after: always;">
                 <div class="fw-bold" style="font-size:13px;">${esc(lbl.customer_name || lbl.panel_label || 'مشتری')}</div>
                 <div class="d-flex justify-content-between small border-bottom pb-1 mb-1">
                     <span class="font-monospace fw-bold">#${esc(lbl.order_number || '-')}</span>
@@ -3694,6 +3776,170 @@
                 <div class="font-monospace small fw-bold">${esc(lbl.barcode)}</div>
             </div>
         `;
+    }
+
+    async function sendCurrentPreviewToLocalAgent() {
+        const payload = state.lastPreviewPayload;
+        if (!payload) {
+            showToast('موردی برای ارسال به صف چاپ یافت نشد.', 'warning');
+            return;
+        }
+        const btn = document.getElementById('sbBtnSendToLocalAgent');
+        if (btn) btn.disabled = true;
+        try {
+            let sentCount = 0;
+            const postQueue = async (body) => {
+                const res = await fetch(`${apiBase}/print_queue.php`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-Api-Key': apiKey },
+                    body: JSON.stringify({ action: 'enqueue', ...body }),
+                });
+                const data = await res.json().catch(() => ({ success: false }));
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || `خطا در ارسال به صف چاپ (HTTP ${res.status})`);
+                }
+                sentCount++;
+            };
+
+            if (payload.slip) {
+                await postQueue({
+                    print_type: 'ORDER_RECEIPT',
+                    order_id: String(payload.slip.order_id || ''),
+                    order_number: String(payload.slip.order_id || ''),
+                    channel_name: payload.slip.channel_name || 'اسنپ‌شاپ',
+                    delivery_type: payload.slip.delivery_type || 'EXPRESS',
+                    is_express: payload.slip.is_express ? 1 : 0,
+                    buyer_name: payload.slip.buyer_name || 'مشتری',
+                    buyer_phone: payload.slip.buyer_phone || '',
+                    buyer_address: payload.slip.buyer_neighborhood ? `محله: ${payload.slip.buyer_neighborhood}` : '',
+                    order_date: payload.slip.order_date || '',
+                    items: payload.slip.items || [],
+                });
+            }
+            if (Array.isArray(payload.unitLabels) && payload.unitLabels.length > 0) {
+                await postQueue({
+                    print_type: 'WAREHOUSE_LABEL',
+                    order_id: String(payload.slip?.order_id || payload.unitLabels[0].order_number || ''),
+                    snapp_order_number: String(payload.slip?.order_id || payload.unitLabels[0].order_number || ''),
+                    buyer_name: payload.unitLabels[0].customer_name || 'مشتری',
+                    product_name: payload.unitLabels[0].product_name || payload.unitLabels[0].sku,
+                    sku: payload.unitLabels[0].sku || '',
+                    panel_label: payload.unitLabels[0].customer_name || 'پچین',
+                    labels: payload.unitLabels,
+                });
+            } else if (payload.lbl) {
+                await postQueue({
+                    print_type: 'WAREHOUSE_LABEL',
+                    order_id: String(payload.lbl.order_number || ''),
+                    snapp_order_number: String(payload.lbl.order_number || ''),
+                    buyer_name: payload.lbl.panel_label || 'اسنپ‌شاپ',
+                    product_name: payload.lbl.product_name || payload.lbl.sku,
+                    sku: payload.lbl.sku || '',
+                    panel_label: payload.lbl.panel_label || 'اسنپ‌شاپ',
+                    labels: [payload.lbl],
+                });
+            }
+            playDing();
+            showToast(`با موفقیت در صف پرینتر ایجنت محلی ثبت شد (${sentCount} مورد).`);
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    function openHubTransferModal() {
+        state.hubTransferCart = [];
+        const srcEl = document.getElementById('hubTrfSourceLoc');
+        const dstEl = document.getElementById('hubTrfDestLoc');
+        const list = state.warehouses || [];
+        const opts = list.map((w) => `<option value="${w.id}">${esc((w.name || w.code) + ' (' + w.code + ')')}</option>`).join('');
+        if (srcEl) srcEl.innerHTML = opts;
+        if (dstEl) {
+            dstEl.innerHTML = opts;
+            if (list.length > 1) dstEl.selectedIndex = 1;
+        }
+        document.getElementById('hubTrfSkuInput').value = '';
+        document.getElementById('hubTrfNote').value = '';
+        renderHubTransferCart();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('hubTransferModal')).show();
+    }
+
+    function addHubTransferItem(row) {
+        const ex = state.hubTransferCart.find((x) => x.sku === row.sku);
+        if (ex) {
+            ex.qty += 1;
+            ex.warehouse_stocks = row.warehouse_stocks || ex.warehouse_stocks;
+        } else {
+            state.hubTransferCart.push({
+                sku: row.sku,
+                full_name: row.full_name || row.sku,
+                warehouse_stocks: row.warehouse_stocks || [],
+                qty: 1,
+                item_note: '',
+            });
+        }
+        renderHubTransferCart();
+    }
+
+    function renderHubTransferCart() {
+        const tbody = document.getElementById('hubTrfBasketBody');
+        if (!tbody) return;
+        const srcId = Number(document.getElementById('hubTrfSourceLoc')?.value || 0);
+        if (!state.hubTransferCart.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">هنوز کالایی اضافه نشده است.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = state.hubTransferCart.map((it, idx) => `
+            <tr>
+                <td class="small fw-bold">${esc(it.full_name)}</td>
+                <td class="font-monospace small">${esc(it.sku)}</td>
+                <td>${renderWarehouseStockBadges(it.warehouse_stocks, srcId)}</td>
+                <td><input type="number" min="1" class="form-control form-control-sm text-center fw-bold" value="${it.qty}" onchange="OpsHub.updateHubTrfQty(${idx}, this.value)"></td>
+                <td><input type="text" class="form-control form-control-sm" value="${esc(it.item_note)}" onchange="OpsHub.updateHubTrfNote(${idx}, this.value)" placeholder="یادداشت..."></td>
+                <td><button type="button" class="btn btn-xs btn-outline-danger" onclick="OpsHub.removeHubTrfItem(${idx})"><i class="bi bi-trash"></i></button></td>
+            </tr>
+        `).join('');
+    }
+
+    function updateHubTrfQty(idx, val) { if (state.hubTransferCart[idx]) state.hubTransferCart[idx].qty = Math.max(1, parseInt(val, 10) || 1); }
+    function updateHubTrfNote(idx, val) { if (state.hubTransferCart[idx]) state.hubTransferCart[idx].item_note = val; }
+    function removeHubTrfItem(idx) { state.hubTransferCart.splice(idx, 1); renderHubTransferCart(); }
+
+    async function submitHubTransfer() {
+        const srcId = Number(document.getElementById('hubTrfSourceLoc').value || 0);
+        const dstId = Number(document.getElementById('hubTrfDestLoc').value || 0);
+        if (!srcId || !dstId || srcId === dstId) {
+            showToast('انبار مبدا و مقصد نمی‌توانند یکسان باشند.', 'danger');
+            return;
+        }
+        if (!state.hubTransferCart.length) {
+            showToast('حداقل یک کالا اضافه کنید.', 'warning');
+            return;
+        }
+        const btn = document.getElementById('hubTrfSubmitBtn');
+        btn.disabled = true;
+        try {
+            const res = await apiCall('transfers_ops.php?action=execute', 'POST', {
+                action: 'execute',
+                from_location_id: srcId,
+                to_location_id: dstId,
+                note: document.getElementById('hubTrfNote').value.trim(),
+                items: state.hubTransferCart.map((it) => ({ sku: it.sku, qty: it.qty, item_note: it.item_note })),
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('hubTransferModal')).hide();
+            flashGreenSuccess();
+            showToast(`سند انتقال ${res.transfer?.transfer_number || ''} با موفقیت ثبت شد.`);
+            await refreshHubSummary();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        } finally {
+            btn.disabled = false;
+        }
     }
 
     function showStation2ReceiptAndLabelsPreview(slip, unitLabels = [], printMode = 'BIXOLON') {
@@ -3881,6 +4127,9 @@
         openExchangeModal,
         submitExchange,
         printCurrentPreviewIsolated,
+        updateHubTrfQty,
+        updateHubTrfNote,
+        removeHubTrfItem,
         setClaimsSubtab,
         loadClaimsDashboard,
         requestFbsClaim,

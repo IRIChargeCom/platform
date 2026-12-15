@@ -151,7 +151,7 @@ try {
                     </div>
 
                     <hr class="my-2">
-                    <div class="fw-bold small text-secondary mb-2">چاپ برچسب سبد ایستگاه ۲ (`U-{id}`):</div>
+                    <div class="fw-bold small text-secondary mb-2">چاپ برچسب تکی سبد ایستگاه ۲:</div>
                     <select class="form-select form-select-sm mb-3" id="cfgUnitPrintMode">
                         <option value="BIXOLON">لیبل‌پرینتر BIXOLON (پیش‌فرض - برچسب تکی هر جفت)</option>
                         <option value="THERMAL_57_SLIP">فیش حرارتی ۵۷mm برش‌خورده (Tear-Off Slip)</option>
@@ -386,13 +386,14 @@ try {
     }
 
     async function loadWarehouses() {
-        const res = await apiCall('warehouses?include_out_of_orbit=1');
-        warehousesState = res.data?.warehouses || res.warehouses || [];
+        const res = await apiCall('warehouses_ops.php?action=list');
+        const rawList = res.data?.warehouses || res.warehouses || [];
+        warehousesState = rawList.filter(w => ['PHYSICAL_OWN', 'PHYSICAL_CONSIGNMENT_IN'].includes(w.location_type) && Number(w.is_sellable_online) === 1);
         renderWarehousesTable();
     }
 
     async function loadHubSettings() {
-        const res = await apiCall('hub-summary?action=settings');
+        const res = await apiCall('warehouses_ops.php?action=settings');
         const s = res.data?.settings || res.settings || {};
         document.getElementById('cfgReqMobManual').checked = !!s.require_mobile_manual_order;
         document.getElementById('cfgReqNbManual').checked = !!s.require_neighborhood_manual_order;
@@ -512,7 +513,7 @@ try {
     document.getElementById('hubSettingsForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
-            await apiCall('hub-summary?action=save_settings', 'POST', {
+            await apiCall('warehouses_ops.php?action=save_settings', 'POST', {
                 action: 'save_settings',
                 require_mobile_manual_order: document.getElementById('cfgReqMobManual').checked,
                 require_neighborhood_manual_order: document.getElementById('cfgReqNbManual').checked,

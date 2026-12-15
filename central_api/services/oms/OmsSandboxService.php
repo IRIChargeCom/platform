@@ -178,7 +178,7 @@ class OmsSandboxService
             $pickingSlips[] = $res['picking_slip'];
         }
 
-        // Station 2: 1 Snapp Express (mock POP 123456) + 1 WooCommerce/Basalam order
+        // Station 2: 1 Snapp Express (mock POP 123456) + 1 Multi-Item Express (2 pairs) + 1 WooCommerce order
         $exp = $this->createSimulatedOrder($sbDb, [
             'channel_code' => 'SNAPP',
             'vendor_id' => 1,
@@ -190,6 +190,19 @@ class OmsSandboxService
         ]);
         $created[] = $exp['summary'];
         $pickingSlips[] = $exp['picking_slip'];
+
+        $expMulti = $this->createSimulatedOrder($sbDb, [
+            'channel_code' => 'SNAPP',
+            'vendor_id' => 1,
+            'shipping_type' => 'EXPRESS',
+            'normal_kind' => 'NONE',
+            'pop_enabled' => 1,
+            'sku' => $skus[2 % count($skus)],
+            'extra_skus' => [$skus[3 % count($skus)]],
+            'customer_name' => 'مشتری تست چندقلمی (۲ جفت - POP: 123456)',
+        ]);
+        $created[] = $expMulti['summary'];
+        $pickingSlips[] = $expMulti['picking_slip'];
 
         $woo = $this->createSimulatedOrder($sbDb, [
             'channel_code' => 'WOO',
@@ -430,6 +443,38 @@ class OmsSandboxService
                 $unitId = (int) $alloc['unit_ids'][0];
                 $sbDb->prepare("UPDATE oms_units SET customer_name = :cn WHERE id = :id")
                     ->execute([':cn' => $customerName, ':id' => $unitId]);
+
+                foreach (($spec['extra_skus'] ?? []) as $exIdx => $exSkuInfo) {
+                    $exSku = (string) $exSkuInfo['sku'];
+                    $exVpi = $this->ensureVpiForSku($sbDb, (int) $vendorId, $exSkuInfo);
+                    $exOi = $inbox->upsertOrderItem([
+                        'vendor_id' => (int) $vendorId,
+                        'order_number' => $orderNum,
+                        'external_item_id' => $orderNum . '-' . ($exIdx + 2),
+                        'vendor_product_info_id' => $exVpi,
+                        'ordered_sku' => $exSku,
+                        'item_origin' => 'WAREHOUSE',
+                        'shipping_type' => $shippingType,
+                        'normal_kind' => $normalKind,
+                        'pop_enabled' => $popEnabled,
+                        'qty' => 1,
+                        'unit_price' => (float) ($exSkuInfo['base_selling_price'] ?: 950000),
+                        'discount_amount' => 0,
+                    ]);
+                    $exAlloc = $allocSvc->reserveForOrderItem(
+                        (int) $exOi['id'],
+                        $exSku,
+                        1,
+                        'SNAPP',
+                        (int) $vendorId,
+                        $orderNum,
+                        'CONFIRMED',
+                        "sim_res:{$orderNum}_" . ($exIdx + 2)
+                    );
+                    $exUnitId = (int) $exAlloc['unit_ids'][0];
+                    $sbDb->prepare("UPDATE oms_units SET customer_name = :cn WHERE id = :id")
+                        ->execute([':cn' => $customerName, ':id' => $exUnitId]);
+                }
             }
         } else {
             // WooCommerce / Basalam / Manual channel order in RESERVED, DELIVERED or RETURN_IN_TRANSIT state
@@ -535,11 +580,11 @@ class OmsSandboxService
                     c.name AS color_name,
                     (SELECT pi.image_url FROM product_images pi WHERE pi.sku = pv.sku ORDER BY pi.sort_order ASC, pi.id ASC LIMIT 1) AS image_url
              FROM oms_stock_balances b
-             INNER JOIN oms_locations l ON l.id = b.location_id AND l.is_sellable_online = 1
+             INNER JOIN oms_locations l ON l.id = b.location_id AND l.is_sellable_online = 1 AND l.is_out_of_orbit = 0
              INNER JOIN product_variants pv ON pv.sku = b.sku
              LEFT JOIN colors c ON c.id = pv.color_id
-             WHERE b.on_hand >= 2
-             ORDER BY l.allocation_priority ASC, b.on_hand DESC
+             WHERE (b.on_hand - COALESCE((SELECT SUM(r.qty) FROM oms_reservations r WHERE r.sku = b.sku AND r.location_id = b.location_id AND r.status = 'ACTIVE'), 0)) >= 2
+             ORDER BY (b.on_hand - COALESCE((SELECT SUM(r.qty) FROM oms_reservations r WHERE r.sku = b.sku AND r.location_id = b.location_id AND r.status = 'ACTIVE'), 0)) DESC, l.allocation_priority ASC
              LIMIT :lim"
         );
         $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);

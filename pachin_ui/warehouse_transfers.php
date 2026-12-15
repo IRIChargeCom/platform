@@ -405,7 +405,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
         }
 
         async function runQuery(q) {
-            const res = await apiCall(`normal-ops?action=search_skus&q=${encodeURIComponent(q)}&include_out_of_orbit=1`);
+            const res = await apiCall(`sku-search?q=${encodeURIComponent(q)}&limit=15`);
             const rows = res.data?.items || res.items || [];
             return rows;
         }
