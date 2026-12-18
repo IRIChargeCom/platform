@@ -738,6 +738,13 @@ $menu_items = [
         'fallback_permissions' => ['snapp_orders', 'orders_manage', 'oms_station_1', 'oms_station_2']
     ],
     [
+        'href' => 'staging_warehouse.php',
+        'icon' => 'bi-basket2-fill',
+        'title' => 'انبار مجازی کنارگذاری',
+        'permission' => 'staging_warehouse',
+        'fallback_permissions' => ['oms_hub', 'oms_station_1', 'oms_station_2', 'warehouse_management', 'warehouse_transfers']
+    ],
+    [
         'href' => 'online_ops_hub.php',
         'icon' => 'bi-upc-scan',
         'title' => 'مرکز عملیات (نمای پیشرفته)',

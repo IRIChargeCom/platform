@@ -94,7 +94,9 @@ class InventoryRepository {
         $query = "SELECT i.warehouse_id, w.name as warehouse_name, i.quantity 
                   FROM inventory i
                   JOIN warehouses w ON i.warehouse_id = w.id
-                  WHERE i.sku = :sku";
+                  WHERE i.sku = :sku
+                    AND w.is_sellable = 1
+                    AND w.is_staging = 0";
         $stmt = $this->conn->prepare($query);
         $stmt->bindParam(':sku', $sku);
         $stmt->execute();

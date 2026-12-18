@@ -70,9 +70,12 @@ class OmsLocationService
         $orbitFilter = (!$includeOutOfOrbit && $this->hasColumn('is_out_of_orbit'))
             ? ' AND is_out_of_orbit = 0 '
             : '';
+        $stagingFilter = $this->hasColumn('is_staging') ? ' AND is_staging = 0 ' : '';
+        $sellableFilter = $this->hasColumn('is_sellable') ? ' AND is_sellable = 1 ' : '';
+        $activeFilter = $this->hasColumn('is_active') ? ' AND is_active = 1 ' : '';
         $stmt = $this->db->query(
             "SELECT * FROM oms_locations
-             WHERE is_sellable_online = 1 {$orbitFilter}
+             WHERE is_sellable_online = 1 {$orbitFilter} {$stagingFilter} {$sellableFilter} {$activeFilter}
              ORDER BY allocation_priority ASC, id ASC"
         );
         return array_map([$this, 'normalizeRow'], $stmt->fetchAll(PDO::FETCH_ASSOC));
@@ -86,9 +89,12 @@ class OmsLocationService
         $orbitFilter = (!$includeOutOfOrbit && $this->hasColumn('is_out_of_orbit'))
             ? ' AND is_out_of_orbit = 0 '
             : '';
+        $stagingFilter = $this->hasColumn('is_staging') ? ' AND is_staging = 0 ' : '';
+        $sellableFilter = $this->hasColumn('is_sellable') ? ' AND is_sellable = 1 ' : '';
+        $activeFilter = $this->hasColumn('is_active') ? ' AND is_active = 1 ' : '';
         $stmt = $this->db->query(
             "SELECT * FROM oms_locations
-             WHERE is_sellable_online = 1 {$orbitFilter}
+             WHERE is_sellable_online = 1 {$orbitFilter} {$stagingFilter} {$sellableFilter} {$activeFilter}
              ORDER BY allocation_priority DESC, id DESC"
         );
         return array_map([$this, 'normalizeRow'], $stmt->fetchAll(PDO::FETCH_ASSOC));
@@ -415,6 +421,9 @@ class OmsLocationService
         $row['vendor_id'] = $row['vendor_id'] !== null ? (int) $row['vendor_id'] : null;
         $row['is_sellable_online'] = (int) $row['is_sellable_online'];
         $row['is_out_of_orbit'] = isset($row['is_out_of_orbit']) ? (int) $row['is_out_of_orbit'] : 0;
+        $row['is_staging'] = isset($row['is_staging']) ? (int) $row['is_staging'] : 0;
+        $row['is_sellable'] = isset($row['is_sellable']) ? (int) $row['is_sellable'] : $row['is_sellable_online'];
+        $row['is_active'] = isset($row['is_active']) ? (int) $row['is_active'] : 1;
         $row['name'] = !empty($row['name']) ? (string) $row['name'] : self::defaultLabelForCode((string) $row['code']);
         $row['allocation_priority'] = $row['allocation_priority'] !== null ? (int) $row['allocation_priority'] : null;
         return $row;

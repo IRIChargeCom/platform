@@ -282,7 +282,7 @@ class ProductVariantRepository {
                      JOIN brands b ON p.brand_id = b.id
                      JOIN models m ON p.model_id = m.id
                      LEFT JOIN colors c ON pv.color_id = c.id
-                     LEFT JOIN inventory i ON pv.sku = i.sku
+                     LEFT JOIN inventory i ON pv.sku = i.sku AND EXISTS (SELECT 1 FROM warehouses ws WHERE ws.id = i.warehouse_id AND ws.is_sellable = 1 AND ws.is_staging = 0)
                      LEFT JOIN warehouses w ON i.warehouse_id = w.id";
 
         $whereClauses = [];
@@ -355,6 +355,7 @@ class ProductVariantRepository {
             $whereClauses[] = "EXISTS (
                 SELECT 1
                 FROM inventory stock_filter
+                INNER JOIN warehouses wf ON wf.id = stock_filter.warehouse_id AND wf.is_sellable = 1 AND wf.is_staging = 0
                 WHERE stock_filter.sku = pv.sku
                   AND stock_filter.quantity > 0
             )";

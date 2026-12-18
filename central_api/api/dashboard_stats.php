@@ -28,8 +28,8 @@ try {
     $stmt = $db->query("SELECT COUNT(*) FROM colors");
     $stats['colors'] = (int)$stmt->fetchColumn();
 
-    // 5. Total Warehouses
-    $stmt = $db->query("SELECT COUNT(*) FROM warehouses");
+    // 5. Total Warehouses (Sellable Physical)
+    $stmt = $db->query("SELECT COUNT(*) FROM warehouses WHERE is_sellable = 1 AND is_staging = 0");
     $stats['warehouses'] = (int)$stmt->fetchColumn();
 
     // 6. Pending Sync (Accounting)
@@ -43,12 +43,12 @@ try {
     $stmt = $db->query("SELECT COUNT(*) FROM product_sync_queue WHERE status = 'FAILED'");
     $stats['sync_failed'] = (int)$stmt->fetchColumn();
 
-    // 8. Total Inventory Quantity
-    $stmt = $db->query("SELECT SUM(quantity) FROM inventory");
+    // 8. Total Sellable Inventory Quantity
+    $stmt = $db->query("SELECT SUM(i.quantity) FROM inventory i JOIN warehouses w ON w.id = i.warehouse_id WHERE w.is_sellable = 1 AND w.is_staging = 0");
     $stats['total_inventory'] = (int)$stmt->fetchColumn();
 
-    // 9. Inventory Valuation
-    $stmt = $db->query("SELECT SUM(i.quantity * pv.purchase_price) FROM inventory i JOIN product_variants pv ON i.sku = pv.sku WHERE i.quantity > 0");
+    // 9. Sellable Inventory Valuation
+    $stmt = $db->query("SELECT SUM(i.quantity * pv.purchase_price) FROM inventory i JOIN warehouses w ON w.id = i.warehouse_id JOIN product_variants pv ON i.sku = pv.sku WHERE w.is_sellable = 1 AND w.is_staging = 0 AND i.quantity > 0");
     $stats['inventory_valuation'] = (float)$stmt->fetchColumn();
 
     // 10. WooCommerce Pending Sync Items

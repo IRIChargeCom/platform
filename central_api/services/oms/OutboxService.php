@@ -72,6 +72,9 @@ class OutboxService
         $w2Reserved = 0;
 
         foreach ($sellable as $loc) {
+            if (!empty($loc['is_staging']) || (isset($loc['is_sellable']) && (int) $loc['is_sellable'] !== 1)) {
+                continue;
+            }
             $locId = $loc['id'];
             $onHand = $balances[$locId] ?? 0;
             $resQty = $reserved[$locId] ?? 0;

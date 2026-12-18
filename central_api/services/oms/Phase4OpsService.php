@@ -17,7 +17,8 @@ require_once __DIR__ . '/OutboxService.php';
 require_once __DIR__ . '/SnappInboxService.php';
 require_once __DIR__ . '/SnappEventProcessorService.php';
 require_once __DIR__ . '/FbsReconciliationService.php';
-require_once __DIR__ . '/../../services/AtpCalculator.php';
+require_once __DIR__ . '/../AtpCalculator.php';
+require_once __DIR__ . '/../StagingWarehouseService.php';
 require_once __DIR__ . '/../../repositories/OrderPrintQueueRepository.php';
 require_once __DIR__ . '/../../repositories/ProductVariantRepository.php';
 
@@ -32,6 +33,7 @@ class Phase4OpsService
     private SnappInboxService $inboxService;
     private SnappEventProcessorService $eventProcessor;
     private FbsReconciliationService $fbsReconciliationService;
+    private StagingWarehouseService $stagingService;
 
     public function __construct(PDO $db)
     {
@@ -44,6 +46,7 @@ class Phase4OpsService
         $this->inboxService = new SnappInboxService($db);
         $this->eventProcessor = new SnappEventProcessorService($db);
         $this->fbsReconciliationService = new FbsReconciliationService($db);
+        $this->stagingService = new StagingWarehouseService($db);
     }
 
     // =========================================================================
@@ -291,6 +294,7 @@ class Phase4OpsService
 
         $hasOrbitCol = $this->columnExists('oms_locations', 'is_out_of_orbit');
         $orbitFilter = $hasOrbitCol ? ' AND loc.is_out_of_orbit = 0 ' : '';
+        $stgFilter = $this->columnExists('oms_locations', 'is_staging') ? ' AND loc.is_staging = 0 AND loc.is_sellable = 1 ' : '';
 
         $sql = "
             SELECT pv.sku, pv.ItemCode, pv.full_name, pv.size, pv.product_id, pv.color_id,
@@ -301,7 +305,7 @@ class Phase4OpsService
                        FROM oms_locations loc
                        LEFT JOIN oms_stock_balances bal ON bal.location_id = loc.id AND bal.sku = pv.sku
                        LEFT JOIN inventory inv ON inv.warehouse_id = loc.legacy_warehouse_id AND inv.sku = pv.sku
-                       WHERE loc.is_sellable_online = 1 {$orbitFilter}
+                       WHERE loc.is_sellable_online = 1 {$orbitFilter} {$stgFilter}
                    ), 0) AS current_stock,
                    COALESCE(
                        (SELECT pi.image_url FROM product_images pi WHERE pi.sku = pv.sku ORDER BY pi.sort_order ASC, pi.id ASC LIMIT 1),
@@ -811,7 +815,9 @@ class Phase4OpsService
             }
 
             $lockedUnit = $this->lifecycleService->getUnit((int) $lock['unit_id']);
-            if ($lockedUnit['state'] === 'PICKED_AND_PACKED' && !empty($lockedUnit['normal_staged_at']) && ($lockedUnit['label_status'] ?? 'NONE') === 'NONE') {
+            $effActor = $this->resolveActorInfo($actorId ?? ($lock['actor_id'] !== null ? (int) $lock['actor_id'] : null));
+            $wasAlreadyStaged = ($lockedUnit['state'] === 'PICKED_AND_PACKED' && !empty($lockedUnit['normal_staged_at']) && ($lockedUnit['label_status'] ?? 'NONE') === 'NONE');
+            if ($wasAlreadyStaged) {
                 $lblRes = $this->lifecycleService->assignOrReprintLabel(
                     (int) $lock['unit_id'],
                     (string) $lock['snapp_label_serial'],
@@ -831,8 +837,20 @@ class Phase4OpsService
                     'actor_source' => 'PACHIN',
                     'idempotency_key' => "norm_confirm:{$printToken}",
                 ]);
+                if (empty($lockedUnit['staging_location_id'])) {
+                    $this->stagingService->recordStagingIn([
+                        'unit_id'            => (int) $lock['unit_id'],
+                        'sku'                => (string) $lock['scanned_sku'],
+                        'flow_type'          => 'NORMAL',
+                        'source_location_id' => (int) $lock['source_location_id'],
+                        'order_number'       => $lockedUnit['order_number'] ?? null,
+                        'actor_id'           => $effActor['id'],
+                        'actor_username'     => $effActor['username'],
+                        'note'               => 'کنارگذاری خودکار هنگام چاپ لیبل انبار (Normal)',
+                        'idempotency_key'    => 'stg_in:u' . (int) $lock['unit_id'] . ':norm',
+                    ]);
+                }
             }
-            $effActor = $this->resolveActorInfo($actorId ?? ($lock['actor_id'] !== null ? (int) $lock['actor_id'] : null));
             $this->stampUnitActorAudit((int) $lock['unit_id'], $effActor);
 
             $this->db->prepare(
@@ -987,7 +1005,7 @@ class Phase4OpsService
 
         return OmsDb::transactional($this->db, function () use ($vendorId, $unitIds, $actorId, $batchKey): array {
             $sql = "
-                SELECT u.id, u.order_number, u.ordered_sku, u.label_serial
+                SELECT u.id, u.order_number, u.ordered_sku, u.shipped_sku, u.source_location_id, u.staging_location_id, u.label_serial
                 FROM oms_units u
                 INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                 WHERE u.vendor_id = :vid
@@ -999,7 +1017,7 @@ class Phase4OpsService
             if (!empty($unitIds)) {
                 $ph = implode(',', array_fill(0, count($unitIds), '?'));
                 $stmt = $this->db->prepare(
-                    "SELECT u.id, u.order_number, u.ordered_sku, u.label_serial
+                    "SELECT u.id, u.order_number, u.ordered_sku, u.shipped_sku, u.source_location_id, u.staging_location_id, u.label_serial
                      FROM oms_units u
                      INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      WHERE u.vendor_id = ?
@@ -1024,6 +1042,19 @@ class Phase4OpsService
             $orderNumbers = [];
             foreach ($units as $u) {
                 $uid = (int) $u['id'];
+                if (!empty($u['staging_location_id'])) {
+                    $this->stagingService->recordStagingOut([
+                        'unit_id'            => $uid,
+                        'movement_type'      => StagingWarehouseService::MOVEMENT_OUT_HANDOVER,
+                        'flow_type'          => 'NORMAL',
+                        'sku'                => (string) ($u['shipped_sku'] ?: $u['ordered_sku']),
+                        'source_location_id' => !empty($u['source_location_id']) ? (int) $u['source_location_id'] : null,
+                        'order_number'       => $u['order_number'] ?? null,
+                        'actor_id'           => $actorId,
+                        'note'               => "خروج بابت تحویل محموله Normal ({$batchKey})",
+                        'idempotency_key'    => "stg_out_batch:{$batchKey}:u{$uid}",
+                    ]);
+                }
                 $res = $this->lifecycleService->handoverUnit([
                     'unit_id' => $uid,
                     'batch_handover_confirmed' => true,
@@ -1374,6 +1405,21 @@ class Phase4OpsService
                 'idempotency_key' => "gate_scan:{$shipment['batch_key']}:u{$uid}",
                 'note' => $note,
             ]);
+
+            if (!empty($unit['staging_location_id'])) {
+                $this->stagingService->recordStagingOut([
+                    'unit_id'            => $uid,
+                    'movement_type'      => StagingWarehouseService::MOVEMENT_OUT_HANDOVER,
+                    'flow_type'          => 'NORMAL',
+                    'sku'                => (string) ($unit['shipped_sku'] ?: $unit['ordered_sku']),
+                    'source_location_id' => !empty($unit['source_location_id']) ? (int) $unit['source_location_id'] : null,
+                    'order_number'       => $unit['order_number'] ?? null,
+                    'actor_id'           => $actorInfo['id'],
+                    'actor_username'     => $actorInfo['username'],
+                    'note'               => $note,
+                    'idempotency_key'    => "stg_out_gate:{$shipment['batch_key']}:u{$uid}",
+                ]);
+            }
 
             $this->db->prepare(
                 "UPDATE oms_units
@@ -1870,6 +1916,19 @@ class Phase4OpsService
         }
         $shippingType = $oi['shipping_type'] ?? ($unit['channel_code'] ?: 'EXPRESS');
         $popEnabled = ($oi !== null) ? (int) ($oi['pop_enabled'] ?? 1) : 0;
+
+        $stgFlowType = ($shippingType === 'FBM') ? 'FBM' : (!empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS');
+        $this->stagingService->recordStagingIn([
+            'unit_id'            => $unitId,
+            'sku'                => $scannedVariant['sku'],
+            'flow_type'          => $stgFlowType,
+            'source_location_id' => (int) $sourceLoc['id'],
+            'order_number'       => $unit['order_number'] ?? null,
+            'actor_id'           => $actorInfo['id'],
+            'actor_username'     => $actorInfo['username'],
+            'note'               => $isSameSku ? 'جمع‌آوری و کنارگذاری جهت تحویل' : "کنارگذاری با جایگزینی ({$unit['ordered_sku']} -> {$scannedVariant['sku']})",
+            'idempotency_key'    => "stg_in:u{$unitId}:pick:" . ($pickRes['movement']['id'] ?? $idempotencyKey),
+        ]);
 
         // Auto-handover immediately if not EXPRESS with pop_enabled=1 (e.g. SBS/FBM/pop_enabled=0)
         $fbmPrintQueueId = null;
@@ -2418,6 +2477,21 @@ class Phase4OpsService
         foreach ($orderUnits as $ou) {
             $ouId = (int) $ou['id'];
             if (in_array($ou['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+                if (!empty($ou['staging_location_id'])) {
+                    $ouFlowType = (($ou['shipping_type'] ?? '') === 'FBM') ? 'FBM' : (!empty($ou['manual_order_id']) ? 'MANUAL' : 'EXPRESS');
+                    $this->stagingService->recordStagingOut([
+                        'unit_id'            => $ouId,
+                        'movement_type'      => StagingWarehouseService::MOVEMENT_OUT_HANDOVER,
+                        'flow_type'          => $ouFlowType,
+                        'sku'                => (string) ($ou['shipped_sku'] ?: $ou['ordered_sku']),
+                        'source_location_id' => !empty($ou['source_location_id']) ? (int) $ou['source_location_id'] : null,
+                        'order_number'       => $ou['order_number'] ?? null,
+                        'actor_id'           => $actorId,
+                        'actor_username'     => $params['actor_username'] ?? null,
+                        'note'               => $popCode !== '' ? "خروج تحویل به پیک (POP {$popCode})" : 'خروج بابت تحویل نهایی سفارش',
+                        'idempotency_key'    => "stg_out_pop:u{$ouId}:" . (count($orderUnits) === 1 ? $idempotencyKey : ($idempotencyKey . '_u' . $ouId)),
+                    ]);
+                }
                 $hr = $this->lifecycleService->handoverUnit([
                     'unit_id' => $ouId,
                     'pop_verified' => $isVerified,
@@ -2660,6 +2734,37 @@ class Phase4OpsService
                 ':note' => mb_substr($note, 0, 250),
                 ':uid' => $unitId,
             ]);
+
+            if (!empty($unit['staging_location_id']) && in_array($unit['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+                $actorInfo = $this->resolveActorInfo($actorId);
+                $stgFlow = !empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS';
+                $prevStgLocId = (int) $unit['staging_location_id'];
+                $this->stagingService->recordStagingOut([
+                    'unit_id'            => $unitId,
+                    'movement_type'      => StagingWarehouseService::MOVEMENT_RETURN_SUB,
+                    'flow_type'          => $stgFlow,
+                    'sku'                => $prevShippedSku,
+                    'source_location_id' => $locId,
+                    'order_number'       => $unit['order_number'] ?? null,
+                    'actor_id'           => $actorInfo['id'],
+                    'actor_username'     => $actorInfo['username'],
+                    'note'               => "برگشت از کنارگذاری بابت اصلاح اشتباه ({$prevShippedSku} -> {$actualSku})",
+                    'idempotency_key'    => "stg_sub_out:{$groupId}",
+                ]);
+                $this->stagingService->recordStagingIn([
+                    'unit_id'             => $unitId,
+                    'staging_location_id' => $prevStgLocId,
+                    'sku'                 => $actualSku,
+                    'flow_type'           => $stgFlow,
+                    'source_location_id'  => $locId,
+                    'order_number'        => $unit['order_number'] ?? null,
+                    'actor_id'            => $actorInfo['id'],
+                    'actor_username'      => $actorInfo['username'],
+                    'allow_restage'       => true,
+                    'note'                => "ورود کالای جایگزین اصلاح‌شده به کنارگذاری ({$actualSku})",
+                    'idempotency_key'     => "stg_sub_in:{$groupId}",
+                ]);
+            }
 
             $this->db->prepare(
                 "INSERT INTO oms_unit_state_logs
@@ -3246,10 +3351,12 @@ class Phase4OpsService
         $hasOmsBalances = ((int) $this->db->query("SELECT EXISTS(SELECT 1 FROM oms_stock_balances)")->fetchColumn()) === 1;
         $safetyBuffer = AtpCalculator::getConfiguredPezhvakSafetyBuffer();
 
+        $hasStgCol = $this->columnExists('oms_locations', 'is_staging');
+        $stgCond = $hasStgCol ? " AND is_staging = 0 AND is_sellable = 1 " : "";
         $sellableLocs = $this->db->query(
             "SELECT id, code, legacy_warehouse_id, location_type, owner_type
              FROM oms_locations
-             WHERE is_sellable_online = 1
+             WHERE is_sellable_online = 1 {$stgCond}
              ORDER BY allocation_priority ASC, id ASC"
         )->fetchAll(PDO::FETCH_ASSOC);
 
@@ -3705,7 +3812,7 @@ class Phase4OpsService
     {
         if ($overrideLocationId !== null && $overrideLocationId > 0) {
             $ov = $this->locationService->getById($overrideLocationId);
-            if ((int) $ov['is_sellable_online'] !== 1) {
+            if ((int) $ov['is_sellable_online'] !== 1 || !empty($ov['is_staging']) || (isset($ov['is_sellable']) && (int) $ov['is_sellable'] !== 1)) {
                 throw new OmsValidationException("انبار انتخاب‌شده ({$ov['name']}) برای فروش آنلاین مجاز نیست.");
             }
             if (!empty($ov['is_out_of_orbit'])) {
@@ -3747,6 +3854,7 @@ class Phase4OpsService
         }
 
         $orbitFilter = $hasOrbitCol ? ' AND l.is_out_of_orbit = 0 ' : '';
+        $stgFilter = $this->columnExists('oms_locations', 'is_staging') ? ' AND l.is_staging = 0 AND l.is_sellable = 1 ' : '';
         $stmt = $this->db->prepare(
             "SELECT l.id, l.code, l.location_type, l.owner_type {$nameSelect},
                     COALESCE(b.on_hand, inv.quantity, 0) AS effective_qty,
@@ -3760,7 +3868,7 @@ class Phase4OpsService
                  WHERE scanned_sku = :sku3 AND status = 'LOCKED'
                  GROUP BY source_location_id
              ) lk ON lk.source_location_id = l.id
-             WHERE l.is_sellable_online = 1 {$orbitFilter}
+             WHERE l.is_sellable_online = 1 {$orbitFilter} {$stgFilter}
              ORDER BY l.allocation_priority ASC, l.id ASC"
         );
         $stmt->execute([':sku1' => $sku, ':sku2' => $sku, ':sku3' => $sku]);
@@ -4234,6 +4342,18 @@ class Phase4OpsService
                  WHERE id = :uid"
             )->execute([':aid' => $actorId, ':uid' => $uid]);
 
+            $this->stagingService->recordStagingIn([
+                'unit_id'            => $uid,
+                'sku'                => $scannedSku,
+                'flow_type'          => 'NORMAL',
+                'source_location_id' => (int) $sourceLoc['id'],
+                'order_number'       => $unit['order_number'] ?? null,
+                'actor_id'           => $actorInfo['id'],
+                'actor_username'     => $actorInfo['username'],
+                'note'               => 'کنارگذاری تعهد ارسال به انبار (Normal)',
+                'idempotency_key'    => "stg_in:u{$uid}:norm",
+            ]);
+
             $this->stampUnitActorAudit($uid, $actorInfo);
 
             return [
@@ -4650,6 +4770,20 @@ class Phase4OpsService
                         ':note' => "ثبت سفارش {$channel['name']} از {$sourceLoc['code']}",
                     ]);
 
+                    if ($purchaseMethod === 'ONLINE') {
+                        $this->stagingService->recordStagingIn([
+                            'unit_id'            => $unitId,
+                            'sku'                => $sku,
+                            'flow_type'          => 'MANUAL',
+                            'source_location_id' => $locId,
+                            'order_number'       => $extOrderNum,
+                            'actor_id'           => $actorInfo['id'],
+                            'actor_username'     => $actorInfo['username'],
+                            'note'               => "کنارگذاری سفارش {$channel['name']} جهت ارسال",
+                            'idempotency_key'    => "stg_in:u{$unitId}:manual",
+                        ]);
+                    }
+
                     $createdUnits[] = $this->lifecycleService->getUnit($unitId);
                     $touchedSkus[$sku] = true;
                 }
@@ -4881,7 +5015,7 @@ class Phase4OpsService
                 } else {
                     $destLoc = $this->locationService->getTopPrioritySellableLocation();
                 }
-                if (!$destLoc || (int) ($destLoc['is_sellable_online'] ?? 0) !== 1 || !empty($destLoc['is_out_of_orbit'])) {
+                if (!$destLoc || (int) ($destLoc['is_sellable_online'] ?? 0) !== 1 || !empty($destLoc['is_out_of_orbit']) || !empty($destLoc['is_staging']) || (isset($destLoc['is_sellable']) && (int) $destLoc['is_sellable'] !== 1)) {
                     throw new OmsValidationException('انبار مقصد برای کالای سالم نامعتبر یا خارج از مدار است.');
                 }
             }
@@ -4977,6 +5111,36 @@ class Phase4OpsService
                     ':uid' => $unitId,
                 ]);
 
+                if (!empty($unit['staging_location_id'])) {
+                    $prevStgLocId = (int) $unit['staging_location_id'];
+                    $stgFlow = !empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS';
+                    $this->stagingService->recordStagingOut([
+                        'unit_id'            => $unitId,
+                        'movement_type'      => StagingWarehouseService::MOVEMENT_RETURN_SUB,
+                        'flow_type'          => $stgFlow,
+                        'sku'                => $oldSku,
+                        'source_location_id' => $destLocId,
+                        'order_number'       => $unit['order_number'] ?? null,
+                        'actor_id'           => $actorInfo['id'],
+                        'actor_username'     => $actorInfo['username'],
+                        'note'               => "برگشت از کنارگذاری بابت تعویض ({$oldSku} -> {$newSku})",
+                        'idempotency_key'    => "stg_exch_out:{$groupId}",
+                    ]);
+                    $this->stagingService->recordStagingIn([
+                        'unit_id'             => $unitId,
+                        'staging_location_id' => $prevStgLocId,
+                        'sku'                 => $newSku,
+                        'flow_type'           => $stgFlow,
+                        'source_location_id'  => $newLocId,
+                        'order_number'        => $unit['order_number'] ?? null,
+                        'actor_id'            => $actorInfo['id'],
+                        'actor_username'      => $actorInfo['username'],
+                        'allow_restage'       => true,
+                        'note'                => "ورود کالای جایگزین تعویض به کنارگذاری ({$newSku})",
+                        'idempotency_key'     => "stg_exch_in:{$groupId}",
+                    ]);
+                }
+
                 if (!empty($unit['manual_order_id'])) {
                     $this->db->prepare(
                         "UPDATE oms_manual_order_items SET shipped_sku = :ssku, status = 'EXCHANGED' WHERE unit_id = :uid"
@@ -5047,6 +5211,22 @@ class Phase4OpsService
 
             if ($condition === 'SALABLE') {
                 $this->applyLegacyInventoryDelta($oldSku, $destLegacyWhId, +1, 'MULTI_CHANNEL_RETURN', (string) ($unit['order_number'] ?: $unitId), "مرجوعی/کنسلی {$destLoc['code']}");
+            }
+
+            if (!empty($unit['staging_location_id'])) {
+                $stgFlow = !empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS';
+                $this->stagingService->recordStagingOut([
+                    'unit_id'            => $unitId,
+                    'movement_type'      => StagingWarehouseService::MOVEMENT_RETURN_CANCEL,
+                    'flow_type'          => $stgFlow,
+                    'sku'                => $oldSku,
+                    'source_location_id' => $destLocId,
+                    'order_number'       => $unit['order_number'] ?? null,
+                    'actor_id'           => $actorInfo['id'],
+                    'actor_username'     => $actorInfo['username'],
+                    'note'               => $note ?: ($actionType === 'CANCEL' ? 'برگشت از کنارگذاری به مبدا بابت کنسلی' : 'برگشت از کنارگذاری بابت مرجوعی'),
+                    'idempotency_key'    => "stg_ret:{$refKey}",
+                ]);
             }
 
             $this->db->prepare(

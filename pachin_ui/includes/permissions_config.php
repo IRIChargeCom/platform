@@ -66,6 +66,10 @@ if (!function_exists('get_system_permissions_structure')) {
                         'label' => 'انتقال فیزیکی کالا بین انبارها',
                         'desc' => 'ثبت و مشاهده تاریخچه جابه‌جایی بین انبارها (warehouse_transfers.php)'
                     ],
+                    'staging_warehouse' => [
+                        'label' => 'انبار مجازی کنارگذاری (سبد ارسال)',
+                        'desc' => 'مشاهده موجودی داخل سبد ارسال، کالاهای جامانده و کاردکس ورود و خروج (staging_warehouse.php)'
+                    ],
                     'crm' => [
                         'label' => 'باشگاه مشتریان (CRM)',
                         'desc' => 'دسترسی به صفحه مشتریان و بانک موبایل (crm.php)'
@@ -442,6 +446,8 @@ if (!function_exists('get_page_permission_map')) {
             'daily_preinvoices.php' => ['daily_preinvoices', ['orders_manage']],
             'orders.php' => ['orders_manage', []],
             'online_ops_hub.php' => ['oms_hub', ['snapp_orders', 'orders_manage', 'oms_station_1', 'oms_station_2', 'oms_station_3', 'oms_station_4']],
+            'operator_desk.php' => ['oms_hub', ['oms_station_1', 'oms_station_2', 'snapp_orders', 'orders_manage']],
+            'staging_warehouse.php' => ['staging_warehouse', ['oms_hub', 'oms_station_1', 'oms_station_2', 'warehouse_management', 'warehouse_transfers']],
             'warehouse_transfers.php' => ['warehouse_transfers', ['stock_adjust', 'warehouse_management', 'warehouse_manage']],
             'warehouses.php' => ['warehouse_management', ['warehouse_out_of_orbit', 'warehouse_manage', 'base_info_manage']],
             'warehouse_form.php' => ['warehouse_management', ['warehouse_manage', 'base_info_manage']],

@@ -16,7 +16,7 @@ class WarehouseRepository {
      * @return array لیستی از انبارها.
      */
     public function findAllLinkedToAccounting(): array {
-        $query = "SELECT id, name FROM warehouses WHERE is_linked_to_accounting = TRUE ORDER BY name ASC";
+        $query = "SELECT id, name FROM warehouses WHERE is_linked_to_accounting = TRUE AND is_staging = 0 ORDER BY name ASC";
         $stmt = $this->conn->prepare($query);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);

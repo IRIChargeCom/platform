@@ -20,6 +20,7 @@ require_once __DIR__ . '/OmsLocationService.php';
 require_once __DIR__ . '/LedgerService.php';
 require_once __DIR__ . '/OutboxService.php';
 require_once __DIR__ . '/PezhvakSettlementService.php';
+require_once __DIR__ . '/../StagingWarehouseService.php';
 
 class UnitLifecycleService
 {
@@ -132,7 +133,7 @@ class UnitLifecycleService
             $sourceLoc = $this->locationService->getById($sourceLocationId);
         }
 
-        if ((int) $sourceLoc['is_sellable_online'] !== 1) {
+        if ((int) $sourceLoc['is_sellable_online'] !== 1 || !empty($sourceLoc['is_staging']) || (isset($sourceLoc['is_sellable']) && (int) $sourceLoc['is_sellable'] !== 1)) {
             throw new OmsValidationException("Source location {$sourceLoc['code']} is not a sellable physical warehouse.");
         }
         if (!empty($sourceLoc['is_out_of_orbit'])) {
@@ -549,6 +550,30 @@ class UnitLifecycleService
                     $actorSource,
                     true
                 );
+
+                if (!empty($unit['staging_location_id'])) {
+                    $cancelFlow = !empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS';
+                    if (!empty($unit['order_item_id'])) {
+                        $oiSt = $this->db->prepare("SELECT shipping_type FROM oms_snapp_order_items WHERE id = :id LIMIT 1");
+                        $oiSt->execute([':id' => (int) $unit['order_item_id']]);
+                        $stType = strtoupper((string) ($oiSt->fetchColumn() ?: ''));
+                        if (in_array($stType, ['NORMAL', 'FBM', 'EXPRESS'], true)) {
+                            $cancelFlow = $stType;
+                        }
+                    }
+                    $stgSvc = new StagingWarehouseService($this->db);
+                    $stgSvc->recordStagingOut([
+                        'unit_id'            => $unitId,
+                        'movement_type'      => StagingWarehouseService::MOVEMENT_RETURN_CANCEL,
+                        'flow_type'          => $cancelFlow,
+                        'sku'                => $restockSku,
+                        'source_location_id' => $w1Loc['id'],
+                        'order_number'       => $unit['order_number'] ?? null,
+                        'actor_id'           => $actorId,
+                        'note'               => $note ?? 'لغو سفارش پس از بسته‌بندی و بازگشت از انبار کنارگذاری به مبدا',
+                        'idempotency_key'    => "stg_cancel:{$idempotencyKey}",
+                    ]);
+                }
 
                 $this->db->prepare(
                     "UPDATE oms_units
@@ -1015,7 +1040,7 @@ class UnitLifecycleService
                     } else {
                         $destLoc = $this->locationService->getTopPrioritySellableLocation();
                     }
-                    if ((int) $destLoc['is_sellable_online'] !== 1 || !empty($destLoc['is_out_of_orbit'])) {
+                    if ((int) $destLoc['is_sellable_online'] !== 1 || !empty($destLoc['is_out_of_orbit']) || !empty($destLoc['is_staging']) || (isset($destLoc['is_sellable']) && (int) $destLoc['is_sellable'] !== 1)) {
                         throw new OmsValidationException("انبار مقصد «{$destLoc['name']}» فعال/در مدار نیست.");
                     }
                     $restockReason = $isFoundLostUnit ? 'FOUND_REVERSAL' : 'RETURN_RECEIVED_W1';

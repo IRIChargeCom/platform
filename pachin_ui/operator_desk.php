@@ -445,6 +445,10 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                 <label class="form-check-label small fw-bold" for="odAutoPrintToggle" style="cursor:pointer;">چاپ خودکار سفارش جدید</label>
             </div>
 
+            <a href="staging_warehouse.php" class="btn btn-sm btn-outline-info fw-bold" title="مشاهده موجودی سبد ارسال و کالاهای کنارگذاشته‌شده">
+                <i class="bi bi-basket2-fill"></i> سبد ارسال (کنارگذاری)
+            </a>
+
             <a href="print_settings.php" class="btn btn-sm btn-outline-secondary fw-bold" title="تنظیمات کامل چاپ و پرینترها">
                 <i class="bi bi-printer"></i> تنظیمات چاپ
             </a>
