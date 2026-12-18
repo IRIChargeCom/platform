@@ -806,22 +806,29 @@ class BerelianSyncService
     private function collectOnlineReturnCandidates(string $batchDate, array $linkedLocMap): array
     {
         $w1WhId = 1;
+        $linkedWhIds = [];
         foreach ($linkedLocMap as $loc) {
+            $linkedWhIds[(int) $loc['warehouse_id']] = true;
             if ($loc['location_code'] === OmsLocationService::CODE_W1) {
                 $w1WhId = (int) $loc['warehouse_id'];
-                break;
             }
         }
         $sql = "
             SELECT u.id AS unit_id, u.order_number, u.channel, u.channel_code, u.customer_name,
                    u.ordered_sku, COALESCE(u.shipped_sku, u.ordered_sku) AS effective_sku, u.unit_cost,
+                   u.source_location_id, u.handed_over_at, u.berelian_batch_id,
                    mo.customer_name AS mo_customer_name, mo.external_order_number,
                    ch.name AS channel_name,
-                   pv.ItemCode, pv.purchase_price AS pv_purchase_price, pv.full_name
+                   pv.ItemCode, pv.purchase_price AS pv_purchase_price, pv.full_name,
+                   bl_orig.warehouse_id AS orig_billed_wh_id,
+                   bl_orig.shipped_sku AS orig_billed_sku,
+                   bl_orig.purchase_price AS orig_billed_price
             FROM oms_units u
             LEFT JOIN oms_manual_orders mo ON mo.id = u.manual_order_id
             LEFT JOIN oms_sales_channels ch ON ch.code = COALESCE(u.channel_code, u.channel)
             LEFT JOIN product_variants pv ON pv.sku = COALESCE(u.shipped_sku, u.ordered_sku)
+            LEFT JOIN oms_berelian_batch_lines bl_orig
+                   ON bl_orig.batch_id = u.berelian_batch_id AND bl_orig.unit_id = u.id
             WHERE u.berelian_batch_id IS NOT NULL
               AND u.berelian_return_batch_id IS NULL
               AND COALESCE(u.channel_code, CASE WHEN u.channel = 'POS' THEN 'POS_BERELIAN' ELSE u.channel END) <> 'POS_BERELIAN'
@@ -839,25 +846,124 @@ class BerelianSyncService
             $chShort = $this->shortChannelLabel((string) $chCode, $r['channel_name'] ?? null);
             $orderRef = (string) ($r['external_order_number'] ?: $r['order_number'] ?: ('U-' . $r['unit_id']));
             $cust = trim((string) ($r['customer_name'] ?: $r['mo_customer_name'] ?: ''));
-            $purchasePrice = (float) ($r['pv_purchase_price'] > 0 ? $r['pv_purchase_price'] : ($r['unit_cost'] ?? 0));
+            $isPreHandover = empty($r['handed_over_at']);
+
+            $whId = $w1WhId;
+            if ($isPreHandover) {
+                $srcLocId = !empty($r['source_location_id']) ? (int) $r['source_location_id'] : 0;
+                if ($srcLocId > 0 && isset($linkedLocMap[$srcLocId])) {
+                    $whId = (int) $linkedLocMap[$srcLocId]['warehouse_id'];
+                } elseif (!empty($r['orig_billed_wh_id']) && isset($linkedWhIds[(int) $r['orig_billed_wh_id']])) {
+                    $whId = (int) $r['orig_billed_wh_id'];
+                }
+            }
+
+            $skuUsed = ($isPreHandover && !empty($r['orig_billed_sku']))
+                ? (string) $r['orig_billed_sku']
+                : (string) $r['effective_sku'];
+            $purchasePrice = (float) ($r['orig_billed_price'] > 0
+                ? $r['orig_billed_price']
+                : ($r['pv_purchase_price'] > 0 ? $r['pv_purchase_price'] : ($r['unit_cost'] ?? 0)));
 
             $lines[] = [
                 'unit_id' => (int) $r['unit_id'],
                 'movement_id' => null,
+                'skip_unit_return_mark' => false,
+                'is_staging_movement' => false,
                 'order_ref' => $orderRef,
                 'channel_code' => $chCode,
                 'customer_name' => $cust,
                 'ordered_sku' => (string) $r['ordered_sku'],
-                'shipped_sku' => (string) $r['effective_sku'],
+                'shipped_sku' => $skuUsed,
                 'item_code' => $r['ItemCode'] !== null ? (int) $r['ItemCode'] : null,
-                'product_name' => (string) ($r['full_name'] ?? $r['effective_sku']),
-                'warehouse_id' => $w1WhId,
+                'product_name' => (string) ($r['full_name'] ?? $skuUsed),
+                'warehouse_id' => $whId,
                 'quantity' => 1,
                 'abs_qty' => 1,
                 'purchase_price' => $purchasePrice,
                 'line_comment' => self::formatLineComment("مرجوعی {$chShort}", $orderRef, $cust, 50),
             ];
         }
+
+        // Include pre-handover substitutions inside STG-1 whose prior SKU was already dispatched in a Brilian sale batch
+        $hasStgTbl = (int) $this->db->query(
+            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'staging_warehouse_movements' AND COLUMN_NAME = 'reversed_berelian_batch_id'"
+        )->fetchColumn();
+        if ($hasStgTbl > 0) {
+            $subSql = "
+                SELECT sm.id AS stg_mov_id, sm.unit_id, sm.order_number, sm.sku AS returned_sku,
+                       sm.source_location_id, sm.reversed_berelian_batch_id,
+                       u.channel, u.channel_code, u.customer_name, u.ordered_sku, u.unit_cost,
+                       mo.customer_name AS mo_customer_name, mo.external_order_number,
+                       ch.name AS channel_name,
+                       pv.ItemCode, pv.purchase_price AS pv_purchase_price, pv.full_name,
+                       bl_orig.warehouse_id AS orig_billed_wh_id,
+                       bl_orig.purchase_price AS orig_billed_price
+                FROM staging_warehouse_movements sm
+                INNER JOIN oms_units u ON u.id = sm.unit_id
+                LEFT JOIN oms_manual_orders mo ON mo.id = u.manual_order_id
+                LEFT JOIN oms_sales_channels ch ON ch.code = COALESCE(u.channel_code, u.channel)
+                LEFT JOIN product_variants pv ON pv.sku = sm.sku
+                LEFT JOIN oms_berelian_batch_lines bl_orig
+                       ON bl_orig.batch_id = sm.reversed_berelian_batch_id AND bl_orig.unit_id = sm.unit_id
+                WHERE sm.movement_type = 'STAGING_RETURN_SUB'
+                  AND sm.reversed_berelian_batch_id IS NOT NULL
+                  AND COALESCE(u.channel_code, CASE WHEN u.channel = 'POS' THEN 'POS_BERELIAN' ELSE u.channel END) <> 'POS_BERELIAN'
+                  AND DATE(sm.created_at) <= :bdate
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM oms_berelian_batch_lines bl_ret
+                      INNER JOIN oms_berelian_batches b_ret ON b_ret.id = bl_ret.batch_id
+                      WHERE b_ret.batch_type = 'ONLINE_RETURN'
+                        AND bl_ret.movement_id = sm.id
+                  )
+                ORDER BY sm.id ASC
+            ";
+            $subStmt = $this->db->prepare($subSql);
+            $subStmt->execute([':bdate' => $batchDate]);
+            foreach ($subStmt->fetchAll(PDO::FETCH_ASSOC) as $sr) {
+                $chCode = $sr['channel_code'] ?: $sr['channel'];
+                $chShort = $this->shortChannelLabel((string) $chCode, $sr['channel_name'] ?? null);
+                $orderRef = (string) ($sr['external_order_number'] ?: $sr['order_number'] ?: ('U-' . $sr['unit_id']));
+                $cust = trim((string) ($sr['customer_name'] ?: $sr['mo_customer_name'] ?: ''));
+
+                $srcLocId = !empty($sr['source_location_id']) ? (int) $sr['source_location_id'] : 0;
+                $whId = $w1WhId;
+                if ($srcLocId > 0 && isset($linkedLocMap[$srcLocId])) {
+                    $whId = (int) $linkedLocMap[$srcLocId]['warehouse_id'];
+                } elseif (!empty($sr['orig_billed_wh_id']) && isset($linkedWhIds[(int) $sr['orig_billed_wh_id']])) {
+                    $whId = (int) $sr['orig_billed_wh_id'];
+                }
+                if (!isset($linkedWhIds[$whId])) {
+                    continue;
+                }
+
+                $purchasePrice = (float) ($sr['orig_billed_price'] > 0
+                    ? $sr['orig_billed_price']
+                    : ($sr['pv_purchase_price'] > 0 ? $sr['pv_purchase_price'] : ($sr['unit_cost'] ?? 0)));
+
+                $lines[] = [
+                    'unit_id' => (int) $sr['unit_id'],
+                    'movement_id' => (int) $sr['stg_mov_id'],
+                    'skip_unit_return_mark' => true,
+                    'is_staging_movement' => true,
+                    'order_ref' => $orderRef,
+                    'channel_code' => $chCode,
+                    'customer_name' => $cust,
+                    'ordered_sku' => (string) $sr['ordered_sku'],
+                    'shipped_sku' => (string) $sr['returned_sku'],
+                    'item_code' => $sr['ItemCode'] !== null ? (int) $sr['ItemCode'] : null,
+                    'product_name' => (string) ($sr['full_name'] ?? $sr['returned_sku']),
+                    'warehouse_id' => $whId,
+                    'quantity' => 1,
+                    'abs_qty' => 1,
+                    'purchase_price' => $purchasePrice,
+                    'line_comment' => self::formatLineComment("جایگزینی {$chShort}", $orderRef, $cust, 50),
+                ];
+            }
+        }
+
         return $lines;
     }
 
@@ -876,7 +982,19 @@ class BerelianSyncService
             FROM oms_stock_movements m
             LEFT JOIN product_variants pv ON pv.sku = m.sku
             WHERE m.berelian_batch_id IS NULL
-              AND m.reason IN ('SUBSTITUTION_RECONCILE','MANUAL_AUDIT_ADJUST')
+              AND (
+                  m.reason = 'MANUAL_AUDIT_ADJUST'
+                  OR (
+                      m.reason = 'SUBSTITUTION_RECONCILE'
+                      AND (
+                          m.unit_id IS NULL
+                          OR EXISTS (
+                              SELECT 1 FROM oms_units u_sub
+                              WHERE u_sub.id = m.unit_id AND u_sub.handed_over_at IS NOT NULL
+                          )
+                      )
+                  )
+              )
               AND COALESCE(m.ref_type, '') NOT IN ('BERELIAN_POS','BERELIAN_EDIT_ALERT')
               AND (m.to_location_id IN ({$ph1}) OR m.from_location_id IN ({$ph2}))
               AND DATE(m.created_at) <= ?
@@ -1085,10 +1203,10 @@ class BerelianSyncService
                 ':maliat' => (float) $candidate['maliat_percent'],
                 ':comm' => $l['line_comment'],
             ]);
-            if (!empty($l['unit_id'])) {
+            if (!empty($l['unit_id']) && empty($l['skip_unit_return_mark'])) {
                 $unitIds[] = (int) $l['unit_id'];
             }
-            if (!empty($l['movement_id'])) {
+            if (!empty($l['movement_id']) && empty($l['is_staging_movement'])) {
                 $movementIds[] = (int) $l['movement_id'];
             }
         }
@@ -1484,7 +1602,7 @@ class BerelianSyncService
             'SNAPP' => 'اسنپ',
             'WOO' => 'سایت',
             'BASALAM' => 'باسلام',
-            'PASAZH' => 'پاساژ',
+            'PASAJ', 'PASAZH' => 'پاساژ',
             'ONLINE_IN_STORE' => 'اینترنتی',
             default => $dbName ?: $code,
         };

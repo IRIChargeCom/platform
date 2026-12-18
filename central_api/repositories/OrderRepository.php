@@ -20,10 +20,11 @@ class OrderRepository {
     }
 
     public function update(Order $order): bool {
-        $query = "UPDATE orders SET customer_id = :customer_id, order_date = :order_date, total_amount = :total_amount, current_status = :current_status, snapp_order_number = :snapp_order_number, snapp_buyer_name = :snapp_buyer_name, snapp_delivery_type = :snapp_delivery_type WHERE id = :id";
+        $query = "UPDATE orders SET channel_id = :channel_id, customer_id = :customer_id, order_date = :order_date, total_amount = :total_amount, current_status = :current_status, snapp_order_number = :snapp_order_number, snapp_buyer_name = :snapp_buyer_name, snapp_delivery_type = :snapp_delivery_type WHERE id = :id";
         $stmt = $this->conn->prepare($query);
         return $stmt->execute([
             ':id' => $order->id,
+            ':channel_id' => $order->channel_id,
             ':customer_id' => $order->customer_id,
             ':order_date' => $order->order_date,
             ':total_amount' => $order->total_amount,

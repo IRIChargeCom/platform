@@ -203,16 +203,16 @@ class StagingWarehouseRepository
         $sql = $hasCreatedAt
             ? "INSERT INTO staging_warehouse_movements
                 (staging_location_id, source_location_id, unit_id, order_number, flow_type,
-                 sku, product_name, size, quantity, movement_type, actor_id, actor_username, note, idempotency_key, created_at)
+                 sku, product_name, size, quantity, movement_type, actor_id, actor_username, note, idempotency_key, reversed_berelian_batch_id, created_at)
                VALUES
                 (:sloc, :srcloc, :uid, :onum, :flow,
-                 :sku, :pname, :sz, :qty, :mtype, :aid, :auname, :note, :ikey, :created_at)"
+                 :sku, :pname, :sz, :qty, :mtype, :aid, :auname, :note, :ikey, :rev_ber, :created_at)"
             : "INSERT INTO staging_warehouse_movements
                 (staging_location_id, source_location_id, unit_id, order_number, flow_type,
-                 sku, product_name, size, quantity, movement_type, actor_id, actor_username, note, idempotency_key)
+                 sku, product_name, size, quantity, movement_type, actor_id, actor_username, note, idempotency_key, reversed_berelian_batch_id)
                VALUES
                 (:sloc, :srcloc, :uid, :onum, :flow,
-                 :sku, :pname, :sz, :qty, :mtype, :aid, :auname, :note, :ikey)";
+                 :sku, :pname, :sz, :qty, :mtype, :aid, :auname, :note, :ikey, :rev_ber)";
 
         $params = [
             ':sloc'   => (int) $data['staging_location_id'],
@@ -229,6 +229,7 @@ class StagingWarehouseRepository
             ':auname' => isset($data['actor_username']) && $data['actor_username'] !== '' ? mb_substr((string) $data['actor_username'], 0, 64, 'UTF-8') : null,
             ':note'   => isset($data['note']) && $data['note'] !== '' ? mb_substr((string) $data['note'], 0, 500, 'UTF-8') : null,
             ':ikey'   => isset($data['idempotency_key']) && $data['idempotency_key'] !== '' ? (string) $data['idempotency_key'] : null,
+            ':rev_ber' => !empty($data['reversed_berelian_batch_id']) ? (int) $data['reversed_berelian_batch_id'] : null,
         ];
         if ($hasCreatedAt) {
             $params[':created_at'] = (string) $data['created_at'];

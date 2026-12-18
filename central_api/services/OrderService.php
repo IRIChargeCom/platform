@@ -8,6 +8,11 @@ require_once __DIR__ . '/../repositories/ProductVariantRepository.php';
 require_once __DIR__ . '/../repositories/InventoryRepository.php';
 require_once __DIR__ . '/InventoryService.php';
 require_once __DIR__ . '/RetailDeductionService.php';
+require_once __DIR__ . '/oms/OmsDb.php';
+require_once __DIR__ . '/oms/OmsLocationService.php';
+require_once __DIR__ . '/oms/AllocationService.php';
+require_once __DIR__ . '/oms/UnitLifecycleService.php';
+require_once __DIR__ . '/oms/OutboxService.php';
 
 class OrderService {
     private PDO $db;
@@ -17,11 +22,17 @@ class OrderService {
     private WarehouseRepository $warehouseRepository;
     private ProductVariantRepository $productVariantRepository;
     private InventoryRepository $inventoryRepository;
+    private OmsLocationService $omsLocationService;
+    private AllocationService $allocationService;
+    private UnitLifecycleService $unitLifecycleService;
+    private OutboxService $outboxService;
+    private ?bool $dailyBerelianActiveCache = null;
 
     // وضعیت‌هایی که در آن‌ها موجودی باید کسر (رزرو) شده باشد
     private const STOCK_REDUCING_STATUSES = [
         'processing', 'completed', 'on-hold', 'pending', 'pending-payment',
         'bslm-wait-vendor', 'bslm-preparation', 'bslm-shipping', 'bslm-completed', // Basalam
+        'pasaj-pending', 'pasaj-processing', 'pasaj-shipped', 'pasaj-completed', // Pasaj
         'snapp-pending', 'snapp-shipped', // SnappShop
         'tap30-pending', 'tap30-shipped'  // Tap30Shop
     ];
@@ -30,6 +41,7 @@ class OrderService {
     private const STOCK_RESTORING_STATUSES = [
         'cancelled', 'failed', 'refunded', 'trash',
         'bslm-rejected', // Basalam
+        'pasaj-cancelled', 'pasaj-canceled', 'pasaj-returned', // Pasaj
         'snapp-cancelled', 'snapp-returned', // SnappShop
         'tap30-cancelled', 'tap30-returned'  // Tap30Shop
     ];
@@ -42,15 +54,23 @@ class OrderService {
         $this->warehouseRepository = new WarehouseRepository($db);
         $this->productVariantRepository = new ProductVariantRepository($db);
         $this->inventoryRepository = new InventoryRepository($db);
+        $this->omsLocationService = new OmsLocationService($db);
+        $this->allocationService = new AllocationService($db);
+        $this->unitLifecycleService = new UnitLifecycleService($db);
+        $this->outboxService = new OutboxService($db);
     }
 
     public function createOrderFromWebhook(stdClass $data): bool {
-        $this->db->beginTransaction();
+        $ownsTx = !$this->db->inTransaction();
+        if ($ownsTx) {
+            $this->db->beginTransaction();
+        } else {
+            $this->db->exec('SAVEPOINT ord_webhook_sp');
+        }
         try {
             // ۱. آماده‌سازی داده‌های سفارش
             $order = new Order();
             $order->id = $data->id;
-            $order->channel_id = $data->channel_id ?? 1;
             $order->customer_id = $data->customer_id ?? null;
             
             // فرمت‌بندی صحیح تاریخ برای MySQL
@@ -66,6 +86,7 @@ class OrderService {
             // نرم‌ال‌سازی وضعیت: حذف پیشوند wc- و تبدیل به حروف کوچک
             $rawStatus = $data->current_status ?? $data->status ?? 'processing';
             $order->current_status = str_replace('wc-', '', strtolower($rawStatus));
+            $order->channel_id = $this->detectWebhookChannelId($data, $order->current_status);
 
             // ذخیره اطلاعات اسنپ‌شاپ (شماره سفارش و نام خریدار)
             $order->snapp_order_number = isset($data->snapp_order_number) ? (string)$data->snapp_order_number : null;
@@ -108,9 +129,13 @@ class OrderService {
                 if ($oldItemsHash !== $newItemsHash) {
                     $itemsChanged = true;
                     // اگر آیتم‌ها تغییر کرده‌اند، استراتژی "خنثی‌سازی و اعمال مجدد" را پیش می‌گیریم.
-                    // ۱. اگر وضعیت قبلی "کاهنده" بود، موجودی آیتم‌های قدیم را برگردان (Restore)
+                    // ۱. اگر وضعیت قبلی "کاهنده" بود، موجودی و واحدهای OMS آیتم‌های قدیم را برگردان (Restore)
                     if (in_array($existingOrder['current_status'], self::STOCK_REDUCING_STATUSES) && !$isFulfilledBySnappWarehouse) {
-                        $this->restoreStockForItems($oldItems, $existingOrder['id']);
+                        $this->releaseOrCancelOmsAndLegacyForOrder(
+                            (string)$existingOrder['id'],
+                            $oldItems,
+                            "wc_itemchg:{$existingOrder['id']}:" . md5($oldItemsHash)
+                        );
                     }
                     
                     // ۲. آیتم‌های قدیمی را پاک کن
@@ -158,8 +183,21 @@ class OrderService {
             
             // اگر آیتم‌ها تغییر کرده‌اند (پس قبلی‌ها پاک شده‌اند) یا سفارش جدید است، باید اینسرت شوند.
             if ($itemsChanged || !$existingOrder) {
+                if ($stockAction === 'reduce' && !empty($data->line_items)) {
+                    $skus = [];
+                    foreach ($data->line_items as $li) {
+                        if (!empty($li->sku)) {
+                            $skus[] = (string)$li->sku;
+                        }
+                    }
+                    $this->bootstrapOmsBalancesForSkusIfUnseeded($skus);
+                }
+
+                $alreadyHasOmsUnits = ($stockAction === 'reduce') ? $this->hasActiveOmsUnitsForWebhookOrder($order) : false;
+                $resGen = ($stockAction === 'reduce' && !$alreadyHasOmsUnits) ? $this->countReservationsForOrder((string)$order->id) : 0;
+
                 $orderItems = [];
-                foreach ($data->line_items as $item) {
+                foreach ($data->line_items as $lineIdx => $item) {
                     $orderItem = new OrderItem();
                     $orderItem->order_id = $order->id;
                     $orderItem->sku = $item->sku;
@@ -167,34 +205,71 @@ class OrderService {
                     $orderItem->price_per_item = $item->price;
                     $orderItems[] = $orderItem;
 
-                    // ۴. اعمال تغییرات موجودی (فقط برای آیتم‌های جدید/تغییر یافته)
+                    // ۴. اعمال تغییرات موجودی و ایجاد واحدهای OMS (فقط یک بار کسر موجودی قابل فروش)
                     if ($stockAction === 'reduce') {
-                        $this->adjustItemStock($item->sku, $item->quantity, -1, $order->id, $item);
+                        if (!$alreadyHasOmsUnits) {
+                            $whSplits = $this->reserveWebhookItemInOms($order, $data, (string)$item->sku, (int)$item->quantity, (int)$lineIdx, $resGen);
+                            if (!empty($whSplits)) {
+                                foreach ($whSplits as $whId => $takeQty) {
+                                    $this->adjustItemStock($item->sku, $takeQty, -1, $order->id, $item, (int)$whId);
+                                }
+                            } else {
+                                $this->adjustItemStock($item->sku, $item->quantity, -1, $order->id, $item);
+                            }
+                        } else {
+                            $this->adjustItemStock($item->sku, $item->quantity, -1, $order->id, $item);
+                        }
                     }
                 }
                 $this->orderItemRepository->createBatch($orderItems);
             } elseif ($existingOrder && $stockAction !== 'none') {
-                // اگر آیتم‌ها ثابت مانده‌اند اما وضعیت تغییر کرده (مثلاً لغو شده)
-                // باید روی همان آیتم‌های موجود در دیتابیس عملیات انجام دهیم
+                // اگر آیتم‌ها ثابت مانده‌اند اما وضعیت تغییر کرده (مثلاً لغو یا فعال‌سازی مجدد شده)
                 $currentItems = $this->orderItemRepository->findByOrderId($order->id);
-                foreach ($currentItems as $item) {
-                    if ($stockAction === 'reduce') {
-                        $this->adjustItemStock($item['sku'], $item['quantity'], -1, $order->id);
-                    } elseif ($stockAction === 'restore') {
-                        $this->adjustItemStock($item['sku'], $item['quantity'], 1, $order->id);
+                if ($stockAction === 'reduce') {
+                    $this->bootstrapOmsBalancesForSkusIfUnseeded(array_column($currentItems, 'sku'));
+                    $alreadyHasOmsUnits = $this->hasActiveOmsUnitsForWebhookOrder($order);
+                    $resGen = !$alreadyHasOmsUnits ? $this->countReservationsForOrder((string)$order->id) : 0;
+
+                    foreach ($currentItems as $lineIdx => $item) {
+                        if (!$alreadyHasOmsUnits) {
+                            $whSplits = $this->reserveWebhookItemInOms($order, $data, (string)$item['sku'], (int)$item['quantity'], (int)$lineIdx, $resGen);
+                            if (!empty($whSplits)) {
+                                foreach ($whSplits as $whId => $takeQty) {
+                                    $this->adjustItemStock($item['sku'], $takeQty, -1, $order->id, null, (int)$whId);
+                                }
+                            } else {
+                                $this->adjustItemStock($item['sku'], $item['quantity'], -1, $order->id);
+                            }
+                        } else {
+                            $this->adjustItemStock($item['sku'], $item['quantity'], -1, $order->id);
+                        }
                     }
+                } elseif ($stockAction === 'restore') {
+                    $this->releaseOrCancelOmsAndLegacyForOrder(
+                        (string)$order->id,
+                        $currentItems,
+                        "wc_cancel:{$order->id}:{$order->current_status}"
+                    );
                 }
             }
 
-            $this->db->commit();
+            if ($ownsTx) {
+                if ($this->db->inTransaction()) {
+                    $this->db->commit();
+                }
+            } elseif ($this->db->inTransaction()) {
+                $this->db->exec('RELEASE SAVEPOINT ord_webhook_sp');
+            }
             
             // --- شلیک اعلان سفارش جدید به پیام‌رسان‌ها ---
-            try {
-                require_once __DIR__ . '/OrderNotificationService.php';
-                $notifier = new OrderNotificationService($this->db);
-                $notifier->notifyOrder($order->id, $data);
-            } catch (Exception $notifEx) {
-                error_log("Order notification failed for Order #{$order->id}: " . $notifEx->getMessage());
+            if (!OmsDb::isSandbox($this->db)) {
+                try {
+                    require_once __DIR__ . '/OrderNotificationService.php';
+                    $notifier = new OrderNotificationService($this->db);
+                    $notifier->notifyOrder($order->id, $data);
+                } catch (Exception $notifEx) {
+                    error_log("Order notification failed for Order #{$order->id}: " . $notifEx->getMessage());
+                }
             }
 
             // ---------------------------------------------------------------
@@ -202,17 +277,28 @@ class OrderService {
             // تاریخ اضافه شدن: 1404/12/08
             // هدف: ارسال خودکار فاکتور آماده‌سازی و تحویل به مامور محلی
             // ---------------------------------------------------------------
-            try {
-                require_once __DIR__ . '/../repositories/OrderPrintQueueRepository.php';
-                $printQueueRepo = new OrderPrintQueueRepository($this->db);
-                $printQueueRepo->enqueueFromWebhook($order, $data);
-            } catch (Exception $printEx) {
-                error_log("Order print enqueue failed for Order #{$order->id}: " . $printEx->getMessage());
+            if (!in_array($order->current_status, self::STOCK_RESTORING_STATUSES, true)) {
+                try {
+                    require_once __DIR__ . '/../repositories/OrderPrintQueueRepository.php';
+                    $printQueueRepo = new OrderPrintQueueRepository($this->db);
+                    $printQueueRepo->enqueueFromWebhook($order, $data);
+                } catch (Exception $printEx) {
+                    error_log("Order print enqueue failed for Order #{$order->id}: " . $printEx->getMessage());
+                }
             }
 
             return true;
         } catch (Exception $e) {
-            $this->db->rollBack();
+            if ($ownsTx) {
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+            } elseif ($this->db->inTransaction()) {
+                try {
+                    $this->db->exec('ROLLBACK TO SAVEPOINT ord_webhook_sp');
+                } catch (Throwable $ignore) {
+                }
+            }
             error_log("Order processing failed: " . $e->getMessage());
             return false;
         }
@@ -226,24 +312,535 @@ class OrderService {
     }
 
     // متد کمکی برای تغییر موجودی یک آیتم
-    private function adjustItemStock($sku, $qty, $sign, $orderId, ?object $lineItem = null) {
+    private function adjustItemStock($sku, $qty, $sign, $orderId, ?object $lineItem = null, ?int $explicitWarehouseId = null) {
         $product = $this->productVariantRepository->findBySku($sku);
         if (!$product) {
             error_log("Warning: SKU {$sku} not found. Skipping stock adjustment.");
             return;
         }
-        $warehouseId = $product['default_accounting_warehouse_id'] ?? 2;
+        $preferredWhId = !empty($product['default_accounting_warehouse_id'])
+            ? (int)$product['default_accounting_warehouse_id']
+            : null;
+        $warehouseId = ($explicitWarehouseId !== null && $explicitWarehouseId > 0)
+            ? $explicitWarehouseId
+            : $this->resolveSellableLegacyWarehouseId($preferredWhId);
         $change = $qty * $sign;
         $type = ($sign > 0) ? 'ORDER_RESTORE' : 'ORDER_REDUCE';
+        $skipQueue = $this->isDailyBerelianBatchingActive();
         
         // Pass true as the last argument to skip WooCommerce sync (prevent loop)
-        $this->inventoryService->adjustStock($sku, $warehouseId, $change, $type, $orderId, false, true);
+        $this->inventoryService->adjustStock($sku, $warehouseId, $change, $type, $orderId, $skipQueue, true);
 
         // ── Retail Deduction Engine Hook (Phase 3 Integration) ──
         // وقتی موجودی کسر میشه، تلاش کن از بسته‌های عمده (FIFO) هم کسر بزنی
         if ($sign < 0 && !empty($product['product_id'])) {
             $this->attemptBulkPackDeduction($product, $qty, $orderId, $lineItem);
         }
+    }
+
+    /**
+     * When daily Berelian batching (Phase 6) is active or berelian_sync_enabled is 0,
+     * webhook stock changes must NOT enqueue legacy PENDING_STOCK_ADJUSTMENT items.
+     */
+    private function isDailyBerelianBatchingActive(): bool {
+        if ($this->dailyBerelianActiveCache !== null) {
+            return $this->dailyBerelianActiveCache;
+        }
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT setting_value FROM system_settings WHERE setting_key = 'berelian_sync_enabled' LIMIT 1"
+            );
+            $stmt->execute();
+            $val = $stmt->fetchColumn();
+            if ($val === false || (string)$val !== '1') {
+                $this->dailyBerelianActiveCache = true;
+                return true;
+            }
+            $tblStmt = $this->db->query(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'oms_berelian_batches'"
+            );
+            $this->dailyBerelianActiveCache = ((int)$tblStmt->fetchColumn() > 0);
+            return $this->dailyBerelianActiveCache;
+        } catch (Throwable $e) {
+            $this->dailyBerelianActiveCache = true;
+            return true;
+        }
+    }
+
+    /**
+     * Resolve an active sellable non-staging OMS location & its legacy warehouse_id
+     * without falling back to a hardcoded warehouse ID.
+     */
+    private function resolveSellableLocation(?int $preferredLegacyWhId = null): ?array {
+        if ($preferredLegacyWhId !== null && $preferredLegacyWhId > 0) {
+            try {
+                $loc = $this->omsLocationService->getByLegacyWarehouseId($preferredLegacyWhId);
+                if (
+                    !empty($loc['is_sellable_online']) &&
+                    empty($loc['is_staging']) &&
+                    (int)($loc['is_sellable'] ?? 1) === 1 &&
+                    empty($loc['is_out_of_orbit']) &&
+                    (int)($loc['is_active'] ?? 1) === 1
+                ) {
+                    return $loc;
+                }
+            } catch (Throwable $ignore) {
+            }
+        }
+        try {
+            $locs = $this->omsLocationService->getSellableLocationsOrdered(false);
+            if (!empty($locs)) {
+                return $locs[0];
+            }
+            $allSellable = $this->omsLocationService->getSellableLocationsOrdered(true);
+            if (!empty($allSellable)) {
+                return $allSellable[0];
+            }
+        } catch (Throwable $ignore) {
+        }
+        return null;
+    }
+
+    private function resolveSellableLegacyWarehouseId(?int $preferredLegacyWhId = null): int {
+        $loc = $this->resolveSellableLocation($preferredLegacyWhId);
+        if ($loc && !empty($loc['legacy_warehouse_id'])) {
+            return (int)$loc['legacy_warehouse_id'];
+        }
+        $stmt = $this->db->query(
+            "SELECT id FROM warehouses WHERE is_active = 1 AND is_sellable = 1 AND is_staging = 0 ORDER BY id ASC LIMIT 1"
+        );
+        $wid = $stmt->fetchColumn();
+        if ($wid !== false && (int)$wid > 0) {
+            return (int)$wid;
+        }
+        throw new RuntimeException('No active sellable non-staging warehouse found.');
+    }
+
+    /**
+     * Seed oms_stock_balances from legacy inventory BEFORE deducting legacy inventory
+     * so oms_stock_balances + reservation yields the exact same ATP as legacy inventory.
+     */
+    private function bootstrapOmsBalancesForSkusIfUnseeded(array $skus): void {
+        $cleanSkus = array_values(array_unique(array_filter(array_map('trim', $skus), static fn($s) => $s !== '')));
+        if (empty($cleanSkus)) {
+            return;
+        }
+        $sellableLocs = $this->omsLocationService->getSellableLocationsOrdered(true);
+        if (empty($sellableLocs)) {
+            return;
+        }
+
+        $chkVariant = $this->db->prepare("SELECT 1 FROM product_variants WHERE sku = :sku LIMIT 1");
+        $chkBal = $this->db->prepare("SELECT COUNT(*) FROM oms_stock_balances WHERE sku = :sku AND location_id = :lid");
+        $invStmt = $this->db->prepare("SELECT quantity FROM inventory WHERE warehouse_id = :wid AND sku = :sku LIMIT 1");
+        $insBal = $this->db->prepare(
+            "INSERT INTO oms_stock_balances (sku, location_id, on_hand, stock_version)
+             VALUES (:sku, :lid, :qty, 1)
+             ON DUPLICATE KEY UPDATE on_hand = on_hand"
+        );
+        $insMov = $this->db->prepare(
+            "INSERT IGNORE INTO oms_stock_movements
+                (idempotency_key, sku, from_location_id, to_location_id, qty, reason, ref_type, ref_id, actor_id, actor_source, note)
+             VALUES (:ikey, :sku, :floc, :tloc, :qty, 'INITIAL_OPENING', 'AUTO_BOOTSTRAP', :ref, NULL, 'SYSTEM', 'Auto-seeded from legacy inventory before webhook reserve')"
+        );
+
+        foreach ($cleanSkus as $sku) {
+            $chkVariant->execute([':sku' => $sku]);
+            if (!$chkVariant->fetchColumn()) {
+                continue;
+            }
+            foreach ($sellableLocs as $loc) {
+                $locId = (int)$loc['id'];
+                $legacyWhId = (int)($loc['legacy_warehouse_id'] ?? 0);
+                if ($legacyWhId <= 0) {
+                    continue;
+                }
+                $chkBal->execute([':sku' => $sku, ':lid' => $locId]);
+                if ((int)$chkBal->fetchColumn() > 0) {
+                    continue;
+                }
+                $invStmt->execute([':wid' => $legacyWhId, ':sku' => $sku]);
+                $legacyQty = $invStmt->fetchColumn();
+                if ($legacyQty === false || (int)$legacyQty === 0) {
+                    continue;
+                }
+                $qty = (int)$legacyQty;
+                $insBal->execute([':sku' => $sku, ':lid' => $locId, ':qty' => $qty]);
+                $insMov->execute([
+                    ':ikey' => "auto_boot:{$sku}:l{$locId}",
+                    ':sku' => $sku,
+                    ':floc' => $qty < 0 ? $locId : null,
+                    ':tloc' => $qty > 0 ? $locId : null,
+                    ':qty' => abs($qty),
+                    ':ref' => "wh:{$legacyWhId}",
+                ]);
+            }
+        }
+    }
+
+    private function hasActiveOmsUnitsForWebhookOrder(Order $order): bool {
+        $candidates = [(string)$order->id];
+        if (!empty($order->snapp_order_number)) {
+            $cleanSnapp = trim(str_replace(['اسنپ: ', 'اسنپ:', 'باسلام: ', 'باسلام:'], '', (string)$order->snapp_order_number));
+            if ($cleanSnapp !== '') {
+                $candidates[] = $cleanSnapp;
+            }
+        }
+        $candidates = array_values(array_unique($candidates));
+        $placeholders = implode(',', array_fill(0, count($candidates), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(*) FROM oms_units
+             WHERE order_number IN ({$placeholders})
+               AND state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')"
+        );
+        $stmt->execute($candidates);
+        return ((int)$stmt->fetchColumn() > 0);
+    }
+
+    private function countReservationsForOrder(string $orderNumber): int {
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM oms_reservations WHERE channel = 'WOO' AND order_number = :onum");
+        $stmt->execute([':onum' => $orderNumber]);
+        return (int)$stmt->fetchColumn();
+    }
+
+    /**
+     * Reserve SKU quantity in OMS via AllocationService (with sellable fallback on shortage),
+     * enrich oms_units with channel_code (WOO / BASALAM) & buyer metadata,
+     * and return map of [legacy_warehouse_id => qty] for synchronized 1x legacy inventory deduction.
+     *
+     * @return array<int, int>
+     */
+    private function reserveWebhookItemInOms(
+        Order $order,
+        stdClass $data,
+        string $sku,
+        int $qty,
+        int $lineIdx,
+        int $resGen
+    ): array {
+        $sku = trim($sku);
+        if ($sku === '' || $qty <= 0) {
+            return [];
+        }
+        $product = $this->productVariantRepository->findBySku($sku);
+        if (!$product) {
+            return [];
+        }
+
+        $orderNumber = (string)$order->id;
+        $ikey = "wc_res:{$orderNumber}:g{$resGen}:i{$lineIdx}:{$sku}";
+        $unitIds = [];
+        $whSplits = [];
+
+        try {
+            $res = $this->allocationService->reserveForOrderItem(
+                null,
+                $sku,
+                $qty,
+                'WOO',
+                null,
+                $orderNumber,
+                'CONFIRMED',
+                $ikey,
+                false
+            );
+            foreach ($res['reservations'] ?? [] as $alloc) {
+                $locId = (int)$alloc['location_id'];
+                $takeQty = (int)$alloc['qty'];
+                $loc = $this->omsLocationService->getById($locId);
+                $legacyWhId = !empty($loc['legacy_warehouse_id'])
+                    ? (int)$loc['legacy_warehouse_id']
+                    : $this->resolveSellableLegacyWarehouseId();
+                $whSplits[$legacyWhId] = ($whSplits[$legacyWhId] ?? 0) + $takeQty;
+                foreach ($alloc['unit_ids'] ?? [] as $uid) {
+                    $unitIds[] = (int)$uid;
+                }
+            }
+        } catch (InsufficientStockException $e) {
+            // Paid WooCommerce/Basalam order when ATP is temporarily 0: reserve on top sellable location
+            $preferredWhId = !empty($product['default_accounting_warehouse_id'])
+                ? (int)$product['default_accounting_warehouse_id']
+                : null;
+            $fallbackLoc = $this->resolveSellableLocation($preferredWhId);
+            if (!$fallbackLoc) {
+                return [];
+            }
+            $locId = (int)$fallbackLoc['id'];
+            $locCode = (string)$fallbackLoc['code'];
+            $legacyWhId = !empty($fallbackLoc['legacy_warehouse_id'])
+                ? (int)$fallbackLoc['legacy_warehouse_id']
+                : $this->resolveSellableLegacyWarehouseId();
+
+            $this->db->prepare(
+                "INSERT INTO oms_reservations
+                    (channel, vendor_id, order_number, order_item_id, sku, location_id, qty, reservation_kind, status, request_key, idempotency_key)
+                 VALUES
+                    ('WOO', NULL, :onum, NULL, :sku, :lid, :qty, 'CONFIRMED', 'ACTIVE', :rkey, :ikey)"
+            )->execute([
+                ':onum' => $orderNumber,
+                ':sku' => $sku,
+                ':lid' => $locId,
+                ':qty' => $qty,
+                ':rkey' => $ikey,
+                ':ikey' => "{$ikey}:loc:{$locCode}:fallback",
+            ]);
+            $resId = (int)$this->db->lastInsertId();
+
+            $unitIns = $this->db->prepare(
+                "INSERT INTO oms_units
+                    (channel, vendor_id, order_number, order_item_id, reservation_id, ordered_sku, source_location_id, current_location_id, state, condition_status)
+                 VALUES
+                    ('WOO', NULL, :onum, NULL, :rid, :sku, :sloc, :cloc, 'RESERVED', 'UNKNOWN')"
+            );
+            $logIns = $this->db->prepare(
+                "INSERT INTO oms_unit_state_logs
+                    (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_source, note)
+                 VALUES
+                    (:uid, NULL, 'RESERVED', 'SYSTEM', :ref, NULL, 'SYSTEM', :note)"
+            );
+            for ($i = 0; $i < $qty; $i++) {
+                $unitIns->execute([
+                    ':onum' => $orderNumber,
+                    ':rid' => $resId,
+                    ':sku' => $sku,
+                    ':sloc' => $locId,
+                    ':cloc' => $locId,
+                ]);
+                $uid = (int)$this->db->lastInsertId();
+                $unitIds[] = $uid;
+                $logIns->execute([
+                    ':uid' => $uid,
+                    ':ref' => $orderNumber,
+                    ':note' => "Reserved from {$locCode} (WOO fallback)",
+                ]);
+            }
+            $this->outboxService->syncSkuPushTargets($sku, true, OutboxService::PRIORITY_HIGH);
+            $whSplits[$legacyWhId] = $qty;
+        }
+
+        if (!empty($unitIds)) {
+            $channelCode = $this->resolveWebhookChannelCode($order);
+            $bObj = isset($data->billing) ? (is_object($data->billing) ? (array)$data->billing : (array)$data->billing) : [];
+            $sObj = isset($data->shipping) ? (is_object($data->shipping) ? (array)$data->shipping : (array)$data->shipping) : [];
+            $buyerName = trim((string)($order->snapp_buyer_name ?? ''));
+            if ($buyerName === '') {
+                $buyerName = trim((string)(($bObj['first_name'] ?? '') . ' ' . ($bObj['last_name'] ?? '')));
+            }
+            if ($buyerName === '') {
+                $buyerName = trim((string)(($sObj['first_name'] ?? '') . ' ' . ($sObj['last_name'] ?? '')));
+            }
+            $buyerMobile = trim((string)($bObj['phone'] ?? ($sObj['phone'] ?? '')));
+            $buyerNeighborhood = trim((string)($sObj['city'] ?? ($sObj['address_1'] ?? ($bObj['city'] ?? ''))));
+            $unitCost = isset($product['purchase_price']) && $product['purchase_price'] !== null
+                ? round((float)$product['purchase_price'], 0)
+                : null;
+
+            $placeholders = implode(',', array_fill(0, count($unitIds), '?'));
+            $hasCrmCols = $this->omsUnitsHasColumn('customer_mobile');
+            if ($hasCrmCols) {
+                $upd = $this->db->prepare(
+                    "UPDATE oms_units
+                     SET channel_code = ?, customer_name = ?, customer_mobile = ?, customer_neighborhood = ?,
+                         purchase_method = 'ONLINE', unit_cost = ?
+                     WHERE id IN ({$placeholders})"
+                );
+                $params = array_merge([
+                    $channelCode,
+                    $buyerName !== '' ? mb_substr($buyerName, 0, 145, 'UTF-8') : null,
+                    $buyerMobile !== '' ? mb_substr($buyerMobile, 0, 30, 'UTF-8') : null,
+                    $buyerNeighborhood !== '' ? mb_substr($buyerNeighborhood, 0, 250, 'UTF-8') : null,
+                    $unitCost,
+                ], $unitIds);
+                $upd->execute($params);
+            } else {
+                $upd = $this->db->prepare(
+                    "UPDATE oms_units
+                     SET channel_code = ?, customer_name = ?, unit_cost = ?
+                     WHERE id IN ({$placeholders})"
+                );
+                $params = array_merge([
+                    $channelCode,
+                    $buyerName !== '' ? mb_substr($buyerName, 0, 145, 'UTF-8') : null,
+                    $unitCost,
+                ], $unitIds);
+                $upd->execute($params);
+            }
+        }
+
+        return $whSplits;
+    }
+
+    /**
+     * Release pre-pick RESERVED units or cancel staged STG-1 units when webhook cancels or modifies an order,
+     * keeping legacy inventory 1:1 synchronized and avoiding double-restore.
+     */
+    private function releaseOrCancelOmsAndLegacyForOrder(string $orderNumber, array $legacyItems, string $idempotencyPrefix): void {
+        $stmt = $this->db->prepare(
+            "SELECT id, ordered_sku, shipped_sku, source_location_id, state
+             FROM oms_units
+             WHERE order_number = :onum
+             FOR UPDATE"
+        );
+        $stmt->execute([':onum' => $orderNumber]);
+        $allUnits = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        if (empty($allUnits)) {
+            // Pre-OMS legacy order without oms_units
+            $this->restoreStockForItems($legacyItems, $orderNumber);
+            return;
+        }
+
+        $preHandoverUnits = [];
+        foreach ($allUnits as $u) {
+            if (in_array($u['state'], ['RESERVED', 'PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+                $preHandoverUnits[] = $u;
+            }
+        }
+
+        if (empty($preHandoverUnits)) {
+            // Either already handed over/delivered or already cancelled in OMS -> do not double-restore
+            return;
+        }
+
+        $hasReserved = false;
+        $restoreBySkuWh = [];
+
+        foreach ($preHandoverUnits as $u) {
+            $uid = (int)$u['id'];
+            $srcLocId = !empty($u['source_location_id']) ? (int)$u['source_location_id'] : 0;
+            $legacyWhId = $this->resolveLegacyWhFromOmsLoc($srcLocId);
+            $sku = (string)($u['shipped_sku'] ?: $u['ordered_sku']);
+
+            if ($u['state'] === 'RESERVED') {
+                $hasReserved = true;
+            } elseif (in_array($u['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+                // Restocks oms_stock_balances back to source_location_id, logs STAGING_RETURN_CANCEL, and voids W2 payable
+                $this->unitLifecycleService->cancelUnit(
+                    $uid,
+                    "{$idempotencyPrefix}:u{$uid}",
+                    null,
+                    'لغو یا ویرایش سفارش از وب‌هوک فروشگاه',
+                    'WP'
+                );
+            }
+
+            $key = $sku . '||' . $legacyWhId;
+            if (!isset($restoreBySkuWh[$key])) {
+                $restoreBySkuWh[$key] = ['sku' => $sku, 'wh_id' => $legacyWhId, 'qty' => 0];
+            }
+            $restoreBySkuWh[$key]['qty']++;
+        }
+
+        if ($hasReserved) {
+            $alreadyCancelledCount = 0;
+            foreach ($allUnits as $u) {
+                if (in_array($u['state'], ['CANCELLED_PRE_PICK', 'CANCELLED_POST_PICK_RESTOCKED_W1'], true)) {
+                    $alreadyCancelledCount++;
+                }
+            }
+            $this->allocationService->releaseOrderReservationsByOrderNumber(
+                'WOO',
+                $orderNumber,
+                "{$idempotencyPrefix}:res:{$alreadyCancelledCount}",
+                null,
+                'WP'
+            );
+        }
+
+        foreach ($restoreBySkuWh as $row) {
+            $this->adjustItemStock($row['sku'], (int)$row['qty'], 1, $orderNumber, null, (int)$row['wh_id']);
+        }
+    }
+
+    private function resolveLegacyWhFromOmsLoc(int $locId): int {
+        if ($locId > 0) {
+            try {
+                $loc = $this->omsLocationService->getById($locId);
+                if (!empty($loc['legacy_warehouse_id'])) {
+                    return (int)$loc['legacy_warehouse_id'];
+                }
+            } catch (Throwable $ignore) {
+            }
+        }
+        return $this->resolveSellableLegacyWarehouseId();
+    }
+
+    private function omsUnitsHasColumn(string $col): bool {
+        static $cache = [];
+        if (array_key_exists($col, $cache)) {
+            return $cache[$col];
+        }
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'oms_units' AND COLUMN_NAME = :col"
+        );
+        $stmt->execute([':col' => $col]);
+        $cache[$col] = ((int)$stmt->fetchColumn() > 0);
+        return $cache[$col];
+    }
+
+    /**
+     * Detect numeric channel_id from WooCommerce/plugin webhook payload:
+     *   1 = WOO (وب‌سایت), 2 = BASALAM (باسلام), 3 = PASAJ (پاساژ)
+     */
+    private function detectWebhookChannelId(stdClass $data, string $normalizedStatus): int {
+        $explicitChannelId = isset($data->channel_id) ? (int)$data->channel_id : 0;
+        if ($explicitChannelId > 1) {
+            return $explicitChannelId;
+        }
+
+        $haystacks = [$normalizedStatus];
+        foreach (['created_via', 'payment_method', 'payment_method_title', 'shipping_method', 'shipping_method_title'] as $field) {
+            if (isset($data->{$field}) && $data->{$field} !== '') {
+                $haystacks[] = is_scalar($data->{$field})
+                    ? (string)$data->{$field}
+                    : (string)json_encode($data->{$field}, JSON_UNESCAPED_UNICODE);
+            }
+        }
+        if (!empty($data->shipping_lines) && is_array($data->shipping_lines)) {
+            foreach ($data->shipping_lines as $sl) {
+                $methodId = is_object($sl) ? ($sl->method_id ?? '') : ($sl['method_id'] ?? '');
+                $methodTitle = is_object($sl) ? ($sl->method_title ?? '') : ($sl['method_title'] ?? '');
+                if ($methodId !== '') $haystacks[] = (string)$methodId;
+                if ($methodTitle !== '') $haystacks[] = (string)$methodTitle;
+            }
+        }
+        if (!empty($data->meta_data) && is_array($data->meta_data)) {
+            foreach ($data->meta_data as $meta) {
+                $mKey = is_object($meta) ? ($meta->key ?? '') : ($meta['key'] ?? '');
+                $mVal = is_object($meta) ? ($meta->value ?? '') : ($meta['value'] ?? '');
+                if ($mKey !== '') {
+                    $haystacks[] = (string)$mKey;
+                }
+                if ($mVal !== '' && $mVal !== null) {
+                    $haystacks[] = is_scalar($mVal)
+                        ? (string)$mVal
+                        : (string)json_encode($mVal, JSON_UNESCAPED_UNICODE);
+                }
+            }
+        }
+
+        $combined = implode("\n", $haystacks);
+        if (preg_match('/pasaj|pasazh|پاساژ/iu', $combined)) {
+            return 3;
+        }
+        if (
+            strpos($normalizedStatus, 'bslm-') === 0 ||
+            preg_match('/basalam|\bbslm\b|باسلام/iu', $combined)
+        ) {
+            return 2;
+        }
+
+        return $explicitChannelId > 0 ? $explicitChannelId : 1;
+    }
+
+    private function resolveWebhookChannelCode(Order $order): string {
+        return match ((int)$order->channel_id) {
+            2 => 'BASALAM',
+            3 => 'PASAJ',
+            default => 'WOO',
+        };
     }
 
     /**

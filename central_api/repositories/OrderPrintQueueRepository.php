@@ -76,8 +76,10 @@ class OrderPrintQueueRepository {
 
             // ۲. تعیین نوع کانال
             $channelName = 'ووکامرس';
-            if ($order->channel_id == 2) {
+            if ((int)$order->channel_id === 2) {
                 $channelName = 'باسلام';
+            } elseif ((int)$order->channel_id === 3) {
+                $channelName = 'پاساژ';
             } elseif (!empty($order->snapp_order_number)) {
                 $channelName = 'اسنپ‌شاپ';
             }
@@ -161,41 +163,50 @@ class OrderPrintQueueRepository {
             $unitBarcodesJson = json_encode($unitBarcodes, JSON_UNESCAPED_UNICODE);
 
             // ۵. بررسی وجود قبلی سفارش در صف چاپ (فقط برای فاکتور سفارش‌ها تا با لیبل انبار تداخل نکند)
-            $checkStmt = $this->conn->prepare("SELECT id, status FROM order_print_queue WHERE order_id = :order_id AND print_type = 'ORDER_RECEIPT' LIMIT 1");
+            $checkStmt = $this->conn->prepare("SELECT id, status, items_json, unit_barcodes_json FROM order_print_queue WHERE order_id = :order_id AND print_type = 'ORDER_RECEIPT' LIMIT 1");
             $checkStmt->execute([':order_id' => (string)$order->id]);
             $existing = $checkStmt->fetch(PDO::FETCH_ASSOC);
 
             if ($existing) {
-                // اگر سفارش قبلاً چاپ نشده یا در وضعیت خطا بود، آن را بروزرسانی کن
-                if (!in_array($existing['status'], ['PRINTED', 'SKIPPED'], true)) {
-                    $upSql = "UPDATE order_print_queue SET 
-                                channel_name = :channel_name,
-                                snapp_order_number = :snapp_order_number,
-                                buyer_name = :buyer_name,
-                                delivery_type = :delivery_type,
-                                is_express = :is_express,
-                                is_manual = 0,
-                                order_date = :order_date,
-                                items_json = :items_json,
-                                unit_barcodes_json = :unit_barcodes_json,
-                                status = 'PENDING',
-                                attempts = 0,
-                                last_error = NULL
-                              WHERE id = :id";
-                    $upStmt = $this->conn->prepare($upSql);
-                    return $upStmt->execute([
-                        ':channel_name' => $channelName,
-                        ':snapp_order_number' => $order->snapp_order_number,
-                        ':buyer_name' => $buyerName,
-                        ':delivery_type' => $deliveryType,
-                        ':is_express' => $isExpress,
-                        ':order_date' => $order->order_date,
-                        ':items_json' => $itemsJson,
-                        ':unit_barcodes_json' => $unitBarcodesJson,
-                        ':id' => $existing['id']
-                    ]);
+                // اگر چاپ انجام شده، رد شده یا هم‌اکنون در حال چاپ است، دست نزن
+                if (in_array($existing['status'], ['PRINTING', 'PRINTED', 'SKIPPED'], true)) {
+                    return true;
                 }
-                return true; // اگر قبلاً پرینت یا رد شده بود، تغییری نمی‌دهیم مگر دستی بازنشانی شود
+                // اگر در انتظار چاپ است و اقلام/بارکدها تغییری نکرده‌اند، idempotent باقی بماند
+                if (
+                    $existing['status'] === 'PENDING' &&
+                    (string)($existing['items_json'] ?? '') === $itemsJson &&
+                    (string)($existing['unit_barcodes_json'] ?? '') === $unitBarcodesJson
+                ) {
+                    return true;
+                }
+                // فقط اگر وضعیت FAILED بوده یا بارکدها/اقلام در حالت PENDING غنی‌تر شده‌اند بروزرسانی کن
+                $upSql = "UPDATE order_print_queue SET 
+                            channel_name = :channel_name,
+                            snapp_order_number = :snapp_order_number,
+                            buyer_name = :buyer_name,
+                            delivery_type = :delivery_type,
+                            is_express = :is_express,
+                            is_manual = 0,
+                            order_date = :order_date,
+                            items_json = :items_json,
+                            unit_barcodes_json = :unit_barcodes_json,
+                            status = 'PENDING',
+                            attempts = 0,
+                            last_error = NULL
+                          WHERE id = :id";
+                $upStmt = $this->conn->prepare($upSql);
+                return $upStmt->execute([
+                    ':channel_name' => $channelName,
+                    ':snapp_order_number' => $order->snapp_order_number,
+                    ':buyer_name' => $buyerName,
+                    ':delivery_type' => $deliveryType,
+                    ':is_express' => $isExpress,
+                    ':order_date' => $order->order_date,
+                    ':items_json' => $itemsJson,
+                    ':unit_barcodes_json' => $unitBarcodesJson,
+                    ':id' => $existing['id']
+                ]);
             }
 
             // ۶. درج رکورد جدید در صف

@@ -217,6 +217,7 @@ function runOmsMigration019(PDO $db): array
                 actor_username VARCHAR(64) NULL DEFAULT NULL,
                 note VARCHAR(500) NULL DEFAULT NULL,
                 idempotency_key VARCHAR(128) NULL DEFAULT NULL,
+                reversed_berelian_batch_id BIGINT(20) UNSIGNED NULL DEFAULT NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (id),
                 UNIQUE KEY uq_stg_mov_idemp (idempotency_key),
@@ -224,10 +225,20 @@ function runOmsMigration019(PDO $db): array
                 KEY idx_stg_unit (unit_id, movement_type),
                 KEY idx_stg_order (order_number),
                 KEY idx_stg_sku (sku),
-                KEY idx_stg_type_date (movement_type, created_at)
+                KEY idx_stg_type_date (movement_type, created_at),
+                KEY idx_stg_rev_berelian (reversed_berelian_batch_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
         ");
         $applied[] = 'table:staging_warehouse_movements';
+    } else {
+        if (!$hasColumn('staging_warehouse_movements', 'reversed_berelian_batch_id')) {
+            $db->exec("ALTER TABLE staging_warehouse_movements ADD COLUMN reversed_berelian_batch_id BIGINT(20) UNSIGNED NULL DEFAULT NULL AFTER idempotency_key");
+            $applied[] = 'staging_warehouse_movements.reversed_berelian_batch_id';
+        }
+        if (!$hasIndex('staging_warehouse_movements', 'idx_stg_rev_berelian')) {
+            $db->exec("ALTER TABLE staging_warehouse_movements ADD INDEX idx_stg_rev_berelian (reversed_berelian_batch_id)");
+            $applied[] = 'staging_warehouse_movements.idx_stg_rev_berelian';
+        }
     }
 
     return $applied;

@@ -2739,18 +2739,23 @@ class Phase4OpsService
                 $actorInfo = $this->resolveActorInfo($actorId);
                 $stgFlow = !empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS';
                 $prevStgLocId = (int) $unit['staging_location_id'];
+                $prevBerelianBatchId = !empty($unit['berelian_batch_id']) ? (int) $unit['berelian_batch_id'] : null;
                 $this->stagingService->recordStagingOut([
-                    'unit_id'            => $unitId,
-                    'movement_type'      => StagingWarehouseService::MOVEMENT_RETURN_SUB,
-                    'flow_type'          => $stgFlow,
-                    'sku'                => $prevShippedSku,
-                    'source_location_id' => $locId,
-                    'order_number'       => $unit['order_number'] ?? null,
-                    'actor_id'           => $actorInfo['id'],
-                    'actor_username'     => $actorInfo['username'],
-                    'note'               => "برگشت از کنارگذاری بابت اصلاح اشتباه ({$prevShippedSku} -> {$actualSku})",
-                    'idempotency_key'    => "stg_sub_out:{$groupId}",
+                    'unit_id'                    => $unitId,
+                    'movement_type'              => StagingWarehouseService::MOVEMENT_RETURN_SUB,
+                    'flow_type'                  => $stgFlow,
+                    'sku'                        => $prevShippedSku,
+                    'source_location_id'         => $locId,
+                    'order_number'               => $unit['order_number'] ?? null,
+                    'actor_id'                   => $actorInfo['id'],
+                    'actor_username'             => $actorInfo['username'],
+                    'note'                       => "برگشت از کنارگذاری بابت اصلاح اشتباه ({$prevShippedSku} -> {$actualSku})",
+                    'idempotency_key'            => "stg_sub_out:{$groupId}",
+                    'reversed_berelian_batch_id' => $prevBerelianBatchId,
                 ]);
+                if ($prevBerelianBatchId !== null) {
+                    $this->db->prepare("UPDATE oms_units SET berelian_batch_id = NULL WHERE id = :uid")->execute([':uid' => $unitId]);
+                }
                 $this->stagingService->recordStagingIn([
                     'unit_id'             => $unitId,
                     'staging_location_id' => $prevStgLocId,
@@ -5003,6 +5008,9 @@ class Phase4OpsService
                 ? trim((string) $params['destination_location_code'])
                 : null;
 
+            $wasPreHandoverInStaging = !empty($unit['staging_location_id'])
+                && empty($unit['handed_over_at'])
+                && in_array($unit['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true);
             if ($condition === 'DAMAGED') {
                 $destLoc = $this->locationService->getByCode(OmsLocationService::CODE_W1_DAMAGED);
             } elseif ($condition === 'QUARANTINE') {
@@ -5012,6 +5020,8 @@ class Phase4OpsService
                     $destLoc = $this->locationService->getById($destLocationIdParam);
                 } elseif ($destLocationCodeParam !== null) {
                     $destLoc = $this->locationService->getByCode($destLocationCodeParam);
+                } elseif ($wasPreHandoverInStaging && !empty($unit['source_location_id'])) {
+                    $destLoc = $this->locationService->getById((int) $unit['source_location_id']);
                 } else {
                     $destLoc = $this->locationService->getTopPrioritySellableLocation();
                 }
@@ -5114,18 +5124,23 @@ class Phase4OpsService
                 if (!empty($unit['staging_location_id'])) {
                     $prevStgLocId = (int) $unit['staging_location_id'];
                     $stgFlow = !empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS';
+                    $prevBerelianBatchId = !empty($unit['berelian_batch_id']) ? (int) $unit['berelian_batch_id'] : null;
                     $this->stagingService->recordStagingOut([
-                        'unit_id'            => $unitId,
-                        'movement_type'      => StagingWarehouseService::MOVEMENT_RETURN_SUB,
-                        'flow_type'          => $stgFlow,
-                        'sku'                => $oldSku,
-                        'source_location_id' => $destLocId,
-                        'order_number'       => $unit['order_number'] ?? null,
-                        'actor_id'           => $actorInfo['id'],
-                        'actor_username'     => $actorInfo['username'],
-                        'note'               => "برگشت از کنارگذاری بابت تعویض ({$oldSku} -> {$newSku})",
-                        'idempotency_key'    => "stg_exch_out:{$groupId}",
+                        'unit_id'                    => $unitId,
+                        'movement_type'              => StagingWarehouseService::MOVEMENT_RETURN_SUB,
+                        'flow_type'                  => $stgFlow,
+                        'sku'                        => $oldSku,
+                        'source_location_id'         => $destLocId,
+                        'order_number'               => $unit['order_number'] ?? null,
+                        'actor_id'                   => $actorInfo['id'],
+                        'actor_username'             => $actorInfo['username'],
+                        'note'                       => "برگشت از کنارگذاری بابت تعویض ({$oldSku} -> {$newSku})",
+                        'idempotency_key'            => "stg_exch_out:{$groupId}",
+                        'reversed_berelian_batch_id' => $prevBerelianBatchId,
                     ]);
+                    if ($prevBerelianBatchId !== null) {
+                        $this->db->prepare("UPDATE oms_units SET berelian_batch_id = NULL WHERE id = :uid")->execute([':uid' => $unitId]);
+                    }
                     $this->stagingService->recordStagingIn([
                         'unit_id'             => $unitId,
                         'staging_location_id' => $prevStgLocId,
@@ -5250,7 +5265,8 @@ class Phase4OpsService
                     ->execute([':ost' => $itemSt, ':mid' => (int) $unit['manual_order_id']]);
             }
 
-            if ($agreedPezhvakReturn && $isManager) {
+            $shouldVoidPezhvakPreHandover = ($wasPreHandoverInStaging && $actionType === 'CANCEL') || ($agreedPezhvakReturn && $isManager);
+            if ($shouldVoidPezhvakPreHandover) {
                 $this->db->prepare(
                     "UPDATE oms_pezhvak_payables
                      SET status = 'REVERSED_BY_AGREEMENT',
@@ -5260,9 +5276,9 @@ class Phase4OpsService
                          settlement_note = :snote
                      WHERE unit_id = :unit_id AND status = 'OPEN'"
                 )->execute([
-                    ':rff' => $refundPezhvakFee ? 1 : 0,
+                    ':rff' => ($wasPreHandoverInStaging && $actionType === 'CANCEL') ? 1 : ($refundPezhvakFee ? 1 : 0),
                     ':uid' => $actorId,
-                    ':snote' => $note ?: 'عودت توافقی چندکاناله',
+                    ':snote' => $note ?: (($wasPreHandoverInStaging && $actionType === 'CANCEL') ? 'لغو پیش از تحویل (برگشت از انبار کنارگذاری)' : 'عودت توافقی چندکاناله'),
                     ':unit_id' => $unitId,
                 ]);
                 if (class_exists('PezhvakSettlementService')) {

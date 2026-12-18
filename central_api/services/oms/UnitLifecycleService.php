@@ -40,7 +40,7 @@ class UnitLifecycleService
         ],
         'CANCELLED_POST_PICK_RESTOCKED_W1' => [],
         'HANDOVER_PENDING_VERIFICATION' => [
-            'WITH_COURIER', 'RETURN_REQUESTED', 'RETURN_IN_TRANSIT', 'RETURNED_TO_SNAPP', 'DELIVERED',
+            'WITH_COURIER', 'CANCELLED_POST_PICK_RESTOCKED_W1', 'RETURN_REQUESTED', 'RETURN_IN_TRANSIT', 'RETURNED_TO_SNAPP', 'DELIVERED',
             'RECEIVED_OK_W1', 'RECEIVED_DAMAGED', 'RECEIVED_QC',
         ],
         'IN_TRANSIT_TO_SNAPP' => [
@@ -528,16 +528,30 @@ class UnitLifecycleService
                 ];
             }
 
-            if ($fromState === 'PICKED_AND_PACKED') {
+            if ($fromState === 'PICKED_AND_PACKED' || ($fromState === 'HANDOVER_PENDING_VERIFICATION' && !empty($unit['staging_location_id']) && empty($unit['handed_over_at']))) {
                 $this->assertTransition($fromState, 'CANCELLED_POST_PICK_RESTOCKED_W1');
-                $w1Loc = $this->locationService->getTopPrioritySellableLocation();
+                $wasInStaging = !empty($unit['staging_location_id']) && empty($unit['handed_over_at']);
+                $restockLoc = $this->locationService->getTopPrioritySellableLocation();
+                if ($wasInStaging && !empty($unit['source_location_id'])) {
+                    try {
+                        $origLoc = $this->locationService->getById((int) $unit['source_location_id']);
+                        if (
+                            (int) ($origLoc['is_sellable_online'] ?? 0) === 1
+                            && empty($origLoc['is_staging'])
+                            && (int) ($origLoc['is_sellable'] ?? 1) === 1
+                        ) {
+                            $restockLoc = $origLoc;
+                        }
+                    } catch (Throwable $ignore) {
+                    }
+                }
                 $restockSku = $unit['shipped_sku'] ?: $unit['ordered_sku'];
 
-                // Always restock into W1 (Vianza) even if picked from W2; NEVER touch oms_pezhvak_payables!
+                // Restock into original source shelf when cancelled inside STG-1 pre-handover; legacy direct post-pick restocks into W1.
                 $movement = $this->ledgerService->move(
                     $restockSku,
                     null,
-                    $w1Loc['id'],
+                    $restockLoc['id'],
                     1,
                     'CANCEL_RESTOCK_W1',
                     "cancel_post_pick:{$idempotencyKey}",
@@ -546,7 +560,7 @@ class UnitLifecycleService
                     'CANCEL_POST_PICK',
                     $unit['order_number'] ?? (string) $unitId,
                     $actorId,
-                    $note ?? 'Post-pick pre-handover cancellation restocked to W1',
+                    $note ?? ($wasInStaging ? "Pre-handover staging cancellation restocked to {$restockLoc['code']}" : 'Post-pick pre-handover cancellation restocked to W1'),
                     $actorSource,
                     true
                 );
@@ -567,12 +581,29 @@ class UnitLifecycleService
                         'movement_type'      => StagingWarehouseService::MOVEMENT_RETURN_CANCEL,
                         'flow_type'          => $cancelFlow,
                         'sku'                => $restockSku,
-                        'source_location_id' => $w1Loc['id'],
+                        'source_location_id' => $restockLoc['id'],
                         'order_number'       => $unit['order_number'] ?? null,
                         'actor_id'           => $actorId,
-                        'note'               => $note ?? 'لغو سفارش پس از بسته‌بندی و بازگشت از انبار کنارگذاری به مبدا',
+                        'note'               => $note ?? 'لغو سفارش پیش از تحویل و بازگشت از انبار کنارگذاری به مبدا',
                         'idempotency_key'    => "stg_cancel:{$idempotencyKey}",
                     ]);
+                }
+
+                if ($wasInStaging) {
+                    $this->db->prepare(
+                        "UPDATE oms_pezhvak_payables
+                         SET status = 'REVERSED_BY_AGREEMENT',
+                             return_fee_refunded = 1,
+                             settled_at = NOW(),
+                             settled_by_user_id = :aid,
+                             settlement_note = 'لغو سفارش پیش از تحویل (برگشت از انبار کنارگذاری)'
+                         WHERE unit_id = :uid AND status = 'OPEN'"
+                    )->execute([':aid' => $actorId, ':uid' => $unitId]);
+                    $revPStmt = $this->db->prepare("SELECT id FROM oms_pezhvak_payables WHERE unit_id = :uid AND status = 'REVERSED_BY_AGREEMENT'");
+                    $revPStmt->execute([':uid' => $unitId]);
+                    while ($revPid = $revPStmt->fetchColumn()) {
+                        PezhvakSettlementService::syncPayableRowToLedger($this->db, (int) $revPid);
+                    }
                 }
 
                 $this->db->prepare(
@@ -583,9 +614,9 @@ class UnitLifecycleService
                          label_status = IF(label_status = 'ACTIVE', 'VOID', label_status),
                          active_label_serial = NULL
                      WHERE id = :uid"
-                )->execute([':w1' => $w1Loc['id'], ':uid' => $unitId]);
+                )->execute([':w1' => $restockLoc['id'], ':uid' => $unitId]);
 
-                $this->logStateTransition($unitId, $fromState, 'CANCELLED_POST_PICK_RESTOCKED_W1', 'SNAPP_EVENT', $cancelRef, $actorId, $actorSource, $note ?? 'Cancelled post-pick; restocked W1');
+                $this->logStateTransition($unitId, $fromState, 'CANCELLED_POST_PICK_RESTOCKED_W1', 'SNAPP_EVENT', $cancelRef, $actorId, $actorSource, $note ?? "Cancelled post-pick; restocked {$restockLoc['code']}");
 
                 return [
                     'idempotent_replay' => false,

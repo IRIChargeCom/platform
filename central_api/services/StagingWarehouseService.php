@@ -191,6 +191,7 @@ class StagingWarehouseService
         $actorUsername = isset($params['actor_username']) ? trim((string) $params['actor_username']) : null;
         $note = isset($params['note']) ? trim((string) $params['note']) : null;
         $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ''));
+        $revBerelianBatchId = !empty($params['reversed_berelian_batch_id']) ? (int) $params['reversed_berelian_batch_id'] : null;
         $allowRestageSameUnit = !empty($params['allow_restage']);
 
         if ($unitId <= 0 || $sku === '') {
@@ -296,6 +297,7 @@ class StagingWarehouseService
         $actorUsername = isset($params['actor_username']) ? trim((string) $params['actor_username']) : null;
         $note = isset($params['note']) ? trim((string) $params['note']) : null;
         $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ''));
+        $revBerelianBatchId = !empty($params['reversed_berelian_batch_id']) ? (int) $params['reversed_berelian_batch_id'] : null;
 
         if ($unitId <= 0) {
             throw new OmsValidationException('unit_id is required for staging exit.');
@@ -321,7 +323,8 @@ class StagingWarehouseService
             $actorId,
             $actorUsername,
             $note,
-            $idempotencyKey
+            $idempotencyKey,
+            $revBerelianBatchId
         ): array {
             if ($idempotencyKey !== '') {
                 $existing = $this->repo->findMovementByIdempotencyKey($idempotencyKey);
@@ -354,9 +357,10 @@ class StagingWarehouseService
                 'movement_type'       => $movementType,
                 'actor_id'            => $actorId,
                 'actor_username'      => $actorUsername,
-                'note'                => $note ?: self::defaultExitNote($movementType),
-                'idempotency_key'     => $idempotencyKey !== '' ? $idempotencyKey : null,
-                'created_at'          => self::tehranNow(),
+                'note'                       => $note ?: self::defaultExitNote($movementType),
+                'idempotency_key'            => $idempotencyKey !== '' ? $idempotencyKey : null,
+                'reversed_berelian_batch_id' => $revBerelianBatchId,
+                'created_at'                 => self::tehranNow(),
             ]);
 
             $this->repo->adjustStagingBalance($stagingLocId, $sku, -1);
