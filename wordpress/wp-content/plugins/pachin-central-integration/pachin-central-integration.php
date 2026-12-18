@@ -266,6 +266,9 @@ if (!class_exists('PachinCentralIntegration')) {
             $snapp_order_number  = $order->get_meta('_snapp_order_number');
             $snapp_buyer_name    = $order->get_meta('_snapp_buyer_name');
             $snapp_delivery_type = $order->get_meta('_snapp_delivery_type');
+            $wsc_vendor_code       = trim((string)$order->get_meta('_wsc_vendor_code'));
+            $wsc_vendor_account_id = trim((string)$order->get_meta('_wsc_vendor_account_id'));
+            $wsc_vendor_label      = trim((string)$order->get_meta('_wsc_vendor_label'));
 
             if (empty($snapp_buyer_name)) {
                 $bFirst = $order->get_billing_first_name();
@@ -313,6 +316,9 @@ if (!class_exists('PachinCentralIntegration')) {
                 'snapp_order_number'  => $snapp_order_number ?: null,
                 'snapp_buyer_name'    => $snapp_buyer_name ?: null,
                 'snapp_delivery_type' => $snapp_delivery_type ?: null,
+                '_wsc_vendor_code'       => $wsc_vendor_code !== '' ? $wsc_vendor_code : null,
+                '_wsc_vendor_account_id' => $wsc_vendor_account_id !== '' ? $wsc_vendor_account_id : null,
+                '_wsc_vendor_label'      => $wsc_vendor_label !== '' ? $wsc_vendor_label : null,
                 'billing' => [
                     'first_name' => $order->get_billing_first_name(),
                     'last_name'  => $order->get_billing_last_name(),
