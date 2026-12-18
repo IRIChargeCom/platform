@@ -448,6 +448,7 @@ if (!function_exists('get_page_permission_map')) {
             'snapp.php' => ['snapp_orders', ['snapp_view_prices', 'snapp_view_customers', 'orders_manage']],
             'crm.php' => ['crm', ['crm_manage', 'orders_manage']],
             'print_queue.php' => ['print_queue', ['oms_station_2_print', 'orders_manage']],
+            'print_settings.php' => ['print_queue', ['oms_station_2_print', 'settings_manage', 'warehouse_management']],
             'manual_invoices.php' => ['manual_invoices', ['orders_manage']],
             'accounting_documents.php' => ['accounting_documents', ['berelian_settlement', 'orders_manage']],
             'berelian_settlement.php' => ['berelian_settlement', ['pezhvak_ledger', 'accounting_documents']],

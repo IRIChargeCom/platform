@@ -156,13 +156,13 @@ class SnappEventProcessorService
             : null;
         $detailItems = is_array($details['items'] ?? null) ? $details['items'] : [];
 
-        return OmsDb::transactional($this->db, function () use (
-            $vendorId,
-            $orderNumber,
-            $orderOrigin,
-            $orderShipType,
-            $detailItems
-        ): array {
+            $txOut = OmsDb::transactional($this->db, function () use (
+                $vendorId,
+                $orderNumber,
+                $orderOrigin,
+                $orderShipType,
+                $detailItems
+            ): array {
             $stmt = $this->db->prepare(
                 "SELECT * FROM oms_snapp_order_items
                  WHERE vendor_id = :vid AND order_number = :onum
@@ -281,6 +281,17 @@ class SnappEventProcessorService
                 'processed_items' => $processedItems,
             ];
         });
+
+        if (($txOut['status'] ?? '') === 'PROCESSED' && !OmsDb::isSandbox($this->db)) {
+            try {
+                require_once __DIR__ . '/../../repositories/OrderPrintQueueRepository.php';
+                (new OrderPrintQueueRepository($this->db))->enqueueFromOmsOrder($orderNumber);
+            } catch (Throwable $ignorePrintEx) {
+                error_log('Auto-print enqueue warning (order-details): ' . $ignorePrintEx->getMessage());
+            }
+        }
+
+        return $txOut;
     }
 
     private function processRawEventById(int $rawEventId): array
@@ -321,6 +332,15 @@ class SnappEventProcessorService
                     'order_number' => $lockedRow['order_number'],
                 ], $outcome);
             });
+
+            if (($result['action'] ?? '') === 'NEW_ORDER_PROCESSED' && !empty($result['order_number']) && !OmsDb::isSandbox($this->db)) {
+                try {
+                    require_once __DIR__ . '/../../repositories/OrderPrintQueueRepository.php';
+                    (new OrderPrintQueueRepository($this->db))->enqueueFromOmsOrder((string) $result['order_number']);
+                } catch (Throwable $ignorePrintEx) {
+                    error_log('Auto-print enqueue warning (new-order): ' . $ignorePrintEx->getMessage());
+                }
+            }
 
             return $result;
         } catch (Throwable $e) {

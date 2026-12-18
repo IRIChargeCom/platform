@@ -714,6 +714,7 @@ $menu_items = [
             ['href' => 'attribute_mapping.php', 'title' => 'اتصال ویژگی‌ها', 'permission' => 'attribute_mapping', 'fallback_permissions' => ['settings_manage']],
             ['href' => 'queue.php', 'title' => 'صف همگام سازی', 'permission' => 'queue_manage', 'fallback_permissions' => ['settings_manage']],
             ['href' => 'woocommerce_queue.php', 'title' => 'صف ووکامرس', 'permission' => 'woocommerce_queue', 'fallback_permissions' => ['queue_manage', 'settings_manage']],
+            ['href' => 'print_settings.php', 'title' => 'تنظیمات چاپ و پرینترها', 'permission' => 'print_queue', 'fallback_permissions' => ['oms_station_2_print', 'settings_manage', 'warehouse_management']],
             ['href' => 'seo_sync.php', 'title' => 'همگام‌سازی برند و سئو', 'permission' => 'seo_sync', 'fallback_permissions' => ['settings_manage']],
             ['href' => 'image_sync.php', 'title' => 'تایید تصاویر هوش مصنوعی', 'permission' => 'image_sync', 'fallback_permissions' => ['settings_manage']],
             ['href' => 'api_connections.php', 'title' => 'مدیریت اتصالات (API & Sessions)', 'permission' => 'api_connections', 'fallback_permissions' => ['admin_only', 'settings_manage']],
@@ -729,9 +730,17 @@ $menu_items = [
         'permission' => 'orders_manage'
     ],
     [
+        'href' => 'operator_desk.php',
+        'icon' => 'bi-lightning-charge-fill',
+        'title' => 'میز کار سریع اپراتور',
+        'badge_id' => 'omsSidebarPendingBadge',
+        'permission' => 'oms_hub',
+        'fallback_permissions' => ['snapp_orders', 'orders_manage', 'oms_station_1', 'oms_station_2']
+    ],
+    [
         'href' => 'online_ops_hub.php',
         'icon' => 'bi-upc-scan',
-        'title' => 'مرکز عملیات سفارشات آنلاین',
+        'title' => 'مرکز عملیات (نمای پیشرفته)',
         'permission' => 'oms_hub',
         'fallback_permissions' => ['snapp_orders', 'orders_manage', 'oms_station_1', 'oms_station_2', 'oms_station_3', 'oms_station_4']
     ],
@@ -826,7 +835,8 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
             if (!$has_access) continue;
             
             $active_class = ($current_page === $item['href']) ? 'active' : '';
-            echo '<a href="' . $item['href'] . '" class="nav-link ' . $active_class . '"><i class="bi ' . $item['icon'] . '"></i> <span class="menu-text">' . $item['title'] . '</span></a>';
+            $badge_html = !empty($item['badge_id']) ? ' <span class="badge bg-danger rounded-pill ms-auto d-none oms-pending-menu-badge" data-oms-pending-badge="1" style="font-size:0.7rem;">0</span>' : '';
+            echo '<a href="' . $item['href'] . '" class="nav-link ' . $active_class . '"><i class="bi ' . $item['icon'] . '"></i> <span class="menu-text">' . $item['title'] . '</span>' . $badge_html . '</a>';
         }
     }
 }
@@ -881,10 +891,10 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
                 </ul>
             </div>
             <?php endif; ?>
-            <div class="notification-badge">
-                <i class="bi bi-bell fs-5" style="color: var(--text-primary); cursor: pointer;" aria-label="اعلان‌ها"></i>
-                <span class="badge-dot"></span>
-            </div>
+            <a href="operator_desk.php" class="notification-badge text-decoration-none position-relative" id="omsTopBellLink" title="سفارش‌های جدید نیازمند کنارگذاری">
+                <i class="bi bi-bell fs-5" style="color: var(--text-primary); cursor: pointer;" aria-label="اعلان سفارش‌های جدید"></i>
+                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" id="omsTopBellCount" data-oms-pending-badge="1" style="font-size:0.65rem;">0</span>
+            </a>
             <div class="theme-switch" id="darkModeToggle" role="button" tabindex="0" title="تغییر تم روشن / تاریک" aria-label="تغییر حالت روشن/تاریک" aria-pressed="false">
                 <i class="bi bi-moon-stars"></i>
             </div>
@@ -1330,5 +1340,47 @@ if ($current_page !== 'login.php' && isset($pagePermMap[$current_page])) {
 }
 ?>
 
+<?php if (pachin_has_effective_permission('oms_hub', ['snapp_orders', 'orders_manage', 'oms_station_1', 'oms_station_2'], $user_permissions, $user_role_slug)): ?>
+<script>
+(function () {
+    function updateOmsPendingBadges(cnt) {
+        const n = Math.max(0, parseInt(cnt, 10) || 0);
+        document.querySelectorAll('[data-oms-pending-badge="1"]').forEach((el) => {
+            el.textContent = n;
+            el.classList.toggle('d-none', n === 0);
+        });
+        const bell = document.getElementById('omsTopBellLink');
+        if (bell) {
+            bell.title = n > 0 ? `${n} سفارش جدید نیازمند کنارگذاری از انبار` : 'سفارش جدیدی در انتظار کنارگذاری نیست';
+        }
+    }
+    window.addEventListener('pachin:oms-pending-count', (e) => {
+        if (e && e.detail) updateOmsPendingBadges(e.detail.count);
+    });
+    async function pollGlobalOmsCount() {
+        try {
+            const apiBase = (window.PACHIN_AUTH_CONTEXT && window.PACHIN_AUTH_CONTEXT.apiBaseUrl) || '';
+            if (!apiBase) return;
+            const headers = { 'X-Api-Key': <?= json_encode(UI_API_KEY) ?> };
+            <?php if (!empty($_SESSION['oms_sandbox_mode'])): ?>
+            headers['X-OMS-SANDBOX'] = '1';
+            <?php endif; ?>
+            const res = await fetch(`${apiBase}/oms/hub_summary.php`, { headers });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data && data.success && data.counts) {
+                updateOmsPendingBadges(data.counts.pack_pending_total ?? 0);
+            }
+        } catch (e) {}
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        if (window.location.pathname.indexOf('operator_desk.php') === -1) {
+            pollGlobalOmsCount();
+            setInterval(pollGlobalOmsCount, 30000);
+        }
+    });
+})();
+</script>
+<?php endif; ?>
 </body>
 </html>

@@ -175,6 +175,17 @@ class Phase4OpsService
         foreach ($updates as $k => $v) {
             $stmt->execute([':k' => $k, ':v' => $v, ':v2' => $v]);
         }
+
+        // Sync unit_barcode_print_mode into unified print_settings
+        try {
+            require_once __DIR__ . '/../../repositories/PrintSettingsRepository.php';
+            $psRepo = new PrintSettingsRepository($this->db);
+            $psRepo->savePrintSettings([
+                'unit_barcode_print_mode' => ($mode === 'BIXOLON') ? 'BIXOLON' : 'RECEIPT_57MM',
+            ]);
+        } catch (Throwable $ignore) {
+        }
+
         return $this->getHubSettings();
     }
 
@@ -488,6 +499,21 @@ class Phase4OpsService
         $overrideLocId = isset($params['source_location_id']) && $params['source_location_id'] !== '' ? (int) $params['source_location_id'] : null;
         $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
         $actorId = $actorInfo['id'];
+
+        if ($barcode !== '' && preg_match('/^U[\-\s]?(\d+)$/i', ProductVariantRepository::normalizeDigits($barcode), $um)) {
+            $parsedUnitId = (int) $um[1];
+            $uLookup = $this->db->prepare("SELECT id, vendor_id, ordered_sku, shipped_sku FROM oms_units WHERE id = :uid LIMIT 1");
+            $uLookup->execute([':uid' => $parsedUnitId]);
+            $uRow = $uLookup->fetch(PDO::FETCH_ASSOC);
+            if (!$uRow) {
+                throw new OmsNotFoundException("برچسب واحد U-{$parsedUnitId} در سیستم یافت نشد.");
+            }
+            $expectedUnitId = (int) $uRow['id'];
+            $barcode = (string) ($uRow['shipped_sku'] ?: $uRow['ordered_sku']);
+            if ($vendorId <= 0) {
+                $vendorId = (int) $uRow['vendor_id'];
+            }
+        }
 
         if ($expectedUnitId !== null && ($barcode === '' || $allowNoBarcode)) {
             $uSkuStmt = $this->db->prepare("SELECT ordered_sku, vendor_id FROM oms_units WHERE id = :uid LIMIT 1");
@@ -1280,13 +1306,21 @@ class Phase4OpsService
                     throw new OmsNotFoundException('کالای مورد نظر یافت نشد.');
                 }
             } else {
+                $unitByTagId = 0;
+                if (preg_match('/^U[\-\s]?(\d+)$/i', $barcode, $um)) {
+                    $unitByTagId = (int) $um[1];
+                }
                 $uStmt = $this->db->prepare(
                     "SELECT * FROM oms_units
-                     WHERE active_label_serial = :b1 OR label_serial = :b2
+                     WHERE active_label_serial = :b1 OR label_serial = :b2 " . ($unitByTagId > 0 ? " OR id = :uid_tag " : "") . "
                      ORDER BY (rts_shipment_id = :sid) DESC, id DESC
                      LIMIT 1 FOR UPDATE"
                 );
-                $uStmt->execute([':b1' => $barcode, ':b2' => $barcode, ':sid' => $rtsShipmentId]);
+                $uParams = [':b1' => $barcode, ':b2' => $barcode, ':sid' => $rtsShipmentId];
+                if ($unitByTagId > 0) {
+                    $uParams[':uid_tag'] = $unitByTagId;
+                }
+                $uStmt->execute($uParams);
                 $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
                 if (!$unit) {
                     throw new OmsDomainException(
@@ -2067,7 +2101,6 @@ class Phase4OpsService
                LEFT JOIN models m_ship ON m_ship.id = p_ship.model_id
                LEFT JOIN colors c_ship ON c_ship.id = pv_ship.color_id
                WHERE u.order_number = :onum
-                 AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
                  AND u.state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')
                ORDER BY u.id ASC"
             : "SELECT u.*, pv.full_name, pv.size, c.name AS color_name, m.name AS model_name,
@@ -2170,53 +2203,29 @@ class Phase4OpsService
 
         $hubSettings = $this->getHubSettings();
         $printMode = $hubSettings['unit_barcode_print_mode'];
+        $isManual = array_key_exists('is_manual', $params) ? (!empty($params['is_manual']) ? 1 : 0) : 1;
         $receiptQueueId = null;
         $labelQueueIds = [];
 
         if (!$skipPrintQueue && !OmsDb::isSandbox($this->db)) {
             $repo = new OrderPrintQueueRepository($this->db);
+            $receiptPayload['is_manual'] = $isManual;
+            $receiptPayload['unit_barcodes'] = array_map(static function (array $lbl): array {
+                return [
+                    'unit_id'       => (int) ($lbl['unit_id'] ?? 0),
+                    'barcode'       => (string) ($lbl['barcode'] ?? ''),
+                    'sku'           => (string) ($lbl['sku'] ?? ''),
+                    'product_name'  => (string) ($lbl['model_color_size'] ?? $lbl['product_name'] ?? ''),
+                    'size'          => (string) ($lbl['size'] ?? ''),
+                    'counter_label' => (string) ($lbl['counter_label'] ?? ''),
+                    'order_number'  => (string) ($lbl['order_number'] ?? ''),
+                    'customer_name' => (string) ($lbl['customer_name'] ?? ''),
+                ];
+            }, $unitLabels);
+
             $receiptQueueId = $repo->enqueueOrderReceipt($receiptPayload);
             if ($receiptQueueId <= 0) {
                 $receiptQueueId = null;
-            }
-
-            if ($printMode === 'THERMAL_57_SLIP') {
-                foreach ($unitLabels as $lbl) {
-                    $slipId = $repo->enqueueOrderReceipt([
-                        'order_id' => mb_substr($effOrderNum . '-' . $lbl['barcode'], 0, 50, 'UTF-8'),
-                        'snapp_order_number' => $lbl['barcode'],
-                        'channel_name' => $channelName . ' (' . $lbl['counter_fa'] . ')',
-                        'delivery_type' => $deliveryType,
-                        'is_express' => ($deliveryType === 'EXPRESS'),
-                        'buyer_name' => $customerName,
-                        'order_date' => date('Y-m-d H:i:s'),
-                        'items' => [[
-                            'sku' => $lbl['barcode'],
-                            'product_name' => $lbl['model_color_size'],
-                            'color_name' => $lbl['color_name'],
-                            'size' => $lbl['size'],
-                            'quantity' => 1,
-                        ]],
-                    ]);
-                    if ($slipId > 0) {
-                        $labelQueueIds[] = $slipId;
-                    }
-                }
-            } else {
-                $lblQueueId = $repo->enqueueWarehouseLabels([
-                    'print_type' => 'WAREHOUSE_LABEL',
-                    'order_id' => $effOrderNum,
-                    'snapp_order_number' => $effOrderNum,
-                    'buyer_name' => $customerName,
-                    'product_name' => $customerName . ' — ' . $effOrderNum,
-                    'sku' => $unitLabels[0]['sku'],
-                    'panel_label' => $customerName,
-                    'pickup_time' => date('Y-m-d'),
-                    'labels' => $unitLabels,
-                ]);
-                if ($lblQueueId > 0) {
-                    $labelQueueIds[] = $lblQueueId;
-                }
             }
         }
 
@@ -4240,6 +4249,12 @@ class Phase4OpsService
     public function printStagedNormal(array $params): array
     {
         $unitId = (int) ($params['unit_id'] ?? 0);
+        if ($unitId <= 0 && !empty($params['barcode'])) {
+            $normB = ProductVariantRepository::normalizeDigits(trim((string) $params['barcode']));
+            if (preg_match('/^U[\-\s]?(\d+)$/i', $normB, $um)) {
+                $unitId = (int) $um[1];
+            }
+        }
         $requestedSerial = isset($params['snapp_label_serial']) ? trim((string) $params['snapp_label_serial']) : '';
         $skipPrintQueue = !empty($params['skip_print_queue']);
         $overrideLocId = isset($params['source_location_id']) && $params['source_location_id'] !== '' ? (int) $params['source_location_id'] : null;
@@ -4692,6 +4707,7 @@ class Phase4OpsService
                 'order_number' => $extOrderNum,
                 'unit_id' => (int) $txResult['units'][0]['id'],
                 'skip_print_queue' => $skipPrintQueue,
+                'is_manual' => 1,
             ]);
         }
 

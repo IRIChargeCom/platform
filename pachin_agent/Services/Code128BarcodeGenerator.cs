@@ -133,29 +133,98 @@ namespace pachin_agent.Services
             return count;
         }
 
+        public static int GetModuleCount(string value)
+        {
+            return EncodeToModules(value).Length;
+        }
+
+        public static int GetRequiredWidthPx(string value, int moduleWidth)
+        {
+            int mod = Math.Max(2, moduleWidth);
+            int quietPx = 10 * mod;
+            return (GetModuleCount(value) * mod) + (2 * quietPx);
+        }
+
         /// <summary>
-        /// رسم بارکد شارپ و پیکسل‌تراز داخل مستطیل هدف با حفظ Quiet Zone
+        /// انتخاب بهترین عرض ماژول صحیح (حداقل ۲ پیکسل) همراه با Quiet Zone کامل ۱۰ ماژولی در چپ و راست.
+        /// در صورت جا نشدن با عرض ۲ پیکسل، مقدار ۰ برمی‌گردد تا رندر عمودی (چرخش ۹۰ درجه) انجام شود.
+        /// </summary>
+        public static int ChooseBestHorizontalModuleWidth(string value, float availableWidthPx, int maxPreferred = 3)
+        {
+            int avail = (int)Math.Floor(availableWidthPx);
+            int top = Math.Max(2, maxPreferred);
+            for (int m = top; m >= 2; m--)
+            {
+                if (GetRequiredWidthPx(value, m) <= avail)
+                {
+                    return m;
+                }
+            }
+            return 0;
+        }
+
+        /// <summary>
+        /// تولید بیت‌مپ اختصاصی تک‌بیت با عرض ماژول صحیح (حداقل ۲ پیکسل) و حاشیه آرام ۱۰×moduleWidth در دو طرف.
+        /// </summary>
+        public static System.Drawing.Bitmap RenderStandaloneBarcodeBitmap(string value, int heightPx, int moduleWidth = 2)
+        {
+            string modules = EncodeToModules(value);
+            int mod = Math.Max(2, moduleWidth);
+            int quietPx = 10 * mod;
+            int bmpW = (modules.Length * mod) + (2 * quietPx);
+            int bmpH = Math.Max(24, heightPx);
+
+            var bmp = new System.Drawing.Bitmap(bmpW, bmpH, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            bmp.SetResolution(203f, 203f);
+
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.White);
+                g.SmoothingMode = SmoothingMode.None;
+                g.PixelOffsetMode = PixelOffsetMode.None;
+
+                using var barBrush = new SolidBrush(Color.Black);
+                int i = 0;
+                while (i < modules.Length)
+                {
+                    if (modules[i] == '1')
+                    {
+                        int run = 1;
+                        while (i + run < modules.Length && modules[i + run] == '1')
+                            run++;
+
+                        g.FillRectangle(barBrush, quietPx + (i * mod), 0, run * mod, bmpH);
+                        i += run;
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                }
+            }
+
+            return bmp;
+        }
+
+        /// <summary>
+        /// رسم بارکد شارپ و پیکسل‌تراز داخل مستطیل هدف با حفظ Quiet Zone (>= 10 * moduleWidth) و moduleWidth >= 2
         /// </summary>
         public static void DrawBarcode(Graphics g, string value, RectangleF targetRect, int forcedModulePx = 0)
         {
             string modules = EncodeToModules(value);
             int totalModules = modules.Length;
-            int quietModules = 10; // حاشیه سفید استاندارد چپ و راست برای اسکنر
-            int requiredUnits = totalModules + (quietModules * 2);
-
             int availWidth = Math.Max(1, (int)Math.Floor(targetRect.Width));
-            int modulePx = forcedModulePx > 0
-                ? Math.Min(forcedModulePx, Math.Max(1, availWidth / totalModules))
-                : Math.Max(1, availWidth / requiredUnits);
 
-            // اگر با quiet zone 10 ماژولی 1px هم جا نشد، حداقل quiet zone را کاهش می‌دهیم تا بریده نشود
-            int totalBarPx = totalModules * modulePx;
-            if (totalBarPx > availWidth)
+            int modulePx = forcedModulePx >= 2
+                ? forcedModulePx
+                : ChooseBestHorizontalModuleWidth(value, availWidth, 3);
+
+            if (modulePx < 2)
             {
-                modulePx = 1;
-                totalBarPx = totalModules;
+                modulePx = 2; // هرگز به ۱ پیکسل کاهش نیابد
             }
 
+            int totalBarPx = totalModules * modulePx;
             int startX = (int)Math.Round(targetRect.X + Math.Max(0, (availWidth - totalBarPx) / 2f));
             int topY = (int)Math.Round(targetRect.Y);
             int heightPx = Math.Max(16, (int)Math.Round(targetRect.Height));

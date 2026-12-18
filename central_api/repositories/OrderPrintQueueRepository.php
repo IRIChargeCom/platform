@@ -8,11 +8,45 @@
  * تاریخ ایجاد: 1404/12/08
  */
 
+require_once __DIR__ . '/PrintSettingsRepository.php';
+
 class OrderPrintQueueRepository {
     private PDO $conn;
+    private static bool $schemaChecked = false;
+    private PrintSettingsRepository $settingsRepo;
 
     public function __construct(PDO $db) {
         $this->conn = $db;
+        $this->settingsRepo = new PrintSettingsRepository($db);
+        $this->ensureQueueSchema();
+    }
+
+    private function ensureQueueSchema(): void {
+        if (self::$schemaChecked) {
+            return;
+        }
+        self::$schemaChecked = true;
+        try {
+            $cols = $this->conn->query("SHOW COLUMNS FROM order_print_queue")->fetchAll(PDO::FETCH_ASSOC);
+            $colMap = [];
+            foreach ($cols as $c) {
+                $colMap[$c['Field']] = $c;
+            }
+            if (!isset($colMap['is_manual'])) {
+                $this->conn->exec("ALTER TABLE order_print_queue ADD COLUMN is_manual TINYINT(1) NOT NULL DEFAULT 0 AFTER is_express");
+            }
+            if (!isset($colMap['unit_barcodes_json'])) {
+                $this->conn->exec("ALTER TABLE order_print_queue ADD COLUMN unit_barcodes_json LONGTEXT NULL AFTER items_json");
+            }
+            if (!isset($colMap['meta_json'])) {
+                $this->conn->exec("ALTER TABLE order_print_queue ADD COLUMN meta_json LONGTEXT NULL AFTER unit_barcodes_json");
+            }
+            if (isset($colMap['status']) && stripos((string)$colMap['status']['Type'], 'SKIPPED') === false) {
+                $this->conn->exec("ALTER TABLE order_print_queue MODIFY COLUMN status ENUM('PENDING','PRINTING','PRINTED','FAILED','SKIPPED') DEFAULT 'PENDING'");
+            }
+        } catch (Throwable $e) {
+            error_log('OrderPrintQueueRepository ensureQueueSchema warning: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -123,6 +157,8 @@ class OrderPrintQueueRepository {
             }
 
             $itemsJson = json_encode($itemsList, JSON_UNESCAPED_UNICODE);
+            $unitBarcodes = $this->buildUnitBarcodesForOrder((string)$order->id, $itemsList, (string)$order->id, $buyerName);
+            $unitBarcodesJson = json_encode($unitBarcodes, JSON_UNESCAPED_UNICODE);
 
             // ۵. بررسی وجود قبلی سفارش در صف چاپ (فقط برای فاکتور سفارش‌ها تا با لیبل انبار تداخل نکند)
             $checkStmt = $this->conn->prepare("SELECT id, status FROM order_print_queue WHERE order_id = :order_id AND print_type = 'ORDER_RECEIPT' LIMIT 1");
@@ -131,15 +167,17 @@ class OrderPrintQueueRepository {
 
             if ($existing) {
                 // اگر سفارش قبلاً چاپ نشده یا در وضعیت خطا بود، آن را بروزرسانی کن
-                if ($existing['status'] !== 'PRINTED') {
+                if (!in_array($existing['status'], ['PRINTED', 'SKIPPED'], true)) {
                     $upSql = "UPDATE order_print_queue SET 
                                 channel_name = :channel_name,
                                 snapp_order_number = :snapp_order_number,
                                 buyer_name = :buyer_name,
                                 delivery_type = :delivery_type,
                                 is_express = :is_express,
+                                is_manual = 0,
                                 order_date = :order_date,
                                 items_json = :items_json,
+                                unit_barcodes_json = :unit_barcodes_json,
                                 status = 'PENDING',
                                 attempts = 0,
                                 last_error = NULL
@@ -153,17 +191,18 @@ class OrderPrintQueueRepository {
                         ':is_express' => $isExpress,
                         ':order_date' => $order->order_date,
                         ':items_json' => $itemsJson,
+                        ':unit_barcodes_json' => $unitBarcodesJson,
                         ':id' => $existing['id']
                     ]);
                 }
-                return true; // اگر قبلاً پرینت شده بود، تغییری نمی‌دهیم مگر دستی بازنشانی شود
+                return true; // اگر قبلاً پرینت یا رد شده بود، تغییری نمی‌دهیم مگر دستی بازنشانی شود
             }
 
             // ۶. درج رکورد جدید در صف
             $insSql = "INSERT INTO order_print_queue 
-                        (print_type, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, order_date, items_json, status) 
+                        (print_type, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, is_manual, order_date, items_json, unit_barcodes_json, status) 
                        VALUES 
-                        ('ORDER_RECEIPT', :order_id, :channel_name, :snapp_order_number, :buyer_name, :delivery_type, :is_express, :order_date, :items_json, 'PENDING')";
+                        ('ORDER_RECEIPT', :order_id, :channel_name, :snapp_order_number, :buyer_name, :delivery_type, :is_express, 0, :order_date, :items_json, :unit_barcodes_json, 'PENDING')";
             $insStmt = $this->conn->prepare($insSql);
             return $insStmt->execute([
                 ':order_id' => (string)$order->id,
@@ -173,7 +212,8 @@ class OrderPrintQueueRepository {
                 ':delivery_type' => $deliveryType,
                 ':is_express' => $isExpress,
                 ':order_date' => $order->order_date,
-                ':items_json' => $itemsJson
+                ':items_json' => $itemsJson,
+                ':unit_barcodes_json' => $unitBarcodesJson
             ]);
 
         } catch (Exception $ex) {
@@ -331,11 +371,24 @@ class OrderPrintQueueRepository {
         $buyerName    = mb_substr(trim((string)($data['buyer_name'] ?? 'مشتری')), 0, 150);
         $deliveryType = mb_substr(strtoupper(trim((string)($data['delivery_type'] ?? 'REGULAR'))), 0, 50);
         $isExpress    = !empty($data['is_express']) || $deliveryType === 'EXPRESS' ? 1 : 0;
+        $isManual     = !empty($data['is_manual']) ? 1 : 0;
         $orderDate    = trim((string)($data['order_date'] ?? ''));
         if ($orderDate === '' || !preg_match('/^\d{4}-\d{2}-\d{2}/', $orderDate)) {
             $orderDate = date('Y-m-d H:i:s');
         }
         $itemsJson = json_encode($itemsList, JSON_UNESCAPED_UNICODE);
+
+        $unitBarcodes = (isset($data['unit_barcodes']) && is_array($data['unit_barcodes']) && !empty($data['unit_barcodes']))
+            ? $this->normalizeUnitBarcodes($data['unit_barcodes'], $snappOrdNum ?: $orderId, $buyerName)
+            : $this->buildUnitBarcodesForOrder($orderId, $itemsList, $snappOrdNum ?: $orderId, $buyerName);
+        $unitBarcodesJson = json_encode($unitBarcodes, JSON_UNESCAPED_UNICODE);
+
+        $meta = array_filter([
+            'buyer_phone' => trim((string)($data['buyer_phone'] ?? '')),
+            'buyer_neighborhood' => trim((string)($data['buyer_neighborhood'] ?? '')),
+            'biker_name' => trim((string)($data['biker_name'] ?? '')),
+        ], static fn($v) => $v !== '');
+        $metaJson = !empty($meta) ? json_encode($meta, JSON_UNESCAPED_UNICODE) : null;
 
         // اگر ردیف چاپ‌نشده قبلی برای همین سفارش وجود دارد، آن را بروزرسانی کن
         $chkStmt = $this->conn->prepare(
@@ -346,7 +399,7 @@ class OrderPrintQueueRepository {
         $chkStmt->execute([':order_id' => $orderId]);
         $existing = $chkStmt->fetch(PDO::FETCH_ASSOC);
 
-        if ($existing && $existing['status'] !== 'PRINTED') {
+        if ($existing && $existing['status'] !== 'PRINTED' && ($isManual === 1 || $existing['status'] !== 'SKIPPED')) {
             $upStmt = $this->conn->prepare(
                 "UPDATE order_print_queue SET
                     channel_name = :channel_name,
@@ -354,8 +407,11 @@ class OrderPrintQueueRepository {
                     buyer_name = :buyer_name,
                     delivery_type = :delivery_type,
                     is_express = :is_express,
+                    is_manual = :is_manual,
                     order_date = :order_date,
                     items_json = :items_json,
+                    unit_barcodes_json = :unit_barcodes_json,
+                    meta_json = :meta_json,
                     status = 'PENDING',
                     attempts = 0,
                     last_error = NULL
@@ -367,8 +423,11 @@ class OrderPrintQueueRepository {
                 ':buyer_name' => $buyerName,
                 ':delivery_type' => $deliveryType,
                 ':is_express' => $isExpress,
+                ':is_manual' => $isManual,
                 ':order_date' => $orderDate,
                 ':items_json' => $itemsJson,
+                ':unit_barcodes_json' => $unitBarcodesJson,
+                ':meta_json' => $metaJson,
                 ':id' => (int)$existing['id'],
             ]);
             return $ok ? (int)$existing['id'] : 0;
@@ -376,9 +435,9 @@ class OrderPrintQueueRepository {
 
         $insStmt = $this->conn->prepare(
             "INSERT INTO order_print_queue
-                (print_type, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, order_date, items_json, status)
+                (print_type, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, is_manual, order_date, items_json, unit_barcodes_json, meta_json, status)
              VALUES
-                ('ORDER_RECEIPT', :order_id, :channel_name, :snapp_order_number, :buyer_name, :delivery_type, :is_express, :order_date, :items_json, 'PENDING')"
+                ('ORDER_RECEIPT', :order_id, :channel_name, :snapp_order_number, :buyer_name, :delivery_type, :is_express, :is_manual, :order_date, :items_json, :unit_barcodes_json, :meta_json, 'PENDING')"
         );
         $ok = $insStmt->execute([
             ':order_id' => $orderId,
@@ -387,11 +446,213 @@ class OrderPrintQueueRepository {
             ':buyer_name' => $buyerName,
             ':delivery_type' => $deliveryType,
             ':is_express' => $isExpress,
+            ':is_manual' => $isManual,
             ':order_date' => $orderDate,
             ':items_json' => $itemsJson,
+            ':unit_barcodes_json' => $unitBarcodesJson,
+            ':meta_json' => $metaJson,
         ]);
 
         return $ok ? (int)$this->conn->lastInsertId() : 0;
+    }
+
+    /**
+     * ثبت خودکار سفارش جدید OMS (اسنپ‌شاپ / اکسپرس) در صف چاپ فاکتور بدون نیاز به باز بودن مرورگر.
+     * در صورت وجود قبلی فاکتور در صف، عملیات تکراری انجام نمی‌شود (Idempotent).
+     */
+    public function enqueueFromOmsOrder(string $orderNumber): int {
+        $orderNumber = trim($orderNumber);
+        if ($orderNumber === '') {
+            return 0;
+        }
+
+        // اگر قبلاً برای این سفارش فیش ثبت شده باشد، مجدداً درج نکن
+        $chk = $this->conn->prepare(
+            "SELECT id FROM order_print_queue WHERE order_id = :oid AND print_type = 'ORDER_RECEIPT' LIMIT 1"
+        );
+        $chk->execute([':oid' => mb_substr($orderNumber, 0, 50)]);
+        if ($chk->fetchColumn()) {
+            return 0;
+        }
+
+        $sql = "SELECT u.*, pv.full_name, pv.size, c.name AS color_name, m.name AS model_name,
+                       COALESCE(ch.name, v.label, u.channel_code, u.channel, 'اسنپ‌شاپ') AS channel_label,
+                       COALESCE(oi.shipping_type, u.channel_code, u.channel, 'EXPRESS') AS shipping_type
+                FROM oms_units u
+                LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                LEFT JOIN oms_vendors v ON v.id = u.vendor_id
+                LEFT JOIN oms_sales_channels ch ON ch.code = COALESCE(u.channel_code, u.channel)
+                LEFT JOIN product_variants pv ON pv.sku = u.ordered_sku
+                LEFT JOIN products p ON p.id = pv.product_id
+                LEFT JOIN models m ON m.id = p.model_id
+                LEFT JOIN colors c ON c.id = pv.color_id
+                WHERE u.order_number = :onum
+                  AND u.state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')
+                ORDER BY u.id ASC";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':onum' => $orderNumber]);
+        $units = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (empty($units)) {
+            return 0;
+        }
+
+        $rep = $units[0];
+        $customerName = trim((string)($rep['customer_name'] ?? '')) ?: 'مشتری';
+        $channelName = (string)($rep['channel_label'] ?? 'اسنپ‌شاپ');
+        $deliveryType = strtoupper((string)($rep['shipping_type'] ?? 'EXPRESS'));
+
+        $groupedItems = [];
+        $unitBarcodes = [];
+        $totalUnits = count($units);
+
+        foreach ($units as $idx => $u) {
+            $sku = trim((string)($u['shipped_sku'] ?: $u['ordered_sku']));
+            $prodName = trim((string)($u['full_name'] ?: $sku));
+            $modelName = trim((string)($u['model_name'] ?: $prodName));
+            $colorName = trim((string)($u['color_name'] ?: ''));
+            $size = trim((string)($u['size'] ?: '-'));
+
+            if (!isset($groupedItems[$sku])) {
+                $groupedItems[$sku] = [
+                    'sku' => $sku,
+                    'product_name' => $prodName,
+                    'color_name' => $colorName,
+                    'size' => $size,
+                    'quantity' => 0,
+                ];
+            }
+            $groupedItems[$sku]['quantity']++;
+
+            $shortTitle = trim($modelName . ($colorName !== '' ? " | {$colorName}" : ''));
+            $unitBarcodes[] = [
+                'unit_id'       => (int)$u['id'],
+                'barcode'       => 'U-' . $u['id'],
+                'sku'           => $sku,
+                'product_name'  => $shortTitle !== '' ? $shortTitle : $prodName,
+                'size'          => $size,
+                'counter_label' => ($idx + 1) . '/' . $totalUnits,
+                'order_number'  => $orderNumber,
+                'customer_name' => $customerName,
+            ];
+        }
+
+        return $this->enqueueOrderReceipt([
+            'order_id'           => $orderNumber,
+            'snapp_order_number' => $orderNumber,
+            'channel_name'       => $channelName,
+            'delivery_type'      => $deliveryType,
+            'is_express'         => ($deliveryType === 'EXPRESS') ? 1 : 0,
+            'is_manual'          => 0,
+            'buyer_name'         => $customerName,
+            'buyer_phone'        => (string)($rep['customer_mobile'] ?? ''),
+            'buyer_neighborhood' => (string)($rep['customer_neighborhood'] ?? ''),
+            'biker_name'         => (string)($rep['biker_name'] ?? ''),
+            'order_date'         => (string)($rep['created_at'] ?? date('Y-m-d H:i:s')),
+            'items'              => array_values($groupedItems),
+            'unit_barcodes'      => $unitBarcodes,
+        ]);
+    }
+
+    private function buildUnitBarcodesForOrder(string $orderId, array $itemsList, string $orderNumber, string $customerName): array {
+        // ۱. اگر واحدهای OMS برای این سفارش موجود هستند، مستقیماً از روی آن‌ها بساز
+        try {
+            $uStmt = $this->conn->prepare(
+                "SELECT u.id, COALESCE(NULLIF(u.shipped_sku,''), u.ordered_sku) AS sku,
+                        pv.full_name, pv.size, c.name AS color_name, m.name AS model_name
+                 FROM oms_units u
+                 LEFT JOIN product_variants pv ON pv.sku = COALESCE(NULLIF(u.shipped_sku,''), u.ordered_sku)
+                 LEFT JOIN products p ON p.id = pv.product_id
+                 LEFT JOIN models m ON m.id = p.model_id
+                 LEFT JOIN colors c ON c.id = pv.color_id
+                 WHERE u.order_number = :onum
+                   AND u.state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')
+                 ORDER BY u.id ASC"
+            );
+            $uStmt->execute([':onum' => $orderNumber]);
+            $omsUnits = $uStmt->fetchAll(PDO::FETCH_ASSOC);
+            if (!empty($omsUnits)) {
+                $total = count($omsUnits);
+                $out = [];
+                foreach ($omsUnits as $i => $u) {
+                    $sku = trim((string)($u['sku'] ?? ''));
+                    $model = trim((string)($u['model_name'] ?: $u['full_name'] ?: $sku));
+                    $color = trim((string)($u['color_name'] ?? ''));
+                    $title = trim($model . ($color !== '' ? " | {$color}" : ''));
+                    $out[] = [
+                        'unit_id'       => (int)$u['id'],
+                        'barcode'       => 'U-' . $u['id'],
+                        'sku'           => $sku,
+                        'product_name'  => $title !== '' ? $title : $sku,
+                        'size'          => trim((string)($u['size'] ?? '')),
+                        'counter_label' => ($i + 1) . '/' . $total,
+                        'order_number'  => $orderNumber,
+                        'customer_name' => $customerName,
+                    ];
+                }
+                return $out;
+            }
+        } catch (Throwable $e) {
+            // fallback to itemsList below
+        }
+
+        // ۲. در غیر این صورت برای هر عدد از اقلام فاکتور، ۱ بارکد اختصاصی تولید کن
+        $totalUnits = 0;
+        foreach ($itemsList as $it) {
+            $totalUnits += max(1, (int)($it['quantity'] ?? 1));
+        }
+        $out = [];
+        $counter = 0;
+        foreach ($itemsList as $it) {
+            $qty = max(1, (int)($it['quantity'] ?? 1));
+            $sku = trim((string)($it['sku'] ?? ''));
+            $prodName = trim((string)($it['product_name'] ?? $sku));
+            $size = trim((string)($it['size'] ?? ''));
+            for ($q = 0; $q < $qty; $q++) {
+                $counter++;
+                $barcode = ($sku !== '' && $sku !== 'no-sku') ? $sku : ($orderNumber . '-' . $counter);
+                $out[] = [
+                    'unit_id'       => 0,
+                    'barcode'       => $barcode,
+                    'sku'           => $sku,
+                    'product_name'  => $prodName,
+                    'size'          => $size,
+                    'counter_label' => "{$counter}/{$totalUnits}",
+                    'order_number'  => $orderNumber,
+                    'customer_name' => $customerName,
+                ];
+            }
+        }
+        return $out;
+    }
+
+    private function normalizeUnitBarcodes(array $rawList, string $orderNumber, string $customerName): array {
+        $total = count($rawList);
+        $out = [];
+        foreach (array_values($rawList) as $idx => $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $uid = (int)($entry['unit_id'] ?? 0);
+            $sku = trim((string)($entry['sku'] ?? ''));
+            $barcode = trim((string)($entry['barcode'] ?? ''));
+            // همیشه در صورت وجود شناسه واحد OMS، بارکد کوتاه U-{unit_id} را ارجح بدان
+            if ($uid > 0) {
+                $barcode = "U-{$uid}";
+            } elseif ($barcode === '') {
+                $barcode = $sku !== '' ? $sku : "{$orderNumber}-" . ($idx + 1);
+            }
+            $out[] = [
+                'unit_id'       => $uid,
+                'barcode'       => $barcode,
+                'sku'           => $sku,
+                'product_name'  => trim((string)($entry['model_color_size'] ?? $entry['product_name'] ?? $sku)),
+                'size'          => trim((string)($entry['size'] ?? '')),
+                'counter_label' => trim((string)($entry['counter_label'] ?? (($idx + 1) . '/' . $total))),
+                'order_number'  => trim((string)($entry['order_number'] ?? $orderNumber)),
+                'customer_name' => trim((string)($entry['customer_name'] ?? $customerName)),
+            ];
+        }
+        return $out;
     }
 
     /**
@@ -402,7 +663,7 @@ class OrderPrintQueueRepository {
      * @return array
      */
     public function getPendingJobs(int $limit = 10): array {
-        $sql = "SELECT id, print_type, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, order_date, items_json, status, attempts 
+        $sql = "SELECT id, print_type, order_id, channel_name, snapp_order_number, buyer_name, delivery_type, is_express, is_manual, order_date, items_json, unit_barcodes_json, meta_json, status, attempts 
                 FROM order_print_queue 
                 WHERE (status IN ('PENDING', 'FAILED') OR (status = 'PRINTING' AND updated_at < DATE_SUB(NOW(), INTERVAL 5 MINUTE))) 
                   AND attempts < 5 
@@ -416,8 +677,44 @@ class OrderPrintQueueRepository {
         // دیکود کردن اقلام به آرایه آبجکت برای ارسال تمیز به Agent
         foreach ($rows as &$row) {
             $row['print_type'] = $row['print_type'] ?: 'ORDER_RECEIPT';
-            $row['items'] = json_decode($row['items_json'] ?? '[]', true);
-            unset($row['items_json']);
+            $row['is_manual'] = !empty($row['is_manual']);
+            $items = json_decode($row['items_json'] ?? '[]', true);
+            $row['items'] = is_array($items) ? $items : [];
+
+            $meta = json_decode($row['meta_json'] ?? '{}', true);
+            if (is_array($meta)) {
+                if (!empty($meta['buyer_phone'])) $row['buyer_phone'] = $meta['buyer_phone'];
+                if (!empty($meta['buyer_neighborhood'])) $row['buyer_neighborhood'] = $meta['buyer_neighborhood'];
+                if (!empty($meta['biker_name'])) $row['biker_name'] = $meta['biker_name'];
+            }
+
+            if ($row['print_type'] === 'ORDER_RECEIPT') {
+                $ordRef = (string)($row['snapp_order_number'] ?: $row['order_id']);
+                $barcodes = json_decode($row['unit_barcodes_json'] ?? '[]', true);
+                if (!is_array($barcodes) || empty($barcodes)) {
+                    $barcodes = $this->buildUnitBarcodesForOrder((string)$row['order_id'], $row['items'], $ordRef, (string)$row['buyer_name']);
+                } else {
+                    // اگر ردیف‌های قبلی قبل از ساخت واحدهای OMS ثبت شده بودند، مجدداً با U-{unit_id} همگام‌سازی کن
+                    $hasRealUnitBarcode = false;
+                    foreach ($barcodes as $bc) {
+                        if (!empty($bc['unit_id']) || (isset($bc['barcode']) && preg_match('/^U-\d+$/i', (string)$bc['barcode']))) {
+                            $hasRealUnitBarcode = true;
+                            break;
+                        }
+                    }
+                    if (!$hasRealUnitBarcode) {
+                        $resolved = $this->buildUnitBarcodesForOrder((string)$row['order_id'], $row['items'], $ordRef, (string)$row['buyer_name']);
+                        if (!empty($resolved) && !empty($resolved[0]['unit_id'])) {
+                            $barcodes = $resolved;
+                        }
+                    }
+                }
+                $row['unit_barcodes'] = $this->normalizeUnitBarcodes($barcodes, $ordRef, (string)$row['buyer_name']);
+            } else {
+                $row['unit_barcodes'] = [];
+            }
+
+            unset($row['items_json'], $row['unit_barcodes_json'], $row['meta_json']);
         }
         return $rows;
     }
@@ -426,129 +723,28 @@ class OrderPrintQueueRepository {
      * مقادیر پیش‌فرض تنظیمات چاپ لیبل انبار اسنپ
      */
     public function getDefaultLabelPrintSettings(): array {
-        return [
-            'roll_mode'                  => 'CONTINUOUS_ROLL', // CONTINUOUS_ROLL | DIE_CUT_LABEL
-            'paper_width_mm'             => 55.0,
-            'label_width_mm'             => 50.0,
-            'label_height_mm'            => 30.0,
-            'continuous_label_height_mm' => 30.0,
-            'columns'                    => 1,
-            'gap_x_mm'                   => 2.0,
-            'gap_y_mm'                   => 2.0,
-            'margin_top_mm'              => 1.0,
-            'margin_left_mm'             => 1.0,
-            'show_product_name'          => true,
-            'show_sku'                   => true,
-            'show_panel_label'           => true,
-            'panel_position'             => 'top',       // top | bottom
-            'panel_style'                => 'pill-dark', // pill-dark | pill-outline | bold-plain
-            'panel_font_size_pt'         => 8.5,
-            'panel_height_px'            => 28,
-            'font_size_pt'               => 7.5,
-            'title_height_px'            => 38,
-            'barcode_height_px'          => 54,
-            'barcode_module_px'          => 0,           // 0 = auto-fit, 1..3 = fixed px
-            'meta_height_px'             => 22,
-            'section_gap_px'             => 4,
-        ];
+        return $this->settingsRepo->getDefaultLabelPrintSettings();
     }
 
     /**
      * خواندن تنظیمات فعلی چاپ لیبل از system_settings
      */
     public function getLabelPrintSettings(): array {
-        $defaults = $this->getDefaultLabelPrintSettings();
-        try {
-            $stmt = $this->conn->prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'snapp_warehouse_label_settings' LIMIT 1");
-            $stmt->execute();
-            $val = $stmt->fetchColumn();
-            if ($val) {
-                $decoded = json_decode($val, true);
-                if (is_array($decoded)) {
-                    return array_merge($defaults, $decoded);
-                }
-            }
-        } catch (Exception $e) {
-            // در صورت نبود جدول یا رکورد، مقادیر پیش‌فرض برمی‌گردد
-        }
-        return $defaults;
+        return $this->settingsRepo->getLabelPrintSettings();
     }
 
     /**
      * اعتبارسنجی و ذخیره تنظیمات چاپ لیبل در system_settings
      */
     public function saveLabelPrintSettings(array $input): array {
-        $defaults = $this->getDefaultLabelPrintSettings();
-        $rollMode = strtoupper(trim((string)($input['roll_mode'] ?? $defaults['roll_mode'])));
-        if (!in_array($rollMode, ['CONTINUOUS_ROLL', 'DIE_CUT_LABEL'], true)) {
-            $rollMode = 'CONTINUOUS_ROLL';
-        }
-
-        $panelPosition = strtolower(trim((string)($input['panel_position'] ?? $defaults['panel_position'])));
-        if (!in_array($panelPosition, ['top', 'bottom'], true)) {
-            $panelPosition = 'top';
-        }
-
-        $panelStyle = strtolower(trim((string)($input['panel_style'] ?? $defaults['panel_style'])));
-        if (!in_array($panelStyle, ['pill-dark', 'pill-outline', 'bold-plain'], true)) {
-            $panelStyle = 'pill-dark';
-        }
-
-        $columns = max(1, min(3, (int)($input['columns'] ?? $defaults['columns'])));
-        $labelW  = max(20.0, min(110.0, (float)($input['label_width_mm'] ?? $defaults['label_width_mm'])));
-        $labelH  = max(15.0, min(120.0, (float)($input['label_height_mm'] ?? $defaults['label_height_mm'])));
-        $contH   = max(15.0, min(150.0, (float)($input['continuous_label_height_mm'] ?? $labelH)));
-        $gapX    = max(0.0, min(15.0, (float)($input['gap_x_mm'] ?? $defaults['gap_x_mm'])));
-        $gapY    = max(0.0, min(20.0, (float)($input['gap_y_mm'] ?? $defaults['gap_y_mm'])));
-        $marginT = max(0.0, min(15.0, (float)($input['margin_top_mm'] ?? $defaults['margin_top_mm'])));
-        $marginL = max(0.0, min(15.0, (float)($input['margin_left_mm'] ?? $defaults['margin_left_mm'])));
-        $paperW  = (float)($input['paper_width_mm'] ?? 0);
-        if ($paperW < 30.0 || $paperW > 120.0) {
-            $paperW = ($rollMode === 'CONTINUOUS_ROLL')
-                ? 55.0
-                : (($columns * $labelW) + (($columns - 1) * $gapX) + (2 * $marginL));
-        }
-
-        $clean = [
-            'roll_mode'                  => $rollMode,
-            'paper_width_mm'             => round($paperW, 1),
-            'label_width_mm'             => round($labelW, 1),
-            'label_height_mm'            => round($labelH, 1),
-            'continuous_label_height_mm' => round($contH, 1),
-            'columns'                    => $columns,
-            'gap_x_mm'                   => round($gapX, 1),
-            'gap_y_mm'                   => round($gapY, 1),
-            'margin_top_mm'              => round($marginT, 1),
-            'margin_left_mm'             => round($marginL, 1),
-            'show_product_name'          => !empty($input['show_product_name']),
-            'show_sku'                   => !empty($input['show_sku']),
-            'show_panel_label'           => !empty($input['show_panel_label']),
-            'panel_position'             => $panelPosition,
-            'panel_style'                => $panelStyle,
-            'panel_font_size_pt'         => max(5.5, min(16.0, round((float)($input['panel_font_size_pt'] ?? $defaults['panel_font_size_pt']), 1))),
-            'panel_height_px'            => max(16, min(120, (int)($input['panel_height_px'] ?? $defaults['panel_height_px']))),
-            'font_size_pt'               => max(5.5, min(12.0, round((float)($input['font_size_pt'] ?? $defaults['font_size_pt']), 1))),
-            'title_height_px'            => max(18, min(160, (int)($input['title_height_px'] ?? $defaults['title_height_px']))),
-            'barcode_height_px'          => max(24, min(200, (int)($input['barcode_height_px'] ?? $defaults['barcode_height_px']))),
-            'barcode_module_px'          => max(0, min(3, (int)($input['barcode_module_px'] ?? $defaults['barcode_module_px']))),
-            'meta_height_px'             => max(14, min(100, (int)($input['meta_height_px'] ?? $defaults['meta_height_px']))),
-            'section_gap_px'             => max(0, min(24, (int)($input['section_gap_px'] ?? $defaults['section_gap_px']))),
-        ];
-
-        $sql = "INSERT INTO system_settings (setting_key, setting_value, description)
-                VALUES ('snapp_warehouse_label_settings', :v, 'تنظیمات چاپ لیبل انبار اسنپ روی پرینتر حرارتی')
-                ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)";
-        $stmt = $this->conn->prepare($sql);
-        $stmt->execute([':v' => json_encode($clean, JSON_UNESCAPED_UNICODE)]);
-
-        return $clean;
+        return $this->settingsRepo->saveLabelPrintSettings($input);
     }
 
     /**
      * بروزرسانی وضعیت چاپ توسط مامور محلی
      * 
      * @param int $id شناسه رکورد در جدول صف چاپ
-     * @param string $status وضعیت جدید (PRINTED, FAILED, PRINTING)
+     * @param string $status وضعیت جدید (PRINTED, FAILED, PRINTING, SKIPPED)
      * @param string|null $error پیام خطا در صورت وجود
      * @return bool
      */
@@ -559,6 +755,10 @@ class OrderPrintQueueRepository {
             return $stmt->execute([':id' => $id]);
         } elseif ($status === 'FAILED') {
             $sql = "UPDATE order_print_queue SET status = 'FAILED', attempts = attempts + 1, last_error = :error WHERE id = :id";
+            $stmt = $this->conn->prepare($sql);
+            return $stmt->execute([':id' => $id, ':error' => $error]);
+        } elseif ($status === 'SKIPPED') {
+            $sql = "UPDATE order_print_queue SET status = 'SKIPPED', last_error = :error WHERE id = :id";
             $stmt = $this->conn->prepare($sql);
             return $stmt->execute([':id' => $id, ':error' => $error]);
         } else {
@@ -575,7 +775,7 @@ class OrderPrintQueueRepository {
      * @return bool
      */
     public function reprintOrder($orderId): bool {
-        $sql = "UPDATE order_print_queue SET status = 'PENDING', attempts = 0, last_error = NULL WHERE order_id = :order_id OR id = :id";
+        $sql = "UPDATE order_print_queue SET status = 'PENDING', is_manual = 1, attempts = 0, last_error = NULL WHERE order_id = :order_id OR id = :id";
         $stmt = $this->conn->prepare($sql);
         return $stmt->execute([':order_id' => (string)$orderId, ':id' => is_numeric($orderId) ? (int)$orderId : 0]);
     }

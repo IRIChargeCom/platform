@@ -32,6 +32,7 @@ namespace pachin_agent.Services
         // نگهداری آخرین سفارش/لیبل چاپ‌شده در حافظه برای قابلیت چاپ مجدد و تنظیمات اخیر لیبل
         private OrderPrintTask? _lastPrintedTask;
         private WarehouseLabelPrintSettings? _lastLabelSettings;
+        private PrintSettingsModel _lastPrintSettings = new PrintSettingsModel();
         private DateTime _lastStoreHeartbeatUtc = DateTime.MinValue;
         private readonly SemaphoreSlim _syncLock = new SemaphoreSlim(1, 1);
 
@@ -90,6 +91,10 @@ namespace pachin_agent.Services
                 {
                     _lastLabelSettings = queueRes.LabelSettings;
                 }
+                if (queueRes?.PrintSettings != null)
+                {
+                    _lastPrintSettings = queueRes.PrintSettings;
+                }
 
                 if (queueRes == null || queueRes.Tasks == null || !queueRes.Tasks.Any())
                 {
@@ -110,6 +115,13 @@ namespace pachin_agent.Services
                 foreach (var task in queueRes.Tasks)
                 {
                     bool isWarehouseLabel = string.Equals(task.PrintType, "WAREHOUSE_LABEL", StringComparison.OrdinalIgnoreCase);
+
+                    if (!isWarehouseLabel && !task.IsManual && !_lastPrintSettings.AutoPrintNewOrders)
+                    {
+                        _logger.LogInformation($"چاپ خودکار سفارش جدید غیرفعال است؛ تسک #{task.Id} ({task.OrderId}) در حالت SKIPPED ثبت شد.");
+                        await ReportStatusToCentralAsync(task.Id, "SKIPPED", "چاپ خودکار سفارش جدید غیرفعال است");
+                        continue;
+                    }
 
                     // قفل کردن رکورد روی سرور مرکزی پیش از ارسال به پرینتر تا تیک بعدی تایمر آن را برندارد
                     bool lockedOnServer = await ReportStatusToCentralAsync(task.Id, "PRINTING", null);
@@ -175,13 +187,62 @@ namespace pachin_agent.Services
             }
         }
 
-        private Task<(bool Success, string Message)> DispatchPrintTaskAsync(OrderPrintTask task)
+        private async Task<(bool Success, string Message)> DispatchPrintTaskAsync(OrderPrintTask task)
         {
             if (string.Equals(task.PrintType, "WAREHOUSE_LABEL", StringComparison.OrdinalIgnoreCase))
             {
-                return _printService.PrintWarehouseLabelsAsync(task, _lastLabelSettings);
+                return await _printService.PrintWarehouseLabelsAsync(task, _lastLabelSettings);
             }
-            return _printService.PrintOrderReceiptAsync(task);
+
+            var receiptResult = await _printService.PrintOrderReceiptAsync(task, _lastPrintSettings);
+            if (!receiptResult.Success)
+            {
+                return receiptResult;
+            }
+
+            if (_lastPrintSettings.AutoPrintUnitBarcodesWithInvoice && task.UnitBarcodes != null && task.UnitBarcodes.Any())
+            {
+                string mode = (_lastPrintSettings.UnitBarcodePrintMode ?? "RECEIPT_57MM").Trim().ToUpperInvariant();
+                if (mode == "BIXOLON")
+                {
+                    var labelTask = new OrderPrintTask
+                    {
+                        Id = task.Id,
+                        PrintType = "WAREHOUSE_LABEL",
+                        OrderId = task.OrderId,
+                        SnappOrderNumber = task.SnappOrderNumber,
+                        BuyerName = task.BuyerName,
+                        Items = task.UnitBarcodes.Select(ub => new OrderPrintItem
+                        {
+                            Barcode = !string.IsNullOrWhiteSpace(ub.Barcode) ? ub.Barcode : ub.Sku,
+                            Sku = ub.Sku ?? string.Empty,
+                            ProductName = ub.ProductName ?? string.Empty,
+                            Size = ub.Size,
+                            CounterLabel = ub.CounterLabel,
+                            OrderNumber = !string.IsNullOrWhiteSpace(ub.OrderNumber) ? ub.OrderNumber : task.OrderId,
+                            CustomerName = !string.IsNullOrWhiteSpace(ub.CustomerName) ? ub.CustomerName : task.BuyerName,
+                            PanelLabel = !string.IsNullOrWhiteSpace(ub.CustomerName) ? ub.CustomerName : task.BuyerName,
+                            Quantity = 1
+                        }).ToList()
+                    };
+
+                    var labelRes = await _printService.PrintWarehouseLabelsAsync(labelTask, _lastLabelSettings);
+                    if (!labelRes.Success)
+                    {
+                        return (false, $"فاکتور چاپ شد اما چاپ بارکد BIXOLON با خطا مواجه شد: {labelRes.Message}");
+                    }
+                }
+                else
+                {
+                    var slipRes = await _printService.PrintUnitBarcodeSlips57mmAsync(task, task.UnitBarcodes);
+                    if (!slipRes.Success)
+                    {
+                        return (false, $"فاکتور چاپ شد اما چاپ بارکد ۵۷mm با خطا مواجه شد: {slipRes.Message}");
+                    }
+                }
+            }
+
+            return receiptResult;
         }
 
         /// <summary>

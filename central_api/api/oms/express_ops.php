@@ -49,7 +49,7 @@ oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action,
         }
 
         if ($action === 'print_initial') {
-            $rbac->requirePermission('oms_station_2_print', ['oms_station_2'], 'شما مجوز چاپ برچسب/فیش ایستگاه ۲ را ندارید.');
+            $rbac->requirePermission('oms_station_2_print', ['oms_station_2', 'oms_station_1', 'oms_hub'], 'شما مجوز چاپ برچسب/فیش را ندارید.');
         } else {
             $rbac->requirePermission('oms_station_2_express_pop', ['oms_station_2'], 'شما مجوز عملیات تحویل اکسپرس و بسته‌بندی ایستگاه ۲ را ندارید.');
         }

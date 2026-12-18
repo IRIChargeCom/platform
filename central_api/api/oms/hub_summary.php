@@ -2,10 +2,12 @@
 require_once __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../services/oms/Phase4OpsService.php';
 require_once __DIR__ . '/../../repositories/OrderPrintQueueRepository.php';
+require_once __DIR__ . '/../../repositories/PrintSettingsRepository.php';
 
 oms_handle_endpoint(function (PDO $db, RbacContext $rbac): array {
     $svc = new Phase4OpsService($db);
     $printRepo = new OrderPrintQueueRepository($db);
+    $printSettingsRepo = new PrintSettingsRepository($db);
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $action = strtolower(trim((string) ($_GET['action'] ?? 'summary')));
 
@@ -26,6 +28,7 @@ oms_handle_endpoint(function (PDO $db, RbacContext $rbac): array {
         $rbac->requirePermission('oms_hub', ['snapp_orders', 'orders_manage', 'oms_station_1', 'oms_station_2', 'oms_station_3', 'oms_station_4']);
         $summary = $svc->getHubSummary();
         $summary['label_settings'] = $printRepo->getLabelPrintSettings();
+        $summary['print_settings'] = $printSettingsRepo->getPrintSettings();
         $summary['rbac'] = $rbac->toFrontendArray();
         return $summary;
     }

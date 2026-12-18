@@ -57,6 +57,39 @@ namespace pachin_agent.Services
             public string Value { get; set; } = string.Empty;
             public RectangleF Rect { get; set; }
             public int ForcedModulePx { get; set; }
+            public bool RotateVertical { get; set; }
+        }
+
+        private static void DrawPendingBarcode(Graphics g, PendingBarcodeDraw bc)
+        {
+            if (bc.RotateVertical)
+            {
+                int mod = bc.ForcedModulePx >= 2 ? bc.ForcedModulePx : 2;
+                int barThickness = Math.Min(110, Math.Max(56, (int)Math.Floor(bc.Rect.Width * 0.45f)));
+                using var rawBmp = Code128BarcodeGenerator.RenderStandaloneBarcodeBitmap(bc.Value, barThickness, mod);
+                rawBmp.RotateFlip(RotateFlipType.Rotate90FlipNone);
+
+                var prevInterp = g.InterpolationMode;
+                var prevOffset = g.PixelOffsetMode;
+                var prevSmooth = g.SmoothingMode;
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.SmoothingMode = SmoothingMode.None;
+
+                int drawW = rawBmp.Width;
+                int drawH = rawBmp.Height;
+                int drawX = (int)Math.Round(bc.Rect.X + Math.Max(0, (bc.Rect.Width - drawW) / 2f));
+                int drawY = (int)Math.Round(bc.Rect.Y + Math.Max(0, (bc.Rect.Height - drawH) / 2f));
+                g.DrawImage(rawBmp, new Rectangle(drawX, drawY, drawW, drawH));
+
+                g.InterpolationMode = prevInterp;
+                g.PixelOffsetMode = prevOffset;
+                g.SmoothingMode = prevSmooth;
+            }
+            else
+            {
+                Code128BarcodeGenerator.DrawBarcode(g, bc.Value, bc.Rect, bc.ForcedModulePx);
+            }
         }
 
         public ReceiptPrintService(ILogger<ReceiptPrintService> logger, IConfiguration config)
@@ -208,7 +241,7 @@ namespace pachin_agent.Services
         /// <summary>
         /// اجرای عملیات چاپ فاکتور سفارش ۵۷ میلی‌متری
         /// </summary>
-        public async Task<(bool Success, string Message)> PrintOrderReceiptAsync(OrderPrintTask order)
+        public async Task<(bool Success, string Message)> PrintOrderReceiptAsync(OrderPrintTask order, PrintSettingsModel? printSettings = null)
         {
             return await Task.Run(() =>
             {
@@ -221,8 +254,11 @@ namespace pachin_agent.Services
                         return (false, status.Message);
                     }
 
+                    var ps = printSettings ?? new PrintSettingsModel();
+                    int copies = Math.Max(1, Math.Min(3, ps.ReceiptCopies));
+
                     // ۱. تولید تصویر فاکتور با وضوح سیاه‌وسفید خالص حرارتی
-                    using var receiptBmp = RenderOrderToBitmap(order);
+                    using var receiptBmp = RenderOrderToBitmap(order, ps);
 
                     // ذخیره فایل تصویری پیش‌نمایش
                     try
@@ -233,40 +269,240 @@ namespace pachin_agent.Services
                     catch { }
 
                     // ۲. تنظیمات سند چاپ
-                    using var printDoc = new PrintDocument();
-                    printDoc.PrinterSettings.PrinterName = printerName;
-                    printDoc.DefaultPageSettings.Landscape = false;
-                    printDoc.OriginAtMargins = false;
-                    printDoc.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
-
-                    // ۳. تنظیم دقیق ابعاد برگه ۵۵ میلی‌متری
-                    int widthHundredths = 217;
-                    int heightHundredths = (int)Math.Ceiling((receiptBmp.Height / ThermalDpi) * 100.0f) + 5;
-
-                    printDoc.DefaultPageSettings.PaperSize = new PaperSize("Receipt55mm", widthHundredths, heightHundredths);
-
-                    // ۴. ارسال پیکسل‌به‌پیکسل بدون محوشدگی (NearestNeighbor)
-                    printDoc.PrintPage += (sender, e) =>
+                    for (int copy = 0; copy < copies; copy++)
                     {
-                        if (e.Graphics == null) return;
+                        using var printDoc = new PrintDocument();
+                        printDoc.PrinterSettings.PrinterName = printerName;
+                        printDoc.DefaultPageSettings.Landscape = false;
+                        printDoc.OriginAtMargins = false;
+                        printDoc.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
 
-                        e.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
-                        e.Graphics.PixelOffsetMode = PixelOffsetMode.None;
-                        e.Graphics.SmoothingMode = SmoothingMode.None;
+                        // ۳. تنظیم دقیق ابعاد برگه ۵۵ میلی‌متری
+                        int widthHundredths = 217;
+                        int heightHundredths = (int)Math.Ceiling((receiptBmp.Height / ThermalDpi) * 100.0f) + 5;
 
-                        e.Graphics.DrawImage(receiptBmp, new RectangleF(0, 0, widthHundredths, heightHundredths));
+                        printDoc.DefaultPageSettings.PaperSize = new PaperSize("Receipt55mm", widthHundredths, heightHundredths);
 
-                        e.HasMorePages = false;
-                    };
+                        // ۴. ارسال پیکسل‌به‌پیکسل بدون محوشدگی (NearestNeighbor)
+                        printDoc.PrintPage += (sender, e) =>
+                        {
+                            if (e.Graphics == null) return;
 
-                    printDoc.Print();
-                    _logger.LogInformation($"فاکتور سفارش #{order.OrderId} با موفقیت به پرینتر '{printerName}' ارسال شد.");
+                            e.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+                            e.Graphics.PixelOffsetMode = PixelOffsetMode.None;
+                            e.Graphics.SmoothingMode = SmoothingMode.None;
+
+                            e.Graphics.DrawImage(receiptBmp, new RectangleF(0, 0, widthHundredths, heightHundredths));
+
+                            e.HasMorePages = false;
+                        };
+
+                        printDoc.Print();
+                    }
+
+                    _logger.LogInformation($"فاکتور سفارش #{order.OrderId} ({copies} نسخه) با موفقیت به پرینتر '{printerName}' ارسال شد.");
                     return (true, $"فاکتور با موفقیت به پرینتر '{printerName}' ارسال شد.");
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, $"خطا در چاپ سفارش #{order.OrderId}");
                     return (false, $"خطای پرینت: {ex.Message}");
+                }
+            });
+        }
+
+        /// <summary>
+        /// چاپ برچسب بارکد هر واحد کالا بلافاصله روی رول ۵۷ میلی‌متری (203 DPI تک‌بیت خالص با خط برش)
+        /// </summary>
+        public async Task<(bool Success, string Message)> PrintUnitBarcodeSlips57mmAsync(OrderPrintTask order, List<UnitBarcodeItem> unitBarcodes)
+        {
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    var items = (unitBarcodes ?? new List<UnitBarcodeItem>())
+                        .Where(u => !string.IsNullOrWhiteSpace(u.Barcode) || !string.IsNullOrWhiteSpace(u.Sku))
+                        .ToList();
+
+                    if (!items.Any())
+                    {
+                        return (true, "بارکدی برای چاپ وجود نداشت.");
+                    }
+
+                    string printerName = GetConfiguredPrinterName();
+                    var status = CheckPrinterStatus(printerName);
+                    if (!status.IsReady)
+                    {
+                        return (false, status.Message);
+                    }
+
+                    int bmpWidth = ThermalWidthDots; // 384 px
+                    const int gapHeight = 26;
+                    const float innerPad = 8f;
+                    const float bcHeight = 76f;
+                    const float bcQuietMargin = 10f;
+
+                    string fontFam = ResolveThermalFontFamily();
+                    using var fontHeader = new Font(fontFam, 8.5f, FontStyle.Bold);
+                    using var fontTitle = new Font(fontFam, 8.5f, FontStyle.Bold);
+                    using var fontCode = new Font("Consolas", 9.0f, FontStyle.Bold);
+                    using var brushBlack = new SolidBrush(Color.Black);
+                    using var brushWhite = new SolidBrush(Color.White);
+                    using var penCut = new Pen(Color.Black, 1.8f) { DashPattern = new float[] { 6, 4 } };
+                    using var penBox = new Pen(Color.Black, 2.0f);
+
+                    using var sfCenter = new StringFormat
+                    {
+                        FormatFlags = StringFormatFlags.NoClip,
+                        Alignment = StringAlignment.Center,
+                        LineAlignment = StringAlignment.Center,
+                        Trimming = StringTrimming.Word
+                    };
+                    using var sfRtlCenter = new StringFormat
+                    {
+                        FormatFlags = StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoClip,
+                        Alignment = StringAlignment.Center,
+                        LineAlignment = StringAlignment.Near,
+                        Trimming = StringTrimming.Word
+                    };
+
+                    // پیش‌اندازه‌گیری ارتفاع دقیق هر برچسب بر اساس طول متن فارسی و جهت بارکد (افقی ۳px / ۲px یا چرخش ۹۰ درجه)
+                    float boxW = bmpWidth - 12f;
+                    float innerW = boxW - (innerPad * 2f);
+                    var slipLayouts = new List<(UnitBarcodeItem Item, string BarcodeVal, string OrderRef, string Cust, string Counter, string ProdName, float TitleH, float BcAreaH, int ModulePx, bool RotateVert, float SlipH)>();
+                    using (var measureBmp = new Bitmap(1, 1))
+                    using (var mg = Graphics.FromImage(measureBmp))
+                    {
+                        foreach (var (u, i) in items.Select((item, idx) => (item, idx)))
+                        {
+                            string barcodeVal = !string.IsNullOrWhiteSpace(u.Barcode) ? u.Barcode.Trim() : u.Sku.Trim();
+                            string orderRef = !string.IsNullOrWhiteSpace(u.OrderNumber) ? u.OrderNumber!.Trim() : order.OrderId;
+                            string cust = !string.IsNullOrWhiteSpace(u.CustomerName) ? u.CustomerName!.Trim() : order.BuyerName;
+                            string counter = !string.IsNullOrWhiteSpace(u.CounterLabel) ? u.CounterLabel!.Trim() : $"{i + 1}/{items.Count}";
+                            string prodName = !string.IsNullOrWhiteSpace(u.ProductName) ? u.ProductName.Trim() : u.Sku.Trim();
+                            string sizeTxt = (u.Size ?? string.Empty).Trim();
+
+                            if (!string.IsNullOrEmpty(sizeTxt) && !prodName.Contains(sizeTxt, StringComparison.OrdinalIgnoreCase))
+                            {
+                                prodName = $"{prodName} | سایز {sizeTxt}";
+                            }
+
+                            var measuredTitle = mg.MeasureString(prodName, fontTitle, new SizeF(innerW, 200f), sfRtlCenter);
+                            float titleH = Math.Max(28f, (float)Math.Ceiling(measuredTitle.Height) + 8f);
+
+                            int bestMod = Code128BarcodeGenerator.ChooseBestHorizontalModuleWidth(barcodeVal, innerW, 3);
+                            bool rotateVert = bestMod == 0;
+                            int effMod = rotateVert ? 2 : bestMod;
+                            float bcAreaH = rotateVert
+                                ? Math.Max(bcHeight, Code128BarcodeGenerator.GetRequiredWidthPx(barcodeVal, 2) + 8f)
+                                : bcHeight;
+
+                            float slipH = 8f + 26f + 8f + titleH + bcQuietMargin + bcAreaH + bcQuietMargin + 22f + 10f;
+                            slipLayouts.Add((u, barcodeVal, orderRef, cust, counter, prodName, titleH, bcAreaH, effMod, rotateVert, slipH));
+                        }
+                    }
+
+                    int totalHeight = 20 + (int)Math.Ceiling(slipLayouts.Sum(x => x.SlipH)) + Math.Max(0, slipLayouts.Count - 1) * gapHeight + 28;
+                    using var bmp = new Bitmap(bmpWidth, totalHeight, PixelFormat.Format32bppArgb);
+                    bmp.SetResolution(ThermalDpi, ThermalDpi);
+
+                    var pendingBarcodes = new List<PendingBarcodeDraw>();
+
+                    using (var g = Graphics.FromImage(bmp))
+                    {
+                        g.Clear(Color.White);
+                        g.SmoothingMode = SmoothingMode.AntiAlias;
+                        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+
+                        float curY = 8f;
+                        // خط برش ابتدای برچسب‌ها بعد از فاکتور
+                        g.DrawLine(penCut, 8f, curY, bmpWidth - 8f, curY);
+                        curY += 12f;
+
+                        for (int i = 0; i < slipLayouts.Count; i++)
+                        {
+                            var lay = slipLayouts[i];
+                            var slipRect = new RectangleF(6f, curY, boxW, lay.SlipH);
+                            using var rPath = CreateRoundedRectPath(slipRect, 6f);
+                            g.DrawPath(penBox, rPath);
+
+                            float innerX = slipRect.X + innerPad;
+                            float y = slipRect.Y + 8f;
+
+                            // ردیف بالا: شماره سفارش + شمارنده مشکی
+                            float badgeW = Math.Min(96f, g.MeasureString(lay.Counter, fontHeader).Width + 16f);
+                            var badgeRect = new RectangleF(innerX, y, badgeW, 26f);
+                            using var bPath = CreateRoundedRectPath(badgeRect, 4f);
+                            g.FillPath(brushBlack, bPath);
+                            g.DrawString(lay.Counter, fontHeader, brushWhite, badgeRect, sfCenter);
+
+                            string topLabel = string.IsNullOrWhiteSpace(lay.Cust) ? $"#{lay.OrderRef}" : $"#{lay.OrderRef} · {lay.Cust}";
+                            g.DrawString(topLabel, fontHeader, brushBlack, new RectangleF(innerX + badgeW + 4f, y, innerW - badgeW - 4f, 26f), sfCenter);
+                            y += 26f + 8f;
+
+                            // نام کوتاه کالا + سایز (با ارتفاع اندازه‌گیری‌شده)
+                            g.DrawString(lay.ProdName, fontTitle, brushBlack, new RectangleF(innerX, y, innerW, lay.TitleH), sfRtlCenter);
+                            y += lay.TitleH + bcQuietMargin;
+
+                            // ناحیه بارکد Code128 با حاشیه آرام بالا و پایین
+                            pendingBarcodes.Add(new PendingBarcodeDraw
+                            {
+                                Value = lay.BarcodeVal,
+                                Rect = new RectangleF(innerX, y, innerW, lay.BcAreaH),
+                                ForcedModulePx = lay.ModulePx,
+                                RotateVertical = lay.RotateVert
+                            });
+                            y += lay.BcAreaH + bcQuietMargin;
+
+                            // مقدار متنی بارکد
+                            g.DrawString(lay.BarcodeVal, fontCode, brushBlack, new RectangleF(innerX, y, innerW, 22f), sfCenter);
+
+                            curY += lay.SlipH;
+                            if (i < slipLayouts.Count - 1)
+                            {
+                                float cutY = curY + (gapHeight / 2f);
+                                g.DrawLine(penCut, 8f, cutY, bmpWidth - 8f, cutY);
+                                curY += gapHeight;
+                            }
+                        }
+                    }
+
+                    ApplyMonochromeThreshold(bmp, 185);
+                    using (var gBc = Graphics.FromImage(bmp))
+                    {
+                        foreach (var bc in pendingBarcodes)
+                        {
+                            DrawPendingBarcode(gBc, bc);
+                        }
+                    }
+
+                    int widthHundredths = 217;
+                    int heightHundredths = (int)Math.Ceiling((bmp.Height / ThermalDpi) * 100.0f) + 5;
+                    using var printDoc = new PrintDocument();
+                    printDoc.PrinterSettings.PrinterName = printerName;
+                    printDoc.DefaultPageSettings.Landscape = false;
+                    printDoc.OriginAtMargins = false;
+                    printDoc.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
+                    printDoc.DefaultPageSettings.PaperSize = new PaperSize("UnitBarcodeSlips57mm", widthHundredths, heightHundredths);
+
+                    printDoc.PrintPage += (sender, e) =>
+                    {
+                        if (e.Graphics == null) return;
+                        e.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+                        e.Graphics.PixelOffsetMode = PixelOffsetMode.None;
+                        e.Graphics.SmoothingMode = SmoothingMode.None;
+                        e.Graphics.DrawImage(bmp, new RectangleF(0, 0, widthHundredths, heightHundredths));
+                        e.HasMorePages = false;
+                    };
+
+                    printDoc.Print();
+                    _logger.LogInformation($"تعداد {items.Count} بارکد واحد سفارش #{order.OrderId} روی رول ۵۷mm چاپ شد.");
+                    return (true, $"{items.Count} بارکد ۵۷mm چاپ شد.");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, $"خطا در چاپ بارکدهای ۵۷mm سفارش #{order.OrderId}");
+                    return (false, $"خطای چاپ بارکد ۵۷mm: {ex.Message}");
                 }
             });
         }
@@ -298,19 +534,45 @@ namespace pachin_agent.Services
             return await PrintOrderReceiptAsync(dummyOrder);
         }
 
+        private static bool IsSnappWarehouseOrNormalDelivery(OrderPrintTask order)
+        {
+            string dt = (order.DeliveryType ?? string.Empty).Trim().ToUpperInvariant();
+            if (dt == "NORMAL" || dt == "WAREHOUSE" || dt == "CONSIGNMENT" || dt == "NORMAL_COMMITMENT")
+            {
+                return true;
+            }
+            string ch = (order.ChannelName ?? string.Empty).Trim();
+            if (ch.Contains("انبار اسنپ", StringComparison.OrdinalIgnoreCase)
+                || ch.Contains("تحویل انبار", StringComparison.OrdinalIgnoreCase)
+                || ch.Contains("FBS", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            return false;
+        }
+
+        private static float DrawWrappedLine(Graphics g, string text, Font font, Brush brush, float x, float y, float width, StringFormat sf, float extraSpacing = 8f)
+        {
+            var sz = g.MeasureString(text, font, new SizeF(width, 600f), sf);
+            float h = Math.Max(font.GetHeight(g) + 4f, (float)Math.Ceiling(sz.Height) + 4f);
+            g.DrawString(text, font, brush, new RectangleF(x, y, width, h), sf);
+            return y + h + extraSpacing;
+        }
+
         /// <summary>
         /// رندر کردن داده‌های فاکتور به تصویر عمودی تک‌بیت و پررنگ
         /// </summary>
-        private Bitmap RenderOrderToBitmap(OrderPrintTask order)
+        private Bitmap RenderOrderToBitmap(OrderPrintTask order, PrintSettingsModel? printSettings = null)
         {
+            var ps = printSettings ?? new PrintSettingsModel();
             int bmpWidth = ThermalWidthDots; // 384 px
-            int maxTempHeight = 3500;
+            int maxTempHeight = 4500;
             string fontFam = ResolveThermalFontFamily();
 
             using var tempBmp = new Bitmap(bmpWidth, maxTempHeight, PixelFormat.Format32bppArgb);
             tempBmp.SetResolution(ThermalDpi, ThermalDpi);
 
-            float currentY = 14;
+            float currentY = 16;
             float left = 8;
             float width = bmpWidth - (left * 2); // 368 px
 
@@ -334,76 +596,84 @@ namespace pachin_agent.Services
 
                 using var sfRtl = new StringFormat
                 {
-                    FormatFlags = StringFormatFlags.DirectionRightToLeft,
+                    FormatFlags = StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoClip,
                     Alignment = StringAlignment.Near,
-                    LineAlignment = StringAlignment.Near
+                    LineAlignment = StringAlignment.Near,
+                    Trimming = StringTrimming.Word
                 };
 
                 using var sfCenter = new StringFormat
                 {
+                    FormatFlags = StringFormatFlags.NoClip,
                     Alignment = StringAlignment.Center,
-                    LineAlignment = StringAlignment.Center
+                    LineAlignment = StringAlignment.Center,
+                    Trimming = StringTrimming.Word
                 };
 
-                // ۱. عنوان اصلی
-                g.DrawString("برگه آماده‌سازی و تحویل", fontTitle, brushBlack, new RectangleF(0, currentY, bmpWidth, 30), sfCenter);
-                currentY += 38;
+                using var sfCenterRtlWrap = new StringFormat
+                {
+                    FormatFlags = StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoClip,
+                    Alignment = StringAlignment.Center,
+                    LineAlignment = StringAlignment.Near,
+                    Trimming = StringTrimming.Word
+                };
+
+                // ۱. عنوان اصلی (برای سفارش‌های Normal/انبار اسنپ هدر جمع‌آوری داخلی درج می‌شود)
+                bool isNormalWarehouse = IsSnappWarehouseOrNormalDelivery(order);
+                string headerTitle = isNormalWarehouse
+                    ? "برگه جمع‌آوری انبار (داخلی — در بسته نگذارید)"
+                    : (!string.IsNullOrWhiteSpace(ps.ReceiptHeaderTitle) ? ps.ReceiptHeaderTitle.Trim() : "برگه آماده‌سازی و تحویل");
+                currentY = DrawWrappedLine(g, headerTitle, fontTitle, brushBlack, left, currentY, width, sfCenterRtlWrap, 10f);
 
                 g.DrawLine(penSolid, left, currentY, left + width, currentY);
-                currentY += 16;
+                currentY += 14f;
 
                 // ۲. شماره سفارش و کانال
-                g.DrawString($"سفارش: #{order.OrderId}", fontBold, brushBlack, new RectangleF(left, currentY, width, 26), sfRtl);
-                currentY += 30;
+                currentY = DrawWrappedLine(g, $"سفارش: #{order.OrderId}", fontBold, brushBlack, left, currentY, width, sfRtl, 8f);
 
                 if (!string.IsNullOrWhiteSpace(order.ChannelName))
                 {
-                    g.DrawString($"کانال: {order.ChannelName}", fontSmallBold, brushBlack, new RectangleF(left, currentY, width, 24), sfRtl);
-                    currentY += 26;
+                    currentY = DrawWrappedLine(g, $"کانال: {order.ChannelName}", fontSmallBold, brushBlack, left, currentY, width, sfRtl, 7f);
                 }
 
                 if (!string.IsNullOrWhiteSpace(order.SnappOrderNumber) &&
                     !string.Equals(order.SnappOrderNumber.Trim(), order.OrderId?.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
-                    g.DrawString(order.SnappOrderNumber, fontBold, brushBlack, new RectangleF(left, currentY, width, 26), sfRtl);
-                    currentY += 28;
+                    currentY = DrawWrappedLine(g, order.SnappOrderNumber.Trim(), fontBold, brushBlack, left, currentY, width, sfRtl, 7f);
                 }
 
                 string dateStr = $"تاریخ: {order.OrderDate ?? DateTime.Now.ToString("yyyy/MM/dd HH:mm")}";
-                g.DrawString(dateStr, fontSmallBold, brushBlack, new RectangleF(left, currentY, width, 24), sfRtl);
-                currentY += 30;
+                currentY = DrawWrappedLine(g, dateStr, fontSmallBold, brushBlack, left, currentY, width, sfRtl, 12f);
 
                 // ۳. کادر نوع ارسال
                 bool isExpress = order.IsExpress == 1 || string.Equals(order.DeliveryType, "EXPRESS", StringComparison.OrdinalIgnoreCase);
 
                 if (isExpress)
                 {
-                    float boxHeight = 50;
+                    float boxHeight = 52;
                     var expressRect = new RectangleF(left, currentY, width, boxHeight);
                     using var path = CreateRoundedRectPath(expressRect, 6f);
                     g.FillPath(brushBlack, path);
                     g.DrawString("( تحویل به پیک )", fontExpress, brushWhite, expressRect, sfCenter);
-                    currentY += boxHeight + 18;
+                    currentY += boxHeight + 16f;
                 }
                 else
                 {
-                    float boxHeight = 38;
+                    float boxHeight = 40;
                     var regRect = new RectangleF(left, currentY, width, boxHeight);
                     using var path = CreateRoundedRectPath(regRect, 6f);
                     g.DrawPath(penSolid, path);
                     string deliveryLabel = order.DeliveryType == "WAREHOUSE" ? "[ ارسال به انبار اسنپ (FBS) ]" : "[ ارسال عادی / پستی ]";
                     g.DrawString(deliveryLabel, fontBold, brushBlack, regRect, sfCenter);
-                    currentY += boxHeight + 18;
+                    currentY += boxHeight + 16f;
                 }
 
                 // ۴. نام خریدار + اطلاعات تکمیلی CRM/پیک در صورت وجود
-                g.DrawString($"نام خریدار: {order.BuyerName}", fontBold, brushBlack, new RectangleF(left, currentY, width, 32), sfRtl);
-                currentY += 34;
+                currentY = DrawWrappedLine(g, $"نام خریدار: {order.BuyerName}", fontBold, brushBlack, left, currentY, width, sfRtl, 8f);
 
-                if (!string.IsNullOrWhiteSpace(order.BuyerPhone))
+                if (ps.ReceiptShowPhone && !string.IsNullOrWhiteSpace(order.BuyerPhone))
                 {
-                    g.DrawString($"موبایل: {order.BuyerPhone}", fontBold, brushBlack, new RectangleF(left, currentY, width, 26), sfRtl);
-                    currentY += 28;
+                    currentY = DrawWrappedLine(g, $"موبایل: {order.BuyerPhone}", fontBold, brushBlack, left, currentY, width, sfRtl, 8f);
                 }
 
                 string? addrLine = !string.IsNullOrWhiteSpace(order.BuyerNeighborhood)
@@ -411,24 +681,20 @@ namespace pachin_agent.Services
                     : order.BuyerAddress;
                 if (!string.IsNullOrWhiteSpace(addrLine))
                 {
-                    var addrSz = g.MeasureString(addrLine, fontSmallBold, (int)width, sfRtl);
-                    float addrH = Math.Max(24, addrSz.Height + 4);
-                    g.DrawString(addrLine, fontSmallBold, brushBlack, new RectangleF(left, currentY, width, addrH), sfRtl);
-                    currentY += addrH + 6;
+                    currentY = DrawWrappedLine(g, addrLine, fontSmallBold, brushBlack, left, currentY, width, sfRtl, 8f);
                 }
 
                 if (!string.IsNullOrWhiteSpace(order.BikerName))
                 {
-                    g.DrawString($"پیک: {order.BikerName}", fontSmallBold, brushBlack, new RectangleF(left, currentY, width, 24), sfRtl);
-                    currentY += 26;
+                    currentY = DrawWrappedLine(g, $"پیک: {order.BikerName}", fontSmallBold, brushBlack, left, currentY, width, sfRtl, 8f);
                 }
 
+                currentY += 4f;
                 g.DrawLine(penDashed, left, currentY, left + width, currentY);
-                currentY += 16;
+                currentY += 14f;
 
                 // ۵. عنوان اقلام + فاصله خوانا
-                g.DrawString("اقلام سفارش:", fontHeader, brushBlack, new RectangleF(left, currentY, width, 28), sfRtl);
-                currentY += 38;
+                currentY = DrawWrappedLine(g, "اقلام سفارش:", fontHeader, brushBlack, left, currentY, width, sfRtl, 10f);
 
                 int itemIndex = 1;
                 if (order.Items != null && order.Items.Any())
@@ -445,57 +711,71 @@ namespace pachin_agent.Services
                             itemTitle += $" ({string.Join(" - ", details)})";
                         }
 
-                        var sizeNeeded = g.MeasureString(itemTitle, fontBold, (int)width, sfRtl);
-                        float titleHeight = Math.Max(26, sizeNeeded.Height + 4);
-
-                        g.DrawString(itemTitle, fontBold, brushBlack, new RectangleF(left, currentY, width, titleHeight), sfRtl);
-                        currentY += titleHeight + 5;
+                        currentY = DrawWrappedLine(g, itemTitle, fontBold, brushBlack, left, currentY, width, sfRtl, 7f);
 
                         string qtyLine = $"تعداد: {item.Quantity} جفت";
                         if (!string.IsNullOrWhiteSpace(item.LocationCode))
                         {
                             qtyLine += $"  |  انبار: {item.LocationCode}";
                         }
-                        if (!string.IsNullOrWhiteSpace(item.Sku) && !string.Equals(baseName, item.Sku.Trim(), StringComparison.OrdinalIgnoreCase))
+                        if (!string.IsNullOrWhiteSpace(item.Sku)
+                            && !string.Equals(baseName, item.Sku.Trim(), StringComparison.OrdinalIgnoreCase)
+                            && !baseName.Contains(item.Sku.Trim(), StringComparison.OrdinalIgnoreCase))
                         {
                             qtyLine += $"  ({item.Sku})";
                         }
-                        g.DrawString(qtyLine, fontSmallBold, brushBlack, new RectangleF(left, currentY, width, 24), sfRtl);
-                        currentY += 32;
+                        currentY = DrawWrappedLine(g, qtyLine, fontSmallBold, brushBlack, left, currentY, width, sfRtl, 10f);
 
                         itemIndex++;
                     }
                 }
                 else
                 {
-                    g.DrawString("(هیچ کالایی یافت نشد)", fontSmallBold, brushBlack, new RectangleF(left, currentY, width, 24), sfRtl);
-                    currentY += 28;
+                    currentY = DrawWrappedLine(g, "(هیچ کالایی یافت نشد)", fontSmallBold, brushBlack, left, currentY, width, sfRtl, 10f);
                 }
 
                 // ۶. خط جداکننده تحویل
+                currentY += 4f;
                 g.DrawLine(penSolid, left, currentY, left + width, currentY);
-                currentY += 22;
+                currentY += 16f;
 
                 // ۷. تلفن مقصد (برای سفارشات اکسپرس وقتی موبایل چاپ نشده باشد یا یادداشت دستی بخواهند)
                 if (isExpress && string.IsNullOrWhiteSpace(order.BuyerPhone))
                 {
-                    g.DrawString("تلفن مقصد:", fontBold, brushBlack, new RectangleF(left, currentY, width, 30), sfRtl);
-                    currentY += 36;
+                    currentY = DrawWrappedLine(g, "تلفن مقصد:", fontBold, brushBlack, left, currentY, width, sfRtl, 6f);
                     g.DrawLine(penDashed, left, currentY + 14, left + width, currentY + 14);
-                    currentY += 40;
+                    currentY += 36f;
                 }
 
                 // ۸. مسئول تحویل
-                g.DrawString("تحویل‌دهنده:", fontBold, brushBlack, new RectangleF(left, currentY, width, 30), sfRtl);
-                currentY += 36;
+                currentY = DrawWrappedLine(g, "تحویل‌دهنده:", fontBold, brushBlack, left, currentY, width, sfRtl, 6f);
                 g.DrawLine(penDashed, left, currentY + 14, left + width, currentY + 14);
-                currentY += 40;
+                currentY += 36f;
+
+                // ۸.۵ جمله تبلیغاتی و شماره تماس پایین فاکتور (فقط برای غیر انبار اسنپ / Normal)
+                bool hasPromoContent = !string.IsNullOrWhiteSpace(ps.ReceiptPromoText) || !string.IsNullOrWhiteSpace(ps.ReceiptPromoPhone);
+                if (ps.ReceiptPromoEnabled && hasPromoContent && !IsSnappWarehouseOrNormalDelivery(order))
+                {
+                    currentY += 6f;
+                    g.DrawLine(penDashed, left, currentY, left + width, currentY);
+                    currentY += 12f;
+
+                    if (!string.IsNullOrWhiteSpace(ps.ReceiptPromoText))
+                    {
+                        currentY = DrawWrappedLine(g, ps.ReceiptPromoText.Trim(), fontSmallBold, brushBlack, left, currentY, width, sfCenterRtlWrap, 8f);
+                    }
+                    if (!string.IsNullOrWhiteSpace(ps.ReceiptPromoPhone))
+                    {
+                        currentY = DrawWrappedLine(g, ps.ReceiptPromoPhone.Trim(), fontBold, brushBlack, left, currentY, width, sfCenterRtlWrap, 10f);
+                    }
+                }
 
                 // ۹. فوتر
+                currentY += 4f;
                 g.DrawLine(penThin, left, currentY, left + width, currentY);
-                currentY += 8;
-                g.DrawString("--- سامانه پاچین ---", fontSmallBold, brushBlack, new RectangleF(0, currentY, bmpWidth, 22), sfCenter);
-                currentY += 20;
+                currentY += 10f;
+                g.DrawString("--- سامانه پاچین ---", fontSmallBold, brushBlack, new RectangleF(0, currentY, bmpWidth, 26), sfCenter);
+                currentY += 40f;
             }
 
             // برش دقیق و تبدیل به سیاه‌وسفید خالص حرارتی
@@ -610,7 +890,7 @@ namespace pachin_agent.Services
             {
                 foreach (var bc in pendingBarcodes)
                 {
-                    Code128BarcodeGenerator.DrawBarcode(gBc, bc.Value, bc.Rect, bc.ForcedModulePx);
+                    DrawPendingBarcode(gBc, bc);
                 }
             }
 
@@ -713,7 +993,7 @@ namespace pachin_agent.Services
                 {
                     foreach (var bc in pendingBarcodes)
                     {
-                        Code128BarcodeGenerator.DrawBarcode(gBc, bc.Value, bc.Rect, bc.ForcedModulePx);
+                        DrawPendingBarcode(gBc, bc);
                     }
                 }
 
@@ -773,7 +1053,8 @@ namespace pachin_agent.Services
                 : (!string.IsNullOrWhiteSpace(item.PanelLabel) ? item.PanelLabel!.Trim() : string.Empty);
 
             bool isDuplicateSku = !string.IsNullOrEmpty(skuText)
-                && string.Equals(rawProductName, skuText, StringComparison.OrdinalIgnoreCase);
+                && (string.Equals(rawProductName, skuText, StringComparison.OrdinalIgnoreCase)
+                    || rawProductName.Contains(skuText, StringComparison.OrdinalIgnoreCase));
 
             float fontPt = Math.Max(6.5f, Math.Min(12f, s.FontSizePt > 0 ? s.FontSizePt : 8.5f));
             float panelPt = Math.Max(7f, Math.Min(15f, s.PanelFontSizePt > 0 ? s.PanelFontSizePt : 9f));
@@ -790,16 +1071,17 @@ namespace pachin_agent.Services
 
             using var sfCenter = new StringFormat
             {
+                FormatFlags = StringFormatFlags.NoClip,
                 Alignment = StringAlignment.Center,
                 LineAlignment = StringAlignment.Center,
-                Trimming = StringTrimming.EllipsisCharacter
+                Trimming = StringTrimming.Word
             };
             using var sfRtlCenter = new StringFormat
             {
-                FormatFlags = StringFormatFlags.DirectionRightToLeft | StringFormatFlags.LineLimit,
+                FormatFlags = StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoClip,
                 Alignment = StringAlignment.Center,
                 LineAlignment = StringAlignment.Near,
-                Trimming = StringTrimming.EllipsisCharacter
+                Trimming = StringTrimming.Word
             };
 
             // کادر بیرونی گرد و تمیز دقیقاً مشابه نسخه وب
@@ -886,22 +1168,23 @@ namespace pachin_agent.Services
                 ? Math.Max(showBottomPanel ? panelTextH : 0f, hasBottomMeta ? metaTextH : 0f)
                 : 0f;
 
-            float bottomReserved = codeTextH + (bottomMetaH > 0 ? bottomMetaH + 2f : 0f) + 2f;
+            float bottomReserved = codeTextH + 10f + (bottomMetaH > 0 ? bottomMetaH + 4f : 0f) + 2f;
 
             // ۳. نام کالا / عنوان اصلی
             if (s.ShowProductName && !string.IsNullOrWhiteSpace(rawProductName))
             {
                 var measured = g.MeasureString(rawProductName, fontTitle, new SizeF(innerW, 300f), sfRtlCenter);
-                float minOneLineH = fontTitle.GetHeight(g) + 2f;
-                float desiredTitleH = Math.Max(minOneLineH, Math.Min(measured.Height + 3f, minOneLineH * 2.1f));
+                float minOneLineH = fontTitle.GetHeight(g) + 4f;
+                float desiredTitleH = Math.Max(minOneLineH, Math.Min((float)Math.Ceiling(measured.Height) + 6f, minOneLineH * 2.3f));
                 if (s.TitleHeightPx > 0 && s.TitleHeightPx < desiredTitleH)
                 {
                     desiredTitleH = Math.Max(minOneLineH, s.TitleHeightPx);
                 }
-                float maxAllowedTitleH = Math.Max(minOneLineH, (innerBottom - curY) - bottomReserved - minBarcodeH - gapPx);
+                float titleGap = Math.Max(10f, gapPx);
+                float maxAllowedTitleH = Math.Max(minOneLineH, (innerBottom - curY) - bottomReserved - minBarcodeH - titleGap);
                 float titleH = Math.Min(desiredTitleH, maxAllowedTitleH);
                 g.DrawString(rawProductName, fontTitle, brushBlack, new RectangleF(innerX, curY, innerW, titleH), sfRtlCenter);
-                curY += titleH + Math.Max(2f, gapPx / 2f);
+                curY += titleH + titleGap;
             }
 
             // ۴. رزرو فضای بارکد (رسم نهایی پس از آستانه‌گذاری تک‌بیت انجام می‌شود)
@@ -910,13 +1193,18 @@ namespace pachin_agent.Services
                 ? Math.Min(availBarcodeH, Math.Max(minBarcodeH, s.BarcodeHeightPx))
                 : availBarcodeH;
 
+            int chosenModule = s.BarcodeModulePx >= 2
+                ? s.BarcodeModulePx
+                : Code128BarcodeGenerator.ChooseBestHorizontalModuleWidth(barcodeValue, innerW, 3);
+            bool rotateVert = (chosenModule == 0);
             pendingBarcodes.Add(new PendingBarcodeDraw
             {
                 Value = barcodeValue,
                 Rect = new RectangleF(innerX, curY, innerW, targetBarcodeH),
-                ForcedModulePx = s.BarcodeModulePx
+                ForcedModulePx = rotateVert ? 2 : chosenModule,
+                RotateVertical = rotateVert
             });
-            curY += targetBarcodeH + 2f;
+            curY += targetBarcodeH + 10f;
 
             // ۵. متن بارکد (بولد و مشکی خالص)
             g.DrawString(barcodeValue, fontCode, brushBlack, new RectangleF(innerX, curY, innerW, codeTextH), sfCenter);

@@ -204,8 +204,9 @@
                 <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="بستن"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="alert alert-info small py-2 rounded-3 mb-3">
-                    این تنظیمات در سرور مرکزی ذخیره می‌شوند و <strong>مامور محلی C#</strong> در چرخه بعدی به‌صورت خودکار مطابق همین ابعاد، ارتفاع بخش‌ها و استایل چاپ می‌کند. <span class="text-muted">(در وضوح 203 DPI هر ۸ پیکسل ≈ ۱ میلی‌متر است)</span>
+                <div class="alert alert-info small py-2 rounded-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span>این تنظیمات در سرور مرکزی ذخیره می‌شوند و <strong>مامور محلی C#</strong> در چرخه بعدی به‌صورت خودکار مطابق همین ابعاد، ارتفاع بخش‌ها و استایل چاپ می‌کند. <span class="text-muted">(در وضوح 203 DPI هر ۸ پیکسل ≈ ۱ میلی‌متر است)</span></span>
+                    <a href="print_settings.php" class="btn btn-xs btn-primary fw-bold text-nowrap"><i class="bi bi-printer"></i> تنظیمات کامل چاپ</a>
                 </div>
                 <form id="wh-label-settings-form" onsubmit="saveWarehouseLabelSettings(event)">
                     <div class="row g-4">

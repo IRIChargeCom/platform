@@ -139,6 +139,49 @@
             .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660));
     }
 
+    const FA_TO_QWERTY_MAP = {
+        'ض': 'Q', 'ً': 'Q', 'ْ': 'Q',
+        'ص': 'W', 'ٌ': 'W',
+        'ث': 'E', 'ٍ': 'E',
+        'ق': 'R',
+        'ف': 'T',
+        'غ': 'Y', '؛': 'Y',
+        'ع': 'U', '،': 'U', ',': 'U', 'َ': 'U',
+        'ه': 'I',
+        'خ': 'O',
+        'ح': 'P',
+        'ش': 'A', 'ؤ': 'A',
+        'س': 'S', 'ُ': 'S',
+        'ی': 'D', 'ي': 'D', 'ِ': 'D',
+        'ب': 'F', 'ّ': 'F', 'إ': 'F',
+        'ل': 'G', 'ۀ': 'G', 'أ': 'G',
+        'ا': 'H', 'آ': 'H',
+        'ت': 'J', 'ة': 'J',
+        'ن': 'K', '«': 'K',
+        'م': 'L', '»': 'L',
+        'پ': 'M', 'ئ': 'M', 'ء': 'M',
+        'د': 'N', 'ٔ': 'N',
+        'ر': 'V', 'ٰ': 'V',
+        'ذ': 'B',
+        'ز': 'C', 'ژ': 'C',
+        'ط': 'X',
+        'ظ': 'Z', 'ك': 'Z',
+        'ـ': '-',
+        '؟': '?', '÷': '/', '×': '*',
+    };
+
+    function normalizeScannedBarcode(raw) {
+        const digitsNormalized = normalizeDigits(raw)
+            .replace(/[\u200C\u200F\u200E]/g, '')
+            .replace(/ريال/g, 'R')
+            .trim();
+        let out = '';
+        for (const ch of digitsNormalized) {
+            out += (FA_TO_QWERTY_MAP[ch] !== undefined) ? FA_TO_QWERTY_MAP[ch] : ch;
+        }
+        return out.replace(/\s+/g, '').toUpperCase();
+    }
+
     function normalizeMobileInput(str) {
         return normalizeDigits(str).replace(/[\s\-()]+/g, '').trim();
     }
@@ -949,6 +992,9 @@
             if (data.label_settings) {
                 state.labelSettings = data.label_settings;
             }
+            if (data.print_settings) {
+                state.printSettings = data.print_settings;
+            }
             if (Array.isArray(data.sales_channels) && data.sales_channels.length > 0 && state.salesChannels.length === 0) {
                 state.salesChannels = data.sales_channels;
                 populateChannelSelectors();
@@ -1296,7 +1342,7 @@
                             <div class="d-flex align-items-center gap-2">
                                 ${thumbTag(r.image_url, 32)}
                                 <div>
-                                    <div class="fw-bold font-monospace">${esc(r.order_number)}</div>
+                                    <div class="fw-bold font-monospace">${esc(r.order_number)} <span class="badge bg-info-subtle text-dark border ms-1">U-${r.unit_id}</span></div>
                                     <small>${esc(r.ordered_sku)} | سایز ${esc(r.size || '-')}</small>
                                 </div>
                             </div>
@@ -1446,6 +1492,7 @@
     }
 
     async function handleNormalScan(barcode, allowNoBarcode = false) {
+        barcode = allowNoBarcode ? '' : normalizeScannedBarcode(barcode);
         const vendorId = parseInt(document.getElementById('s1VendorSelect').value, 10);
         const mode = document.getElementById('s1ScanMode').value;
         const srcLocVal = document.getElementById('s1SourceWarehouseSelect')?.value || '';
@@ -1799,7 +1846,7 @@
     }
 
     async function handleGateScanInput(barcode) {
-        const cleaned = normalizeDigits(barcode).trim();
+        const cleaned = normalizeScannedBarcode(barcode);
         if (!cleaned || !state.activeGateShipmentId) return;
         try {
             const res = await apiCall('normal_ops.php?action=gate_scan', 'POST', {
@@ -2173,6 +2220,7 @@
     }
 
     async function handleExpressScan(barcode, substitutionType = 'NONE', supervisorOverride = false, supervisorPin = '', extraOpts = {}) {
+        barcode = extraOpts.allow_no_barcode ? '' : normalizeScannedBarcode(barcode);
         const orderObj = state.selectedExpressOrder;
         const activeUnit = getOrderActionUnit(orderObj);
         if (!orderObj || !activeUnit) {
@@ -2426,7 +2474,10 @@
 
     async function handleReturnLookup(query) {
         const vendorId = document.getElementById('s3VendorSelect')?.value || '';
-        const cleaned = normalizeDigits(query).trim();
+        const normCode = normalizeScannedBarcode(query);
+        const cleaned = /^(U-\d+|[A-Z0-9]+-[A-Z0-9\-]+|\d{4,})$/i.test(normCode)
+            ? normCode
+            : normalizeDigits(query).trim();
         const mode = document.getElementById('s3TornLabelFallback').checked ? 'fallback_sku' : 'auto';
         try {
             const res = await apiCall(`returns_ops.php?action=lookup&q=${encodeURIComponent(cleaned)}&mode=${mode}${vendorId ? `&vendor_id=${encodeURIComponent(vendorId)}` : ''}`);
@@ -2494,6 +2545,7 @@
     }
 
     async function handleReturnBoxScan(barcode) {
+        barcode = normalizeScannedBarcode(barcode);
         const u = state.selectedReturnUnit;
         if (!u) return;
         state.scannedReturnBoxBarcode = barcode;
@@ -2520,7 +2572,10 @@
         const u = state.selectedReturnUnit;
         if (!u) return;
         const boxInput = document.getElementById('s3BoxBarcodeInput');
-        const actualBarcode = normalizeDigits(boxInput.value.trim() || state.scannedReturnBoxBarcode || ((wrongItemClaim || allowNoBarcode) ? '' : (u.shipped_sku || u.ordered_sku)));
+        const rawBoxVal = boxInput.value.trim();
+        const actualBarcode = (wrongItemClaim || allowNoBarcode)
+            ? normalizeScannedBarcode(rawBoxVal || state.scannedReturnBoxBarcode)
+            : normalizeScannedBarcode(rawBoxVal || state.scannedReturnBoxBarcode || (u.shipped_sku || u.ordered_sku));
         if (!actualBarcode && !wrongItemClaim && !allowNoBarcode) {
             playBuzzer();
             boxInput.focus();
@@ -3213,7 +3268,7 @@
         document.getElementById('s1BarcodeInput')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const val = normalizeDigits(e.target.value).trim();
+                const val = normalizeScannedBarcode(e.target.value);
                 if (!val) return;
                 e.target.value = '';
                 handleNormalScan(val);
@@ -3330,7 +3385,7 @@
         document.getElementById('s2BasketScanInput')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const val = normalizeDigits(e.target.value).trim();
+                const val = normalizeScannedBarcode(e.target.value);
                 if (!val) return;
                 e.target.value = '';
                 handleBasketExitCheck(val, false);
@@ -3453,7 +3508,7 @@
         document.getElementById('s2BarcodeInput')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const val = normalizeDigits(e.target.value).trim();
+                const val = normalizeScannedBarcode(e.target.value);
                 if (!val) return;
                 e.target.value = '';
                 handleExpressScan(val);
@@ -3480,7 +3535,7 @@
             try {
                 await apiCall('express_ops.php?action=correct_mistake', 'POST', {
                     unit_id: parseInt(document.getElementById('mistakeUnitId').value, 10),
-                    actual_shipped_barcode: normalizeDigits(document.getElementById('mistakeActualBarcode').value).trim(),
+                    actual_shipped_barcode: normalizeScannedBarcode(document.getElementById('mistakeActualBarcode').value),
                     note: document.getElementById('mistakeNote').value.trim(),
                     actor_id: currentUserId,
                 });
@@ -3505,7 +3560,7 @@
         document.getElementById('s3BoxBarcodeInput')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const val = normalizeDigits(e.target.value).trim();
+                const val = normalizeScannedBarcode(e.target.value);
                 if (val && state.scannedReturnBoxBarcode !== val) {
                     handleReturnBoxScan(val);
                 } else if (state.selectedReturnUnit) {
@@ -3868,33 +3923,58 @@
         }
     }
 
+    function isSnappWarehouseOrNormalSlip(slip) {
+        const dt = String(slip?.delivery_type || '').trim().toUpperCase();
+        if (['NORMAL', 'WAREHOUSE', 'CONSIGNMENT', 'NORMAL_COMMITMENT'].includes(dt)) return true;
+        const ch = String(slip?.channel_name || '').trim();
+        return ch.includes('انبار اسنپ') || ch.includes('تحویل انبار') || ch.toUpperCase().includes('FBS');
+    }
+
     function renderReceipt57Html(slip) {
+        const ps = state.printSettings || {};
         const itemsHtml = (slip.items || []).map((it) => {
             const pName = String(it.product_name || '').trim();
             const skuVal = String(it.sku || '').trim();
             const sameSku = pName !== '' && skuVal !== '' && pName.toLowerCase() === skuVal.toLowerCase();
             return `
-            <div class="border-bottom py-1">
-                <div class="fw-bold text-dark">${esc(pName || skuVal)}</div>
+            <div class="border-bottom py-2" style="margin-bottom:4px;">
+                <div class="fw-bold text-dark mb-1" style="line-height:1.5; unicode-bidi:plaintext;">${esc(pName || skuVal)}</div>
                 <div class="d-flex justify-content-between font-monospace small fw-bold text-dark">
                     <span>${sameSku ? '' : esc(skuVal)}</span>
                     <span>سایز: ${esc(it.size || '-')} × ${esc(it.quantity || 1)}</span>
                 </div>
-                ${it.location_code ? `<div class="small fw-bold text-dark">انبار: ${esc(it.location_code)}</div>` : ''}
+                ${it.location_code ? `<div class="small fw-bold text-dark mt-1">انبار: ${esc(it.location_code)}</div>` : ''}
             </div>
         `;
         }).join('');
+
+        const promoEnabled = ps.receipt_promo_enabled !== false;
+        const promoText = String(ps.receipt_promo_text || '').trim();
+        const promoPhone = String(ps.receipt_promo_phone || '').trim();
+        const showPromo = promoEnabled && !isSnappWarehouseOrNormalSlip(slip) && (promoText !== '' || promoPhone !== '');
+        const promoHtml = showPromo ? `
+            <div class="border-top mt-2 pt-2 text-center" style="border-top-style:dashed !important; unicode-bidi:plaintext;">
+                ${promoText ? `<div class="small text-dark mb-1" style="line-height:1.55;">${esc(promoText)}</div>` : ''}
+                ${promoPhone ? `<div class="small fw-bold text-dark">${esc(promoPhone)}</div>` : ''}
+            </div>
+        ` : '';
+
+        const headerTitle = isSnappWarehouseOrNormalSlip(slip)
+            ? 'برگه جمع‌آوری انبار (داخلی — در بسته نگذارید)'
+            : esc(ps.receipt_header_title || 'پاچین — فیش ۵۷mm');
+
         return `
-            <div class="text-center border-bottom pb-2 mb-2">
-                <div class="fw-bold fs-6 text-dark">پاچین — فیش ۵۷mm</div>
+            <div class="text-center border-bottom pb-2 mb-2" style="unicode-bidi:plaintext;">
+                <div class="fw-bold fs-6 text-dark mb-1">${headerTitle}</div>
                 <div class="badge bg-dark text-white">${esc(slip.channel_name || 'اسنپ‌شاپ')} | ${esc(slip.delivery_type || '')}</div>
                 <div class="font-monospace fw-bold text-dark mt-1">#${esc(slip.order_id)}</div>
-                <div class="fw-bold small text-dark">${esc(slip.buyer_name || '')} ${slip.buyer_phone ? `(${esc(slip.buyer_phone)})` : ''}</div>
+                <div class="fw-bold small text-dark mt-1" style="unicode-bidi:plaintext;">${esc(slip.buyer_name || '')} ${slip.buyer_phone ? `(${esc(slip.buyer_phone)})` : ''}</div>
                 ${slip.buyer_neighborhood ? `<div class="small fw-bold text-dark">محله: ${esc(slip.buyer_neighborhood)}</div>` : ''}
                 ${slip.biker_name ? `<div class="small fw-bold text-dark">پیک: ${esc(slip.biker_name)}</div>` : ''}
                 <div class="small fw-bold text-dark">${esc(fmtShamsiDateTime(slip.order_date))}</div>
             </div>
             ${itemsHtml}
+            ${promoHtml}
             <div class="text-center small fw-bold text-dark mt-2">${isSandboxMode ? '--- پیش‌نمایش آموزشی (بدون ارسال به صف واقعی) ---' : '--- نسخه چاپ مجزای ۵۷mm ---'}</div>
         `;
     }

@@ -22,6 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../repositories/OrderPrintQueueRepository.php';
+require_once __DIR__ . '/../repositories/PrintSettingsRepository.php';
 require_once __DIR__ . '/../includes/RbacContext.php';
 
 // --- بررسی و احراز هویت (Authentication) ---
@@ -74,6 +75,7 @@ try {
     }
 
     $repo = new OrderPrintQueueRepository($db);
+    $settingsRepo = new PrintSettingsRepository($db);
     $method = $_SERVER['REQUEST_METHOD'];
 
     // -------------------------------------------------------------
@@ -85,7 +87,8 @@ try {
         if ($mode === 'settings') {
             echo json_encode([
                 "success" => true,
-                "settings" => $repo->getLabelPrintSettings()
+                "settings" => $repo->getLabelPrintSettings(),
+                "print_settings" => $settingsRepo->getPrintSettings(),
             ], JSON_UNESCAPED_UNICODE);
         } elseif ($mode === 'list') {
             // حالت لیست برای پنل وب مدیریت
@@ -108,14 +111,15 @@ try {
                 ]
             ], JSON_UNESCAPED_UNICODE);
         } else {
-            // حالت پیش‌فرض: ارسال سفارشات و لیبل‌های در انتظار چاپ + تنظیمات لیبل به مامور محلی
+            // حالت پیش‌فرض: ارسال سفارشات و لیبل‌های در انتظار چاپ + تنظیمات چاپ به مامور محلی
             $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 10;
             $pendingJobs = $repo->getPendingJobs($limit);
 
             echo json_encode([
                 "success" => true,
                 "tasks" => $pendingJobs,
-                "label_settings" => $repo->getLabelPrintSettings()
+                "label_settings" => $repo->getLabelPrintSettings(),
+                "print_settings" => $settingsRepo->getPrintSettings(),
             ], JSON_UNESCAPED_UNICODE);
         }
         exit();
@@ -146,6 +150,9 @@ try {
             }
 
             if ($printType === 'ORDER_RECEIPT') {
+                if (!isset($payload['is_manual'])) {
+                    $payload['is_manual'] = 1;
+                }
                 $newId = $repo->enqueueOrderReceipt($payload);
                 if ($newId <= 0) {
                     http_response_code(400);
@@ -156,6 +163,7 @@ try {
                 echo json_encode([
                     "success" => true,
                     "id" => $newId,
+                    "job_id" => $newId,
                     "print_type" => "ORDER_RECEIPT",
                     "message" => "فیش ۵۷mm با موفقیت در صف پرینتر ثبت شد."
                 ], JSON_UNESCAPED_UNICODE);
@@ -212,7 +220,7 @@ try {
             $status = strtoupper($payload['status'] ?? '');
             $error = $payload['error'] ?? null;
 
-            if ($id <= 0 || !in_array($status, ['PRINTED', 'FAILED', 'PRINTING', 'PENDING'])) {
+            if ($id <= 0 || !in_array($status, ['PRINTED', 'FAILED', 'PRINTING', 'PENDING', 'SKIPPED'], true)) {
                 http_response_code(400);
                 echo json_encode(["success" => false, "message" => "پارامترهای وضعیت یا شناسه نامعتبر است."]);
                 exit();

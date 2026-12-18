@@ -1420,6 +1420,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                     </div>
                 </div>
                 <div class="modal-footer">
+                    <a href="print_settings.php" class="btn btn-outline-primary me-auto fw-bold"><i class="bi bi-printer"></i> صفحه کامل تنظیمات چاپ و مامور محلی</a>
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">انصراف</button>
                     <button type="submit" class="btn btn-primary fw-bold">ذخیره تنظیمات</button>
                 </div>

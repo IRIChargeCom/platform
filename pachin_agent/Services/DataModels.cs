@@ -238,6 +238,66 @@ namespace pachin_agent.Services
 
         [JsonProperty("label_settings")]
         public WarehouseLabelPrintSettings? LabelSettings { get; set; }
+
+        [JsonProperty("print_settings")]
+        public PrintSettingsModel? PrintSettings { get; set; }
+    }
+
+    public class PrintSettingsModel
+    {
+        [JsonProperty("auto_print_new_orders")]
+        public bool AutoPrintNewOrders { get; set; } = true;
+
+        [JsonProperty("auto_print_unit_barcodes_with_invoice")]
+        public bool AutoPrintUnitBarcodesWithInvoice { get; set; } = true;
+
+        [JsonProperty("unit_barcode_print_mode")]
+        public string UnitBarcodePrintMode { get; set; } = "RECEIPT_57MM"; // RECEIPT_57MM | BIXOLON
+
+        [JsonProperty("receipt_header_title")]
+        public string ReceiptHeaderTitle { get; set; } = "برگه آماده‌سازی و تحویل";
+
+        [JsonProperty("receipt_show_phone")]
+        public bool ReceiptShowPhone { get; set; } = true;
+
+        [JsonProperty("receipt_copies")]
+        public int ReceiptCopies { get; set; } = 1;
+
+        [JsonProperty("receipt_promo_enabled")]
+        public bool ReceiptPromoEnabled { get; set; } = true;
+
+        [JsonProperty("receipt_promo_text")]
+        public string ReceiptPromoText { get; set; } = "از خرید شما سپاسگزاریم! برای مشاهده مدل‌های جدید و سفارش مستقیم با ما در تماس باشید:";
+
+        [JsonProperty("receipt_promo_phone")]
+        public string ReceiptPromoPhone { get; set; } = string.Empty;
+    }
+
+    public class UnitBarcodeItem
+    {
+        [JsonProperty("unit_id")]
+        public int UnitId { get; set; }
+
+        [JsonProperty("barcode")]
+        public string Barcode { get; set; } = string.Empty;
+
+        [JsonProperty("sku")]
+        public string Sku { get; set; } = string.Empty;
+
+        [JsonProperty("product_name")]
+        public string ProductName { get; set; } = string.Empty;
+
+        [JsonProperty("size")]
+        public string? Size { get; set; }
+
+        [JsonProperty("counter_label")]
+        public string? CounterLabel { get; set; }
+
+        [JsonProperty("order_number")]
+        public string? OrderNumber { get; set; }
+
+        [JsonProperty("customer_name")]
+        public string? CustomerName { get; set; }
     }
 
     public class WarehouseLabelPrintSettings
@@ -368,11 +428,17 @@ namespace pachin_agent.Services
         [JsonProperty("is_express")]
         public int IsExpress { get; set; }
 
+        [JsonProperty("is_manual")]
+        public bool IsManual { get; set; }
+
         [JsonProperty("order_date")]
         public string? OrderDate { get; set; }
 
         [JsonProperty("items")]
         public List<OrderPrintItem> Items { get; set; } = new List<OrderPrintItem>();
+
+        [JsonProperty("unit_barcodes")]
+        public List<UnitBarcodeItem> UnitBarcodes { get; set; } = new List<UnitBarcodeItem>();
 
         [JsonProperty("status")]
         public string Status { get; set; } = "PENDING";
