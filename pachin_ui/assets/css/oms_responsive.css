@@ -979,11 +979,17 @@ body.dark .alert[style*="#fef3c7"] .btn-outline-dark:hover {
 }
 
 /* ---------- Responsive Breakpoints (Tablet & Mobile) ---------- */
+.ops-hub-header {
+    overflow-x: clip;
+}
+
 .oms-station-tabs-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
+    max-width: 100%;
+    overflow-x: clip;
 }
 
 .oms-station-tabs-scroll {
@@ -1053,6 +1059,57 @@ body.dark .alert[style*="#fef3c7"] .btn-outline-dark:hover {
     .oms-hub-actions > * {
         flex: 1 1 auto;
     }
+}
+
+@media (max-width: 768px) {
+    .oms-station-tabs-scroll {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        overflow-x: visible;
+        padding-bottom: 0;
+        width: 100%;
+    }
+    .oms-station-tabs-scroll .station-tab-btn {
+        min-width: 0;
+        max-width: 100%;
+        width: 100%;
+        white-space: normal;
+        text-align: right;
+        height: auto;
+        line-height: 1.4;
+        padding: 0.6rem 0.75rem !important;
+    }
+    .oms-hub-actions {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px !important;
+        width: 100%;
+    }
+    .oms-hub-actions > * {
+        min-width: 0;
+        width: 100%;
+    }
+    .oms-hub-actions > form > button,
+    .oms-hub-actions > button,
+    .oms-hub-actions > a {
+        width: 100%;
+        white-space: normal;
+        text-align: center;
+        height: auto;
+    }
+}
+
+@media (max-width: 480px) {
+    .oms-station-tabs-scroll {
+        grid-template-columns: 1fr;
+    }
+    .oms-hub-actions {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 991.98px) {
     .scanner-input-giant {
         font-size: 1rem !important;
         padding: 0.65rem 0.75rem !important;
