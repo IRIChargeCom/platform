@@ -730,6 +730,7 @@ class OrderService {
         }
 
         try {
+            $this->syncConfiguredPanelsToOmsVendors();
             $activeVendors = $this->db->query(
                 "SELECT id, vendor_code, label, is_primary FROM oms_vendors WHERE is_active = 1 ORDER BY is_primary DESC, id ASC"
             )->fetchAll(PDO::FETCH_ASSOC);
@@ -832,6 +833,64 @@ class OrderService {
         $s = str_replace(['ي', 'ك', "\xE2\x80\x8C", "\xE2\x80\x8F", "\xE2\x80\x8E"], ['ی', 'ک', ' ', '', ''], $label);
         $s = preg_replace('/\s+/u', ' ', trim($s));
         return mb_strtolower($s ?? '', 'UTF-8');
+    }
+
+    private bool $vendorsSyncedFromConfig = false;
+
+    private function syncConfiguredPanelsToOmsVendors(?string $configFile = null): void {
+        if ($this->vendorsSyncedFromConfig && $configFile === null) {
+            return;
+        }
+        $file = $configFile ?? (__DIR__ . '/../../pachin_ui/snapp_config.json');
+        if (!is_file($file)) {
+            if ($configFile === null) {
+                $this->vendorsSyncedFromConfig = true;
+            }
+            return;
+        }
+        $decoded = json_decode((string)@file_get_contents($file), true);
+        $panels = is_array($decoded) && !empty($decoded['panels']) && is_array($decoded['panels']) ? $decoded['panels'] : [];
+        if (empty($panels)) {
+            if ($configFile === null) {
+                $this->vendorsSyncedFromConfig = true;
+            }
+            return;
+        }
+
+        try {
+            $existingRows = $this->db->query("SELECT vendor_code FROM oms_vendors")->fetchAll(PDO::FETCH_COLUMN);
+            $existing = [];
+            foreach ($existingRows as $ec) {
+                $c = trim((string)$ec);
+                if ($c !== '') {
+                    $existing[$c] = true;
+                }
+            }
+            foreach ($panels as $p) {
+                if (!is_array($p)) {
+                    continue;
+                }
+                $code = trim((string)($p['seller_code'] ?? ''));
+                if ($code === '' || isset($existing[$code])) {
+                    continue;
+                }
+                $label = trim((string)($p['panel_label'] ?? ($p['label'] ?? $code)));
+                if ($label === '') {
+                    $label = $code;
+                }
+                $nextId = (int)$this->db->query("SELECT COALESCE(MAX(id), 0) + 1 FROM oms_vendors")->fetchColumn();
+                $ins = $this->db->prepare(
+                    "INSERT INTO oms_vendors (id, vendor_code, label, is_primary, is_active) VALUES (:id, :vc, :lbl, 0, 1)"
+                );
+                $ins->execute([':id' => $nextId, ':vc' => $code, ':lbl' => $label]);
+                $existing[$code] = true;
+            }
+        } catch (Throwable $ignore) {
+        }
+
+        if ($configFile === null) {
+            $this->vendorsSyncedFromConfig = true;
+        }
     }
 
     private function lookupSellerCodeByAccountId(string $accountId): string {

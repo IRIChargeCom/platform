@@ -2007,7 +2007,7 @@
                                 <span class="font-monospace fw-bold">#${esc(r.order_number)}</span>
                                 <span class="badge bg-dark-subtle text-dark">${esc(r.channel_label || r.shipping_type)}</span>
                                 ${progressBadge}
-                                ${r.delivery_time ? `<span class="badge bg-warning-subtle text-dark border"><i class="bi bi-clock"></i> ${esc(r.delivery_time)}</span>` : ''}
+                                ${r.delivery_time ? `<span class="badge bg-warning-subtle text-dark border" title="${esc(r.delivery_time)}"><i class="bi bi-clock"></i> ${esc(fmtDeliveryTimeFa(r.delivery_time, r.delivery_time_display))}</span>` : ''}
                                 ${r.needs_snapp_confirm ? '<span class="badge bg-warning text-dark">نیاز به تایید اسنپ</span>' : ''}
                             </div>
                             <div class="d-flex justify-content-between align-items-center mt-1 small text-muted">
@@ -2023,6 +2023,76 @@
                 </div>
             `;
         }).join('');
+    }
+
+    function fmtDeliveryTimeFa(raw, display) {
+        if (display && String(display).trim() !== '') return String(display).trim();
+        const s = String(raw || '').trim();
+        if (!s) return '';
+        const toFa = (v) => String(v).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+        const toEn = (v) => String(v).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+        let prefix = '';
+        let body = s;
+        if (body.startsWith('ثبت:')) {
+            prefix = 'ثبت: ';
+            body = body.slice('ثبت:'.length).trim();
+        }
+        const g2j = (gy, gm, gd) => {
+            const gdm = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+            const gy2 = gm > 2 ? gy + 1 : gy;
+            let days = 355666 + (365 * gy) + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) + gd + gdm[gm - 1];
+            let jy = -1595 + (33 * Math.floor(days / 12053));
+            days %= 12053;
+            jy += 4 * Math.floor(days / 1461);
+            days %= 1461;
+            if (days > 365) { jy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
+            const jm = days < 186 ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30);
+            const jd = days < 186 ? 1 + (days % 31) : 1 + ((days - 186) % 30);
+            return [jy, jm, jd];
+        };
+        const parseDt = (txt) => {
+            const t = toEn(txt.trim());
+            let m = t.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})(?:[ T]+(\d{1,2}):(\d{2})(?::\d{2})?)?$/);
+            let y, mo, d, h = 0, mi = 0, hasTime = false;
+            if (m) {
+                d = +m[1]; mo = +m[2]; y = +m[3];
+                if (m[4] !== undefined) { hasTime = true; h = +m[4]; mi = +m[5]; }
+            } else {
+                m = t.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::\d{2})?)?$/);
+                if (!m) return null;
+                y = +m[1]; mo = +m[2]; d = +m[3];
+                if (m[4] !== undefined) { hasTime = true; h = +m[4]; mi = +m[5]; }
+            }
+            const dt = new Date(y, mo - 1, d, h, mi, 0);
+            if (isNaN(dt.getTime())) return null;
+            return { y, mo, d, dt, hasTime, timeStr: `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`, key: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` };
+        };
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const wNames = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه'];
+        const mNames = ['', 'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+        const fmtD = (p) => {
+            const diff = Math.round((new Date(p.y, p.mo - 1, p.d) - today) / 86400000);
+            const rel = diff === 0 ? 'امروز ' : diff === 1 ? 'فردا ' : diff === 2 ? 'پسفردا ' : diff === -1 ? 'دیروز ' : '';
+            const [, jm, jd] = g2j(p.y, p.mo, p.d);
+            return toFa(`${rel}${wNames[p.dt.getDay()]} ${jd} ${mNames[jm]}`);
+        };
+        const parts = body.split(/\s+(?:تا|to|-)\s+/i);
+        if (parts.length === 2) {
+            const p1 = parseDt(parts[0]);
+            const p2 = parseDt(parts[1]);
+            if (p1 && p2) {
+                if (p1.key === p2.key) {
+                    return prefix + toFa(p1.hasTime && p2.hasTime ? `${fmtD(p1)} ساعت ${p1.timeStr} تا ${p2.timeStr}` : fmtD(p1));
+                }
+                const s1 = fmtD(p1) + (p1.hasTime ? ` ساعت ${p1.timeStr}` : '');
+                const s2 = fmtD(p2) + (p2.hasTime ? ` ساعت ${p2.timeStr}` : '');
+                return prefix + toFa(`${s1} تا ${s2}`);
+            }
+        }
+        const single = parseDt(body);
+        if (single) return prefix + toFa(single.hasTime ? `${fmtD(single)} ساعت ${single.timeStr}` : fmtD(single));
+        return prefix + toFa(body);
     }
 
     function selectExpressOrder(unitId, subUnitId = null) {
@@ -2074,7 +2144,8 @@
         const delBadge = document.getElementById('s2DeliveryTimeBadge');
         if (delBadge) {
             if (o.delivery_time) {
-                delBadge.innerHTML = `<i class="bi bi-clock"></i> ${esc(o.delivery_time)}`;
+                delBadge.innerHTML = `<i class="bi bi-clock"></i> ${esc(fmtDeliveryTimeFa(o.delivery_time, o.delivery_time_display))}`;
+                delBadge.setAttribute('title', o.delivery_time);
                 delBadge.classList.remove('d-none');
             } else {
                 delBadge.classList.add('d-none');
@@ -2135,7 +2206,10 @@
         if (crmName) crmName.textContent = o.customer_name || '-';
         if (crmMob) crmMob.textContent = o.customer_mobile || 'ثبت‌نشده';
         if (crmNb) crmNb.textContent = o.customer_neighborhood || 'ثبت‌نشده';
-        if (crmDel) crmDel.textContent = o.delivery_time || fmtShamsiDateTime(o.delivered_at || o.handed_over_at);
+        if (crmDel) {
+            crmDel.textContent = o.delivery_time ? fmtDeliveryTimeFa(o.delivery_time, o.delivery_time_display) : fmtShamsiDateTime(o.delivered_at || o.handed_over_at);
+            if (o.delivery_time) crmDel.setAttribute('title', o.delivery_time);
+        }
         if (crmBiker) {
             crmBiker.textContent = o.biker_name
                 ? `${o.biker_name}${o.biker_mobile ? ` (${o.biker_mobile})` : ''}`
@@ -2160,15 +2234,21 @@
                 if (det.biker_name) o.biker_name = det.biker_name;
                 if (det.biker_mobile) o.biker_mobile = det.biker_mobile;
                 if (det.delivery_time) o.delivery_time = det.delivery_time;
+                if (det.delivery_time_display) o.delivery_time_display = det.delivery_time_display;
                 if (det.needs_snapp_confirm !== undefined) o.needs_snapp_confirm = Boolean(det.needs_snapp_confirm);
                 if (det.customer_name && !o.customer_name) o.customer_name = det.customer_name;
                 if (state.selectedExpressOrder && state.selectedExpressOrder.unit_id === o.unit_id) {
                     if (crmBiker && det.biker_name) {
                         crmBiker.textContent = `${det.biker_name}${det.biker_mobile ? ` (${det.biker_mobile})` : ''}`;
                     }
-                    if (crmDel && det.delivery_time) crmDel.textContent = det.delivery_time;
-                    if (delBadge && det.delivery_time) {
-                        delBadge.innerHTML = `<i class="bi bi-clock"></i> ${esc(det.delivery_time)}`;
+                    const delTxt = det.delivery_time ? fmtDeliveryTimeFa(det.delivery_time, det.delivery_time_display) : '';
+                    if (crmDel && delTxt) {
+                        crmDel.textContent = delTxt;
+                        crmDel.setAttribute('title', det.delivery_time);
+                    }
+                    if (delBadge && delTxt) {
+                        delBadge.innerHTML = `<i class="bi bi-clock"></i> ${esc(delTxt)}`;
+                        delBadge.setAttribute('title', det.delivery_time);
                         delBadge.classList.remove('d-none');
                     }
                     if (approveBtn) approveBtn.classList.toggle('d-none', !o.needs_snapp_confirm);

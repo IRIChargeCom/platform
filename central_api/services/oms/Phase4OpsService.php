@@ -79,9 +79,7 @@ class Phase4OpsService
              WHERE u.state IN ('LOST_SUSPECTED','RECEIVED_DAMAGED','RECEIVED_QC')
                AND NOT EXISTS (SELECT 1 FROM oms_claims c WHERE c.unit_id = u.id AND c.status IN ('APPROVED','PAID','REJECTED','REVERSED_FOUND'))"
         )->fetchColumn();
-        $vendors = $this->db->query(
-            "SELECT id, vendor_code, label, is_primary FROM oms_vendors WHERE is_active = 1 ORDER BY is_primary DESC, id ASC"
-        )->fetchAll(PDO::FETCH_ASSOC);
+        $vendors = $this->getActiveVendorsOrdered();
 
         return [
             'counts' => [
@@ -1658,6 +1656,7 @@ class Phase4OpsService
             }
             $rowRequiresPop = ($rowShippingType === 'EXPRESS' && $rowPopEnabled === 1);
             $rowDeliveryTime = trim((string) ($r['unit_delivery_time'] ?: ($r['oi_delivery_time'] ?: '')));
+            $rowDeliveryTimeDisplay = $this->formatDeliveryTimePersian($rowDeliveryTime);
             $rowChannelLabel = $isSnappRow ? 'اسنپ‌شاپ' : (string) ($r['channel_label'] ?: '');
             $rowSnappStatus = trim((string) ($r['snapp_status'] ?? ''));
             $rowSnappApprovedAt = $r['snapp_approved_at'] ?? null;
@@ -1681,6 +1680,7 @@ class Phase4OpsService
                     'requires_pop' => $rowRequiresPop,
                     'is_snapp_express' => ($isSnappRow && $rowShippingType === 'EXPRESS'),
                     'delivery_time' => $rowDeliveryTime,
+                    'delivery_time_display' => $rowDeliveryTimeDisplay,
                     'snapp_status' => $rowSnappStatus !== '' ? $rowSnappStatus : null,
                     'snapp_approved_at' => $rowSnappApprovedAt,
                     'needs_snapp_confirm' => $rowNeedsConfirm,
@@ -1699,7 +1699,10 @@ class Phase4OpsService
                 if (empty($groups[$orderKey]['customer_neighborhood']) && !empty($r['customer_neighborhood'])) $groups[$orderKey]['customer_neighborhood'] = $r['customer_neighborhood'];
                 if (empty($groups[$orderKey]['biker_name']) && !empty($r['biker_name'])) $groups[$orderKey]['biker_name'] = $r['biker_name'];
                 if (empty($groups[$orderKey]['biker_mobile']) && !empty($r['biker_mobile'])) $groups[$orderKey]['biker_mobile'] = $r['biker_mobile'];
-                if (empty($groups[$orderKey]['delivery_time']) && $rowDeliveryTime !== '') $groups[$orderKey]['delivery_time'] = $rowDeliveryTime;
+                if (empty($groups[$orderKey]['delivery_time']) && $rowDeliveryTime !== '') {
+                    $groups[$orderKey]['delivery_time'] = $rowDeliveryTime;
+                    $groups[$orderKey]['delivery_time_display'] = $rowDeliveryTimeDisplay;
+                }
                 if ($rowPopEnabled === 1) {
                     $groups[$orderKey]['pop_enabled'] = 1;
                     $groups[$orderKey]['requires_pop'] = ($groups[$orderKey]['shipping_type'] === 'EXPRESS');
@@ -1710,6 +1713,7 @@ class Phase4OpsService
             $r['pop_enabled'] = $rowPopEnabled;
             $r['requires_pop'] = $rowRequiresPop;
             $r['delivery_time'] = $rowDeliveryTime;
+            $r['delivery_time_display'] = $rowDeliveryTimeDisplay;
             $groups[$orderKey]['units'][] = $r;
         }
 
@@ -1962,6 +1966,7 @@ class Phase4OpsService
             'customer_name' => $customerName,
             'total_price' => $totalPrice,
             'delivery_time' => $deliveryTime,
+            'delivery_time_display' => $this->formatDeliveryTimePersian($deliveryTime),
             'snapp_status' => $snappStatus,
             'snapp_approved_at' => $snappApprovedAt,
             'pickup_times' => $pickupTimes,
@@ -2066,6 +2071,7 @@ class Phase4OpsService
             'snapp_status' => 'approved',
             'snapp_approved_at' => $now,
             'delivery_time' => $pickupTime !== '' ? $pickupTime : ($unit['delivery_time'] ?? ''),
+            'delivery_time_display' => $this->formatDeliveryTimePersian($pickupTime !== '' ? $pickupTime : ($unit['delivery_time'] ?? '')),
             'message' => "سفارش #{$orderNumber} در پنل اسنپ‌شاپ تایید و آماده ارسال شد.",
         ];
     }
@@ -4719,8 +4725,247 @@ class Phase4OpsService
         return mb_strtolower($s ?? '', 'UTF-8');
     }
 
+    private bool $vendorsSyncedFromConfig = false;
+
+    /**
+     * Lazily and idempotently sync any newly added panel from snapp_config.json into oms_vendors.
+     * Uses COALESCE(MAX(id), 0) + 1 because oms_vendors.id has NO AUTO_INCREMENT.
+     * Never modifies existing panels or overwrites is_primary.
+     */
+    public function syncConfiguredPanelsToOmsVendors(?string $configFile = null, bool $force = false): array
+    {
+        if ($this->vendorsSyncedFromConfig && !$force && $configFile === null) {
+            return ['synced' => 0, 'inserted' => [], 'cached' => true];
+        }
+        $file = $configFile ?? (__DIR__ . '/../../../pachin_ui/snapp_config.json');
+        if (!is_file($file)) {
+            if ($configFile === null) {
+                $this->vendorsSyncedFromConfig = true;
+            }
+            return ['synced' => 0, 'inserted' => [], 'cached' => false];
+        }
+        $decoded = json_decode((string) @file_get_contents($file), true);
+        $panels = is_array($decoded) && !empty($decoded['panels']) && is_array($decoded['panels']) ? $decoded['panels'] : [];
+        $inserted = [];
+
+        if (!empty($panels)) {
+            try {
+                $existingRows = $this->db->query("SELECT vendor_code FROM oms_vendors")->fetchAll(PDO::FETCH_COLUMN);
+                $existing = [];
+                foreach ($existingRows as $ec) {
+                    $c = trim((string) $ec);
+                    if ($c !== '') {
+                        $existing[$c] = true;
+                    }
+                }
+                foreach ($panels as $p) {
+                    if (!is_array($p)) {
+                        continue;
+                    }
+                    $code = trim((string) ($p['seller_code'] ?? ''));
+                    if ($code === '' || isset($existing[$code])) {
+                        continue;
+                    }
+                    $label = trim((string) ($p['panel_label'] ?? ($p['label'] ?? $code)));
+                    if ($label === '') {
+                        $label = $code;
+                    }
+                    $nextId = (int) $this->db->query("SELECT COALESCE(MAX(id), 0) + 1 FROM oms_vendors")->fetchColumn();
+                    $ins = $this->db->prepare(
+                        "INSERT INTO oms_vendors (id, vendor_code, label, is_primary, is_active) VALUES (:id, :vc, :lbl, 0, 1)"
+                    );
+                    $ins->execute([':id' => $nextId, ':vc' => $code, ':lbl' => $label]);
+                    $existing[$code] = true;
+                    $inserted[] = ['id' => $nextId, 'vendor_code' => $code, 'label' => $label];
+                }
+            } catch (Throwable $ignore) {
+            }
+        }
+
+        if ($configFile === null) {
+            $this->vendorsSyncedFromConfig = true;
+        }
+        return ['synced' => count($inserted), 'inserted' => $inserted, 'cached' => false];
+    }
+
+    /**
+     * Format raw Snapp delivery_time (stored untouched in DB) into human-friendly
+     * Persian relative Jalali text evaluated in Asia/Tehran timezone.
+     *
+     * Example (on Saturday 28 Azar 1405):
+     *   "19-12-2026 12:30:00 تا 19-12-2026 14:48:00"
+     *   -> "امروز شنبه ۲۸ آذر ساعت ۱۲:۳۰ تا ۱۴:۴۸"
+     */
+    public function formatDeliveryTimePersian(?string $raw, ?string $referenceDate = null): string
+    {
+        $raw = trim((string) $raw);
+        if ($raw === '') {
+            return '';
+        }
+
+        $prefix = '';
+        if (str_starts_with($raw, 'ثبت:')) {
+            $prefix = 'ثبت: ';
+            $raw = trim(mb_substr($raw, mb_strlen('ثبت:', 'UTF-8'), null, 'UTF-8'));
+            if ($raw === '') {
+                return '';
+            }
+        }
+
+        $tz = new DateTimeZone('Asia/Tehran');
+        $todayDt = $referenceDate !== null
+            ? new DateTimeImmutable($referenceDate, $tz)
+            : new DateTimeImmutable('now', $tz);
+        $todayMidnight = $todayDt->setTime(0, 0, 0);
+
+        $weekdays = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه'];
+        $jMonths = [
+            1 => 'فروردین', 2 => 'اردیبهشت', 3 => 'خرداد', 4 => 'تیر',
+            5 => 'مرداد', 6 => 'شهریور', 7 => 'مهر', 8 => 'آبان',
+            9 => 'آذر', 10 => 'دی', 11 => 'بهمن', 12 => 'اسفند',
+        ];
+
+        $fmtDate = function (DateTimeImmutable $dt) use ($todayMidnight, $weekdays, $jMonths): string {
+            $dMid = $dt->setTime(0, 0, 0);
+            $diffDays = (int) $todayMidnight->diff($dMid)->format('%r%a');
+            $rel = match ($diffDays) {
+                0 => 'امروز ',
+                1 => 'فردا ',
+                2 => 'پسفردا ',
+                -1 => 'دیروز ',
+                default => '',
+            };
+            $wName = $weekdays[(int) $dt->format('w')] ?? '';
+            [, $jm, $jd] = $this->gregorianToJalali((int) $dt->format('Y'), (int) $dt->format('n'), (int) $dt->format('j'));
+            $mName = $jMonths[$jm] ?? '';
+            return $this->toPersianDigits("{$rel}{$wName} {$jd} {$mName}");
+        };
+
+        $parts = preg_split('/\s+(?:تا|to|-)\s+/iu', $raw, 2);
+        if (is_array($parts) && count($parts) === 2) {
+            $p1 = $this->parseSnappDateTime(trim($parts[0]), $tz);
+            $p2 = $this->parseSnappDateTime(trim($parts[1]), $tz);
+            if ($p1 !== null && $p2 !== null) {
+                $d1Key = $p1['dt']->format('Y-m-d');
+                $d2Key = $p2['dt']->format('Y-m-d');
+                if ($d1Key === $d2Key) {
+                    $dateStr = $fmtDate($p1['dt']);
+                    if ($p1['has_time'] && $p2['has_time']) {
+                        return $prefix . $this->toPersianDigits("{$dateStr} ساعت {$p1['time_str']} تا {$p2['time_str']}");
+                    }
+                    return $prefix . $dateStr;
+                }
+                $s1 = $fmtDate($p1['dt']) . ($p1['has_time'] ? " ساعت {$p1['time_str']}" : '');
+                $s2 = $fmtDate($p2['dt']) . ($p2['has_time'] ? " ساعت {$p2['time_str']}" : '');
+                return $prefix . $this->toPersianDigits("{$s1} تا {$s2}");
+            }
+        }
+
+        $single = $this->parseSnappDateTime($raw, $tz);
+        if ($single !== null) {
+            $dateStr = $fmtDate($single['dt']);
+            if ($single['has_time']) {
+                return $prefix . $this->toPersianDigits("{$dateStr} ساعت {$single['time_str']}");
+            }
+            return $prefix . $dateStr;
+        }
+
+        return $prefix . $this->toPersianDigits($raw);
+    }
+
+    private function parseSnappDateTime(string $str, DateTimeZone $tz): ?array
+    {
+        $str = trim($str);
+        if ($str === '') {
+            return null;
+        }
+        // Convert Persian/Arabic digits to Latin for parsing
+        $str = strtr($str, [
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        ]);
+
+        // DD-MM-YYYY [HH:MM[:SS]] or DD/MM/YYYY
+        if (preg_match('/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/', $str, $m)) {
+            $d = (int) $m[1];
+            $mo = (int) $m[2];
+            $y = (int) $m[3];
+            if (!checkdate($mo, $d, $y)) {
+                return null;
+            }
+            $hasTime = isset($m[4]) && $m[4] !== '';
+            $h = $hasTime ? (int) $m[4] : 0;
+            $mi = $hasTime ? (int) $m[5] : 0;
+            $s = isset($m[6]) && $m[6] !== '' ? (int) $m[6] : 0;
+            $dt = new DateTimeImmutable(sprintf('%04d-%02d-%02d %02d:%02d:%02d', $y, $mo, $d, $h, $mi, $s), $tz);
+            return ['dt' => $dt, 'has_time' => $hasTime, 'time_str' => sprintf('%02d:%02d', $h, $mi)];
+        }
+
+        // YYYY-MM-DD [HH:MM[:SS]] or YYYY/MM/DD
+        if (preg_match('/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/', $str, $m)) {
+            $y = (int) $m[1];
+            $mo = (int) $m[2];
+            $d = (int) $m[3];
+            if (!checkdate($mo, $d, $y)) {
+                return null;
+            }
+            $hasTime = isset($m[4]) && $m[4] !== '';
+            $h = $hasTime ? (int) $m[4] : 0;
+            $mi = $hasTime ? (int) $m[5] : 0;
+            $s = isset($m[6]) && $m[6] !== '' ? (int) $m[6] : 0;
+            $dt = new DateTimeImmutable(sprintf('%04d-%02d-%02d %02d:%02d:%02d', $y, $mo, $d, $h, $mi, $s), $tz);
+            return ['dt' => $dt, 'has_time' => $hasTime, 'time_str' => sprintf('%02d:%02d', $h, $mi)];
+        }
+
+        // ISO 8601 fallback (e.g. 2026-12-19T09:00:00Z)
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/', $str)) {
+            try {
+                $dt = (new DateTimeImmutable($str))->setTimezone($tz);
+                return ['dt' => $dt, 'has_time' => true, 'time_str' => $dt->format('H:i')];
+            } catch (Throwable $ignore) {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private function gregorianToJalali(int $gy, int $gm, int $gd): array
+    {
+        $gdm = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+        $gy2 = ($gm > 2) ? ($gy + 1) : $gy;
+        $days = 355666 + (365 * $gy) + (int)(($gy2 + 3) / 4) - (int)(($gy2 + 99) / 100) + (int)(($gy2 + 399) / 400) + $gd + $gdm[$gm - 1];
+        $jy = -1595 + (33 * (int)($days / 12053));
+        $days %= 12053;
+        $jy += 4 * (int)($days / 1461);
+        $days %= 1461;
+        if ($days > 365) {
+            $jy += (int)(($days - 1) / 365);
+            $days = ($days - 1) % 365;
+        }
+        if ($days < 186) {
+            $jm = 1 + (int)($days / 31);
+            $jd = 1 + ($days % 31);
+        } else {
+            $jm = 7 + (int)(($days - 186) / 30);
+            $jd = 1 + (($days - 186) % 30);
+        }
+        return [$jy, $jm, $jd];
+    }
+
+    private function toPersianDigits(string $str): string
+    {
+        return strtr($str, [
+            '0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴',
+            '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹',
+        ]);
+    }
+
     private function getActiveVendorsOrdered(?int $preferredVendorId = null): array
     {
+        $this->syncConfiguredPanelsToOmsVendors();
         $rows = $this->db->query(
             "SELECT id, vendor_code, label, is_primary FROM oms_vendors WHERE is_active = 1 ORDER BY is_primary DESC, id ASC"
         )->fetchAll(PDO::FETCH_ASSOC);
@@ -4838,6 +5083,7 @@ class Phase4OpsService
                 'panel_label' => $fallback ? trim((string) ($fallback['label'] ?? '')) : '',
                 'data' => null,
                 'delivery_time' => '',
+                'delivery_time_display' => '',
                 'snapp_status' => '',
                 'probed_codes' => $probedCodes,
                 'healed_vendor' => false,
@@ -4888,6 +5134,7 @@ class Phase4OpsService
             'panel_label' => $matched['panel_label'],
             'data' => $matchedData,
             'delivery_time' => $deliveryTime,
+            'delivery_time_display' => $this->formatDeliveryTimePersian($deliveryTime),
             'snapp_status' => $snappStatus,
             'probed_codes' => $probedCodes,
             'healed_vendor' => $healedVendor,

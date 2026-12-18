@@ -345,6 +345,7 @@
                         image_url: u.image_url || order.image_url || '',
                         warehouse_label: u.display_source_label || u.display_source_code || order.display_source_label || 'خودکار',
                         delivery_time: u.delivery_time || order.delivery_time || '',
+                        delivery_time_display: u.delivery_time_display || order.delivery_time_display || '',
                         requires_pop: Boolean(order.requires_pop),
                         is_snapp_express: Boolean(order.is_snapp_express),
                         needs_snapp_confirm: Boolean(order.needs_snapp_confirm),
@@ -403,6 +404,7 @@
                 is_snapp_express: Boolean(order.is_snapp_express),
                 needs_snapp_confirm: Boolean(order.needs_snapp_confirm),
                 delivery_time: order.delivery_time || '',
+                delivery_time_display: order.delivery_time_display || '',
                 snapp_status: order.snapp_status || '',
                 snapp_approved_at: order.snapp_approved_at || null,
                 biker_name: order.biker_name || '',
@@ -487,6 +489,76 @@
         cardHandover?.classList.toggle('od-hero-active', isHandoverActive);
     }
 
+    function fmtDeliveryTimeFa(raw, display) {
+        if (display && String(display).trim() !== '') return String(display).trim();
+        const s = String(raw || '').trim();
+        if (!s) return '';
+        const toFaLocal = (v) => String(v).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+        const toEnLocal = (v) => String(v).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+        let prefix = '';
+        let body = s;
+        if (body.startsWith('ثبت:')) {
+            prefix = 'ثبت: ';
+            body = body.slice('ثبت:'.length).trim();
+        }
+        const g2j = (gy, gm, gd) => {
+            const gdm = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+            const gy2 = gm > 2 ? gy + 1 : gy;
+            let days = 355666 + (365 * gy) + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) + gd + gdm[gm - 1];
+            let jy = -1595 + (33 * Math.floor(days / 12053));
+            days %= 12053;
+            jy += 4 * Math.floor(days / 1461);
+            days %= 1461;
+            if (days > 365) { jy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
+            const jm = days < 186 ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30);
+            const jd = days < 186 ? 1 + (days % 31) : 1 + ((days - 186) % 30);
+            return [jy, jm, jd];
+        };
+        const parseDt = (txt) => {
+            const t = toEnLocal(txt.trim());
+            let m = t.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})(?:[ T]+(\d{1,2}):(\d{2})(?::\d{2})?)?$/);
+            let y, mo, d, h = 0, mi = 0, hasTime = false;
+            if (m) {
+                d = +m[1]; mo = +m[2]; y = +m[3];
+                if (m[4] !== undefined) { hasTime = true; h = +m[4]; mi = +m[5]; }
+            } else {
+                m = t.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::\d{2})?)?$/);
+                if (!m) return null;
+                y = +m[1]; mo = +m[2]; d = +m[3];
+                if (m[4] !== undefined) { hasTime = true; h = +m[4]; mi = +m[5]; }
+            }
+            const dt = new Date(y, mo - 1, d, h, mi, 0);
+            if (isNaN(dt.getTime())) return null;
+            return { y, mo, d, dt, hasTime, timeStr: `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`, key: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` };
+        };
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const wNames = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه'];
+        const mNames = ['', 'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+        const fmtD = (p) => {
+            const diff = Math.round((new Date(p.y, p.mo - 1, p.d) - today) / 86400000);
+            const rel = diff === 0 ? 'امروز ' : diff === 1 ? 'فردا ' : diff === 2 ? 'پسفردا ' : diff === -1 ? 'دیروز ' : '';
+            const [, jm, jd] = g2j(p.y, p.mo, p.d);
+            return toFaLocal(`${rel}${wNames[p.dt.getDay()]} ${jd} ${mNames[jm]}`);
+        };
+        const parts = body.split(/\s+(?:تا|to|-)\s+/i);
+        if (parts.length === 2) {
+            const p1 = parseDt(parts[0]);
+            const p2 = parseDt(parts[1]);
+            if (p1 && p2) {
+                if (p1.key === p2.key) {
+                    return prefix + toFaLocal(p1.hasTime && p2.hasTime ? `${fmtD(p1)} ساعت ${p1.timeStr} تا ${p2.timeStr}` : fmtD(p1));
+                }
+                const s1 = fmtD(p1) + (p1.hasTime ? ` ساعت ${p1.timeStr}` : '');
+                const s2 = fmtD(p2) + (p2.hasTime ? ` ساعت ${p2.timeStr}` : '');
+                return prefix + toFaLocal(`${s1} تا ${s2}`);
+            }
+        }
+        const single = parseDt(body);
+        if (single) return prefix + toFaLocal(single.hasTime ? `${fmtD(single)} ساعت ${single.timeStr}` : fmtD(single));
+        return prefix + toFaLocal(body);
+    }
+
     function renderTables() {
         // Tab 1: Picking Table
         const pickBody = document.getElementById('odPickTableBody');
@@ -508,7 +580,7 @@
                         ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle">${esc(it.kindLabel)}</span>`
                         : `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">${esc(it.kindLabel)}</span>`;
                     const delBadge = it.delivery_time
-                        ? `<span class="badge bg-warning-subtle text-dark border border-warning-subtle"><i class="bi bi-clock"></i> ${esc(it.delivery_time)}</span>`
+                        ? `<span class="badge bg-warning-subtle text-dark border border-warning-subtle" title="${esc(it.delivery_time)}"><i class="bi bi-clock"></i> ${esc(fmtDeliveryTimeFa(it.delivery_time, it.delivery_time_display))}</span>`
                         : '';
                     const confirmBadge = it.needs_snapp_confirm
                         ? `<span class="badge bg-warning text-dark">منتظر تایید اسنپ</span>`
@@ -597,7 +669,7 @@
                                     <div>
                                         <div class="fw-bold">${esc(ord.customer_name)}</div>
                                         <div class="small font-monospace text-muted">#${esc(ord.order_number)}</div>
-                                        ${ord.delivery_time ? `<div class="small text-warning-emphasis fw-semibold"><i class="bi bi-clock"></i> ${esc(ord.delivery_time)}</div>` : ''}
+                                        ${ord.delivery_time ? `<div class="small text-warning-emphasis fw-semibold" title="${esc(ord.delivery_time)}"><i class="bi bi-clock"></i> ${esc(fmtDeliveryTimeFa(ord.delivery_time, ord.delivery_time_display))}</div>` : ''}
                                     </div>
                                 </div>
                             </td>
@@ -859,14 +931,17 @@
         if (snappMetaRow && delTextEl && appBtn) {
             const showSnappMeta = Boolean(item.is_snapp_express || item.delivery_time || item.needs_snapp_confirm);
             snappMetaRow.classList.toggle('d-none', !showSnappMeta);
-            delTextEl.textContent = item.delivery_time || (item.is_snapp_express ? 'در حال دریافت از اسنپ...' : '-');
+            delTextEl.textContent = item.delivery_time ? fmtDeliveryTimeFa(item.delivery_time, item.delivery_time_display) : (item.is_snapp_express ? 'در حال دریافت از اسنپ...' : '-');
+            if (item.delivery_time) delTextEl.setAttribute('title', item.delivery_time);
             appBtn.classList.toggle('d-none', !item.needs_snapp_confirm);
             if (item.is_snapp_express && !item.delivery_time) {
                 apiCall(`express_ops.php?action=snapp_details&unit_id=${encodeURIComponent(item.unit_id)}`).then((det) => {
                     if (!det || !state.pickModalItem || state.pickModalItem.unit_id !== item.unit_id) return;
                     if (det.delivery_time) {
                         item.delivery_time = det.delivery_time;
-                        delTextEl.textContent = det.delivery_time;
+                        item.delivery_time_display = det.delivery_time_display || '';
+                        delTextEl.textContent = fmtDeliveryTimeFa(det.delivery_time, det.delivery_time_display);
+                        delTextEl.setAttribute('title', det.delivery_time);
                     }
                     if (det.needs_snapp_confirm !== undefined) {
                         item.needs_snapp_confirm = Boolean(det.needs_snapp_confirm);
@@ -1026,7 +1101,7 @@
         document.getElementById('odHoCustomerTitle').textContent = order.customer_name || 'مشتری';
         document.getElementById('odHoOrderBadge').textContent = `#${order.order_number}`;
         const metaParts = [order.channel_label];
-        if (order.delivery_time) metaParts.push(`تحویل: ${order.delivery_time}`);
+        if (order.delivery_time) metaParts.push(`تحویل: ${fmtDeliveryTimeFa(order.delivery_time, order.delivery_time_display)}`);
         if (order.biker_name) metaParts.push(`پیک: ${order.biker_name}`);
         document.getElementById('odHoMetaLine').textContent = metaParts.join(' · ');
 
