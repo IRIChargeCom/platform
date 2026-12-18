@@ -1991,7 +1991,8 @@
             const stBadge = r.state === 'HANDOVER_PENDING_VERIFICATION'
                 ? '<span class="badge bg-warning text-dark">در انتظار تایید POP</span>'
                 : (r.state === 'WITH_COURIER' ? '<span class="badge bg-success">تحویل پیک</span>'
-                    : (r.state === 'PICKED_AND_PACKED' ? '<span class="badge bg-info text-dark">آماده تحویل پیک</span>'
+                    : (r.state === 'PICKED_AND_PACKED'
+                        ? (r.requires_pop ? '<span class="badge bg-warning-subtle text-dark border border-warning">در سبد ارسال — منتظر POP</span>' : '<span class="badge bg-info text-dark">آماده تحویل به پست/پیک</span>')
                         : `<span class="badge bg-primary">${esc(r.channel_label || r.shipping_type)}</span>`));
             return `
                 <div class="list-group-item express-order-card-item ${isActive ? 'active' : ''}" onclick="OpsHub.selectExpressOrder(${r.unit_id})">
@@ -2006,6 +2007,8 @@
                                 <span class="font-monospace fw-bold">#${esc(r.order_number)}</span>
                                 <span class="badge bg-dark-subtle text-dark">${esc(r.channel_label || r.shipping_type)}</span>
                                 ${progressBadge}
+                                ${r.delivery_time ? `<span class="badge bg-warning-subtle text-dark border"><i class="bi bi-clock"></i> ${esc(r.delivery_time)}</span>` : ''}
+                                ${r.needs_snapp_confirm ? '<span class="badge bg-warning text-dark">نیاز به تایید اسنپ</span>' : ''}
                             </div>
                             <div class="d-flex justify-content-between align-items-center mt-1 small text-muted">
                                 <span>${tot > 1 ? esc(r.model_name || r.full_name) + ` و ${toFa(tot - 1)} مورد` : `${esc(r.full_name || r.ordered_sku)} | سایز ${esc(r.size || '-')}`}</span>
@@ -2068,6 +2071,19 @@
         document.getElementById('s2ShippingTypeBadge').textContent = o.channel_label || o.shipping_type || 'EXPRESS';
         document.getElementById('s2VendorBadge').textContent = o.vendor_label || o.vendor_code || (o.channel_label || '');
         document.getElementById('s2SourceLocBadge').textContent = `انبار: ${u.display_source_label || o.display_source_label || o.display_source_code || '-'}`;
+        const delBadge = document.getElementById('s2DeliveryTimeBadge');
+        if (delBadge) {
+            if (o.delivery_time) {
+                delBadge.innerHTML = `<i class="bi bi-clock"></i> ${esc(o.delivery_time)}`;
+                delBadge.classList.remove('d-none');
+            } else {
+                delBadge.classList.add('d-none');
+            }
+        }
+        const approveBtn = document.getElementById('s2BtnApproveSnappExpress');
+        if (approveBtn) {
+            approveBtn.classList.toggle('d-none', !o.needs_snapp_confirm);
+        }
         const actorBadge = document.getElementById('s2LastActorBadge');
         if (actorBadge) actorBadge.textContent = u.last_actor_username || o.last_actor_username || 'سیستم';
         document.getElementById('s2ModelTitle').textContent = u.model_name || u.full_name || u.ordered_sku;
@@ -2119,7 +2135,7 @@
         if (crmName) crmName.textContent = o.customer_name || '-';
         if (crmMob) crmMob.textContent = o.customer_mobile || 'ثبت‌نشده';
         if (crmNb) crmNb.textContent = o.customer_neighborhood || 'ثبت‌نشده';
-        if (crmDel) crmDel.textContent = fmtShamsiDateTime(o.delivered_at || o.handed_over_at);
+        if (crmDel) crmDel.textContent = o.delivery_time || fmtShamsiDateTime(o.delivered_at || o.handed_over_at);
         if (crmBiker) {
             crmBiker.textContent = o.biker_name
                 ? `${o.biker_name}${o.biker_mobile ? ` (${o.biker_mobile})` : ''}`
@@ -2136,18 +2152,26 @@
         }
         if (popNbEl) popNbEl.value = o.customer_neighborhood || '';
 
-        // Fetch live Snapp biker details once per Express unit in Production
-        if (!isSandboxMode && !o.biker_name && o.shipping_type === 'EXPRESS' && !state.snappFetchedUnitIds.has(o.unit_id)) {
+        // Fetch live Snapp biker + delivery_time details once per Snapp Express unit
+        if ((o.is_snapp_express || (o.shipping_type === 'EXPRESS' && o.channel === 'SNAPP')) && (!o.biker_name || !o.delivery_time) && !state.snappFetchedUnitIds.has(o.unit_id)) {
             state.snappFetchedUnitIds.add(o.unit_id);
             apiCall(`express_ops.php?action=snapp_details&unit_id=${encodeURIComponent(o.unit_id)}`).then((det) => {
                 if (!det) return;
                 if (det.biker_name) o.biker_name = det.biker_name;
                 if (det.biker_mobile) o.biker_mobile = det.biker_mobile;
+                if (det.delivery_time) o.delivery_time = det.delivery_time;
+                if (det.needs_snapp_confirm !== undefined) o.needs_snapp_confirm = Boolean(det.needs_snapp_confirm);
                 if (det.customer_name && !o.customer_name) o.customer_name = det.customer_name;
                 if (state.selectedExpressOrder && state.selectedExpressOrder.unit_id === o.unit_id) {
                     if (crmBiker && det.biker_name) {
                         crmBiker.textContent = `${det.biker_name}${det.biker_mobile ? ` (${det.biker_mobile})` : ''}`;
                     }
+                    if (crmDel && det.delivery_time) crmDel.textContent = det.delivery_time;
+                    if (delBadge && det.delivery_time) {
+                        delBadge.innerHTML = `<i class="bi bi-clock"></i> ${esc(det.delivery_time)}`;
+                        delBadge.classList.remove('d-none');
+                    }
+                    if (approveBtn) approveBtn.classList.toggle('d-none', !o.needs_snapp_confirm);
                     if (crmName && det.customer_name) crmName.textContent = det.customer_name;
                     if (custHeading && det.customer_name) custHeading.textContent = det.customer_name;
                 }
@@ -2193,6 +2217,8 @@
             scanSec.classList.add('d-none');
             popLockNotice?.classList.add('d-none');
             popSec.classList.remove('d-none');
+            document.getElementById('s2PopInputWrap')?.classList.toggle('d-none', !o.requires_pop);
+            document.getElementById('s2DirectHandoverWrap')?.classList.toggle('d-none', Boolean(o.requires_pop));
             const checkedCnt = units.filter((it) => Boolean(it.basket_checked_at)).length;
             const bProg = document.getElementById('s2BasketProgressBadge');
             const bBadges = document.getElementById('s2BasketUnitsBadges');
@@ -2244,29 +2270,20 @@
             });
             dismissFlash();
             flashGreenSuccess();
-            if (res.substituted) {
+            if (res.already_staged) {
+                showToast(res.message || 'این قلم قبلاً اسکن شده و داخل سبد ارسال (STG-1) قرار دارد.', 'info');
+            } else if (res.substituted) {
                 showToast(`جایگزینی ثبت شد: ${res.ordered_size} ← ${res.shipped_size}`, 'warning');
             } else {
-                showToast(`قلم اسکن و آماده سبد شد (${res.order_packed_units || 1}/${res.order_total_units || 1}).`);
+                showToast(`قلم اسکن و در انبار کنارگذاری قرار گرفت (${res.order_packed_units || 1}/${res.order_total_units || 1}).`);
             }
-            if (res.order_all_packed && orderObj.order_number) {
+            if (!res.already_staged && res.order_all_packed && orderObj.order_number) {
                 await printStation2InitialOrderBundle({ order_number: orderObj.order_number, unit_id: targetUnitId });
             }
             await refreshHubSummary();
             await loadExpressQueue();
             if (res.order_all_packed) {
-                if (res.requires_pop) {
-                    document.getElementById('s2BasketScanInput')?.focus();
-                } else {
-                    await apiCall('express_ops.php?action=verify_pop', 'POST', {
-                        unit_id: targetUnitId,
-                        order_number: orderObj.order_number,
-                        pop_code: '',
-                        actor_id: currentUserId,
-                    });
-                    await refreshHubSummary();
-                    await loadExpressQueue();
-                }
+                document.getElementById('s2BasketScanInput')?.focus();
             }
         } catch (err) {
             if (err.errorCode === 'SIZE_MISMATCH_SAME_MODEL') {
@@ -2333,14 +2350,14 @@
         const popInput = document.getElementById('s2PopInput');
         const popCode = normalizeDigits(popInput.value).trim();
         const simOk = document.getElementById('s2SimPopOk').checked;
-        if (!popCode && !simOk) {
+        if (o.requires_pop !== false && !popCode && !simOk) {
             playBuzzer();
             popInput.focus();
             showToast('کد تحویل پیک (POP) را وارد کنید.', 'warning');
             return;
         }
-        const reqMob = Boolean(state.hubSettings?.require_mobile_express_pop);
-        const reqNb = Boolean(state.hubSettings?.require_neighborhood_express_pop);
+        const reqMob = Boolean(o.requires_pop) && Boolean(state.hubSettings?.require_mobile_express_pop);
+        const reqNb = Boolean(o.requires_pop) && Boolean(state.hubSettings?.require_neighborhood_express_pop);
         const mobCheck = validateIranianMobile(document.getElementById('s2CrmPhone')?.value || '', !reqMob);
         if (!mobCheck.valid) {
             playBuzzer();
@@ -3521,6 +3538,33 @@
             }
         });
         document.getElementById('s2BtnVerifyPop')?.addEventListener('click', handleVerifyPop);
+        document.getElementById('s2BtnDirectHandover')?.addEventListener('click', handleVerifyPop);
+        document.getElementById('s2BtnApproveSnappExpress')?.addEventListener('click', async () => {
+            const o = state.selectedExpressOrder;
+            if (!o) return;
+            const btn = document.getElementById('s2BtnApproveSnappExpress');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiCall('express_ops.php?action=approve_express', 'POST', {
+                    unit_id: o.unit_id,
+                    order_number: o.order_number,
+                    actor_id: currentUserId,
+                    actor_username: currentUsername,
+                });
+                flashGreenSuccess();
+                showToast(res.message || 'سفارش با موفقیت در اسنپ تایید شد.', 'success');
+                o.needs_snapp_confirm = false;
+                o.snapp_status = 'approved';
+                o.snapp_approved_at = res.snapp_approved_at || new Date().toISOString();
+                if (btn) btn.classList.add('d-none');
+                await loadExpressQueue();
+            } catch (err) {
+                playBuzzer();
+                showToast(err.message, 'danger');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
 
         document.getElementById('supervisorPinForm')?.addEventListener('submit', async (e) => {
             e.preventDefault();

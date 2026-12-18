@@ -1512,7 +1512,25 @@ class Phase4OpsService
 
         $hasCrmUnitCols = $this->columnExists('oms_units', 'customer_mobile');
         $hasBasketCols = $this->columnExists('oms_units', 'basket_checked_at');
+        $hasExpressMetaCols = $this->columnExists('oms_units', 'shipping_type') && $this->columnExists('oms_units', 'delivery_time');
+        $hasOiDeliveryTime = $this->columnExists('oms_snapp_order_items', 'delivery_time');
+        $hasOrdersTbl = $this->tableExists('orders');
+
         $basketSelect = $hasBasketCols ? ", u.basket_checked_at, u.basket_checked_by" : ", NULL AS basket_checked_at, NULL AS basket_checked_by";
+        $expressMetaSelect = $hasExpressMetaCols
+            ? ", u.snapp_order_number AS unit_snapp_order_number, u.shipping_type AS unit_shipping_type, u.delivery_time AS unit_delivery_time, u.snapp_status, u.snapp_approved_at, u.pop_enabled AS unit_pop_enabled"
+            : ", NULL AS unit_snapp_order_number, NULL AS unit_shipping_type, NULL AS unit_delivery_time, NULL AS snapp_status, NULL AS snapp_approved_at, NULL AS unit_pop_enabled";
+        $oiDeliverySelect = $hasOiDeliveryTime ? ", oi.delivery_time AS oi_delivery_time" : ", NULL AS oi_delivery_time";
+        $ordersSelect = $hasOrdersTbl
+            ? ", o.snapp_order_number AS legacy_snapp_order_number, o.snapp_delivery_type AS legacy_snapp_delivery_type"
+            : ", NULL AS legacy_snapp_order_number, NULL AS legacy_snapp_delivery_type";
+        $ordersJoin = $hasOrdersTbl ? "LEFT JOIN orders o ON o.id = u.order_number" : "";
+        $normalExcludeFilter = $hasExpressMetaCols
+            ? ($hasOrdersTbl
+                ? "WHERE COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,''), NULLIF(o.snapp_delivery_type,''), 'EXPRESS') <> 'NORMAL'"
+                : "WHERE COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,''), 'EXPRESS') <> 'NORMAL'")
+            : "WHERE (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')";
+
         $crmSelect = $hasCrmUnitCols
             ? ", COALESCE(NULLIF(u.customer_mobile,''), mo.customer_mobile) AS customer_mobile,
                  COALESCE(NULLIF(u.customer_neighborhood,''), mo.customer_neighborhood) AS customer_neighborhood,
@@ -1524,12 +1542,12 @@ class Phase4OpsService
             SELECT u.id AS unit_id, u.vendor_id, u.order_number, u.order_item_id, u.manual_order_id,
                    u.channel, u.channel_code, u.customer_name, u.purchase_method,
                    u.ordered_sku, u.shipped_sku, u.substitution_type, u.substitution_note, u.state,
-                   u.source_location_id, u.label_serial, u.handed_over_at, u.created_at {$crmSelect} {$basketSelect},
+                   u.source_location_id, u.label_serial, u.handed_over_at, u.created_at {$crmSelect} {$basketSelect} {$expressMetaSelect} {$oiDeliverySelect} {$ordersSelect},
                    v.vendor_code, v.label AS vendor_label,
                    COALESCE(ch.name, v.label, u.channel_code, u.channel) AS channel_label,
                    mo.external_order_number, mo.header_note,
-                   COALESCE(oi.shipping_type, u.channel_code, u.channel, 'EXPRESS') AS shipping_type,
-                   COALESCE(oi.pop_enabled, 0) AS pop_enabled,
+                   oi.shipping_type AS oi_shipping_type,
+                   oi.pop_enabled AS oi_pop_enabled,
                    COALESCE(oi.unit_price, moi.unit_price, 0) AS unit_price,
                    COALESCE(oi.qty, moi.qty, 1) AS item_qty,
                    pv.ItemCode, pv.full_name, pv.size, pv.product_id, pv.color_id,
@@ -1553,6 +1571,7 @@ class Phase4OpsService
             LEFT JOIN oms_manual_orders mo ON mo.id = u.manual_order_id
             LEFT JOIN oms_manual_order_items moi ON moi.unit_id = u.id
             LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+            {$ordersJoin}
             LEFT JOIN product_variants pv ON pv.sku = u.ordered_sku
             LEFT JOIN product_variants pv_ship ON pv_ship.sku = u.shipped_sku
             LEFT JOIN products p ON p.id = pv.product_id
@@ -1562,7 +1581,7 @@ class Phase4OpsService
             LEFT JOIN oms_reservations r ON r.id = u.reservation_id
             LEFT JOIN oms_locations l_res ON l_res.id = r.location_id
             LEFT JOIN oms_locations l_src ON l_src.id = u.source_location_id
-            WHERE (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+            {$normalExcludeFilter}
               AND COALESCE(u.channel_code, '') <> 'POS_BERELIAN'
               AND u.state IN ('RESERVED','PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION','WITH_COURIER','DELIVERED')
               {$whereVendor}
@@ -1616,20 +1635,56 @@ class Phase4OpsService
 
             $orderNum = trim((string) ($r['order_number'] ?? ''));
             $orderKey = $orderNum !== '' ? ($orderNum . '|' . ($r['channel_code'] ?? $r['channel'] ?? '')) : ('UNIT-' . $r['unit_id']);
+
+            $cleanSnappNum = $this->extractCleanSnappOrderNumber(
+                $r['unit_snapp_order_number'] ?? ($r['legacy_snapp_order_number'] ?? '')
+            );
+            $isSnappRow = (
+                strtoupper((string) ($r['channel'] ?? '')) === 'SNAPP' ||
+                strtoupper((string) ($r['channel_code'] ?? '')) === 'SNAPP' ||
+                $cleanSnappNum !== ''
+            );
+            if ($cleanSnappNum === '' && $isSnappRow && $orderNum !== '') {
+                $cleanSnappNum = $orderNum;
+            }
+            $rowShippingType = strtoupper(trim((string) (
+                $r['oi_shipping_type'] ?: ($r['unit_shipping_type'] ?: ($r['legacy_snapp_delivery_type'] ?: ($isSnappRow ? 'EXPRESS' : ($r['channel_code'] ?: ($r['channel'] ?: 'REGULAR')))))
+            )));
+            if ($r['oi_pop_enabled'] !== null) {
+                $rowPopEnabled = (int) $r['oi_pop_enabled'];
+            } elseif ($r['unit_pop_enabled'] !== null) {
+                $rowPopEnabled = (int) $r['unit_pop_enabled'];
+            } else {
+                $rowPopEnabled = ($isSnappRow && $rowShippingType === 'EXPRESS') ? 1 : 0;
+            }
+            $rowRequiresPop = ($rowShippingType === 'EXPRESS' && $rowPopEnabled === 1);
+            $rowDeliveryTime = trim((string) ($r['unit_delivery_time'] ?: ($r['oi_delivery_time'] ?: '')));
+            $rowChannelLabel = $isSnappRow ? 'اسنپ‌شاپ' : (string) ($r['channel_label'] ?: '');
+            $rowSnappStatus = trim((string) ($r['snapp_status'] ?? ''));
+            $rowSnappApprovedAt = $r['snapp_approved_at'] ?? null;
+            $rowNeedsConfirm = ($isSnappRow && $rowShippingType === 'EXPRESS' && empty($rowSnappApprovedAt) && !in_array(strtolower($rowSnappStatus), ['approved', 'confirmed', 'shipped', 'courier_assigned', 'delivered'], true));
+
             if (!isset($groups[$orderKey])) {
                 $groups[$orderKey] = [
                     'order_key' => $orderKey,
                     'order_number' => $orderNum !== '' ? $orderNum : ('UNIT-' . $r['unit_id']),
+                    'snapp_order_number' => $cleanSnappNum !== '' ? $cleanSnappNum : null,
                     'customer_name' => $r['customer_name'] ?: '',
                     'customer_mobile' => $r['customer_mobile'] ?: '',
                     'customer_neighborhood' => $r['customer_neighborhood'] ?: '',
                     'biker_name' => $r['biker_name'] ?: '',
                     'biker_mobile' => $r['biker_mobile'] ?: '',
-                    'channel' => $r['channel'],
-                    'channel_code' => $r['channel_code'],
-                    'channel_label' => $r['channel_label'],
-                    'shipping_type' => $r['shipping_type'],
-                    'pop_enabled' => (int) ($r['pop_enabled'] ?? 0),
+                    'channel' => $isSnappRow ? 'SNAPP' : $r['channel'],
+                    'channel_code' => $isSnappRow ? 'SNAPP' : $r['channel_code'],
+                    'channel_label' => $rowChannelLabel,
+                    'shipping_type' => $rowShippingType,
+                    'pop_enabled' => $rowPopEnabled,
+                    'requires_pop' => $rowRequiresPop,
+                    'is_snapp_express' => ($isSnappRow && $rowShippingType === 'EXPRESS'),
+                    'delivery_time' => $rowDeliveryTime,
+                    'snapp_status' => $rowSnappStatus !== '' ? $rowSnappStatus : null,
+                    'snapp_approved_at' => $rowSnappApprovedAt,
+                    'needs_snapp_confirm' => $rowNeedsConfirm,
                     'vendor_id' => $r['vendor_id'] !== null ? (int) $r['vendor_id'] : null,
                     'vendor_label' => $r['vendor_label'] ?? null,
                     'vendor_code' => $r['vendor_code'] ?? null,
@@ -1645,8 +1700,17 @@ class Phase4OpsService
                 if (empty($groups[$orderKey]['customer_neighborhood']) && !empty($r['customer_neighborhood'])) $groups[$orderKey]['customer_neighborhood'] = $r['customer_neighborhood'];
                 if (empty($groups[$orderKey]['biker_name']) && !empty($r['biker_name'])) $groups[$orderKey]['biker_name'] = $r['biker_name'];
                 if (empty($groups[$orderKey]['biker_mobile']) && !empty($r['biker_mobile'])) $groups[$orderKey]['biker_mobile'] = $r['biker_mobile'];
-                if ((int) ($r['pop_enabled'] ?? 0) === 1) $groups[$orderKey]['pop_enabled'] = 1;
+                if (empty($groups[$orderKey]['delivery_time']) && $rowDeliveryTime !== '') $groups[$orderKey]['delivery_time'] = $rowDeliveryTime;
+                if ($rowPopEnabled === 1) {
+                    $groups[$orderKey]['pop_enabled'] = 1;
+                    $groups[$orderKey]['requires_pop'] = ($groups[$orderKey]['shipping_type'] === 'EXPRESS');
+                }
             }
+            $r['channel_label'] = $rowChannelLabel;
+            $r['shipping_type'] = $rowShippingType;
+            $r['pop_enabled'] = $rowPopEnabled;
+            $r['requires_pop'] = $rowRequiresPop;
+            $r['delivery_time'] = $rowDeliveryTime;
             $groups[$orderKey]['units'][] = $r;
         }
 
@@ -1747,19 +1811,44 @@ class Phase4OpsService
         $trackingId = '';
         $customerName = (string) ($unit['customer_name'] ?? '');
         $totalPrice = 0;
+        $deliveryTime = (string) ($unit['delivery_time'] ?? '');
+        $snappStatus = (string) ($unit['snapp_status'] ?? '');
+        $snappApprovedAt = $unit['snapp_approved_at'] ?? null;
+        $pickupTimes = [];
 
-        if (($unit['channel'] ?? '') === 'SNAPP' && !empty($unit['order_number'])) {
+        $cleanSnappOrder = $this->resolveCleanSnappOrderNumber($unit);
+        $isSnapp = (
+            strtoupper((string) ($unit['channel'] ?? '')) === 'SNAPP' ||
+            strtoupper((string) ($unit['channel_code'] ?? '')) === 'SNAPP' ||
+            !empty($unit['snapp_order_number'])
+        );
+        if (!$isSnapp && $this->tableExists('orders') && !empty($unit['order_number'])) {
+            $ordChk = $this->db->prepare("SELECT snapp_order_number FROM orders WHERE id = :id LIMIT 1");
+            $ordChk->execute([':id' => (string) $unit['order_number']]);
+            if (trim((string) $ordChk->fetchColumn()) !== '') {
+                $isSnapp = true;
+            }
+        }
+
+        if ($isSnapp && $cleanSnappOrder !== '') {
             if (OmsDb::isSandbox($this->db)) {
                 if ($bikerName === '') {
                     $bikerName = 'علی رضایی (پیک آزمایشی اسنپ)';
                     $bikerMobile = '09120001122';
                 }
+                if ($deliveryTime === '') {
+                    $deliveryTime = 'امروز ۱۴:۰۰ تا ۱۶:۰۰';
+                }
+                if ($snappStatus === '') {
+                    $snappStatus = !empty($snappApprovedAt) ? 'approved' : 'pending';
+                }
+                $pickupTimes = ['خودکار توسط اسنپ', '۱۴:۰۰ - ۱۶:۰۰', '۱۶:۰۰ - ۱۸:۰۰'];
                 $trackingId = 'SIM-TRK-' . $unitId;
             } else {
                 $vendorStmt = $this->db->prepare("SELECT vendor_code FROM oms_vendors WHERE id = :id LIMIT 1");
                 $vendorStmt->execute([':id' => (int) ($unit['vendor_id'] ?? 1)]);
                 $sellerCode = (string) ($vendorStmt->fetchColumn() ?: 'DoG2mo');
-                $snappData = $this->fetchSnappExpressOrderRemote($sellerCode, (string) $unit['order_number']);
+                $snappData = $this->fetchSnappExpressOrderRemote($sellerCode, $cleanSnappOrder);
                 if (is_array($snappData)) {
                     if (!empty($snappData['shipment']['biker_info']['full_name'])) {
                         $bikerName = trim((string) $snappData['shipment']['biker_info']['full_name']);
@@ -1772,10 +1861,51 @@ class Phase4OpsService
                         $customerName = trim((string) $snappData['customer_name']);
                     }
                     $totalPrice = (int) ($snappData['total_price'] ?? $snappData['price'] ?? 0);
+                    $apiDt = $this->extractSnappDeliveryTimeFromApi($snappData);
+                    if ($apiDt !== '') {
+                        $deliveryTime = $apiDt;
+                    }
+                    if (!empty($snappData['status'])) {
+                        $snappStatus = strtolower(trim((string) $snappData['status']));
+                    }
+                    if (!empty($snappData['pickup_times']) && is_array($snappData['pickup_times'])) {
+                        $pickupTimes = array_values(array_filter(array_map('strval', $snappData['pickup_times'])));
+                    }
                 }
             }
 
-            if (($bikerName !== '' || $bikerMobile !== '') && $this->columnExists('oms_units', 'biker_name')) {
+            $isApprovedOnSnapp = in_array(strtolower($snappStatus), ['approved', 'confirmed', 'shipped', 'courier_assigned', 'delivered'], true);
+            $hasExpressCols = $this->columnExists('oms_units', 'delivery_time') && $this->columnExists('oms_units', 'snapp_approved_at');
+            if ($hasExpressCols && ($deliveryTime !== '' || $snappStatus !== '' || $bikerName !== '')) {
+                $targetOrderNum = (string) ($unit['order_number'] ?? '');
+                if ($targetOrderNum !== '') {
+                    $this->db->prepare(
+                        "UPDATE oms_units
+                         SET delivery_time = IF(:dt <> '', :dt2, delivery_time),
+                             snapp_status = IF(:ss <> '', :ss2, snapp_status),
+                             snapp_approved_at = IF(:is_app = 1 AND snapp_approved_at IS NULL, NOW(), snapp_approved_at),
+                             biker_name = IF(:bn <> '', :bn2, biker_name),
+                             biker_mobile = IF(:bm <> '', :bm2, biker_mobile),
+                             customer_name = IF(:cn <> '' AND (customer_name IS NULL OR customer_name = ''), :cn2, customer_name)
+                         WHERE order_number = :onum"
+                    )->execute([
+                        ':dt' => $deliveryTime,
+                        ':dt2' => $deliveryTime,
+                        ':ss' => $snappStatus,
+                        ':ss2' => $snappStatus,
+                        ':is_app' => $isApprovedOnSnapp ? 1 : 0,
+                        ':bn' => $bikerName,
+                        ':bn2' => $bikerName,
+                        ':bm' => $bikerMobile,
+                        ':bm2' => $bikerMobile,
+                        ':cn' => $customerName,
+                        ':cn2' => $customerName,
+                        ':onum' => $targetOrderNum,
+                    ]);
+                    $unit = $this->lifecycleService->getUnit($unitId);
+                    $snappApprovedAt = $unit['snapp_approved_at'] ?? $snappApprovedAt;
+                }
+            } elseif (($bikerName !== '' || $bikerMobile !== '') && $this->columnExists('oms_units', 'biker_name')) {
                 $this->db->prepare(
                     "UPDATE oms_units
                      SET biker_name = IF(:bn <> '', :bn2, biker_name),
@@ -1797,11 +1927,105 @@ class Phase4OpsService
         return [
             'unit_id' => $unitId,
             'order_number' => $unit['order_number'],
+            'snapp_order_number' => $cleanSnappOrder,
             'biker_name' => $bikerName,
             'biker_mobile' => $bikerMobile,
             'tracking_id' => $trackingId,
             'customer_name' => $customerName,
             'total_price' => $totalPrice,
+            'delivery_time' => $deliveryTime,
+            'snapp_status' => $snappStatus,
+            'snapp_approved_at' => $snappApprovedAt,
+            'pickup_times' => $pickupTimes,
+            'needs_snapp_confirm' => ($isSnapp && empty($snappApprovedAt) && !in_array(strtolower($snappStatus), ['approved', 'confirmed', 'shipped', 'courier_assigned', 'delivered'], true)),
+        ];
+    }
+
+    /**
+     * Confirm / approve a Snapp Express order before courier arrival
+     * (calls POST orders/express/{order_number}/approve without removing it from picking or STG-1).
+     */
+    public function expressApproveOrder(array $params): array
+    {
+        $unitId = (int) ($params['unit_id'] ?? 0);
+        $orderNumberParam = trim((string) ($params['order_number'] ?? ''));
+        $pickupTime = trim((string) ($params['pickup_time'] ?? ''));
+        $actorInfo = $this->resolveActorInfo(isset($params['actor_id']) ? (int) $params['actor_id'] : null, $params['actor_username'] ?? null);
+
+        if ($unitId <= 0 && $orderNumberParam !== '') {
+            $uStmt = $this->db->prepare("SELECT id FROM oms_units WHERE order_number = :onum ORDER BY id ASC LIMIT 1");
+            $uStmt->execute([':onum' => $orderNumberParam]);
+            $unitId = (int) ($uStmt->fetchColumn() ?: 0);
+        }
+        if ($unitId <= 0) {
+            throw new OmsValidationException('شناسه سفارش یا قلم برای تایید اسنپ الزامی است.');
+        }
+
+        $unit = $this->lifecycleService->getUnit($unitId);
+        $orderNumber = (string) ($unit['order_number'] ?? $orderNumberParam);
+        $cleanSnappOrder = $this->resolveCleanSnappOrderNumber($unit);
+
+        $vendorStmt = $this->db->prepare("SELECT vendor_code FROM oms_vendors WHERE id = :id LIMIT 1");
+        $vendorStmt->execute([':id' => (int) ($unit['vendor_id'] ?? 1)]);
+        $sellerCode = (string) ($vendorStmt->fetchColumn() ?: 'DoG2mo');
+
+        if (!OmsDb::isSandbox($this->db)) {
+            $res = $this->callSnappApproveExpress($sellerCode, $cleanSnappOrder, $pickupTime);
+            if (!$res['approved']) {
+                throw new OmsDomainException($res['message'] ?: 'خطا در تایید سفارش اکسپرس در اسنپ‌شاپ.', 502, 'SNAPP_APPROVE_FAILED');
+            }
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $hasApproveCols = $this->columnExists('oms_units', 'snapp_approved_at') && $this->columnExists('oms_units', 'snapp_status');
+        if ($hasApproveCols) {
+            $whereCol = $orderNumber !== '' ? 'order_number = :onum' : 'id = :uid';
+            $execParams = [
+                ':dt' => $pickupTime,
+                ':dt2' => $pickupTime,
+                ':now' => $now,
+            ];
+            if ($orderNumber !== '') {
+                $execParams[':onum'] = $orderNumber;
+            } else {
+                $execParams[':uid'] = $unitId;
+            }
+            $this->db->prepare(
+                "UPDATE oms_units
+                 SET snapp_status = 'approved',
+                     snapp_approved_at = COALESCE(snapp_approved_at, :now),
+                     delivery_time = IF(:dt <> '', :dt2, delivery_time)
+                 WHERE {$whereCol}"
+            )->execute($execParams);
+        }
+
+        $note = 'تایید سفارش اکسپرس و اعلام آماده‌سازی به اسنپ پیش از تحویل پیک'
+            . ($pickupTime !== '' ? " (بازه: {$pickupTime})" : '');
+        $this->db->prepare(
+            "INSERT INTO oms_unit_state_logs
+                (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_user_id, actor_username, actor_source, note)
+             VALUES
+                (:uid, :fst, :tst, 'SYSTEM', :ref, :aid, :auid, :auname, 'PACHIN', :note)"
+        )->execute([
+            ':uid' => $unitId,
+            ':fst' => $unit['state'],
+            ':tst' => $unit['state'],
+            ':ref' => 'SNAPP_APPROVE:' . $cleanSnappOrder,
+            ':aid' => $actorInfo['id'],
+            ':auid' => $actorInfo['id'],
+            ':auname' => $actorInfo['username'],
+            ':note' => mb_substr($note, 0, 250, 'UTF-8'),
+        ]);
+
+        return [
+            'status' => 'APPROVED',
+            'unit_id' => $unitId,
+            'order_number' => $orderNumber,
+            'snapp_order_number' => $cleanSnappOrder,
+            'snapp_status' => 'approved',
+            'snapp_approved_at' => $now,
+            'delivery_time' => $pickupTime !== '' ? $pickupTime : ($unit['delivery_time'] ?? ''),
+            'message' => "سفارش #{$orderNumber} در پنل اسنپ‌شاپ تایید و آماده ارسال شد.",
         ];
     }
 
@@ -1825,6 +2049,71 @@ class Phase4OpsService
         }
 
         $unit = $this->lifecycleService->getUnit($unitId);
+
+        // Idempotent guard: second scan of an already-staged unit MUST NOT fail or trigger handover
+        if (in_array($unit['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+            $effSku = (string) ($unit['shipped_sku'] ?: $unit['ordered_sku']);
+            $matchesUnitTag = (bool) preg_match('/^U-(\d+)$/i', $barcode, $mTag) && ((int) $mTag[1] === $unitId);
+            if ($barcode !== '' && !$allowNoBarcode && !$matchesUnitTag) {
+                $scanCheck = $this->resolveBarcodeToVariant($barcode);
+                if ($scanCheck['sku'] !== $effSku && $scanCheck['sku'] !== (string) $unit['ordered_sku']) {
+                    throw new OmsDomainException(
+                        "این قلم قبلاً با کد {$effSku} اسکن و وارد سبد ارسال (STG-1) شده است. بارکد اسکن‌شده ({$scanCheck['sku']}) با آن مغایرت دارد.",
+                        409,
+                        'ALREADY_STAGED_SKU_MISMATCH'
+                    );
+                }
+            }
+            $oiExisting = null;
+            if ($unit['order_item_id'] !== null) {
+                $oiStmt = $this->db->prepare("SELECT * FROM oms_snapp_order_items WHERE id = :id");
+                $oiStmt->execute([':id' => (int) $unit['order_item_id']]);
+                $oiExisting = $oiStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+            }
+            [$shipTypeEx, $popEx] = $this->resolveUnitShippingAndPop($unit, $oiExisting);
+            $ordVarEx = $this->resolveBarcodeToVariant((string) $unit['ordered_sku']);
+            $shipVarEx = $this->resolveBarcodeToVariant($effSku);
+
+            $orderTotalUnits = 1;
+            $orderPackedUnits = 1;
+            if (!empty($unit['order_number'])) {
+                $progStmt = $this->db->prepare(
+                    "SELECT COUNT(*) AS total_cnt,
+                            SUM(CASE WHEN u.state IN ('PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION','WITH_COURIER','DELIVERED') THEN 1 ELSE 0 END) AS packed_cnt
+                     FROM oms_units u
+                     LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     WHERE u.order_number = :onum
+                       AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+                       AND u.state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')"
+                );
+                $progStmt->execute([':onum' => $unit['order_number']]);
+                $prog = $progStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+                $orderTotalUnits = max(1, (int) ($prog['total_cnt'] ?? 1));
+                $orderPackedUnits = max(1, (int) ($prog['packed_cnt'] ?? 1));
+            }
+            $srcLocEx = $this->locationService->getById((int) ($unit['source_location_id'] ?: 1));
+
+            return [
+                'already_staged' => true,
+                'message' => 'این قلم قبلاً اسکن شده و هم‌اکنون در سبد ارسال (STG-1) منتظر تحویل است.',
+                'unit' => $unit,
+                'movement' => null,
+                'payable' => null,
+                'source_location' => $srcLocEx,
+                'source_label' => $this->locationLabelPersian($srcLocEx['code']),
+                'requires_pop' => ($shipTypeEx === 'EXPRESS' && $popEx === 1),
+                'shipping_type' => $shipTypeEx,
+                'fbm_print_queue_id' => null,
+                'substituted' => ($effSku !== (string) $unit['ordered_sku']),
+                'ordered_size' => $ordVarEx['size'],
+                'shipped_size' => $shipVarEx['size'],
+                'order_total_units' => $orderTotalUnits,
+                'order_packed_units' => $orderPackedUnits,
+                'order_all_packed' => ($orderPackedUnits >= $orderTotalUnits),
+                'initial_print' => null,
+            ];
+        }
+
         if ($barcode === '' && $allowNoBarcode) {
             $barcode = (string) $unit['ordered_sku'];
         }
@@ -1907,15 +2196,14 @@ class Phase4OpsService
                 ->execute([':ss' => $scannedVariant['sku'], ':uid' => $unitId]);
         }
 
-        // Check shipping type & pop_enabled (multi-channel manual orders never require Snapp POP)
+        // Check shipping type & pop_enabled (multi-channel manual/WOO orders never require Snapp POP)
         $oi = null;
         if ($unit['order_item_id'] !== null) {
             $oiStmt = $this->db->prepare("SELECT * FROM oms_snapp_order_items WHERE id = :id");
             $oiStmt->execute([':id' => (int) $unit['order_item_id']]);
             $oi = $oiStmt->fetch(PDO::FETCH_ASSOC) ?: null;
         }
-        $shippingType = $oi['shipping_type'] ?? ($unit['channel_code'] ?: 'EXPRESS');
-        $popEnabled = ($oi !== null) ? (int) ($oi['pop_enabled'] ?? 1) : 0;
+        [$shippingType, $popEnabled] = $this->resolveUnitShippingAndPop($unit, $oi);
 
         $stgFlowType = ($shippingType === 'FBM') ? 'FBM' : (!empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS');
         $this->stagingService->recordStagingIn([
@@ -1930,7 +2218,7 @@ class Phase4OpsService
             'idempotency_key'    => "stg_in:u{$unitId}:pick:" . ($pickRes['movement']['id'] ?? $idempotencyKey),
         ]);
 
-        // Auto-handover immediately if not EXPRESS with pop_enabled=1 (e.g. SBS/FBM/pop_enabled=0)
+        // Stay in STG-1 after pick; never auto-handover on scan
         $fbmPrintQueueId = null;
         if ($shippingType === 'FBM' && empty($params['skip_print_queue'])) {
             $vendorStmt = $this->db->prepare("SELECT vendor_code, label FROM oms_vendors WHERE id = :id");
@@ -2382,8 +2670,8 @@ class Phase4OpsService
             $oiStmt->execute([':id' => (int) $unit['order_item_id']]);
             $oi = $oiStmt->fetch(PDO::FETCH_ASSOC) ?: null;
         }
-        $shippingType = $oi['shipping_type'] ?? ($unit['channel_code'] ?: 'EXPRESS');
-        $popEnabled = ($oi !== null) ? (int) ($oi['pop_enabled'] ?? 1) : 0;
+        [$shippingType, $popEnabled] = $this->resolveUnitShippingAndPop($unit, $oi);
+        $cleanSnappOrderNumber = $this->resolveCleanSnappOrderNumber($unit);
 
         $effMobile = $submittedMobile !== '' ? $submittedMobile : (string) ($unit['customer_mobile'] ?? '');
         $effNeighborhood = $submittedNeighborhood !== '' ? $submittedNeighborhood : (string) ($unit['customer_neighborhood'] ?? '');
@@ -2416,7 +2704,7 @@ class Phase4OpsService
             $remoteMessage = 'Snapp verify-pop timed out (simulated)';
         } else {
             // Proxy to Snapp Automation API ONCE for the entire order
-            $res = $this->callSnappVerifyPop($vendor['vendor_code'], (string) $unit['order_number'], $popCode);
+            $res = $this->callSnappVerifyPop($vendor['vendor_code'], $cleanSnappOrderNumber, $popCode);
             if ($res['timeout_or_5xx']) {
                 $isTimeout = true;
                 $remoteMessage = $res['message'];
@@ -2457,8 +2745,9 @@ class Phase4OpsService
                     'vendor_id' => (int) $unit['vendor_id'],
                     'vendor_code' => $vendor['vendor_code'],
                     'order_number' => $unit['order_number'],
+                    'snapp_order_number' => $cleanSnappOrderNumber,
                     'pop_code' => $popCode,
-                    'check_endpoint' => "vendors/{$vendor['vendor_code']}/orders/{$unit['order_number']}",
+                    'check_endpoint' => "vendors/{$vendor['vendor_code']}/orders/{$cleanSnappOrderNumber}",
                 ],
                 "pop_check:{$unitId}:{$idempotencyKey}",
                 null,
@@ -4152,6 +4441,142 @@ class Phase4OpsService
         return [
             'verified' => false,
             'timeout_or_5xx' => false,
+            'message' => $decoded['message'] ?? $decoded['error'] ?? "HTTP {$httpCode}",
+        ];
+    }
+
+    /**
+     * Resolve effective [shipping_type, pop_enabled] across oms_snapp_order_items, oms_units, and orders.
+     * Ensures Snapp Express units enforce POP even when order_item_id is NULL (non-SSOT Woo webhook path),
+     * while preserving explicit oi.pop_enabled=0 and non-POP channels (WOO/BASALAM/PASAJ/MANUAL).
+     */
+    private function resolveUnitShippingAndPop(array $unit, ?array $oi): array
+    {
+        if ($oi !== null) {
+            $shipType = strtoupper(trim((string) ($oi['shipping_type'] ?? 'EXPRESS')));
+            $popEnabled = (int) ($oi['pop_enabled'] ?? ($shipType === 'EXPRESS' ? 1 : 0));
+            return [$shipType, $popEnabled];
+        }
+
+        $legacyShip = '';
+        $legacySnappNum = '';
+        if ($this->tableExists('orders') && !empty($unit['order_number'])) {
+            $oStmt = $this->db->prepare("SELECT snapp_order_number, snapp_delivery_type FROM orders WHERE id = :id LIMIT 1");
+            $oStmt->execute([':id' => (string) $unit['order_number']]);
+            $oRow = $oStmt->fetch(PDO::FETCH_ASSOC);
+            if ($oRow) {
+                $legacySnappNum = trim((string) ($oRow['snapp_order_number'] ?? ''));
+                $legacyShip = strtoupper(trim((string) ($oRow['snapp_delivery_type'] ?? '')));
+            }
+        }
+
+        $unitSnappNum = trim((string) ($unit['snapp_order_number'] ?? ''));
+        $isSnapp = (
+            strtoupper((string) ($unit['channel'] ?? '')) === 'SNAPP' ||
+            strtoupper((string) ($unit['channel_code'] ?? '')) === 'SNAPP' ||
+            $unitSnappNum !== '' ||
+            $legacySnappNum !== ''
+        );
+
+        $rawShip = strtoupper(trim((string) ($unit['shipping_type'] ?? '')));
+        if ($rawShip === '') {
+            $rawShip = $legacyShip !== '' ? $legacyShip : ($isSnapp ? 'EXPRESS' : (string) ($unit['channel_code'] ?: ($unit['channel'] ?: 'REGULAR')));
+        }
+        $shipType = match ($rawShip) {
+            'WAREHOUSE' => 'NORMAL',
+            default => $rawShip,
+        };
+
+        if (isset($unit['pop_enabled']) && $unit['pop_enabled'] !== null) {
+            $popEnabled = (int) $unit['pop_enabled'];
+        } else {
+            $popEnabled = ($isSnapp && $shipType === 'EXPRESS') ? 1 : 0;
+        }
+
+        return [$shipType, $popEnabled];
+    }
+
+    private function extractCleanSnappOrderNumber(?string $raw): string
+    {
+        $s = trim((string) $raw);
+        if ($s === '') {
+            return '';
+        }
+        return trim(str_replace(['اسنپ: ', 'اسنپ:', 'باسلام: ', 'باسلام:'], '', $s));
+    }
+
+    private function resolveCleanSnappOrderNumber(array $unit): string
+    {
+        $clean = $this->extractCleanSnappOrderNumber($unit['snapp_order_number'] ?? '');
+        if ($clean !== '') {
+            return $clean;
+        }
+        if ($this->tableExists('orders') && !empty($unit['order_number'])) {
+            $st = $this->db->prepare("SELECT snapp_order_number FROM orders WHERE id = :id LIMIT 1");
+            $st->execute([':id' => (string) $unit['order_number']]);
+            $cleanLegacy = $this->extractCleanSnappOrderNumber((string) ($st->fetchColumn() ?: ''));
+            if ($cleanLegacy !== '') {
+                return $cleanLegacy;
+            }
+        }
+        return trim((string) ($unit['order_number'] ?? ''));
+    }
+
+    private function extractSnappDeliveryTimeFromApi(array $data): string
+    {
+        $start = trim((string) ($data['delivery_start_time'] ?? ($data['pickup_time']['start'] ?? '')));
+        $end = trim((string) ($data['delivery_end_time'] ?? ($data['pickup_time']['end'] ?? '')));
+        if ($start !== '' && $end !== '') {
+            return mb_substr("{$start} تا {$end}", 0, 115, 'UTF-8');
+        }
+        $single = $start !== '' ? $start : ($end !== '' ? $end : trim((string) ($data['delivery_time'] ?? '')));
+        return $single !== '' ? mb_substr($single, 0, 115, 'UTF-8') : '';
+    }
+
+    private function callSnappApproveExpress(string $sellerCode, string $orderNumber, string $pickupTime = ''): array
+    {
+        if (!function_exists('curl_init')) {
+            return ['approved' => false, 'message' => 'cURL extension missing'];
+        }
+        $cfg = $this->loadSnappPanelCredentials($sellerCode);
+        if (!$cfg || empty($cfg['token'])) {
+            return ['approved' => false, 'message' => 'توکن پنل اسنپ‌شاپ در snapp_config.json یافت نشد.'];
+        }
+
+        $base = defined('SNAPPSHOP_AUTOMATION_API_BASE') ? rtrim(SNAPPSHOP_AUTOMATION_API_BASE, '/') : 'https://apix.snappshop.ir/automation/v1';
+        $url = "{$base}/vendors/{$sellerCode}/orders/express/" . urlencode($orderNumber) . "/approve";
+        $payload = $pickupTime !== '' ? json_encode(['pickup_time' => $pickupTime], JSON_UNESCAPED_UNICODE) : '{}';
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_HTTPHEADER => array_filter([
+                'Content-Type: application/json',
+                'Accept: application/json',
+                'Authorization: Bearer ' . $cfg['token'],
+                !empty($cfg['api_user_agent']) ? 'User-Agent: ' . $cfg['api_user_agent'] : null,
+            ]),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => false,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $errno = curl_errno($ch);
+        $err = curl_error($ch);
+        curl_close($ch);
+
+        if ($errno !== 0 || $httpCode === 0) {
+            return ['approved' => false, 'message' => $err ?: 'خطا در اتصال به سرور اسنپ‌شاپ'];
+        }
+        $decoded = json_decode((string) $resp, true);
+        if (($httpCode === 200 || $httpCode === 201 || $httpCode === 204) && (!is_array($decoded) || !array_key_exists('status', $decoded) || $decoded['status'] !== false)) {
+            return ['approved' => true, 'message' => 'OK'];
+        }
+        return [
+            'approved' => false,
             'message' => $decoded['message'] ?? $decoded['error'] ?? "HTTP {$httpCode}",
         ];
     }

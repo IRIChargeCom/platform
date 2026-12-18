@@ -499,14 +499,14 @@ class OrderService {
     }
 
     private function countReservationsForOrder(string $orderNumber): int {
-        $stmt = $this->db->prepare("SELECT COUNT(*) FROM oms_reservations WHERE channel = 'WOO' AND order_number = :onum");
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM oms_reservations WHERE channel IN ('WOO', 'SNAPP') AND order_number = :onum");
         $stmt->execute([':onum' => $orderNumber]);
         return (int)$stmt->fetchColumn();
     }
 
     /**
      * Reserve SKU quantity in OMS via AllocationService (with sellable fallback on shortage),
-     * enrich oms_units with channel_code (WOO / BASALAM) & buyer metadata,
+     * enrich oms_units with channel_code (SNAPP / BASALAM / PASAJ / WOO) & buyer/Snapp metadata,
      * and return map of [legacy_warehouse_id => qty] for synchronized 1x legacy inventory deduction.
      *
      * @return array<int, int>
@@ -528,6 +528,10 @@ class OrderService {
             return [];
         }
 
+        $snappMeta = $this->extractSnappWebhookMetadata($order, $data);
+        $omsChannel = $snappMeta['is_snapp'] ? 'SNAPP' : 'WOO';
+        $omsVendorId = $snappMeta['is_snapp'] ? $snappMeta['vendor_id'] : null;
+
         $orderNumber = (string)$order->id;
         $ikey = "wc_res:{$orderNumber}:g{$resGen}:i{$lineIdx}:{$sku}";
         $unitIds = [];
@@ -538,8 +542,8 @@ class OrderService {
                 null,
                 $sku,
                 $qty,
-                'WOO',
-                null,
+                $omsChannel,
+                $omsVendorId,
                 $orderNumber,
                 'CONFIRMED',
                 $ikey,
@@ -558,7 +562,7 @@ class OrderService {
                 }
             }
         } catch (InsufficientStockException $e) {
-            // Paid WooCommerce/Basalam order when ATP is temporarily 0: reserve on top sellable location
+            // Paid order when ATP is temporarily 0: reserve on top sellable location
             $preferredWhId = !empty($product['default_accounting_warehouse_id'])
                 ? (int)$product['default_accounting_warehouse_id']
                 : null;
@@ -576,8 +580,10 @@ class OrderService {
                 "INSERT INTO oms_reservations
                     (channel, vendor_id, order_number, order_item_id, sku, location_id, qty, reservation_kind, status, request_key, idempotency_key)
                  VALUES
-                    ('WOO', NULL, :onum, NULL, :sku, :lid, :qty, 'CONFIRMED', 'ACTIVE', :rkey, :ikey)"
+                    (:ch, :vid, :onum, NULL, :sku, :lid, :qty, 'CONFIRMED', 'ACTIVE', :rkey, :ikey)"
             )->execute([
+                ':ch' => $omsChannel,
+                ':vid' => $omsVendorId,
                 ':onum' => $orderNumber,
                 ':sku' => $sku,
                 ':lid' => $locId,
@@ -591,7 +597,7 @@ class OrderService {
                 "INSERT INTO oms_units
                     (channel, vendor_id, order_number, order_item_id, reservation_id, ordered_sku, source_location_id, current_location_id, state, condition_status)
                  VALUES
-                    ('WOO', NULL, :onum, NULL, :rid, :sku, :sloc, :cloc, 'RESERVED', 'UNKNOWN')"
+                    (:ch, :vid, :onum, NULL, :rid, :sku, :sloc, :cloc, 'RESERVED', 'UNKNOWN')"
             );
             $logIns = $this->db->prepare(
                 "INSERT INTO oms_unit_state_logs
@@ -601,6 +607,8 @@ class OrderService {
             );
             for ($i = 0; $i < $qty; $i++) {
                 $unitIns->execute([
+                    ':ch' => $omsChannel,
+                    ':vid' => $omsVendorId,
                     ':onum' => $orderNumber,
                     ':rid' => $resId,
                     ':sku' => $sku,
@@ -612,7 +620,7 @@ class OrderService {
                 $logIns->execute([
                     ':uid' => $uid,
                     ':ref' => $orderNumber,
-                    ':note' => "Reserved from {$locCode} (WOO fallback)",
+                    ':note' => "Reserved from {$locCode} ({$omsChannel} fallback)",
                 ]);
             }
             $this->outboxService->syncSkuPushTargets($sku, true, OutboxService::PRIORITY_HIGH);
@@ -620,7 +628,7 @@ class OrderService {
         }
 
         if (!empty($unitIds)) {
-            $channelCode = $this->resolveWebhookChannelCode($order);
+            $channelCode = $snappMeta['is_snapp'] ? 'SNAPP' : $this->resolveWebhookChannelCode($order);
             $bObj = isset($data->billing) ? (is_object($data->billing) ? (array)$data->billing : (array)$data->billing) : [];
             $sObj = isset($data->shipping) ? (is_object($data->shipping) ? (array)$data->shipping : (array)$data->shipping) : [];
             $buyerName = trim((string)($order->snapp_buyer_name ?? ''));
@@ -630,7 +638,7 @@ class OrderService {
             if ($buyerName === '') {
                 $buyerName = trim((string)(($sObj['first_name'] ?? '') . ' ' . ($sObj['last_name'] ?? '')));
             }
-            $buyerMobile = trim((string)($bObj['phone'] ?? ($sObj['phone'] ?? '')));
+            $buyerMobile = trim((string)($bObj['phone'] ?? ($sObj['phone'] ?? ($snappMeta['buyer_phone'] ?? ''))));
             $buyerNeighborhood = trim((string)($sObj['city'] ?? ($sObj['address_1'] ?? ($bObj['city'] ?? ''))));
             $unitCost = isset($product['purchase_price']) && $product['purchase_price'] !== null
                 ? round((float)$product['purchase_price'], 0)
@@ -638,37 +646,125 @@ class OrderService {
 
             $placeholders = implode(',', array_fill(0, count($unitIds), '?'));
             $hasCrmCols = $this->omsUnitsHasColumn('customer_mobile');
+            $hasWorkflowCols = $this->omsUnitsHasColumn('shipping_type') && $this->omsUnitsHasColumn('pop_enabled');
+
+            $setClauses = ['channel_code = ?', 'customer_name = ?', 'unit_cost = ?'];
+            $baseParams = [
+                $channelCode,
+                $buyerName !== '' ? mb_substr($buyerName, 0, 145, 'UTF-8') : null,
+                $unitCost,
+            ];
             if ($hasCrmCols) {
-                $upd = $this->db->prepare(
-                    "UPDATE oms_units
-                     SET channel_code = ?, customer_name = ?, customer_mobile = ?, customer_neighborhood = ?,
-                         purchase_method = 'ONLINE', unit_cost = ?
-                     WHERE id IN ({$placeholders})"
-                );
-                $params = array_merge([
-                    $channelCode,
-                    $buyerName !== '' ? mb_substr($buyerName, 0, 145, 'UTF-8') : null,
-                    $buyerMobile !== '' ? mb_substr($buyerMobile, 0, 30, 'UTF-8') : null,
-                    $buyerNeighborhood !== '' ? mb_substr($buyerNeighborhood, 0, 250, 'UTF-8') : null,
-                    $unitCost,
-                ], $unitIds);
-                $upd->execute($params);
-            } else {
-                $upd = $this->db->prepare(
-                    "UPDATE oms_units
-                     SET channel_code = ?, customer_name = ?, unit_cost = ?
-                     WHERE id IN ({$placeholders})"
-                );
-                $params = array_merge([
-                    $channelCode,
-                    $buyerName !== '' ? mb_substr($buyerName, 0, 145, 'UTF-8') : null,
-                    $unitCost,
-                ], $unitIds);
-                $upd->execute($params);
+                $setClauses[] = 'customer_mobile = ?';
+                $setClauses[] = 'customer_neighborhood = ?';
+                $setClauses[] = "purchase_method = 'ONLINE'";
+                $baseParams[] = $buyerMobile !== '' ? mb_substr($buyerMobile, 0, 30, 'UTF-8') : null;
+                $baseParams[] = $buyerNeighborhood !== '' ? mb_substr($buyerNeighborhood, 0, 250, 'UTF-8') : null;
             }
+            if ($hasWorkflowCols) {
+                $setClauses[] = 'snapp_order_number = ?';
+                $setClauses[] = 'shipping_type = ?';
+                $setClauses[] = 'delivery_time = ?';
+                $setClauses[] = 'snapp_status = ?';
+                $setClauses[] = 'pop_enabled = ?';
+                $baseParams[] = $snappMeta['is_snapp'] ? ($snappMeta['snapp_order_number'] ?: null) : null;
+                $baseParams[] = $snappMeta['is_snapp'] ? $snappMeta['shipping_type'] : 'REGULAR';
+                $baseParams[] = $snappMeta['delivery_time'] ?: null;
+                $baseParams[] = $snappMeta['is_snapp'] ? $snappMeta['snapp_status'] : null;
+                $baseParams[] = $snappMeta['is_snapp'] ? ($snappMeta['pop_enabled'] ? 1 : 0) : 0;
+            }
+
+            $upd = $this->db->prepare("UPDATE oms_units SET " . implode(', ', $setClauses) . " WHERE id IN ({$placeholders})");
+            $upd->execute(array_merge($baseParams, $unitIds));
         }
 
         return $whSplits;
+    }
+
+    /**
+     * Detect whether a WooCommerce webhook order originated from SnappShop (e.g. wsc plugin)
+     * and extract Snapp order number, vendor_id, shipping_type, delivery_time, and POP requirement.
+     */
+    private function extractSnappWebhookMetadata(Order $order, stdClass $data): array {
+        $metaMap = [];
+        if (!empty($data->meta_data) && is_array($data->meta_data)) {
+            foreach ($data->meta_data as $meta) {
+                $mKey = is_object($meta) ? (string)($meta->key ?? '') : (string)($meta['key'] ?? '');
+                $mVal = is_object($meta) ? ($meta->value ?? '') : ($meta['value'] ?? '');
+                if ($mKey !== '') {
+                    $metaMap[$mKey] = $mVal;
+                }
+            }
+        }
+
+        $rawSnappNum = trim((string)($order->snapp_order_number ?? ($metaMap['_snapp_order_number'] ?? '')));
+        $cleanSnappNum = trim(str_replace(['اسنپ: ', 'اسنپ:', 'باسلام: ', 'باسلام:'], '', $rawSnappNum));
+        $isSnapp = (
+            $cleanSnappNum !== '' ||
+            strpos($order->current_status, 'snapp-') === 0 ||
+            !empty($order->snapp_delivery_type) ||
+            strtolower(trim((string)($metaMap['_is_snapp_order'] ?? ''))) === 'yes'
+        );
+
+        $rawShip = strtoupper(trim((string)($order->snapp_delivery_type ?? ($metaMap['_snapp_delivery_type'] ?? ''))));
+        if ($isSnapp && $rawShip === '') {
+            $rawShip = 'EXPRESS';
+        }
+        $shippingType = match ($rawShip) {
+            'NORMAL', 'WAREHOUSE', 'REGULAR' => 'NORMAL',
+            'FBM' => 'FBM',
+            'SBS', 'SHIP_BY_SELLER' => 'SBS',
+            'HEAVY', 'SHIP_BY_SELLER_HEAVY' => 'HEAVY',
+            'NEXT_DAY' => 'NEXT_DAY',
+            default => $isSnapp ? 'EXPRESS' : 'REGULAR',
+        };
+
+        $vendorId = 1;
+        $vendorCode = trim((string)($metaMap['_wsc_vendor_code'] ?? ''));
+        if ($vendorCode !== '') {
+            try {
+                $vst = $this->db->prepare("SELECT id FROM oms_vendors WHERE vendor_code = :vc LIMIT 1");
+                $vst->execute([':vc' => $vendorCode]);
+                $vid = $vst->fetchColumn();
+                if ($vid) {
+                    $vendorId = (int)$vid;
+                }
+            } catch (Throwable $ignore) {
+            }
+        }
+
+        $deliveryTime = '';
+        foreach (['_snapp_delivery_time', '_snapp_delivery_start_time', '_snapp_pickup_time', 'delivery_time', 'pickup_time'] as $dk) {
+            $cand = $metaMap[$dk] ?? ($data->{$dk} ?? null);
+            if ($cand !== null && $cand !== '') {
+                if (is_array($cand) || is_object($cand)) {
+                    $arr = (array)$cand;
+                    $s = trim((string)($arr['start'] ?? ''));
+                    $e = trim((string)($arr['end'] ?? ''));
+                    if ($s !== '' && $e !== '') {
+                        $deliveryTime = mb_substr("{$s} تا {$e}", 0, 115, 'UTF-8');
+                        break;
+                    }
+                    $cand = $s !== '' ? $s : $e;
+                }
+                $str = trim((string)$cand);
+                if ($str !== '') {
+                    $deliveryTime = mb_substr($str, 0, 115, 'UTF-8');
+                    break;
+                }
+            }
+        }
+
+        return [
+            'is_snapp' => $isSnapp,
+            'snapp_order_number' => $cleanSnappNum,
+            'vendor_id' => $vendorId,
+            'shipping_type' => $shippingType,
+            'delivery_time' => $deliveryTime,
+            'pop_enabled' => ($isSnapp && $shippingType === 'EXPRESS'),
+            'snapp_status' => ($order->current_status === 'snapp-shipped') ? 'approved' : 'pending',
+            'buyer_phone' => trim((string)($metaMap['_snapp_buyer_phone'] ?? '')),
+        ];
     }
 
     /**
@@ -677,7 +773,7 @@ class OrderService {
      */
     private function releaseOrCancelOmsAndLegacyForOrder(string $orderNumber, array $legacyItems, string $idempotencyPrefix): void {
         $stmt = $this->db->prepare(
-            "SELECT id, ordered_sku, shipped_sku, source_location_id, state
+            "SELECT id, channel, ordered_sku, shipped_sku, source_location_id, state
              FROM oms_units
              WHERE order_number = :onum
              FOR UPDATE"
@@ -703,7 +799,7 @@ class OrderService {
             return;
         }
 
-        $hasReserved = false;
+        $reservedChannels = [];
         $restoreBySkuWh = [];
 
         foreach ($preHandoverUnits as $u) {
@@ -713,7 +809,11 @@ class OrderService {
             $sku = (string)($u['shipped_sku'] ?: $u['ordered_sku']);
 
             if ($u['state'] === 'RESERVED') {
-                $hasReserved = true;
+                $ch = strtoupper(trim((string)($u['channel'] ?? 'WOO')));
+                if (!in_array($ch, ['WOO', 'SNAPP', 'POS'], true)) {
+                    $ch = 'WOO';
+                }
+                $reservedChannels[$ch] = true;
             } elseif (in_array($u['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
                 // Restocks oms_stock_balances back to source_location_id, logs STAGING_RETURN_CANCEL, and voids W2 payable
                 $this->unitLifecycleService->cancelUnit(
@@ -732,20 +832,22 @@ class OrderService {
             $restoreBySkuWh[$key]['qty']++;
         }
 
-        if ($hasReserved) {
+        if (!empty($reservedChannels)) {
             $alreadyCancelledCount = 0;
             foreach ($allUnits as $u) {
                 if (in_array($u['state'], ['CANCELLED_PRE_PICK', 'CANCELLED_POST_PICK_RESTOCKED_W1'], true)) {
                     $alreadyCancelledCount++;
                 }
             }
-            $this->allocationService->releaseOrderReservationsByOrderNumber(
-                'WOO',
-                $orderNumber,
-                "{$idempotencyPrefix}:res:{$alreadyCancelledCount}",
-                null,
-                'WP'
-            );
+            foreach (array_keys($reservedChannels) as $resCh) {
+                $this->allocationService->releaseOrderReservationsByOrderNumber(
+                    $resCh,
+                    $orderNumber,
+                    "{$idempotencyPrefix}:res:{$resCh}:{$alreadyCancelledCount}",
+                    null,
+                    'WP'
+                );
+            }
         }
 
         foreach ($restoreBySkuWh as $row) {

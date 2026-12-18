@@ -225,6 +225,15 @@ class SnappEventProcessorService
                     ':id' => $oiId,
                 ]);
 
+                $detDeliveryTime = self::extractDeliveryTime($details);
+                if ($detDeliveryTime !== '' && $this->omsUnitsHasColumn('delivery_time')) {
+                    $this->db->prepare("UPDATE oms_snapp_order_items SET delivery_time = :dt WHERE id = :id")
+                        ->execute([':dt' => $detDeliveryTime, ':id' => $oiId]);
+                    $this->db->prepare(
+                        "UPDATE oms_units SET delivery_time = :dt, shipping_type = COALESCE(:st, shipping_type) WHERE order_item_id = :oid"
+                    )->execute([':dt' => $detDeliveryTime, ':st' => $effectiveShipType, ':oid' => $oiId]);
+                }
+
                 $itemOutcome = [
                     'order_item_id' => $oiId,
                     'external_item_id' => $extId,
@@ -457,6 +466,7 @@ class SnappEventProcessorService
         $orderLevelShipType = self::normalizeShippingType(
             $payload['shipping_type'] ?? ($payload['delivery_type'] ?? ($payload['order']['delivery_type'] ?? 'NORMAL'))
         );
+        $deliveryTime = self::extractDeliveryTime($payload);
         $orderCancelledTombstone = $this->hasOrderLevelCancellationEvent($vendorId, $orderNumber);
 
         $itemResults = [];
@@ -502,6 +512,10 @@ class SnappEventProcessorService
             ]);
 
             $oiId = (int) $orderItem['id'];
+            if ($deliveryTime !== '' && $this->omsUnitsHasColumn('delivery_time')) {
+                $this->db->prepare("UPDATE oms_snapp_order_items SET delivery_time = :dt WHERE id = :id")
+                    ->execute([':dt' => $deliveryTime, ':id' => $oiId]);
+            }
             $uStmt = $this->db->prepare("SELECT id, state FROM oms_units WHERE order_item_id = :oid FOR UPDATE");
             $uStmt->execute([':oid' => $oiId]);
             $existingUnits = $uStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -549,6 +563,19 @@ class SnappEventProcessorService
                     $resKind,
                     "snapp_evt:{$vendorId}:{$eventId}:{$extId}"
                 );
+                if (!empty($res['unit_ids']) && $this->omsUnitsHasColumn('shipping_type')) {
+                    $phU = implode(',', array_fill(0, count($res['unit_ids']), '?'));
+                    $this->db->prepare(
+                        "UPDATE oms_units
+                         SET channel_code = 'SNAPP', snapp_order_number = ?, shipping_type = ?, delivery_time = ?, pop_enabled = ?
+                         WHERE id IN ({$phU})"
+                    )->execute(array_merge([
+                        $orderNumber,
+                        $shipType,
+                        $deliveryTime !== '' ? $deliveryTime : null,
+                        $popEnabled ? 1 : 0,
+                    ], array_map('intval', $res['unit_ids'])));
+                }
                 $itemResults[] = [
                     'order_item_id' => $oiId,
                     'ordered_sku' => $localSku,
@@ -960,5 +987,55 @@ class SnappEventProcessorService
             'NEXT_DAY' => 'NEXT_DAY',
             default => 'NORMAL',
         };
+    }
+
+    public static function extractDeliveryTime(array $payload): string
+    {
+        $orderObj = is_array($payload['order'] ?? null) ? $payload['order'] : [];
+        foreach ([$payload, $orderObj] as $src) {
+            if (!is_array($src)) {
+                continue;
+            }
+            if (!empty($src['pickup_time'])) {
+                $pt = $src['pickup_time'];
+                if (is_array($pt)) {
+                    $s = trim((string) ($pt['start'] ?? ''));
+                    $e = trim((string) ($pt['end'] ?? ''));
+                    if ($s !== '' && $e !== '') {
+                        return mb_substr("{$s} تا {$e}", 0, 115, 'UTF-8');
+                    }
+                    $single = $s !== '' ? $s : $e;
+                    if ($single !== '') {
+                        return mb_substr($single, 0, 115, 'UTF-8');
+                    }
+                } elseif (is_string($pt) && trim($pt) !== '') {
+                    return mb_substr(trim($pt), 0, 115, 'UTF-8');
+                }
+            }
+            foreach (['delivery_time', 'delivery_start_time'] as $k) {
+                if (!empty($src[$k]) && is_scalar($src[$k])) {
+                    $val = trim((string) $src[$k]);
+                    if ($val !== '') {
+                        return mb_substr($val, 0, 115, 'UTF-8');
+                    }
+                }
+            }
+        }
+        return '';
+    }
+
+    private function omsUnitsHasColumn(string $col): bool
+    {
+        static $cache = [];
+        if (array_key_exists($col, $cache)) {
+            return $cache[$col];
+        }
+        $st = $this->db->prepare(
+            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'oms_units' AND COLUMN_NAME = :c"
+        );
+        $st->execute([':c' => $col]);
+        $cache[$col] = ((int) $st->fetchColumn() > 0);
+        return $cache[$col];
     }
 }

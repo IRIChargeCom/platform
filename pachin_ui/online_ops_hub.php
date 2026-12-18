@@ -579,6 +579,10 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                                 <span class="badge bg-info text-dark fs-6" id="s2ShippingTypeBadge">EXPRESS</span>
                                 <span class="badge bg-secondary fs-6" id="s2VendorBadge">-</span>
                                 <span class="badge bg-warning text-dark fs-6" id="s2SourceLocBadge">انبار: -</span>
+                                <span class="badge bg-warning-subtle text-dark border fs-6 d-none" id="s2DeliveryTimeBadge"><i class="bi bi-clock"></i> -</span>
+                                <button type="button" class="btn btn-xs btn-success fw-bold d-none" id="s2BtnApproveSnappExpress">
+                                    <i class="bi bi-check2-circle"></i> تایید و آماده ارسال اسنپ
+                                </button>
                                 <button type="button" class="btn btn-xs btn-outline-secondary ms-auto" id="s2BtnOpenUnitHistory">
                                     <i class="bi bi-clock-history"></i> تاریخچه / کاربر (<span id="s2LastActorBadge">-</span>)
                                 </button>
@@ -699,17 +703,24 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                                 <input type="text" id="s2CrmNeighborhood" class="form-control form-control-sm" placeholder="مثلاً هفت‌حوض / سعادت‌آباد...">
                             </div>
                         </div>
-                        <label class="form-label fw-bold text-success"><i class="bi bi-shield-check"></i> کد تحویل پیک (POP Code) — <span class="kbd-hint bg-dark text-white">Enter</span></label>
-                        <div class="input-group input-group-lg">
-                            <input type="text" id="s2PopInput" class="form-control scanner-input-giant border-success" placeholder="کد POP پیک را وارد و Enter بزنید..." autocomplete="off">
-                            <button type="button" class="btn btn-success fw-bold px-4" id="s2BtnVerifyPop">تایید تحویل</button>
-                        </div>
-                        <div class="mt-2 d-flex justify-content-between align-items-center small">
-                            <span class="text-muted">در صورت قطع یا تاخیر شبکه اسنپ، سفارش به وضعیت «در انتظار تایید» می‌رود و از بین نمی‌رود.</span>
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="s2SimPopOk">
-                                <label class="form-check-label" for="s2SimPopOk">حالت تست محلی POP</label>
+                        <div id="s2PopInputWrap">
+                            <label class="form-label fw-bold text-success"><i class="bi bi-shield-check"></i> کد تحویل پیک (POP Code) — <span class="kbd-hint bg-dark text-white">Enter</span></label>
+                            <div class="input-group input-group-lg">
+                                <input type="text" id="s2PopInput" class="form-control scanner-input-giant border-success" placeholder="کد POP پیک را وارد و Enter بزنید..." autocomplete="off">
+                                <button type="button" class="btn btn-success fw-bold px-4" id="s2BtnVerifyPop">تایید تحویل</button>
                             </div>
+                            <div class="mt-2 d-flex justify-content-between align-items-center small">
+                                <span class="text-muted">در صورت قطع یا تاخیر شبکه اسنپ، سفارش به وضعیت «در انتظار تایید» می‌رود و از بین نمی‌رود.</span>
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" id="s2SimPopOk">
+                                    <label class="form-check-label" for="s2SimPopOk">حالت تست محلی POP</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="s2DirectHandoverWrap" class="d-none d-grid mt-2">
+                            <button type="button" class="btn btn-success btn-lg fw-bold" id="s2BtnDirectHandover">
+                                <i class="bi bi-box-arrow-up-right me-1"></i> تحویل به پست/پیک (خروج از انبار کنارگذاری)
+                            </button>
                         </div>
                     </div>
                 </div>

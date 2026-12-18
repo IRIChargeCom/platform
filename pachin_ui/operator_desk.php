@@ -691,6 +691,17 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                             </div>
                         </div>
 
+                        <div id="odPvSnappMetaRow" class="d-none border rounded-3 p-2 mb-3 bg-warning-subtle d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+                            <div>
+                                <i class="bi bi-clock text-dark me-1"></i>
+                                <strong>زمان تحویل:</strong>
+                                <span id="odPvDeliveryTimeText">-</span>
+                            </div>
+                            <button type="button" class="btn btn-xs btn-success fw-bold d-none" id="odPvApproveSnappBtn">
+                                <i class="bi bi-check2-circle"></i> تایید و آماده ارسال اسنپ
+                            </button>
+                        </div>
+
                         <!-- 2nd Scan Input Box -->
                         <div class="od-scan-pulse-box mb-3" id="odPvScanBox">
                             <div class="fw-bold small mb-2 d-flex align-items-center justify-content-between">
@@ -838,8 +849,8 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                     </div>
 
                     <form id="odHoPopForm">
-                        <div class="mb-3 text-center">
-                            <label class="form-label fw-bold text-success mb-2 fs-6">
+                        <div class="mb-3 text-center" id="odHoPopFieldWrap">
+                            <label class="form-label fw-bold text-success mb-2 fs-6" id="odHoPopLabel">
                                 <i class="bi bi-key-fill text-warning me-1"></i> کد تحویل اعلامی پیک (POP)
                             </label>
                             <input type="text" id="odHoPopInput" class="form-control od-pop-input" placeholder="------" inputmode="numeric" maxlength="12" autocomplete="off">

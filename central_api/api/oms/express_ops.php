@@ -88,6 +88,8 @@ oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action,
                 return $svc->expressBasketCheckUnit($body);
             case 'print_initial':
                 return $svc->enqueueStation2InitialLabelsAndReceipt($body);
+            case 'approve_express':
+                return $svc->expressApproveOrder($body);
             case 'verify_pop':
                 return $svc->expressVerifyPop($body);
             case 'correct_mistake':

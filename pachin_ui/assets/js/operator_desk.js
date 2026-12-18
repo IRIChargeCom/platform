@@ -336,6 +336,7 @@
                         unit_id: uid,
                         barcode_tag: `U-${uid}`,
                         order_number: order.order_number || String(uid),
+                        snapp_order_number: order.snapp_order_number || '',
                         customer_name: order.customer_name || 'مشتری',
                         sku: u.ordered_sku || order.ordered_sku || '',
                         product_name: u.full_name || u.model_name || u.ordered_sku || '',
@@ -343,6 +344,12 @@
                         color_name: u.color_name || '',
                         image_url: u.image_url || order.image_url || '',
                         warehouse_label: u.display_source_label || u.display_source_code || order.display_source_label || 'خودکار',
+                        delivery_time: u.delivery_time || order.delivery_time || '',
+                        requires_pop: Boolean(order.requires_pop),
+                        is_snapp_express: Boolean(order.is_snapp_express),
+                        needs_snapp_confirm: Boolean(order.needs_snapp_confirm),
+                        snapp_status: order.snapp_status || '',
+                        snapp_approved_at: order.snapp_approved_at || null,
                         created_at: order.created_at || u.created_at || '',
                         raw_order: order,
                         raw_unit: u,
@@ -381,15 +388,23 @@
             });
         });
 
-        // 3. Ready for Courier Handover (Express / FBM awaiting_handover)
+        // 3. Ready for Courier Handover (Express / Website / FBM awaiting_handover)
         (state.expressQueue.awaiting_handover || []).forEach((order) => {
             const units = Array.isArray(order.units) && order.units.length > 0 ? order.units : [order];
             readyList.push({
                 kind: 'express',
                 order_number: order.order_number || String(order.unit_id),
+                snapp_order_number: order.snapp_order_number || '',
                 unit_id: Number(order.unit_id || units[0]?.unit_id || 0),
                 customer_name: order.customer_name || 'مشتری',
                 channel_label: order.channel_label || order.shipping_type || 'اکسپرس',
+                shipping_type: order.shipping_type || 'EXPRESS',
+                requires_pop: Boolean(order.requires_pop),
+                is_snapp_express: Boolean(order.is_snapp_express),
+                needs_snapp_confirm: Boolean(order.needs_snapp_confirm),
+                delivery_time: order.delivery_time || '',
+                snapp_status: order.snapp_status || '',
+                snapp_approved_at: order.snapp_approved_at || null,
                 biker_name: order.biker_name || '',
                 biker_mobile: order.biker_mobile || '',
                 customer_mobile: order.customer_mobile || '',
@@ -492,6 +507,12 @@
                     const kindBadge = it.kind === 'express'
                         ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle">${esc(it.kindLabel)}</span>`
                         : `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">${esc(it.kindLabel)}</span>`;
+                    const delBadge = it.delivery_time
+                        ? `<span class="badge bg-warning-subtle text-dark border border-warning-subtle"><i class="bi bi-clock"></i> ${esc(it.delivery_time)}</span>`
+                        : '';
+                    const confirmBadge = it.needs_snapp_confirm
+                        ? `<span class="badge bg-warning text-dark">منتظر تایید اسنپ</span>`
+                        : '';
                     const isUrgent = it.kind === 'express';
                     return `
                         <tr class="od-pick-row ${isUrgent ? 'od-row-urgent' : ''}" onclick="OperatorDesk.openPickModal(${it.unit_id}, '${it.kind}')">
@@ -503,6 +524,8 @@
                                         <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
                                             <span class="badge bg-dark">سایز ${esc(it.size)}</span>
                                             ${rbac.showSalesSource !== false ? kindBadge : ''}
+                                            ${delBadge}
+                                            ${confirmBadge}
                                             <span class="small text-muted">${esc(it.customer_name)}</span>
                                         </div>
                                     </div>
@@ -517,7 +540,12 @@
                             </td>
                             <td class="fw-bold">۱ جفت</td>
                             <td class="text-center text-nowrap">
-                                <div class="d-inline-flex gap-1">
+                                <div class="d-inline-flex flex-wrap gap-1 justify-content-center">
+                                    ${it.needs_snapp_confirm ? `
+                                        <button type="button" class="btn btn-xs btn-success fw-bold" onclick="event.stopPropagation(); OperatorDesk.approveExpressOrder(${it.unit_id})" title="تایید سفارش در پنل اسنپ پیش از تحویل پیک">
+                                            <i class="bi bi-check2-circle"></i> تایید اسنپ
+                                        </button>
+                                    ` : ''}
                                     ${(rbac.canStation2Print !== false || rbac.canStation1 !== false) ? `
                                         <button type="button" class="btn btn-xs btn-outline-dark fw-bold" onclick="event.stopPropagation(); OperatorDesk.printOrderByUnit(${it.unit_id})" title="چاپ فیش ۵۷mm و بارکدهای تکی (U-ID) برای چسباندن روی جعبه">
                                             <i class="bi bi-printer"></i> چاپ بارکد
@@ -555,7 +583,12 @@
                         : `${esc(first.full_name || first.ordered_sku || '')} (سایز ${esc(first.size || '-')})`;
                     const statusBadge = ord.state === 'HANDOVER_PENDING_VERIFICATION'
                         ? '<span class="badge bg-warning text-dark">در انتظار تایید شبکه اسنپ</span>'
-                        : '<span class="badge bg-success-subtle text-success border border-success-subtle">آماده تحویل به پیک</span>';
+                        : (ord.requires_pop
+                            ? '<span class="badge bg-warning-subtle text-dark border border-warning">در انبار کنارگذاری — منتظر POP</span>'
+                            : '<span class="badge bg-success-subtle text-success border border-success-subtle">در انبار کنارگذاری — آماده تحویل به پست/پیک</span>');
+                    const handoverBtnLabel = ord.requires_pop
+                        ? '<i class="bi bi-bicycle me-1"></i> تحویل به پیک (POP)'
+                        : '<i class="bi bi-box-arrow-up-right me-1"></i> تحویل به پست/پیک';
                     return `
                         <tr class="od-pick-row" onclick="OperatorDesk.openHandoverModal('${esc(ord.order_number)}')">
                             <td>
@@ -564,6 +597,7 @@
                                     <div>
                                         <div class="fw-bold">${esc(ord.customer_name)}</div>
                                         <div class="small font-monospace text-muted">#${esc(ord.order_number)}</div>
+                                        ${ord.delivery_time ? `<div class="small text-warning-emphasis fw-semibold"><i class="bi bi-clock"></i> ${esc(ord.delivery_time)}</div>` : ''}
                                     </div>
                                 </div>
                             </td>
@@ -576,9 +610,16 @@
                             </td>
                             <td>${statusBadge}</td>
                             <td class="text-center text-nowrap">
-                                <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="event.stopPropagation(); OperatorDesk.openHandoverModal('${esc(ord.order_number)}')">
-                                    <i class="bi bi-bicycle me-1"></i> تحویل به پیک
-                                </button>
+                                <div class="d-inline-flex flex-wrap gap-1 justify-content-center">
+                                    ${ord.needs_snapp_confirm ? `
+                                        <button type="button" class="btn btn-sm btn-outline-success fw-bold" onclick="event.stopPropagation(); OperatorDesk.approveExpressOrder(${ord.unit_id})">
+                                            <i class="bi bi-check2-circle"></i> تایید اسنپ
+                                        </button>
+                                    ` : ''}
+                                    <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="event.stopPropagation(); OperatorDesk.openHandoverModal('${esc(ord.order_number)}')">
+                                        ${handoverBtnLabel}
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     `;
@@ -803,7 +844,7 @@
         document.getElementById('odPvScanBox').classList.remove('is-error');
         document.getElementById('odPvSubDrawer').classList.add('d-none');
 
-        // Show express-only buttons (substitution, cancel, receipt print)
+        // Show express-only buttons (substitution, cancel, receipt print, Snapp delivery/confirm)
         const isExpress = item.kind === 'express';
         const subBtn = document.getElementById('odPvToggleSubBtn');
         if (subBtn) subBtn.classList.toggle('d-none', !isExpress || !rbac.allowFreeSubstitution);
@@ -811,6 +852,29 @@
         if (cancelBtn) cancelBtn.classList.toggle('d-none', !isExpress);
         const printBtn = document.getElementById('odPvPrintBtn');
         if (printBtn) printBtn.classList.toggle('d-none', !(rbac.canStation2Print !== false || rbac.canStation1 !== false));
+
+        const snappMetaRow = document.getElementById('odPvSnappMetaRow');
+        const delTextEl = document.getElementById('odPvDeliveryTimeText');
+        const appBtn = document.getElementById('odPvApproveSnappBtn');
+        if (snappMetaRow && delTextEl && appBtn) {
+            const showSnappMeta = Boolean(item.is_snapp_express || item.delivery_time || item.needs_snapp_confirm);
+            snappMetaRow.classList.toggle('d-none', !showSnappMeta);
+            delTextEl.textContent = item.delivery_time || (item.is_snapp_express ? 'در حال دریافت از اسنپ...' : '-');
+            appBtn.classList.toggle('d-none', !item.needs_snapp_confirm);
+            if (item.is_snapp_express && !item.delivery_time) {
+                apiCall(`express_ops.php?action=snapp_details&unit_id=${encodeURIComponent(item.unit_id)}`).then((det) => {
+                    if (!det || !state.pickModalItem || state.pickModalItem.unit_id !== item.unit_id) return;
+                    if (det.delivery_time) {
+                        item.delivery_time = det.delivery_time;
+                        delTextEl.textContent = det.delivery_time;
+                    }
+                    if (det.needs_snapp_confirm !== undefined) {
+                        item.needs_snapp_confirm = Boolean(det.needs_snapp_confirm);
+                        appBtn.classList.toggle('d-none', !item.needs_snapp_confirm);
+                    }
+                }).catch(() => {});
+            }
+        }
 
         const modalEl = document.getElementById('odPickVerifyModal');
         const wasOpen = modalEl.classList.contains('show');
@@ -873,19 +937,15 @@
                     actor_username: currentUsername,
                 });
                 playDing();
-                showToast(
-                    res.substituted
-                        ? `جایگزینی و کنارگذاری ثبت شد (${res.ordered_size} ← ${res.shipped_size}).`
-                        : `قلم کنار گذاشته شد (${toFa(res.order_packed_units || 1)} از ${toFa(res.order_total_units || 1)}).`,
-                    'success'
-                );
-                if (res.order_all_packed && !res.requires_pop) {
-                    await apiCall('express_ops.php?action=verify_pop', 'POST', {
-                        unit_id: item.unit_id,
-                        order_number: item.order_number,
-                        pop_code: '',
-                        actor_id: currentUserId,
-                    }).catch(() => {});
+                if (res.already_staged) {
+                    showToast(res.message || 'این قلم قبلاً جمع‌آوری شده و داخل سبد ارسال (STG-1) قرار دارد.', 'info');
+                } else {
+                    showToast(
+                        res.substituted
+                            ? `جایگزینی و کنارگذاری ثبت شد (${res.ordered_size} ← ${res.shipped_size}).`
+                            : `قلم در انبار کنارگذاری قرار گرفت (${toFa(res.order_packed_units || 1)} از ${toFa(res.order_total_units || 1)}).`,
+                        'success'
+                    );
                 }
             } else {
                 await apiCall('normal_ops.php?action=stage_item', 'POST', {
@@ -966,8 +1026,19 @@
         document.getElementById('odHoCustomerTitle').textContent = order.customer_name || 'مشتری';
         document.getElementById('odHoOrderBadge').textContent = `#${order.order_number}`;
         const metaParts = [order.channel_label];
+        if (order.delivery_time) metaParts.push(`تحویل: ${order.delivery_time}`);
         if (order.biker_name) metaParts.push(`پیک: ${order.biker_name}`);
         document.getElementById('odHoMetaLine').textContent = metaParts.join(' · ');
+
+        // Adapt Step 2 UI: mandatory POP for Snapp Express vs explicit direct handover for non-POP channels
+        const popWrap = document.getElementById('odHoPopFieldWrap');
+        const submitBtn = document.getElementById('odHoFinalSubmitBtn');
+        if (popWrap) popWrap.classList.toggle('d-none', !order.requires_pop);
+        if (submitBtn) {
+            submitBtn.innerHTML = order.requires_pop
+                ? '<i class="bi bi-check2-all fs-5 me-1"></i> ثبت نهایی POP و تحویل به پیک'
+                : '<i class="bi bi-box-arrow-up-right fs-5 me-1"></i> ثبت نهایی و تحویل به پست/پیک';
+        }
 
         // Pre-fill Step 2 fields
         document.getElementById('odHoPopInput').value = '';
@@ -1284,8 +1355,9 @@
         }
 
         document.getElementById('odHoPartialWarnBox').classList.add('d-none');
-        document.getElementById('odHoStep2Summary').textContent =
-            `${toFa(activeUnits.length)} قلم تایید شد — کد تحویل پیک را وارد کنید`;
+        document.getElementById('odHoStep2Summary').textContent = order.requires_pop
+            ? `${toFa(activeUnits.length)} قلم تایید شد — کد تحویل پیک (POP) را وارد کنید`
+            : `${toFa(activeUnits.length)} قلم تایید شد — آماده تحویل به پست/پیک`;
         setHandoverStep(2);
     }
 
@@ -1320,7 +1392,7 @@
         errBox.classList.add('d-none');
 
         const popCode = normalizeDigits(document.getElementById('odHoPopInput').value).trim();
-        if (!popCode) {
+        if (order.requires_pop !== false && !popCode) {
             errBox.textContent = 'لطفاً کد تحویل اعلامی پیک (POP) را وارد کنید.';
             errBox.classList.remove('d-none');
             document.getElementById('odHoPopInput').focus();
@@ -1328,8 +1400,8 @@
             return;
         }
 
-        const reqMob = Boolean(state.hubSettings.require_mobile_express_pop);
-        const reqNb = Boolean(state.hubSettings.require_neighborhood_express_pop);
+        const reqMob = Boolean(order.requires_pop) && Boolean(state.hubSettings.require_mobile_express_pop);
+        const reqNb = Boolean(order.requires_pop) && Boolean(state.hubSettings.require_neighborhood_express_pop);
         const mobCheck = validateIranianMobile(document.getElementById('odHoPhoneInput').value, !reqMob);
         if (!mobCheck.valid) {
             errBox.textContent = mobCheck.message;
@@ -2168,6 +2240,11 @@
         document.getElementById('odHoCameraBtn')?.addEventListener('click', () => openCameraScanner('handover'));
         document.getElementById('odCameraTorchBtn')?.addEventListener('click', toggleCameraTorch);
         document.getElementById('odCameraModal')?.addEventListener('hidden.bs.modal', closeCameraScanner);
+        document.getElementById('odPvApproveSnappBtn')?.addEventListener('click', () => {
+            if (state.pickModalItem?.unit_id) {
+                approveExpressOrder(state.pickModalItem.unit_id);
+            }
+        });
 
         // Pick Verify Modal events
         const pickModalEl = document.getElementById('odPickVerifyModal');
@@ -2318,6 +2395,27 @@
         document.getElementById('odSbSpawnNormal')?.addEventListener('click', () => spawnSandboxOrder('normal_early'));
     }
 
+    async function approveExpressOrder(unitId) {
+        if (!unitId) return;
+        try {
+            const res = await apiCall('express_ops.php?action=approve_express', 'POST', {
+                unit_id: Number(unitId),
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            playDing();
+            showToast(res.message || 'سفارش با موفقیت در اسنپ تایید و آماده ارسال شد.', 'success');
+            if (state.pickModalItem && state.pickModalItem.unit_id === Number(unitId)) {
+                state.pickModalItem.needs_snapp_confirm = false;
+                document.getElementById('odPvApproveSnappBtn')?.classList.add('d-none');
+            }
+            await loadAllData(true);
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         bindEvents();
         loadAllData(false);
@@ -2335,6 +2433,7 @@
         cancelHandoverUnit,
         openHandoverSubBox,
         printOrderByUnit,
+        approveExpressOrder,
         loadAllData,
     };
 })();

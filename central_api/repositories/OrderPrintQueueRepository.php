@@ -162,9 +162,28 @@ class OrderPrintQueueRepository {
             $unitBarcodes = $this->buildUnitBarcodesForOrder((string)$order->id, $itemsList, (string)$order->id, $buyerName);
             $unitBarcodesJson = json_encode($unitBarcodes, JSON_UNESCAPED_UNICODE);
 
-            // ۵. بررسی وجود قبلی سفارش در صف چاپ (فقط برای فاکتور سفارش‌ها تا با لیبل انبار تداخل نکند)
-            $checkStmt = $this->conn->prepare("SELECT id, status, items_json, unit_barcodes_json FROM order_print_queue WHERE order_id = :order_id AND print_type = 'ORDER_RECEIPT' LIMIT 1");
-            $checkStmt->execute([':order_id' => (string)$order->id]);
+            // ۵. بررسی وجود قبلی سفارش در صف چاپ (هم بر اساس order_id و هم شماره سفارش اسنپ در حالت SSOT)
+            $cleanSnappNum = !empty($order->snapp_order_number)
+                ? trim(str_replace(['اسنپ: ', 'اسنپ:', 'باسلام: ', 'باسلام:'], '', (string)$order->snapp_order_number))
+                : '';
+            if ($cleanSnappNum !== '') {
+                $checkStmt = $this->conn->prepare(
+                    "SELECT id, status, items_json, unit_barcodes_json
+                     FROM order_print_queue
+                     WHERE print_type = 'ORDER_RECEIPT'
+                       AND (order_id = :order_id OR order_id = :clean_snapp OR snapp_order_number IN (:raw_snapp, :clean_snapp2))
+                     LIMIT 1"
+                );
+                $checkStmt->execute([
+                    ':order_id' => (string)$order->id,
+                    ':clean_snapp' => $cleanSnappNum,
+                    ':raw_snapp' => (string)$order->snapp_order_number,
+                    ':clean_snapp2' => $cleanSnappNum,
+                ]);
+            } else {
+                $checkStmt = $this->conn->prepare("SELECT id, status, items_json, unit_barcodes_json FROM order_print_queue WHERE order_id = :order_id AND print_type = 'ORDER_RECEIPT' LIMIT 1");
+                $checkStmt->execute([':order_id' => (string)$order->id]);
+            }
             $existing = $checkStmt->fetch(PDO::FETCH_ASSOC);
 
             if ($existing) {
