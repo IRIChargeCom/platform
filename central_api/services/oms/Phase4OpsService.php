@@ -929,9 +929,8 @@ class Phase4OpsService
 
         return OmsDb::transactional($this->db, function () use ($unitId, $sameSerial, $newSerial, $actorId, $skipPrintQueue): array {
             $unit = $this->lifecycleService->getUnit($unitId);
-            $vendorStmt = $this->db->prepare("SELECT * FROM oms_vendors WHERE id = :id");
-            $vendorStmt->execute([':id' => (int) $unit['vendor_id']]);
-            $vendor = $vendorStmt->fetch(PDO::FETCH_ASSOC) ?: ['vendor_code' => 'DoG2mo', 'label' => 'ویانزا'];
+            $vendor = $this->resolveVendorByIdOrPrimary(!empty($unit['vendor_id']) ? (int) $unit['vendor_id'] : null)
+                ?: ['id' => null, 'vendor_code' => '', 'label' => 'اسنپ‌شاپ'];
 
             $targetSerial = $unit['label_serial'] ?: '';
             if ($sameSerial && $targetSerial !== '') {
@@ -1830,6 +1829,11 @@ class Phase4OpsService
             }
         }
 
+        $resolvedVendorId = !empty($unit['vendor_id']) ? (int) $unit['vendor_id'] : null;
+        $resolvedVendorCode = '';
+        $resolvedPanelLabel = '';
+        $healedVendor = false;
+
         if ($isSnapp && $cleanSnappOrder !== '') {
             if (OmsDb::isSandbox($this->db)) {
                 if ($bikerName === '') {
@@ -1844,11 +1848,24 @@ class Phase4OpsService
                 }
                 $pickupTimes = ['خودکار توسط اسنپ', '۱۴:۰۰ - ۱۶:۰۰', '۱۶:۰۰ - ۱۸:۰۰'];
                 $trackingId = 'SIM-TRK-' . $unitId;
+                $vRow = $this->resolveVendorByIdOrPrimary($resolvedVendorId);
+                if ($vRow) {
+                    $resolvedVendorId = (int) $vRow['id'];
+                    $resolvedVendorCode = (string) ($vRow['vendor_code'] ?? '');
+                    $resolvedPanelLabel = (string) ($vRow['label'] ?? '');
+                }
             } else {
-                $vendorStmt = $this->db->prepare("SELECT vendor_code FROM oms_vendors WHERE id = :id LIMIT 1");
-                $vendorStmt->execute([':id' => (int) ($unit['vendor_id'] ?? 1)]);
-                $sellerCode = (string) ($vendorStmt->fetchColumn() ?: 'DoG2mo');
-                $snappData = $this->fetchSnappExpressOrderRemote($sellerCode, $cleanSnappOrder);
+                $probe = $this->resolveSnappExpressVendorAndOrder(
+                    $cleanSnappOrder,
+                    $resolvedVendorId,
+                    (string) ($unit['order_number'] ?? '')
+                );
+                $snappData = $probe['data'];
+                $resolvedVendorId = $probe['vendor_id'];
+                $resolvedVendorCode = $probe['vendor_code'];
+                $resolvedPanelLabel = $probe['panel_label'];
+                $healedVendor = !empty($probe['healed_vendor']);
+
                 if (is_array($snappData)) {
                     if (!empty($snappData['shipment']['biker_info']['full_name'])) {
                         $bikerName = trim((string) $snappData['shipment']['biker_info']['full_name']);
@@ -1861,11 +1878,13 @@ class Phase4OpsService
                         $customerName = trim((string) $snappData['customer_name']);
                     }
                     $totalPrice = (int) ($snappData['total_price'] ?? $snappData['price'] ?? 0);
-                    $apiDt = $this->extractSnappDeliveryTimeFromApi($snappData);
+                    $apiDt = $probe['delivery_time'] !== '' ? $probe['delivery_time'] : $this->extractSnappDeliveryTimeFromApi($snappData);
                     if ($apiDt !== '') {
                         $deliveryTime = $apiDt;
                     }
-                    if (!empty($snappData['status'])) {
+                    if ($probe['snapp_status'] !== '') {
+                        $snappStatus = $probe['snapp_status'];
+                    } elseif (!empty($snappData['status'])) {
                         $snappStatus = strtolower(trim((string) $snappData['status']));
                     }
                     if (!empty($snappData['pickup_times']) && is_array($snappData['pickup_times'])) {
@@ -1876,12 +1895,13 @@ class Phase4OpsService
 
             $isApprovedOnSnapp = in_array(strtolower($snappStatus), ['approved', 'confirmed', 'shipped', 'courier_assigned', 'delivered'], true);
             $hasExpressCols = $this->columnExists('oms_units', 'delivery_time') && $this->columnExists('oms_units', 'snapp_approved_at');
-            if ($hasExpressCols && ($deliveryTime !== '' || $snappStatus !== '' || $bikerName !== '')) {
+            if ($hasExpressCols && ($deliveryTime !== '' || $snappStatus !== '' || $bikerName !== '' || $healedVendor)) {
                 $targetOrderNum = (string) ($unit['order_number'] ?? '');
                 if ($targetOrderNum !== '') {
                     $this->db->prepare(
                         "UPDATE oms_units
-                         SET delivery_time = IF(:dt <> '', :dt2, delivery_time),
+                         SET vendor_id = COALESCE(:vid, vendor_id),
+                             delivery_time = IF(:dt <> '', :dt2, delivery_time),
                              snapp_status = IF(:ss <> '', :ss2, snapp_status),
                              snapp_approved_at = IF(:is_app = 1 AND snapp_approved_at IS NULL, NOW(), snapp_approved_at),
                              biker_name = IF(:bn <> '', :bn2, biker_name),
@@ -1889,6 +1909,7 @@ class Phase4OpsService
                              customer_name = IF(:cn <> '' AND (customer_name IS NULL OR customer_name = ''), :cn2, customer_name)
                          WHERE order_number = :onum"
                     )->execute([
+                        ':vid' => $resolvedVendorId,
                         ':dt' => $deliveryTime,
                         ':dt2' => $deliveryTime,
                         ':ss' => $snappStatus,
@@ -1904,6 +1925,9 @@ class Phase4OpsService
                     ]);
                     $unit = $this->lifecycleService->getUnit($unitId);
                     $snappApprovedAt = $unit['snapp_approved_at'] ?? $snappApprovedAt;
+                    if (!empty($unit['vendor_id'])) {
+                        $resolvedVendorId = (int) $unit['vendor_id'];
+                    }
                 }
             } elseif (($bikerName !== '' || $bikerMobile !== '') && $this->columnExists('oms_units', 'biker_name')) {
                 $this->db->prepare(
@@ -1928,6 +1952,10 @@ class Phase4OpsService
             'unit_id' => $unitId,
             'order_number' => $unit['order_number'],
             'snapp_order_number' => $cleanSnappOrder,
+            'vendor_id' => $resolvedVendorId,
+            'vendor_code' => $resolvedVendorCode,
+            'panel_label' => $resolvedPanelLabel,
+            'healed_vendor' => $healedVendor,
             'biker_name' => $bikerName,
             'biker_mobile' => $bikerMobile,
             'tracking_id' => $trackingId,
@@ -1965,11 +1993,24 @@ class Phase4OpsService
         $orderNumber = (string) ($unit['order_number'] ?? $orderNumberParam);
         $cleanSnappOrder = $this->resolveCleanSnappOrderNumber($unit);
 
-        $vendorStmt = $this->db->prepare("SELECT vendor_code FROM oms_vendors WHERE id = :id LIMIT 1");
-        $vendorStmt->execute([':id' => (int) ($unit['vendor_id'] ?? 1)]);
-        $sellerCode = (string) ($vendorStmt->fetchColumn() ?: 'DoG2mo');
+        $vendor = $this->resolveVendorByIdOrPrimary(!empty($unit['vendor_id']) ? (int) $unit['vendor_id'] : null);
+        $sellerCode = $vendor ? trim((string) ($vendor['vendor_code'] ?? '')) : '';
 
         if (!OmsDb::isSandbox($this->db)) {
+            $probe = $this->resolveSnappExpressVendorAndOrder(
+                $cleanSnappOrder,
+                !empty($unit['vendor_id']) ? (int) $unit['vendor_id'] : null,
+                $orderNumber
+            );
+            if ($probe['found'] && $probe['vendor_code'] !== '') {
+                $sellerCode = $probe['vendor_code'];
+                if ($probe['vendor_id']) {
+                    $unit['vendor_id'] = $probe['vendor_id'];
+                }
+            }
+            if ($sellerCode === '') {
+                throw new OmsDomainException('پنل اسنپ‌شاپ فعال برای این سفارش یافت نشد.', 422, 'SNAPP_VENDOR_NOT_FOUND');
+            }
             $res = $this->callSnappApproveExpress($sellerCode, $cleanSnappOrder, $pickupTime);
             if (!$res['approved']) {
                 throw new OmsDomainException($res['message'] ?: 'خطا در تایید سفارش اکسپرس در اسنپ‌شاپ.', 502, 'SNAPP_APPROVE_FAILED');
@@ -2221,9 +2262,8 @@ class Phase4OpsService
         // Stay in STG-1 after pick; never auto-handover on scan
         $fbmPrintQueueId = null;
         if ($shippingType === 'FBM' && empty($params['skip_print_queue'])) {
-            $vendorStmt = $this->db->prepare("SELECT vendor_code, label FROM oms_vendors WHERE id = :id");
-            $vendorStmt->execute([':id' => (int) ($unit['vendor_id'] ?? 1)]);
-            $vendor = $vendorStmt->fetch(PDO::FETCH_ASSOC) ?: ['vendor_code' => 'DoG2mo', 'label' => 'ویانزا'];
+            $vendor = $this->resolveVendorByIdOrPrimary(!empty($unit['vendor_id']) ? (int) $unit['vendor_id'] : null)
+                ?: ['vendor_code' => '', 'label' => 'اسنپ‌شاپ'];
             $fbmSerial = $unit['order_number'] ?: ('FBM-' . $unitId);
             $repo = new OrderPrintQueueRepository($this->db);
             $fbmPrintQueueId = $repo->enqueueWarehouseLabels([
@@ -2688,9 +2728,10 @@ class Phase4OpsService
             $effMobile = $this->normalizeAndValidateMobile($effMobile, false);
         }
 
-        $vendorStmt = $this->db->prepare("SELECT * FROM oms_vendors WHERE id = :id");
-        $vendorStmt->execute([':id' => (int) ($unit['vendor_id'] ?? 1)]);
-        $vendor = $vendorStmt->fetch(PDO::FETCH_ASSOC) ?: ['vendor_code' => 'DoG2mo', 'label' => 'ویانزا'];
+        $vendor = $this->resolveVendorByIdOrPrimary(!empty($unit['vendor_id']) ? (int) $unit['vendor_id'] : null)
+            ?: ['id' => null, 'vendor_code' => '', 'label' => 'اسنپ‌شاپ'];
+        $effectiveVendorId = !empty($vendor['id']) ? (int) $vendor['id'] : (!empty($unit['vendor_id']) ? (int) $unit['vendor_id'] : null);
+        $effectiveVendorCode = trim((string) ($vendor['vendor_code'] ?? ''));
 
         $isVerified = false;
         $isTimeout = false;
@@ -2703,8 +2744,27 @@ class Phase4OpsService
             $isTimeout = true;
             $remoteMessage = 'Snapp verify-pop timed out (simulated)';
         } else {
-            // Proxy to Snapp Automation API ONCE for the entire order
-            $res = $this->callSnappVerifyPop($vendor['vendor_code'], $cleanSnappOrderNumber, $popCode);
+            if (!OmsDb::isSandbox($this->db)) {
+                $probe = $this->resolveSnappExpressVendorAndOrder(
+                    $cleanSnappOrderNumber,
+                    $effectiveVendorId,
+                    (string) ($unit['order_number'] ?? '')
+                );
+                if ($probe['found'] && $probe['vendor_code'] !== '') {
+                    $effectiveVendorCode = $probe['vendor_code'];
+                    if ($probe['vendor_id']) {
+                        $effectiveVendorId = $probe['vendor_id'];
+                        $unit['vendor_id'] = $probe['vendor_id'];
+                    }
+                    $vendor['vendor_code'] = $effectiveVendorCode;
+                    $vendor['label'] = $probe['panel_label'] ?: $vendor['label'];
+                }
+            }
+            if ($effectiveVendorCode === '') {
+                throw new OmsValidationException('پنل اسنپ‌شاپ فعال برای بررسی کد POP یافت نشد.');
+            }
+            // Proxy to Snapp Automation API ONCE for the entire order on the verified panel
+            $res = $this->callSnappVerifyPop($effectiveVendorCode, $cleanSnappOrderNumber, $popCode);
             if ($res['timeout_or_5xx']) {
                 $isTimeout = true;
                 $remoteMessage = $res['message'];
@@ -3354,7 +3414,7 @@ class Phase4OpsService
                 'photo_data' => ($photoDataUrl !== null && strlen($photoDataUrl) <= 200000) ? $photoDataUrl : null,
             ]);
             $claim = $this->createClaimDraft(
-                (int) ($res['unit']['vendor_id'] ?? 1),
+                !empty($res['unit']['vendor_id']) ? (int) $res['unit']['vendor_id'] : $this->getPrimaryVendorId(),
                 $unitId,
                 $claimReason,
                 (float) ($res['unit']['unit_cost'] ?? 0),
@@ -3407,7 +3467,7 @@ class Phase4OpsService
                 ]);
 
                 $claim = $this->createClaimDraft(
-                    (int) ($unit['vendor_id'] ?? 1),
+                    !empty($unit['vendor_id']) ? (int) $unit['vendor_id'] : $this->getPrimaryVendorId(),
                     $uid,
                     'LOST_IN_TRANSIT',
                     (float) ($unit['unit_cost'] ?? 0),
@@ -4524,13 +4584,35 @@ class Phase4OpsService
 
     private function extractSnappDeliveryTimeFromApi(array $data): string
     {
-        $start = trim((string) ($data['delivery_start_time'] ?? ($data['pickup_time']['start'] ?? '')));
-        $end = trim((string) ($data['delivery_end_time'] ?? ($data['pickup_time']['end'] ?? '')));
+        $pickupObj = $data['pickup_time'] ?? ($data['shipment']['pickup_time'] ?? null);
+        $pickupStart = is_array($pickupObj) ? trim((string) ($pickupObj['start'] ?? ($pickupObj['from'] ?? ''))) : '';
+        $pickupEnd = is_array($pickupObj) ? trim((string) ($pickupObj['end'] ?? ($pickupObj['to'] ?? ''))) : '';
+
+        $start = trim((string) ($data['delivery_start_time'] ?? ($data['shipment']['delivery_start_time'] ?? $pickupStart)));
+        $end = trim((string) ($data['delivery_end_time'] ?? ($data['shipment']['delivery_end_time'] ?? $pickupEnd)));
         if ($start !== '' && $end !== '') {
             return mb_substr("{$start} تا {$end}", 0, 115, 'UTF-8');
         }
-        $single = $start !== '' ? $start : ($end !== '' ? $end : trim((string) ($data['delivery_time'] ?? '')));
-        return $single !== '' ? mb_substr($single, 0, 115, 'UTF-8') : '';
+
+        $candidates = [
+            $start,
+            $end,
+            is_scalar($pickupObj) ? trim((string) $pickupObj) : '',
+            is_scalar($data['delivery_time'] ?? null) ? trim((string) $data['delivery_time']) : '',
+            is_scalar($data['delivery_slot'] ?? null) ? trim((string) $data['delivery_slot']) : '',
+            is_scalar($data['shipment']['delivery_time'] ?? null) ? trim((string) $data['shipment']['delivery_time']) : '',
+        ];
+        foreach ($candidates as $c) {
+            if ($c !== '') {
+                return mb_substr($c, 0, 115, 'UTF-8');
+            }
+        }
+
+        $createdAt = is_scalar($data['created_at'] ?? null) ? trim((string) $data['created_at']) : '';
+        if ($createdAt !== '') {
+            return mb_substr('ثبت: ' . $createdAt, 0, 115, 'UTF-8');
+        }
+        return '';
     }
 
     private function callSnappApproveExpress(string $sellerCode, string $orderNumber, string $pickupTime = ''): array
@@ -4583,18 +4665,234 @@ class Phase4OpsService
 
     private function loadSnappPanelCredentials(string $sellerCode): ?array
     {
+        $sellerCode = trim($sellerCode);
+        if ($sellerCode === '') {
+            return null;
+        }
         $cfgFile = __DIR__ . '/../../../pachin_ui/snapp_config.json';
         if (is_file($cfgFile)) {
             $data = json_decode((string) @file_get_contents($cfgFile), true);
             if (is_array($data) && !empty($data['panels'])) {
                 foreach ($data['panels'] as $p) {
-                    if (($p['seller_code'] ?? '') === $sellerCode && !empty($p['token'])) {
+                    if (is_array($p) && trim((string) ($p['seller_code'] ?? '')) === $sellerCode && !empty($p['token'])) {
                         return $p;
                     }
                 }
             }
         }
         return null;
+    }
+
+    private function listSnappConfigPanels(): array
+    {
+        $cfgFile = __DIR__ . '/../../../pachin_ui/snapp_config.json';
+        if (!is_file($cfgFile)) {
+            return [];
+        }
+        $data = json_decode((string) @file_get_contents($cfgFile), true);
+        if (!is_array($data) || empty($data['panels']) || !is_array($data['panels'])) {
+            return [];
+        }
+        $out = [];
+        foreach ($data['panels'] as $p) {
+            if (!is_array($p)) {
+                continue;
+            }
+            $code = trim((string) ($p['seller_code'] ?? ''));
+            if ($code === '') {
+                continue;
+            }
+            $out[] = [
+                'id' => trim((string) ($p['id'] ?? '')),
+                'seller_code' => $code,
+                'panel_label' => trim((string) ($p['panel_label'] ?? '')),
+                'has_token' => !empty($p['token']),
+            ];
+        }
+        return $out;
+    }
+
+    private function normalizeVendorLabel(string $label): string
+    {
+        $s = str_replace(['ي', 'ك', "\xE2\x80\x8C", "\xE2\x80\x8F", "\xE2\x80\x8E"], ['ی', 'ک', ' ', '', ''], $label);
+        $s = preg_replace('/\s+/u', ' ', trim($s));
+        return mb_strtolower($s ?? '', 'UTF-8');
+    }
+
+    private function getActiveVendorsOrdered(?int $preferredVendorId = null): array
+    {
+        $rows = $this->db->query(
+            "SELECT id, vendor_code, label, is_primary FROM oms_vendors WHERE is_active = 1 ORDER BY is_primary DESC, id ASC"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        if (!$preferredVendorId || $preferredVendorId <= 0) {
+            return $rows;
+        }
+        $first = [];
+        $rest = [];
+        foreach ($rows as $r) {
+            if ((int) ($r['id'] ?? 0) === $preferredVendorId) {
+                $first[] = $r;
+            } else {
+                $rest[] = $r;
+            }
+        }
+        return array_merge($first, $rest);
+    }
+
+    private function resolveVendorByIdOrPrimary(?int $preferredVendorId): ?array
+    {
+        $rows = $this->getActiveVendorsOrdered($preferredVendorId);
+        return $rows[0] ?? null;
+    }
+
+    private function getPrimaryVendorId(): int
+    {
+        $row = $this->resolveVendorByIdOrPrimary(null);
+        return $row ? (int) $row['id'] : 0;
+    }
+
+    /**
+     * Resolve the owning SnappShop Express panel for an order by probing the preferred vendor first,
+     * then all remaining active oms_vendors (and configured snapp_config.json panels such as gyomJw),
+     * and self-heal oms_units.vendor_id + delivery_time + snapp_status when matched.
+     *
+     * @param callable|null $fetcher Optional stub fn(string $sellerCode, string $orderNumber): ?array (for tests).
+     */
+    public function resolveSnappExpressVendorAndOrder(
+        string $snappOrderNumber,
+        ?int $preferredVendorId = null,
+        ?string $orderNumber = null,
+        ?callable $fetcher = null
+    ): array {
+        $cleanOrder = $this->extractCleanSnappOrderNumber($snappOrderNumber);
+        $activeVendors = $this->getActiveVendorsOrdered($preferredVendorId);
+        $configPanels = $this->listSnappConfigPanels();
+        $configHasToken = [];
+        foreach ($configPanels as $cp) {
+            $configHasToken[$cp['seller_code']] = !empty($cp['has_token']);
+        }
+
+        $candidates = [];
+        $seenCodes = [];
+        foreach ($activeVendors as $vr) {
+            $code = trim((string) ($vr['vendor_code'] ?? ''));
+            if ($code === '' || isset($seenCodes[$code])) {
+                continue;
+            }
+            if ($fetcher === null && empty($configHasToken[$code])) {
+                continue;
+            }
+            $seenCodes[$code] = true;
+            $candidates[] = [
+                'vendor_id' => (int) $vr['id'],
+                'vendor_code' => $code,
+                'panel_label' => trim((string) ($vr['label'] ?? '')),
+                'vendor_row' => $vr,
+            ];
+        }
+        // Also probe panels configured in snapp_config.json that may not be inserted into oms_vendors yet
+        // (e.g. "صندل ویانزا" / gyomJw) so they are never misattributed to "ویانزا" (DoG2mo).
+        foreach ($configPanels as $cp) {
+            $code = $cp['seller_code'];
+            if ($code === '' || isset($seenCodes[$code])) {
+                continue;
+            }
+            if ($fetcher === null && empty($cp['has_token'])) {
+                continue;
+            }
+            $seenCodes[$code] = true;
+            $candidates[] = [
+                'vendor_id' => null,
+                'vendor_code' => $code,
+                'panel_label' => $cp['panel_label'],
+                'vendor_row' => null,
+            ];
+        }
+
+        $probedCodes = [];
+        $matched = null;
+        $matchedData = null;
+
+        if ($cleanOrder !== '') {
+            foreach ($candidates as $cand) {
+                $code = $cand['vendor_code'];
+                $probedCodes[] = $code;
+                $res = $fetcher !== null
+                    ? $fetcher($code, $cleanOrder)
+                    : $this->fetchSnappExpressOrderRemote($code, $cleanOrder);
+                if (is_array($res) && !empty($res)) {
+                    $matched = $cand;
+                    $matchedData = $res;
+                    break;
+                }
+            }
+        }
+
+        if ($matched === null) {
+            $fallback = $this->resolveVendorByIdOrPrimary($preferredVendorId);
+            return [
+                'found' => false,
+                'vendor' => $fallback,
+                'vendor_id' => $fallback ? (int) $fallback['id'] : null,
+                'vendor_code' => $fallback ? trim((string) ($fallback['vendor_code'] ?? '')) : '',
+                'panel_label' => $fallback ? trim((string) ($fallback['label'] ?? '')) : '',
+                'data' => null,
+                'delivery_time' => '',
+                'snapp_status' => '',
+                'probed_codes' => $probedCodes,
+                'healed_vendor' => false,
+                'unregistered_panel' => false,
+            ];
+        }
+
+        $deliveryTime = $this->extractSnappDeliveryTimeFromApi($matchedData);
+        $snappStatus = !empty($matchedData['status']) ? strtolower(trim((string) $matchedData['status'])) : '';
+        $matchedVendorId = $matched['vendor_id'];
+        $healedVendor = ($matchedVendorId !== null && $preferredVendorId !== $matchedVendorId);
+        $isApproved = in_array($snappStatus, ['approved', 'confirmed', 'shipped', 'courier_assigned', 'delivered'], true);
+
+        $targetOrderNum = trim((string) ($orderNumber ?? ''));
+        if ($targetOrderNum !== '' && $this->tableExists('oms_units')) {
+            $hasDeliveryCol = $this->columnExists('oms_units', 'delivery_time');
+            $hasStatusCol = $this->columnExists('oms_units', 'snapp_status');
+            $hasApprovedCol = $this->columnExists('oms_units', 'snapp_approved_at');
+
+            $sets = [];
+            $exec = [':onum' => $targetOrderNum];
+            if ($matchedVendorId !== null) {
+                $sets[] = 'vendor_id = :vid';
+                $exec[':vid'] = $matchedVendorId;
+            }
+            if ($hasDeliveryCol && $deliveryTime !== '') {
+                $sets[] = 'delivery_time = :dt';
+                $exec[':dt'] = $deliveryTime;
+            }
+            if ($hasStatusCol && $snappStatus !== '') {
+                $sets[] = 'snapp_status = :ss';
+                $exec[':ss'] = $snappStatus;
+            }
+            if ($hasApprovedCol && $isApproved) {
+                $sets[] = 'snapp_approved_at = COALESCE(snapp_approved_at, NOW())';
+            }
+            if (!empty($sets)) {
+                $sql = 'UPDATE oms_units SET ' . implode(', ', $sets) . ' WHERE order_number = :onum';
+                $this->db->prepare($sql)->execute($exec);
+            }
+        }
+
+        return [
+            'found' => true,
+            'vendor' => $matched['vendor_row'],
+            'vendor_id' => $matchedVendorId,
+            'vendor_code' => $matched['vendor_code'],
+            'panel_label' => $matched['panel_label'],
+            'data' => $matchedData,
+            'delivery_time' => $deliveryTime,
+            'snapp_status' => $snappStatus,
+            'probed_codes' => $probedCodes,
+            'healed_vendor' => $healedVendor,
+            'unregistered_panel' => ($matchedVendorId === null),
+        ];
     }
 
     private function bootstrapBalanceFromLegacyIfUnseeded(string $sku, int $locId, int $legacyWhId, ?int $actorId): void

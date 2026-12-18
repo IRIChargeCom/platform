@@ -719,38 +719,78 @@ class OrderService {
             default => $isSnapp ? 'EXPRESS' : 'REGULAR',
         };
 
-        $vendorId = 1;
-        $vendorCode = trim((string)($metaMap['_wsc_vendor_code'] ?? ''));
-        if ($vendorCode !== '') {
-            try {
-                $vst = $this->db->prepare("SELECT id FROM oms_vendors WHERE vendor_code = :vc LIMIT 1");
-                $vst->execute([':vc' => $vendorCode]);
-                $vid = $vst->fetchColumn();
-                if ($vid) {
-                    $vendorId = (int)$vid;
+        $vendorId = null;
+        $vendorMatched = false;
+        $vendorCode = $this->extractMetaOrTopLevel($metaMap, $data, ['_wsc_vendor_code', 'wsc_vendor_code', 'vendor_code', 'seller_code']);
+        $vendorAccountId = $this->extractMetaOrTopLevel($metaMap, $data, ['_wsc_vendor_account_id', 'wsc_vendor_account_id', 'vendor_account_id']);
+        $vendorLabel = $this->extractMetaOrTopLevel($metaMap, $data, ['_wsc_vendor_label', 'wsc_vendor_label', 'vendor_label', 'panel_label']);
+
+        if ($vendorCode === '' && $vendorAccountId !== '') {
+            $vendorCode = $this->lookupSellerCodeByAccountId($vendorAccountId);
+        }
+
+        try {
+            $activeVendors = $this->db->query(
+                "SELECT id, vendor_code, label, is_primary FROM oms_vendors WHERE is_active = 1 ORDER BY is_primary DESC, id ASC"
+            )->fetchAll(PDO::FETCH_ASSOC);
+
+            if (!empty($activeVendors)) {
+                // 1) Strict exact vendor_code match (prevents cross-panel confusion)
+                if ($vendorCode !== '') {
+                    foreach ($activeVendors as $vr) {
+                        if (trim((string)($vr['vendor_code'] ?? '')) === $vendorCode) {
+                            $vendorId = (int)$vr['id'];
+                            $vendorMatched = true;
+                            break;
+                        }
+                    }
                 }
-            } catch (Throwable $ignore) {
+                // 2) Strict exact normalized label match (never substring — "صندل ویانزا" != "ویانزا")
+                if (!$vendorMatched && $vendorLabel !== '') {
+                    $normTarget = $this->normalizeVendorLabel($vendorLabel);
+                    if ($normTarget !== '') {
+                        foreach ($activeVendors as $vr) {
+                            if ($this->normalizeVendorLabel((string)($vr['label'] ?? '')) === $normTarget) {
+                                $vendorId = (int)$vr['id'];
+                                $vendorMatched = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                // 3) Fallback to active primary vendor (never hardcoded vendor_id = 1)
+                if ($vendorId === null) {
+                    $vendorId = (int)$activeVendors[0]['id'];
+                }
             }
+        } catch (Throwable $ignore) {
         }
 
         $deliveryTime = '';
-        foreach (['_snapp_delivery_time', '_snapp_delivery_start_time', '_snapp_pickup_time', 'delivery_time', 'pickup_time'] as $dk) {
-            $cand = $metaMap[$dk] ?? ($data->{$dk} ?? null);
-            if ($cand !== null && $cand !== '') {
-                if (is_array($cand) || is_object($cand)) {
-                    $arr = (array)$cand;
-                    $s = trim((string)($arr['start'] ?? ''));
-                    $e = trim((string)($arr['end'] ?? ''));
-                    if ($s !== '' && $e !== '') {
-                        $deliveryTime = mb_substr("{$s} تا {$e}", 0, 115, 'UTF-8');
+        $startCand = $this->extractMetaOrTopLevel($metaMap, $data, ['_snapp_delivery_start_time', 'delivery_start_time']);
+        $endCand = $this->extractMetaOrTopLevel($metaMap, $data, ['_snapp_delivery_end_time', 'delivery_end_time']);
+        if ($startCand !== '' && $endCand !== '') {
+            $deliveryTime = mb_substr("{$startCand} تا {$endCand}", 0, 115, 'UTF-8');
+        }
+        if ($deliveryTime === '') {
+            foreach (['_snapp_delivery_time', '_snapp_delivery_start_time', '_snapp_pickup_time', 'delivery_time', 'pickup_time', 'delivery_slot'] as $dk) {
+                $cand = $metaMap[$dk] ?? ($data->{$dk} ?? null);
+                if ($cand !== null && $cand !== '') {
+                    if (is_array($cand) || is_object($cand)) {
+                        $arr = (array)$cand;
+                        $s = trim((string)($arr['start'] ?? ($arr['from'] ?? '')));
+                        $e = trim((string)($arr['end'] ?? ($arr['to'] ?? '')));
+                        if ($s !== '' && $e !== '') {
+                            $deliveryTime = mb_substr("{$s} تا {$e}", 0, 115, 'UTF-8');
+                            break;
+                        }
+                        $cand = $s !== '' ? $s : $e;
+                    }
+                    $str = trim((string)$cand);
+                    if ($str !== '') {
+                        $deliveryTime = mb_substr($str, 0, 115, 'UTF-8');
                         break;
                     }
-                    $cand = $s !== '' ? $s : $e;
-                }
-                $str = trim((string)$cand);
-                if ($str !== '') {
-                    $deliveryTime = mb_substr($str, 0, 115, 'UTF-8');
-                    break;
                 }
             }
         }
@@ -759,12 +799,63 @@ class OrderService {
             'is_snapp' => $isSnapp,
             'snapp_order_number' => $cleanSnappNum,
             'vendor_id' => $vendorId,
+            'vendor_code' => $vendorCode,
+            'vendor_label' => $vendorLabel,
+            'vendor_matched' => $vendorMatched,
             'shipping_type' => $shippingType,
             'delivery_time' => $deliveryTime,
             'pop_enabled' => ($isSnapp && $shippingType === 'EXPRESS'),
             'snapp_status' => ($order->current_status === 'snapp-shipped') ? 'approved' : 'pending',
             'buyer_phone' => trim((string)($metaMap['_snapp_buyer_phone'] ?? '')),
         ];
+    }
+
+    private function extractMetaOrTopLevel(array $metaMap, stdClass $data, array $keys): string {
+        foreach ($keys as $k) {
+            if (array_key_exists($k, $metaMap) && $metaMap[$k] !== null && $metaMap[$k] !== '') {
+                $val = is_scalar($metaMap[$k]) ? trim((string)$metaMap[$k]) : '';
+                if ($val !== '') {
+                    return $val;
+                }
+            }
+            if (property_exists($data, $k) && $data->{$k} !== null && $data->{$k} !== '') {
+                $val = is_scalar($data->{$k}) ? trim((string)$data->{$k}) : '';
+                if ($val !== '') {
+                    return $val;
+                }
+            }
+        }
+        return '';
+    }
+
+    private function normalizeVendorLabel(string $label): string {
+        $s = str_replace(['ي', 'ك', "\xE2\x80\x8C", "\xE2\x80\x8F", "\xE2\x80\x8E"], ['ی', 'ک', ' ', '', ''], $label);
+        $s = preg_replace('/\s+/u', ' ', trim($s));
+        return mb_strtolower($s ?? '', 'UTF-8');
+    }
+
+    private function lookupSellerCodeByAccountId(string $accountId): string {
+        $accountId = trim($accountId);
+        if ($accountId === '') {
+            return '';
+        }
+        $cfgFile = __DIR__ . '/../../pachin_ui/snapp_config.json';
+        if (!is_file($cfgFile)) {
+            return '';
+        }
+        $decoded = json_decode((string)@file_get_contents($cfgFile), true);
+        if (!is_array($decoded) || empty($decoded['panels']) || !is_array($decoded['panels'])) {
+            return '';
+        }
+        foreach ($decoded['panels'] as $p) {
+            if (!is_array($p)) {
+                continue;
+            }
+            if (trim((string)($p['id'] ?? '')) === $accountId) {
+                return trim((string)($p['seller_code'] ?? ''));
+            }
+        }
+        return '';
     }
 
     /**

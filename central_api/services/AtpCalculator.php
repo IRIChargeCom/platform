@@ -2,9 +2,10 @@
 /**
  * Pure Available-To-Promise (ATP) calculator across Pachin warehouses.
  *
- * Enforces per-warehouse zero-clamping BEFORE summing so negative balances
- * in one warehouse (e.g. WH2 Pezhvak) never hide physical stock in another
- * warehouse (e.g. WH1 Vianza), and never leak negative stock to online channels.
+ * Enforces per-warehouse zero-clamping BEFORE summing AND applies an algebraic
+ * net-sellable safety cap so negative balances in one sellable warehouse
+ * (e.g. WH2 Pezhvak = -2) combined with positive stock in another (WH1 = +2)
+ * cannot produce phantom ATP and cause oversells.
  */
 class AtpCalculator
 {
@@ -14,22 +15,30 @@ class AtpCalculator
     public const WAREHOUSE_VIANZA_SECONDARY = 3;
 
     /**
-     * Calculate clamped ATP using the exact Phase-1 formula:
+     * Calculate clamped ATP capped by the algebraic net sellable sum:
      *   wh1_avail = max(0, wh1_on_hand - wh1_reserved)
      *   wh2_avail = max(0, wh2_on_hand - wh2_reserved)
      *   wh2_safe  = max(0, wh2_avail - pezhvak_safety_buffer)
-     *   online_atp = wh1_avail + wh2_safe
+     *   clamped_atp = wh1_avail + wh2_safe + max(0, extra_allowed_avail)
+     *   wh2_net = wh2_on_hand - max(0, wh2_reserved)
+     *   wh2_net_with_buffer = (wh2_net >= 0) ? max(0, wh2_net - pezhvak_safety_buffer) : wh2_net
+     *   net_sellable_sum = (wh1_on_hand - max(0, wh1_reserved)) + wh2_net_with_buffer + extra_allowed_net
+     *   online_atp = max(0, min(clamped_atp, net_sellable_sum))
      *
+     * Healthy SKUs (all warehouses >= 0) are completely unaffected (buffer only applies to WH2).
      * Signed raw balances (wh1_raw, wh2_raw) are preserved untouched for audit.
      *
-     * @param int $wh1OnHand
-     * @param int $wh2OnHand
-     * @param int $wh1Reserved
-     * @param int $wh2Reserved
-     * @param int $pezhvakSafetyBuffer
-     * @param int $extraAllowedAvail Optional non-negative availability from other allowed warehouses (e.g. WH3)
+     * @param int      $wh1OnHand
+     * @param int      $wh2OnHand
+     * @param int      $wh1Reserved
+     * @param int      $wh2Reserved
+     * @param int      $pezhvakSafetyBuffer
+     * @param int      $extraAllowedAvail Optional non-negative availability from other allowed warehouses (e.g. WH3)
+     * @param int|null $extraAllowedNet   Optional signed net sum from other allowed sellable warehouses (defaults to max(0, $extraAllowedAvail))
      * @return array{
      *   online_atp:int,
+     *   clamped_atp:int,
+     *   net_sellable_sum:int,
      *   wh1_raw:int,
      *   wh2_raw:int,
      *   wh1_avail:int,
@@ -44,16 +53,31 @@ class AtpCalculator
         int $wh1Reserved = 0,
         int $wh2Reserved = 0,
         int $pezhvakSafetyBuffer = 0,
-        int $extraAllowedAvail = 0
+        int $extraAllowedAvail = 0,
+        ?int $extraAllowedNet = null
     ): array {
         $buffer = max(0, $pezhvakSafetyBuffer);
-        $wh1Avail = max(0, $wh1OnHand - max(0, $wh1Reserved));
-        $wh2Avail = max(0, $wh2OnHand - max(0, $wh2Reserved));
+        $wh1Res = max(0, $wh1Reserved);
+        $wh2Res = max(0, $wh2Reserved);
+
+        $wh1Net = $wh1OnHand - $wh1Res;
+        $wh2Net = $wh2OnHand - $wh2Res;
+
+        $wh1Avail = max(0, $wh1Net);
+        $wh2Avail = max(0, $wh2Net);
         $wh2Safe = max(0, $wh2Avail - $buffer);
-        $onlineAtp = $wh1Avail + $wh2Safe + max(0, $extraAllowedAvail);
+        $extraAvailSafe = max(0, $extraAllowedAvail);
+        $extraNet = $extraAllowedNet !== null ? $extraAllowedNet : $extraAvailSafe;
+
+        $clampedAtp = $wh1Avail + $wh2Safe + $extraAvailSafe;
+        $wh2NetWithBuffer = ($wh2Net >= 0) ? max(0, $wh2Net - $buffer) : $wh2Net;
+        $netSellableSum = $wh1Net + $wh2NetWithBuffer + $extraNet;
+        $onlineAtp = max(0, min($clampedAtp, $netSellableSum));
 
         return [
             'online_atp' => $onlineAtp,
+            'clamped_atp' => $clampedAtp,
+            'net_sellable_sum' => $netSellableSum,
             'wh1_raw' => $wh1OnHand,
             'wh2_raw' => $wh2OnHand,
             'wh1_avail' => $wh1Avail,
@@ -93,6 +117,7 @@ class AtpCalculator
         $wh1Raw = 0;
         $wh2Raw = 0;
         $extraAvail = 0;
+        $extraNet = 0;
 
         foreach ($inventoryRows as $row) {
             if (!is_array($row) || !isset($row['warehouse_id'])) {
@@ -107,6 +132,7 @@ class AtpCalculator
                 $wh2Raw += $qty;
             } elseif (isset($allowedMap[$wid])) {
                 $extraAvail += max(0, $qty);
+                $extraNet += $qty;
             }
         }
 
@@ -122,7 +148,8 @@ class AtpCalculator
             $wh1Reserved,
             $wh2Reserved,
             $buffer,
-            $extraAvail
+            $extraAvail,
+            $extraNet
         );
 
         // Always expose true signed raw WH1 & WH2 regardless of allowed-warehouse filter.
@@ -152,6 +179,7 @@ class AtpCalculator
             : self::getConfiguredPezhvakSafetyBuffer();
 
         $ownTotalAvail = 0;
+        $ownNetSum = 0;
         $ownBreakdown = [];
         $w1Raw = 0;
         $w1Avail = 0;
@@ -165,8 +193,10 @@ class AtpCalculator
             $code = (string) ($loc['code'] ?? '');
             $onHand = (int) ($loc['on_hand'] ?? 0);
             $reserved = max(0, (int) ($loc['reserved'] ?? 0));
-            $avail = max(0, $onHand - $reserved);
+            $net = $onHand - $reserved;
+            $avail = max(0, $net);
             $ownTotalAvail += $avail;
+            $ownNetSum += $net;
 
             $ownBreakdown[$code] = [
                 'on_hand' => $onHand,
@@ -183,12 +213,19 @@ class AtpCalculator
             }
         }
 
-        $w2Avail = $w2OutOfOrbit ? 0 : max(0, $w2OnHand - max(0, $w2Reserved));
+        $w2Net = $w2OutOfOrbit ? 0 : ($w2OnHand - max(0, $w2Reserved));
+        $w2Avail = $w2OutOfOrbit ? 0 : max(0, $w2Net);
         $w2Safe = $w2OutOfOrbit ? 0 : max(0, $w2Avail - $buffer);
-        $onlineAtp = $ownTotalAvail + $w2Safe;
+        $w2NetWithBuffer = $w2OutOfOrbit ? 0 : (($w2Net >= 0) ? max(0, $w2Net - $buffer) : $w2Net);
+
+        $clampedAtp = $ownTotalAvail + $w2Safe;
+        $netSellableSum = $ownNetSum + $w2NetWithBuffer;
+        $onlineAtp = max(0, min($clampedAtp, $netSellableSum));
 
         return [
             'online_atp' => $onlineAtp,
+            'clamped_atp' => $clampedAtp,
+            'net_sellable_sum' => $netSellableSum,
             'own_avail_total' => $ownTotalAvail,
             'own_breakdown' => $ownBreakdown,
             'wh1_raw' => $w1Raw,
