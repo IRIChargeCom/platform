@@ -329,7 +329,7 @@ class OrderService {
         $skipQueue = $this->isDailyBerelianBatchingActive();
         
         // Pass true as the last argument to skip WooCommerce sync (prevent loop)
-        $this->inventoryService->adjustStock($sku, $warehouseId, $change, $type, $orderId, $skipQueue, true);
+        $this->inventoryService->adjustStock($sku, $warehouseId, $change, $type, $orderId, $skipQueue, false);
 
         // ── Retail Deduction Engine Hook (Phase 3 Integration) ──
         // وقتی موجودی کسر میشه، تلاش کن از بسته‌های عمده (FIFO) هم کسر بزنی
