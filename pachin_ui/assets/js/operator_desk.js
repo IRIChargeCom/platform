@@ -338,9 +338,9 @@
                         order_number: order.order_number || String(uid),
                         snapp_order_number: order.snapp_order_number || '',
                         customer_name: order.customer_name || 'مشتری',
-                        sku: u.ordered_sku || order.ordered_sku || '',
-                        product_name: u.full_name || u.model_name || u.ordered_sku || '',
-                        size: u.size || '-',
+                        sku: u.shipped_sku || u.ordered_sku || order.shipped_sku || order.ordered_sku || '',
+                        product_name: u.shipped_name || u.full_name || u.model_name || u.shipped_sku || u.ordered_sku || '',
+                        size: u.shipped_size || u.size || '-',
                         color_name: u.color_name || '',
                         image_url: u.image_url || order.image_url || '',
                         warehouse_label: u.display_source_label || u.display_source_code || order.display_source_label || 'خودکار',
@@ -1183,7 +1183,7 @@
             const isPending = state.handoverPendingUnitId === uid;
             const sku = u.shipped_sku || u.ordered_sku || '';
             const size = u.shipped_size || u.size || '-';
-            const title = u.full_name || u.model_name || sku;
+            const title = u.shipped_name || u.full_name || u.model_name || sku;
 
             const rowCls = isCanceled
                 ? 'is-canceled'
@@ -1391,19 +1391,28 @@
 
     async function applyHandoverSubstitution(newSku) {
         const uid = state.handoverSubTargetUnitId;
-        if (!uid || !newSku) return;
+        const cleanSku = normalizeScannedBarcode(newSku);
+        if (!uid || !cleanSku) return;
+        const prevOrderNum = state.handoverOrder?.order_number || '';
         try {
             await apiCall('express_ops.php?action=correct_mistake', 'POST', {
                 unit_id: uid,
-                actual_barcode: newSku,
+                actual_shipped_barcode: cleanSku,
+                substitution_type: 'AGREED',
                 note: 'جایگزینی هنگام تحویل پیک از میز کار اپراتور',
                 actor_id: currentUserId,
                 actor_username: currentUsername,
             });
             playDing();
-            showToast(`کالای جایگزین (${newSku}) ثبت شد.`, 'success');
+            showToast(`کالای جایگزین (${cleanSku}) ثبت شد.`, 'success');
             document.getElementById('odHoSubBox').classList.add('d-none');
             await loadAllData(true);
+            if (prevOrderNum) {
+                const updatedOrder = (state.readyOrders || []).find((o) => String(o.order_number) === String(prevOrderNum));
+                if (updatedOrder) {
+                    state.handoverOrder = updatedOrder;
+                }
+            }
             renderHandoverItems();
         } catch (err) {
             playBuzzer();

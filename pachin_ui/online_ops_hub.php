@@ -1126,31 +1126,32 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
     </div>
 </div>
 
-<!-- Post-Shipment Mistake Correction Modal (Station 2 History) -->
+<!-- Item Swap / Post-Shipment Mistake Correction Modal (Station 2: All Tabs) -->
 <div class="modal fade" id="mistakeFixModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header bg-warning-subtle">
-                <h5 class="modal-title fw-bold">اصلاح کالای ارسالی (ثبت اشتباه سهوی)</h5>
+                <h5 class="modal-title fw-bold" id="mistakeModalTitle">تعویض / اصلاح کالای ارسالی</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form id="mistakeFixForm">
                 <div class="modal-body">
                     <input type="hidden" id="mistakeUnitId">
+                    <input type="hidden" id="mistakeMode" value="swap">
                     <div class="mb-2 small text-muted" id="mistakeOrderInfo"></div>
                     <div class="mb-3 position-relative">
-                        <label class="form-label fw-bold">جستجو، بارکد یا کد کالای واقعی ارسال‌شده برای مشتری</label>
-                        <input type="text" class="form-control form-control-lg" id="mistakeActualBarcode" style="direction:ltr; text-align:center;" required placeholder="نام مدل، رنگ، سایز، بارکد یا SKU واقعی..." autocomplete="off">
+                        <label class="form-label fw-bold" id="mistakeBarcodeLabel">جستجو، بارکد یا کد کالای جایگزین</label>
+                        <input type="text" class="form-control form-control-lg" id="mistakeActualBarcode" style="direction:ltr; text-align:center;" required placeholder="نام مدل، رنگ، سایز، بارکد یا SKU..." autocomplete="off">
                         <div id="mistakeSkuSearchResults" class="list-group pachin-fast-search-menu d-none"></div>
                     </div>
                     <div class="mb-0">
                         <label class="form-label fw-bold small">توضیح</label>
-                        <input type="text" class="form-control" id="mistakeNote" value="اشتباه سهوی در بسته‌بندی ارسال‌شده">
+                        <input type="text" class="form-control" id="mistakeNote" value="تعویض / جایگزینی کالا پیش از تحویل">
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">انصراف</button>
-                    <button type="submit" class="btn btn-warning fw-bold">ثبت اصلاح کالای ارسالی</button>
+                    <button type="submit" class="btn btn-warning fw-bold" id="mistakeSubmitBtn">ثبت تعویض کالا</button>
                 </div>
             </form>
         </div>

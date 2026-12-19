@@ -2157,9 +2157,20 @@
         }
         const actorBadge = document.getElementById('s2LastActorBadge');
         if (actorBadge) actorBadge.textContent = u.last_actor_username || o.last_actor_username || 'سیستم';
-        document.getElementById('s2ModelTitle').textContent = u.model_name || u.full_name || u.ordered_sku;
+        const uIsSwapped = Boolean(u.shipped_sku && u.ordered_sku && u.shipped_sku !== u.ordered_sku);
+        document.getElementById('s2ModelTitle').textContent = (uIsSwapped && u.shipped_name) ? u.shipped_name : (u.model_name || u.full_name || u.ordered_sku);
         document.getElementById('s2ColorName').textContent = u.color_name || '-';
-        document.getElementById('s2OrderedSize').textContent = `سایز ${u.size || u.ordered_sku}`;
+        document.getElementById('s2OrderedSize').textContent = `سایز ${(uIsSwapped && u.shipped_size) ? u.shipped_size : (u.size || u.ordered_sku)}`;
+
+        const subSummaryEl = document.getElementById('s2SubSummaryBadge');
+        if (subSummaryEl) {
+            if (uIsSwapped) {
+                subSummaryEl.innerHTML = `<i class="bi bi-arrow-left-right me-1"></i> جایگزین شده: <code class="text-dark">${esc(u.ordered_sku)}</code> ← <strong class="font-monospace">${esc(u.shipped_sku)}</strong>${u.shipped_name ? ` (${esc(u.shipped_name)})` : ''}`;
+                subSummaryEl.classList.remove('d-none');
+            } else {
+                subSummaryEl.classList.add('d-none');
+            }
+        }
 
         const s2StocksEl = document.getElementById('s2SelectedSkuStocks');
         if (s2StocksEl) {
@@ -2180,17 +2191,27 @@
                 const uid = Number(it.unit_id || it.id);
                 const isSel = uid === activeUid;
                 const isPacked = it.state !== 'RESERVED';
+                const isSwapped = Boolean(it.shipped_sku && it.ordered_sku && it.shipped_sku !== it.ordered_sku);
+                const effTitle = (isSwapped && it.shipped_name) ? it.shipped_name : (it.model_name || it.full_name || it.ordered_sku);
+                const effSize = (isSwapped && it.shipped_size) ? it.shipped_size : (it.size || '-');
+                const effSku = it.shipped_sku || it.ordered_sku || '';
+                const isPostHo = ['WITH_COURIER', 'IN_TRANSIT_TO_SNAPP', 'DELIVERED'].includes(it.state);
+                const swapBtnLabel = isPostHo ? 'اصلاح کالا' : 'تعویض کالا';
+                const swapBtnCls = isPostHo ? 'btn-outline-warning' : 'btn-outline-primary';
+                const canSwapHere = ['RESERVED', 'PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION', 'WITH_COURIER', 'IN_TRANSIT_TO_SNAPP', 'DELIVERED'].includes(it.state);
                 return `
-                    <div class="border rounded px-2 py-1 d-flex justify-content-between align-items-center small ${isSel ? 'border-primary bg-primary-subtle' : 'bg-white'}" style="cursor:pointer;" onclick="OpsHub.selectExpressOrder(${o.unit_id}, ${uid})">
-                        <div class="d-flex align-items-center gap-2">
+                    <div class="border rounded px-2 py-1 d-flex flex-wrap justify-content-between align-items-center gap-1 small ${isSel ? 'border-primary bg-primary-subtle' : 'bg-white'}" style="cursor:pointer;" onclick="OpsHub.selectExpressOrder(${o.unit_id}, ${uid})">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="badge ${isPacked ? 'bg-success' : 'bg-secondary'}">${toFa(idx + 1)} از ${toFa(units.length)}</span>
-                            <span class="fw-bold">${esc(it.model_name || it.full_name || it.ordered_sku)}</span>
-                            <span class="text-muted">سایز <strong>${esc(it.size || '-')}</strong></span>
+                            <span class="fw-bold">${esc(effTitle)}</span>
+                            <span class="text-muted">سایز <strong>${esc(effSize)}</strong></span>
                             <code class="text-dark">U-${uid}</code>
+                            ${isSwapped ? `<span class="badge bg-warning text-dark" title="سفارش اولیه: ${esc(it.ordered_sku)}"><i class="bi bi-arrow-left-right"></i> ${esc(effSku)}</span>` : ''}
                         </div>
                         <div class="d-flex align-items-center gap-1">
                             ${it.basket_checked_at ? '<span class="badge bg-info text-dark">اسکن خروج</span>' : ''}
                             <span class="badge ${isPacked ? 'bg-success-subtle text-success border border-success' : 'bg-warning-subtle text-dark border border-warning'}">${esc(stateLabelFa(it.state))}</span>
+                            ${canSwapHere ? `<button type="button" class="btn btn-xs ${swapBtnCls} fw-bold py-0 px-2" onclick="event.stopPropagation(); OpsHub.openMistakeModal(${uid})"><i class="bi bi-arrow-left-right"></i> ${swapBtnLabel}</button>` : ''}
                         </div>
                     </div>
                 `;
@@ -2497,13 +2518,59 @@
     }
 
     function openMistakeModal(unitId) {
-        const all = [...(state.expressQueue.history || []), ...(state.expressQueue.awaiting_handover || [])];
-        const o = all.find((x) => x.unit_id === unitId);
-        if (!o) return;
-        document.getElementById('mistakeUnitId').value = o.unit_id;
-        document.getElementById('mistakeOrderInfo').textContent = `سفارش #${o.order_number} — ثبت‌شده فعلی: ${o.shipped_sku || o.ordered_sku}`;
+        const uidNum = Number(unitId);
+        const allOrders = [
+            ...(state.expressQueue.pending || []),
+            ...(state.expressQueue.awaiting_handover || []),
+            ...(state.expressQueue.history || []),
+        ];
+        let matchedOrder = null;
+        let matchedUnit = null;
+        for (const ord of allOrders) {
+            if (Array.isArray(ord.units)) {
+                const sub = ord.units.find((u) => Number(u.unit_id || u.id) === uidNum);
+                if (sub) {
+                    matchedOrder = ord;
+                    matchedUnit = sub;
+                    break;
+                }
+            }
+            if (Number(ord.unit_id) === uidNum) {
+                matchedOrder = ord;
+                matchedUnit = ord;
+                break;
+            }
+        }
+        if (!matchedOrder || !matchedUnit) return;
+
+        const st = String(matchedUnit.state || matchedOrder.state || '');
+        const isPostHo = ['WITH_COURIER', 'IN_TRANSIT_TO_SNAPP', 'DELIVERED'].includes(st);
+        const effSku = matchedUnit.shipped_sku || matchedUnit.ordered_sku || matchedOrder.shipped_sku || matchedOrder.ordered_sku || '';
+        const effName = (matchedUnit.shipped_sku && matchedUnit.shipped_sku !== matchedUnit.ordered_sku && matchedUnit.shipped_name)
+            ? matchedUnit.shipped_name
+            : (matchedUnit.full_name || matchedUnit.model_name || effSku);
+
+        document.getElementById('mistakeUnitId').value = String(uidNum);
+        const modeEl = document.getElementById('mistakeMode');
+        if (modeEl) modeEl.value = isPostHo ? 'mistake' : 'swap';
+        const titleEl = document.getElementById('mistakeModalTitle');
+        if (titleEl) titleEl.textContent = isPostHo ? 'اصلاح کالای ارسالی (ثبت اشتباه سهوی)' : 'تعویض / جایگزینی کالای سفارش';
+        const labelEl = document.getElementById('mistakeBarcodeLabel');
+        if (labelEl) labelEl.textContent = isPostHo ? 'جستجو، بارکد یا کد کالای واقعی ارسال‌شده برای مشتری' : 'جستجو، بارکد یا کد کالای جایگزین';
+        const submitEl = document.getElementById('mistakeSubmitBtn');
+        if (submitEl) submitEl.textContent = isPostHo ? 'ثبت اصلاح کالای ارسالی' : 'ثبت تعویض کالا';
+        const noteEl = document.getElementById('mistakeNote');
+        if (noteEl) noteEl.value = isPostHo ? 'اشتباه سهوی در بسته‌بندی ارسال‌شده' : 'تعویض / جایگزینی کالا پیش از تحویل';
+
+        document.getElementById('mistakeOrderInfo').textContent = `سفارش #${matchedOrder.order_number} (U-${uidNum}) — فعلی: ${effName} (${effSku})`;
         document.getElementById('mistakeActualBarcode').value = '';
+        const resBox = document.getElementById('mistakeSkuSearchResults');
+        if (resBox) {
+            resBox.innerHTML = '';
+            resBox.classList.add('d-none');
+        }
         bootstrap.Modal.getOrCreateInstance(document.getElementById('mistakeFixModal')).show();
+        setTimeout(() => document.getElementById('mistakeActualBarcode')?.focus(), 250);
     }
 
     // =========================================================================
@@ -3656,17 +3723,24 @@
 
         document.getElementById('mistakeFixForm')?.addEventListener('submit', async (e) => {
             e.preventDefault();
+            const targetUnitId = parseInt(document.getElementById('mistakeUnitId').value, 10);
+            const modeVal = document.getElementById('mistakeMode')?.value || 'swap';
+            const actualCode = normalizeScannedBarcode(document.getElementById('mistakeActualBarcode').value);
             try {
                 await apiCall('express_ops.php?action=correct_mistake', 'POST', {
-                    unit_id: parseInt(document.getElementById('mistakeUnitId').value, 10),
-                    actual_shipped_barcode: normalizeScannedBarcode(document.getElementById('mistakeActualBarcode').value),
+                    unit_id: targetUnitId,
+                    actual_shipped_barcode: actualCode,
+                    substitution_type: modeVal === 'mistake' ? 'MISTAKE' : 'AGREED',
                     note: document.getElementById('mistakeNote').value.trim(),
                     actor_id: currentUserId,
                 });
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('mistakeFixModal')).hide();
                 flashGreenSuccess();
-                showToast('اشتباه سهوی در دفترکل اصلاح شد.');
+                showToast(modeVal === 'mistake' ? 'اشتباه سهوی در دفترکل اصلاح شد.' : `تعویض کالا با ${actualCode} انجام و موجودی‌ها / STG-1 به‌روزرسانی شدند.`, 'success');
+                const prevOrderUid = state.selectedExpressOrder?.unit_id || targetUnitId;
+                await refreshHubSummary();
                 await loadExpressQueue();
+                selectExpressOrder(prevOrderUid, targetUnitId);
             } catch (err) {
                 playBuzzer();
                 showToast(err.message, 'danger');

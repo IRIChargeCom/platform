@@ -2172,13 +2172,23 @@ class Phase4OpsService
         $scannedVariant = $this->resolveBarcodeToVariant($barcode);
 
         $isSameSku = ($scannedVariant['sku'] === $orderedVariant['sku']);
+        $matchesPreSwap = (
+            !$isSameSku
+            && !empty($unit['shipped_sku'])
+            && $scannedVariant['sku'] === (string) $unit['shipped_sku']
+            && in_array((string) ($unit['substitution_type'] ?? 'NONE'), ['AGREED', 'STOCKOUT', 'MISTAKE', 'POST_RETURN_FIXED'], true)
+        );
         $isSameModelColor = (
             (int) $scannedVariant['product_id'] === (int) $orderedVariant['product_id']
             && (int) ($scannedVariant['color_id'] ?? 0) === (int) ($orderedVariant['color_id'] ?? 0)
         );
 
         $subNote = $customSubNote ?: null;
-        if (!$isSameSku) {
+        if ($matchesPreSwap) {
+            // Respect already-approved pre-pick swap so scanning the replacement SKU succeeds seamlessly
+            $substitutionType = (string) $unit['substitution_type'];
+            $subNote = $subNote ?: ($unit['substitution_note'] ?: 'PRE_PICK_SWAP');
+        } elseif (!$isSameSku) {
             if ($isSameModelColor) {
                 if (!in_array($substitutionType, ['AGREED', 'STOCKOUT'], true)) {
                     $modelColor = trim(($orderedVariant['model_name'] ?: $orderedVariant['full_name']) . ' ' . ($orderedVariant['color_name'] ?? ''));
@@ -2223,7 +2233,7 @@ class Phase4OpsService
 
         $sourceLoc = $this->resolveSourceLocationForSku(
             $scannedVariant['sku'],
-            $isSameSku && $unit['reservation_id'] ? (int) $unit['reservation_id'] : null,
+            ($isSameSku || $matchesPreSwap) && $unit['reservation_id'] ? (int) $unit['reservation_id'] : null,
             $overrideLocId
         );
 
@@ -3012,8 +3022,16 @@ class Phase4OpsService
     public function expressCorrectMistake(array $params): array
     {
         $unitId = (int) ($params['unit_id'] ?? 0);
-        $actualBarcode = trim((string) ($params['actual_shipped_barcode'] ?? ($params['actual_shipped_sku'] ?? '')));
-        $note = trim((string) ($params['note'] ?? 'اصلاح کالای ارسالی (ثبت اشتباه سهوی)'));
+        $actualBarcode = trim((string) (
+            $params['actual_shipped_barcode']
+            ?? ($params['actual_shipped_sku']
+            ?? ($params['actual_barcode']
+            ?? ($params['new_sku']
+            ?? ($params['sku'] ?? ''))))
+        ));
+        $rawSubType = strtoupper(trim((string) ($params['substitution_type'] ?? '')));
+        $overrideLocId = isset($params['source_location_id']) && $params['source_location_id'] !== '' ? (int) $params['source_location_id'] : null;
+        $note = trim((string) ($params['note'] ?? ''));
         $actorId = isset($params['actor_id']) ? (int) $params['actor_id'] : null;
         $idempotencyKey = trim((string) ($params['idempotency_key'] ?? ('mistake_' . $unitId . '_' . uniqid('', true))));
 
@@ -3024,7 +3042,7 @@ class Phase4OpsService
         $actualVariant = $this->resolveBarcodeToVariant($actualBarcode);
         $actualSku = $actualVariant['sku'];
 
-        return OmsDb::transactional($this->db, function () use ($unitId, $actualSku, $note, $actorId, $idempotencyKey): array {
+        return OmsDb::transactional($this->db, function () use ($unitId, $actualSku, $rawSubType, $overrideLocId, $note, $actorId, $idempotencyKey): array {
             $uStmt = $this->db->prepare("SELECT * FROM oms_units WHERE id = :id FOR UPDATE");
             $uStmt->execute([':id' => $unitId]);
             $unit = $uStmt->fetch(PDO::FETCH_ASSOC);
@@ -3035,96 +3053,231 @@ class Phase4OpsService
             if ($prevShippedSku === $actualSku) {
                 throw new OmsValidationException('کد کالای واقعی اسکن‌شده با کالای ثبت‌شده یکسان است.');
             }
-            if (!in_array($unit['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION', 'WITH_COURIER', 'IN_TRANSIT_TO_SNAPP', 'DELIVERED'], true)) {
-                throw new InvalidStateTransitionException("اصلاح اشتباه سهوی در وضعیت {$unit['state']} مجاز نیست.");
+            $state = (string) $unit['state'];
+            $isReserved = ($state === 'RESERVED');
+            $isStaged = in_array($state, ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true);
+            $isPostHandover = in_array($state, ['WITH_COURIER', 'IN_TRANSIT_TO_SNAPP', 'DELIVERED'], true);
+            if (!$isReserved && !$isStaged && !$isPostHandover) {
+                throw new InvalidStateTransitionException("تعویض یا اصلاح کالا در وضعیت {$state} مجاز نیست.");
             }
 
-            $locId = $unit['source_location_id'] ? (int) $unit['source_location_id'] : $this->locationService->getByCode(OmsLocationService::CODE_W1)['id'];
-            $skus = array_values(array_unique([$prevShippedSku, $actualSku]));
-            OmsDb::lockSkusAndBalances($this->db, $skus, [$locId]);
+            $allowedSubTypes = ['AGREED', 'STOCKOUT', 'MISTAKE', 'POST_RETURN_FIXED'];
+            $subType = in_array($rawSubType, $allowedSubTypes, true)
+                ? $rawSubType
+                : ($isPostHandover ? 'MISTAKE' : 'AGREED');
+            if ($note === '') {
+                $note = $isPostHandover
+                    ? 'اصلاح کالای ارسالی (ثبت اشتباه سهوی)'
+                    : 'تعویض / جایگزینی کالا پیش از تحویل';
+            }
 
-            $groupId = 'MISTAKE_' . $unitId . '_' . bin2hex(random_bytes(4));
-            // +1 back to prevShippedSku (ordered), -1 from actualSku (really shipped)
-            $mPlus = $this->ledgerService->move(
-                $prevShippedSku,
-                null,
-                $locId,
-                1,
-                'SUBSTITUTION_RECONCILE',
-                "mistake_plus:{$idempotencyKey}",
-                $unitId,
-                $groupId,
-                'POST_SHIPMENT_MISTAKE',
-                $unit['order_number'] ?: (string) $unitId,
-                $actorId,
-                "{$note} (+1 {$prevShippedSku})",
-                'PACHIN',
-                false
-            );
-            $mMinus = $this->ledgerService->move(
-                $actualSku,
-                $locId,
-                null,
-                1,
-                'SUBSTITUTION_RECONCILE',
-                "mistake_minus:{$idempotencyKey}",
-                $unitId,
-                $groupId,
-                'POST_SHIPMENT_MISTAKE',
-                $unit['order_number'] ?: (string) $unitId,
-                $actorId,
-                "{$note} (-1 {$actualSku})",
-                'PACHIN',
-                false
-            );
+            $prevLocId = !empty($unit['source_location_id'])
+                ? (int) $unit['source_location_id']
+                : (int) $this->locationService->getByCode(OmsLocationService::CODE_W1)['id'];
 
-            $this->db->prepare(
-                "UPDATE oms_units
-                 SET shipped_sku = :shipped,
-                     substitution_type = 'MISTAKE',
-                     substitution_note = :note
-                 WHERE id = :uid"
-            )->execute([
-                ':shipped' => $actualSku,
-                ':note' => mb_substr($note, 0, 250),
-                ':uid' => $unitId,
-            ]);
-
-            if (!empty($unit['staging_location_id']) && in_array($unit['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
-                $actorInfo = $this->resolveActorInfo($actorId);
-                $stgFlow = !empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS';
-                $prevStgLocId = (int) $unit['staging_location_id'];
-                $prevBerelianBatchId = !empty($unit['berelian_batch_id']) ? (int) $unit['berelian_batch_id'] : null;
-                $this->stagingService->recordStagingOut([
-                    'unit_id'                    => $unitId,
-                    'movement_type'              => StagingWarehouseService::MOVEMENT_RETURN_SUB,
-                    'flow_type'                  => $stgFlow,
-                    'sku'                        => $prevShippedSku,
-                    'source_location_id'         => $locId,
-                    'order_number'               => $unit['order_number'] ?? null,
-                    'actor_id'                   => $actorInfo['id'],
-                    'actor_username'             => $actorInfo['username'],
-                    'note'                       => "برگشت از کنارگذاری بابت اصلاح اشتباه ({$prevShippedSku} -> {$actualSku})",
-                    'idempotency_key'            => "stg_sub_out:{$groupId}",
-                    'reversed_berelian_batch_id' => $prevBerelianBatchId,
-                ]);
-                if ($prevBerelianBatchId !== null) {
-                    $this->db->prepare("UPDATE oms_units SET berelian_batch_id = NULL WHERE id = :uid")->execute([':uid' => $unitId]);
+            // Resolve best available source warehouse for the replacement SKU
+            $newLocId = $prevLocId;
+            if ($overrideLocId !== null && $overrideLocId > 0) {
+                $bestLoc = $this->resolveSourceLocationForSku($actualSku, null, $overrideLocId);
+                $newLocId = (int) $bestLoc['id'];
+            } else {
+                $hasStockAtPrev = false;
+                if (!$isReserved) {
+                    $balStmt = $this->db->prepare("SELECT COALESCE(on_hand, 0) FROM oms_stock_balances WHERE sku = :sku AND location_id = :lid LIMIT 1");
+                    $balStmt->execute([':sku' => $actualSku, ':lid' => $prevLocId]);
+                    $prevOnHand = $balStmt->fetchColumn();
+                    $hasStockAtPrev = ($prevOnHand !== false && (int) $prevOnHand >= 1);
                 }
-                $this->stagingService->recordStagingIn([
-                    'unit_id'             => $unitId,
-                    'staging_location_id' => $prevStgLocId,
-                    'sku'                 => $actualSku,
-                    'flow_type'           => $stgFlow,
-                    'source_location_id'  => $locId,
-                    'order_number'        => $unit['order_number'] ?? null,
-                    'actor_id'            => $actorInfo['id'],
-                    'actor_username'      => $actorInfo['username'],
-                    'allow_restage'       => true,
-                    'note'                => "ورود کالای جایگزین اصلاح‌شده به کنارگذاری ({$actualSku})",
-                    'idempotency_key'     => "stg_sub_in:{$groupId}",
-                ]);
+                if (!$hasStockAtPrev) {
+                    try {
+                        $bestLoc = $this->resolveSourceLocationForSku($actualSku, null, null);
+                        $newLocId = (int) $bestLoc['id'];
+                    } catch (Throwable $ignore) {
+                        $newLocId = $prevLocId;
+                    }
+                }
             }
+
+            $skus = array_values(array_unique([$prevShippedSku, $actualSku]));
+            $locIds = array_values(array_unique([$prevLocId, $newLocId]));
+            OmsDb::lockSkusAndBalances($this->db, $skus, $locIds);
+
+            $groupId = ($isReserved ? 'SWAP_RES_' : ($isStaged ? 'SWAP_STG_' : 'MISTAKE_')) . $unitId . '_' . bin2hex(random_bytes(4));
+            $movements = [];
+
+            if ($isReserved) {
+                // Branch A: RESERVED ("در انتظار") — move ACTIVE reservation from SKU A to SKU B without deducting physical stock twice
+                $oldResId = !empty($unit['reservation_id']) ? (int) $unit['reservation_id'] : 0;
+                $resChannel = in_array(strtoupper((string) ($unit['channel'] ?? '')), ['SNAPP', 'WOO', 'POS'], true)
+                    ? strtoupper((string) $unit['channel'])
+                    : 'WOO';
+                $resKind = 'CONFIRMED';
+
+                if ($oldResId > 0) {
+                    $rStmt = $this->db->prepare("SELECT * FROM oms_reservations WHERE id = :id FOR UPDATE");
+                    $rStmt->execute([':id' => $oldResId]);
+                    $oldRes = $rStmt->fetch(PDO::FETCH_ASSOC);
+                    if ($oldRes && $oldRes['status'] === 'ACTIVE') {
+                        $resChannel = (string) ($oldRes['channel'] ?: $resChannel);
+                        $resKind = (string) ($oldRes['reservation_kind'] ?: $resKind);
+                        if ((int) $oldRes['qty'] <= 1) {
+                            $this->db->prepare("UPDATE oms_reservations SET status = 'RELEASED' WHERE id = :id")->execute([':id' => $oldResId]);
+                        } else {
+                            $this->db->prepare("UPDATE oms_reservations SET qty = qty - 1 WHERE id = :id")->execute([':id' => $oldResId]);
+                            $this->db->prepare(
+                                "INSERT INTO oms_reservations
+                                    (channel, vendor_id, order_number, order_item_id, sku, location_id, qty, reservation_kind, status, request_key, idempotency_key)
+                                 VALUES (:ch, :vid, :onum, :oid, :sku, :lid, 1, :kind, 'RELEASED', :rkey, :ikey)"
+                            )->execute([
+                                ':ch' => $resChannel,
+                                ':vid' => $oldRes['vendor_id'],
+                                ':onum' => $oldRes['order_number'],
+                                ':oid' => $oldRes['order_item_id'],
+                                ':sku' => $oldRes['sku'],
+                                ':lid' => (int) $oldRes['location_id'],
+                                ':kind' => $resKind,
+                                ':rkey' => "swap_rel:{$groupId}",
+                                ':ikey' => "swap_rel:{$groupId}",
+                            ]);
+                        }
+                    }
+                }
+
+                $newResKey = "swap_res:{$groupId}";
+                $this->db->prepare(
+                    "INSERT INTO oms_reservations
+                        (channel, vendor_id, order_number, order_item_id, sku, location_id, qty, reservation_kind, status, request_key, idempotency_key)
+                     VALUES (:ch, :vid, :onum, :oid, :sku, :lid, 1, :kind, 'ACTIVE', :rkey, :ikey)"
+                )->execute([
+                    ':ch' => $resChannel,
+                    ':vid' => $unit['vendor_id'],
+                    ':onum' => $unit['order_number'] ?: (string) $unitId,
+                    ':oid' => $unit['order_item_id'],
+                    ':sku' => $actualSku,
+                    ':lid' => $newLocId,
+                    ':kind' => $resKind,
+                    ':rkey' => $newResKey,
+                    ':ikey' => $newResKey,
+                ]);
+                $newResId = (int) $this->db->lastInsertId();
+
+                $this->db->prepare(
+                    "UPDATE oms_units
+                     SET shipped_sku = :shipped,
+                         source_location_id = :lid,
+                         current_location_id = :lid2,
+                         reservation_id = :rid,
+                         substitution_type = :stype,
+                         substitution_note = :note
+                     WHERE id = :uid"
+                )->execute([
+                    ':shipped' => $actualSku,
+                    ':lid' => $newLocId,
+                    ':lid2' => $newLocId,
+                    ':rid' => $newResId,
+                    ':stype' => $subType,
+                    ':note' => mb_substr($note, 0, 250),
+                    ':uid' => $unitId,
+                ]);
+            } else {
+                // Branch B (Staged STG-1) & Branch C (Post-handover): +1 prevShippedSku to prevLocId, -1 actualSku from newLocId
+                $reasonCode = $isPostHandover ? 'POST_SHIPMENT_MISTAKE' : 'PRE_HANDOVER_SWAP';
+                $mPlus = $this->ledgerService->move(
+                    $prevShippedSku,
+                    null,
+                    $prevLocId,
+                    1,
+                    'SUBSTITUTION_RECONCILE',
+                    "mistake_plus:{$idempotencyKey}",
+                    $unitId,
+                    $groupId,
+                    $reasonCode,
+                    $unit['order_number'] ?: (string) $unitId,
+                    $actorId,
+                    "{$note} (+1 {$prevShippedSku})",
+                    'PACHIN',
+                    false
+                );
+                $mMinus = $this->ledgerService->move(
+                    $actualSku,
+                    $newLocId,
+                    null,
+                    1,
+                    'SUBSTITUTION_RECONCILE',
+                    "mistake_minus:{$idempotencyKey}",
+                    $unitId,
+                    $groupId,
+                    $reasonCode,
+                    $unit['order_number'] ?: (string) $unitId,
+                    $actorId,
+                    "{$note} (-1 {$actualSku})",
+                    'PACHIN',
+                    false
+                );
+                $movements = [$mPlus, $mMinus];
+
+                $this->db->prepare(
+                    "UPDATE oms_units
+                     SET shipped_sku = :shipped,
+                         source_location_id = :lid,
+                         substitution_type = :stype,
+                         substitution_note = :note
+                     WHERE id = :uid"
+                )->execute([
+                    ':shipped' => $actualSku,
+                    ':lid' => $newLocId,
+                    ':stype' => $subType,
+                    ':note' => mb_substr($note, 0, 250),
+                    ':uid' => $unitId,
+                ]);
+
+                if ($isStaged && !empty($unit['staging_location_id'])) {
+                    $actorInfo = $this->resolveActorInfo($actorId);
+                    $stgFlow = !empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS';
+                    $prevStgLocId = (int) $unit['staging_location_id'];
+                    $prevBerelianBatchId = !empty($unit['berelian_batch_id']) ? (int) $unit['berelian_batch_id'] : null;
+                    $this->stagingService->recordStagingOut([
+                        'unit_id'                    => $unitId,
+                        'movement_type'              => StagingWarehouseService::MOVEMENT_RETURN_SUB,
+                        'flow_type'                  => $stgFlow,
+                        'sku'                        => $prevShippedSku,
+                        'source_location_id'         => $prevLocId,
+                        'order_number'               => $unit['order_number'] ?? null,
+                        'actor_id'                   => $actorInfo['id'],
+                        'actor_username'             => $actorInfo['username'],
+                        'note'                       => "برگشت از کنارگذاری بابت تعویض کالا ({$prevShippedSku} -> {$actualSku})",
+                        'idempotency_key'            => "stg_sub_out:{$groupId}",
+                        'reversed_berelian_batch_id' => $prevBerelianBatchId,
+                    ]);
+                    if ($prevBerelianBatchId !== null) {
+                        $this->db->prepare("UPDATE oms_units SET berelian_batch_id = NULL WHERE id = :uid")->execute([':uid' => $unitId]);
+                    }
+                    $this->stagingService->recordStagingIn([
+                        'unit_id'             => $unitId,
+                        'staging_location_id' => $prevStgLocId,
+                        'sku'                 => $actualSku,
+                        'flow_type'           => $stgFlow,
+                        'source_location_id'  => $newLocId,
+                        'order_number'        => $unit['order_number'] ?? null,
+                        'actor_id'            => $actorInfo['id'],
+                        'actor_username'      => $actorInfo['username'],
+                        'allow_restage'       => true,
+                        'note'                => "ورود کالای جایگزین به کنارگذاری ({$actualSku})",
+                        'idempotency_key'     => "stg_sub_in:{$groupId}",
+                    ]);
+                }
+            }
+
+            if (!empty($unit['manual_order_id'])) {
+                $this->db->prepare("UPDATE oms_manual_order_items SET shipped_sku = :ss WHERE unit_id = :uid")
+                    ->execute([':ss' => $actualSku, ':uid' => $unitId]);
+            }
+
+            $logNote = $isReserved
+                ? "Pre-pick swap (RESERVED): {$prevShippedSku} -> {$actualSku}"
+                : ($isStaged
+                    ? "Staged swap (STG-1): {$prevShippedSku} -> {$actualSku}"
+                    : "Post-shipment MISTAKE recorded: {$prevShippedSku} -> {$actualSku}");
 
             $this->db->prepare(
                 "INSERT INTO oms_unit_state_logs
@@ -3132,10 +3285,10 @@ class Phase4OpsService
                  VALUES (:uid, :st, :st, 'MANAGER_ACTION', :ref, :aid, 'PACHIN', :note)"
             )->execute([
                 ':uid' => $unitId,
-                ':st' => $unit['state'],
-                ':ref' => "MISTAKE_FIX:{$idempotencyKey}",
+                ':st' => $state,
+                ':ref' => ($isPostHandover ? 'MISTAKE_FIX:' : 'ITEM_SWAP:') . $idempotencyKey,
                 ':aid' => $actorId,
-                ':note' => "Post-shipment MISTAKE recorded: {$prevShippedSku} -> {$actualSku}",
+                ':note' => $logNote,
             ]);
 
             foreach ($skus as $s) {
@@ -3144,8 +3297,11 @@ class Phase4OpsService
 
             return [
                 'unit' => $this->lifecycleService->getUnit($unitId),
+                'previous_sku' => $prevShippedSku,
+                'actual_sku' => $actualSku,
+                'source_location_id' => $newLocId,
                 'transfer_group_id' => $groupId,
-                'movements' => [$mPlus, $mMinus],
+                'movements' => $movements,
             ];
         });
     }
