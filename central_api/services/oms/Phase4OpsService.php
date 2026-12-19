@@ -2538,7 +2538,18 @@ class Phase4OpsService
         $effOrderNum = (string) ($rep['order_number'] ?: ('UNIT-' . $rep['id']));
         $customerName = trim((string) ($rep['customer_name'] ?: 'مشتری'));
         $channelName = (string) ($rep['channel_label'] ?: 'اسنپ‌شاپ');
-        $deliveryType = (string) ($rep['shipping_type'] ?: 'EXPRESS');
+        $oiRep = null;
+        if (!empty($rep['order_item_id'])) {
+            $oiRepStmt = $this->db->prepare("SELECT * FROM oms_snapp_order_items WHERE id = :id LIMIT 1");
+            $oiRepStmt->execute([':id' => (int) $rep['order_item_id']]);
+            $oiRep = $oiRepStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
+        $repForResolve = $rep;
+        if (strtoupper(trim((string) ($repForResolve['shipping_type'] ?? ''))) === 'SNAPP') {
+            $repForResolve['shipping_type'] = '';
+        }
+        [$resolvedShipType] = $this->resolveUnitShippingAndPop($repForResolve, $oiRep);
+        $deliveryType = $resolvedShipType !== '' ? $resolvedShipType : 'EXPRESS';
 
         // Consolidated receipt items grouped by shipped SKU
         $groupedItems = [];

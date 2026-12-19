@@ -724,14 +724,11 @@
             const res = await apiCall('express_ops.php?action=print_initial', 'POST', {
                 order_number: orderOrUnit.order_number || '',
                 unit_id: orderOrUnit.unit_id,
-                skip_print_queue: isSandboxMode,
+                skip_print_queue: true,
             });
             const labels = res.unit_labels || [];
             const slip = res.receipt_payload || buildReceipt57mmPayloadFromExpress(orderOrUnit);
-            if (!isSandboxMode) {
-                playDing();
-                showToast(`فیش تجمیعی ۵۷mm + ${labels.length} برچسب تکی سبد به صف چاپ ارسال شد.`);
-            }
+            // پیش‌نمایش باز می‌شود تا کاربر روش چاپ (مامور محلی یا مرورگر) را انتخاب کند
             showStation2ReceiptAndLabelsPreview(slip, labels, res.print_mode || 'BIXOLON');
         } catch (err) {
             playBuzzer();
@@ -1969,7 +1966,7 @@
             rows = rows.filter((r) => {
                 const cust = normalizeDigits(r.customer_name || '').toLowerCase();
                 const ord = normalizeDigits(r.order_number || '').toLowerCase();
-                return cust.includes(qFilter) || ord.includes(qFilter);
+                const snappOrd = normalizeDigits(r.snapp_order_number || '').toLowerCase(); return cust.includes(qFilter) || ord.includes(qFilter) || snappOrd.includes(qFilter);
             });
         }
 
@@ -4224,7 +4221,7 @@
                     order_number: String(payload.slip.order_id || ''),
                     channel_name: payload.slip.channel_name || 'اسنپ‌شاپ',
                     delivery_type: payload.slip.delivery_type || 'EXPRESS',
-                    is_express: payload.slip.is_express ? 1 : 0,
+                    is_express: (payload.slip.is_express || String(payload.slip.delivery_type || '').toUpperCase() === 'EXPRESS') ? 1 : 0,
                     buyer_name: payload.slip.buyer_name || 'مشتری',
                     buyer_phone: payload.slip.buyer_phone || '',
                     buyer_address: payload.slip.buyer_neighborhood ? `محله: ${payload.slip.buyer_neighborhood}` : '',

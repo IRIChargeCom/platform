@@ -752,7 +752,7 @@
         if (!pickMatch && qCodeLower) {
             pickMatch = state.pickItems.find((i) =>
                 (i.sku && i.sku.toLowerCase() === qCodeLower) ||
-                (i.order_number && i.order_number.toLowerCase() === qCodeLower)
+                (i.order_number && i.order_number.toLowerCase() === qCodeLower) || (i.snapp_order_number && i.snapp_order_number.toLowerCase() === qCodeLower)
             );
         }
         if (pickMatch) {
@@ -768,7 +768,7 @@
         }
         if (!readyMatch && qCodeLower) {
             readyMatch = state.readyOrders.find((o) =>
-                (o.order_number && o.order_number.toLowerCase() === qCodeLower) ||
+                (o.order_number && o.order_number.toLowerCase() === qCodeLower) || (o.snapp_order_number && o.snapp_order_number.toLowerCase() === qCodeLower) ||
                 o.units.some((u) => (u.ordered_sku || '').toLowerCase() === qCodeLower || (u.shipped_sku || '').toLowerCase() === qCodeLower)
             );
         }
@@ -809,7 +809,7 @@
 
         const hits = [];
         state.readyOrders.forEach((o) => {
-            if ((o.customer_name || '').toLowerCase().includes(q) || (o.order_number || '').toLowerCase().includes(q)) {
+            if ((o.customer_name || '').toLowerCase().includes(q) || (o.order_number || '').toLowerCase().includes(q) || (o.snapp_order_number || '').toLowerCase().includes(q)) {
                 hits.push({
                     type: 'handover',
                     title: `${o.customer_name} — #${o.order_number}`,
@@ -1590,7 +1590,7 @@
             const res = await apiCall('express_ops.php?action=print_initial', 'POST', {
                 order_number: orderOrUnit.order_number || '',
                 unit_id: orderOrUnit.unit_id,
-                skip_print_queue: isSandboxMode,
+                skip_print_queue: true,
                 is_manual: 1,
             });
             const labels = res.unit_labels || [];
@@ -1608,10 +1608,7 @@
             };
 
             state.lastPrintPayload = { slip, labels };
-            if (!isSandboxMode && !opts.silentToast) {
-                playDing();
-                showToast(`فاکتور ۵۷mm + ${toFa(labels.length)} بارکد محصول به صف پرینتر ارسال شد.`, 'success');
-            }
+            // پیش‌نمایش باز می‌شود تا کاربر روش چاپ را انتخاب کند
             if (isSandboxMode || !opts.silentToast) {
                 openPrintPreviewModal(slip, labels);
             }
