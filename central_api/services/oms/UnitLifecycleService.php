@@ -174,13 +174,13 @@ class UnitLifecycleService
             $this->assertTransition($unit['state'], 'PICKED_AND_PACKED');
 
             $orderItem = null;
-            $shippingType = 'EXPRESS';
+            $shippingType = !empty($unit['shipping_type']) ? strtoupper(trim((string) $unit['shipping_type'])) : 'EXPRESS';
             if ($unit['channel'] === 'SNAPP' && $unit['order_item_id'] !== null) {
                 $oiStmt = $this->db->prepare("SELECT * FROM oms_snapp_order_items WHERE id = :id FOR UPDATE");
                 $oiStmt->execute([':id' => (int) $unit['order_item_id']]);
                 $orderItem = $oiStmt->fetch(PDO::FETCH_ASSOC) ?: null;
-                if ($orderItem) {
-                    $shippingType = (string) $orderItem['shipping_type'];
+                if ($orderItem && !empty($orderItem['shipping_type'])) {
+                    $shippingType = strtoupper(trim((string) $orderItem['shipping_type']));
                 }
             }
 
@@ -567,13 +567,15 @@ class UnitLifecycleService
 
                 if (!empty($unit['staging_location_id'])) {
                     $cancelFlow = !empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS';
+                    $stType = strtoupper(trim((string) ($unit['shipping_type'] ?? '')));
                     if (!empty($unit['order_item_id'])) {
                         $oiSt = $this->db->prepare("SELECT shipping_type FROM oms_snapp_order_items WHERE id = :id LIMIT 1");
                         $oiSt->execute([':id' => (int) $unit['order_item_id']]);
-                        $stType = strtoupper((string) ($oiSt->fetchColumn() ?: ''));
-                        if (in_array($stType, ['NORMAL', 'FBM', 'EXPRESS'], true)) {
-                            $cancelFlow = $stType;
-                        }
+                        $oiType = strtoupper(trim((string) ($oiSt->fetchColumn() ?: '')));
+                        if ($oiType !== '') $stType = $oiType;
+                    }
+                    if (in_array($stType, ['NORMAL', 'FBM', 'EXPRESS'], true)) {
+                        $cancelFlow = $stType;
                     }
                     $stgSvc = new StagingWarehouseService($this->db);
                     $stgSvc->recordStagingOut([
@@ -675,14 +677,14 @@ class UnitLifecycleService
             $vendorId = (int) ($unit['vendor_id'] ?? 1);
             $vendorLocs = $this->locationService->ensureVendorLocations($vendorId);
 
-            $shippingType = 'EXPRESS';
-            $popEnabled = 0;
+            $shippingType = !empty($unit['shipping_type']) ? strtoupper(trim((string) $unit['shipping_type'])) : 'EXPRESS';
+            $popEnabled = isset($unit['pop_enabled']) ? (int) $unit['pop_enabled'] : 0;
             if ($unit['channel'] === 'SNAPP' && $unit['order_item_id'] !== null) {
                 $oiStmt = $this->db->prepare("SELECT shipping_type, pop_enabled FROM oms_snapp_order_items WHERE id = :id");
                 $oiStmt->execute([':id' => (int) $unit['order_item_id']]);
                 $oi = $oiStmt->fetch(PDO::FETCH_ASSOC);
                 if ($oi) {
-                    $shippingType = (string) $oi['shipping_type'];
+                    if (!empty($oi['shipping_type'])) $shippingType = strtoupper(trim((string) $oi['shipping_type']));
                     $popEnabled = (int) $oi['pop_enabled'];
                 }
             }

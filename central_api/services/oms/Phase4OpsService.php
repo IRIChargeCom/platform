@@ -57,12 +57,12 @@ class Phase4OpsService
     {
         $countsSql = "
             SELECT
-                SUM(CASE WHEN u.state = 'RESERVED' AND oi.shipping_type = 'NORMAL' THEN 1 ELSE 0 END) AS normal_pending,
-                SUM(CASE WHEN u.state = 'PICKED_AND_PACKED' AND oi.shipping_type = 'NORMAL' AND u.normal_staged_at IS NOT NULL AND u.label_status = 'NONE' THEN 1 ELSE 0 END) AS normal_staged_waiting_barcode,
-                SUM(CASE WHEN u.state = 'RESERVED' AND (oi.shipping_type IS NULL OR oi.shipping_type IN ('EXPRESS','SBS','HEAVY','NEXT_DAY')) THEN 1 ELSE 0 END) AS express_pending,
-                SUM(CASE WHEN u.state = 'RESERVED' AND oi.shipping_type = 'FBM' THEN 1 ELSE 0 END) AS fbm_pending,
-                SUM(CASE WHEN u.state = 'PICKED_AND_PACKED' AND oi.shipping_type = 'NORMAL' AND u.label_status = 'ACTIVE' THEN 1 ELSE 0 END) AS ready_handover_normal,
-                SUM(CASE WHEN u.state IN ('PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION') AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL') THEN 1 ELSE 0 END) AS ready_handover_express,
+                SUM(CASE WHEN u.state = 'RESERVED' AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL' THEN 1 ELSE 0 END) AS normal_pending,
+                SUM(CASE WHEN u.state = 'PICKED_AND_PACKED' AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL' AND u.normal_staged_at IS NOT NULL AND u.label_status = 'NONE' THEN 1 ELSE 0 END) AS normal_staged_waiting_barcode,
+                SUM(CASE WHEN u.state = 'RESERVED' AND (COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) IS NULL OR COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) NOT IN ('NORMAL','FBM')) THEN 1 ELSE 0 END) AS express_pending,
+                SUM(CASE WHEN u.state = 'RESERVED' AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'FBM' THEN 1 ELSE 0 END) AS fbm_pending,
+                SUM(CASE WHEN u.state = 'PICKED_AND_PACKED' AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL' AND u.label_status = 'ACTIVE' THEN 1 ELSE 0 END) AS ready_handover_normal,
+                SUM(CASE WHEN u.state IN ('PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION') AND (COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) IS NULL OR COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) <> 'NORMAL') THEN 1 ELSE 0 END) AS ready_handover_express,
                 SUM(CASE WHEN u.state IN ('RETURN_REQUESTED','RETURN_IN_TRANSIT','RETURNED_TO_SNAPP','SNAPP_UNEXPLAINED') THEN 1 ELSE 0 END) AS return_expected
             FROM oms_units u
             LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
@@ -395,7 +395,7 @@ class Phase4OpsService
                    u.shipped_sku, u.state, u.label_serial, u.label_status, u.source_location_id,
                    u.normal_staged_at, u.normal_staged_by,
                    u.handed_over_at, u.created_at {$rtsSelect} {$pickupSelect},
-                   oi.shipping_type, oi.normal_kind, oi.vendor_product_info_id, oi.qty AS item_qty,
+                   COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) AS shipping_type, COALESCE(oi.normal_kind, 'COMMITMENT') AS normal_kind, oi.vendor_product_info_id, COALESCE(oi.qty, 1) AS item_qty,
                    pv.ItemCode, pv.full_name, pv.size, pv.product_id, pv.color_id,
                    c.name AS color_name, m.name AS model_name,
                    l_src.code AS source_location_code,
@@ -408,7 +408,7 @@ class Phase4OpsService
                         ORDER BY pi2.sort_order ASC, pi2.id ASC LIMIT 1)
                    ) AS image_url
             FROM oms_units u
-            INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+            LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
             LEFT JOIN product_variants pv ON pv.sku = u.ordered_sku
             LEFT JOIN products p ON p.id = pv.product_id
             LEFT JOIN models m ON m.id = p.model_id
@@ -417,10 +417,10 @@ class Phase4OpsService
             LEFT JOIN users usr_st ON usr_st.id = u.normal_staged_by
             LEFT JOIN oms_normal_print_locks npl ON npl.unit_id = u.id AND npl.status = 'LOCKED'
             WHERE u.vendor_id = :vid
-              AND oi.shipping_type = 'NORMAL'
+              AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL'
               AND u.state IN ('RESERVED','PICKED_AND_PACKED')
             ORDER BY FIELD(u.state, 'RESERVED', 'PICKED_AND_PACKED'),
-                     FIELD(oi.normal_kind, 'COMMITMENT', 'NONE', 'CONSIGNMENT'),
+                     FIELD(COALESCE(oi.normal_kind, 'COMMITMENT'), 'COMMITMENT', 'NONE', 'CONSIGNMENT'),
                      u.id ASC
         ";
         $stmt = $this->db->prepare($sql);
@@ -560,10 +560,10 @@ class Phase4OpsService
             $unit = null;
             if ($expectedUnitId !== null) {
                 $uStmt = $this->db->prepare(
-                    "SELECT u.*, oi.shipping_type, oi.normal_kind, pv.product_id AS ord_product_id,
+                    "SELECT u.*, COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) AS shipping_type, COALESCE(oi.normal_kind, 'COMMITMENT') AS normal_kind, pv.product_id AS ord_product_id,
                             pv.color_id AS ord_color_id, pv.size AS ord_size, pv.full_name AS ord_name
                      FROM oms_units u
-                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      LEFT JOIN product_variants pv ON pv.sku = u.ordered_sku
                      WHERE u.id = :uid AND u.vendor_id = :vid
                      FOR UPDATE"
@@ -596,23 +596,23 @@ class Phase4OpsService
                 }
             } else {
                 // Auto-match oldest open RESERVED NORMAL unit matching exact SKU and not currently print-locked
-                $kindFilter = ($mode === 'CONSIGNMENT') ? " AND oi.normal_kind = 'CONSIGNMENT' " : (($mode === 'COMMITMENT') ? " AND oi.normal_kind IN ('COMMITMENT','NONE') " : "");
+                $kindFilter = ($mode === 'CONSIGNMENT') ? " AND oi.normal_kind = 'CONSIGNMENT' " : (($mode === 'COMMITMENT') ? " AND (oi.normal_kind IS NULL OR oi.normal_kind IN ('COMMITMENT','NONE')) " : "");
                 $mStmt = $this->db->prepare(
-                    "SELECT u.*, oi.shipping_type, oi.normal_kind
+                    "SELECT u.*, COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) AS shipping_type, COALESCE(oi.normal_kind, 'COMMITMENT') AS normal_kind
                      FROM oms_units u
-                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      LEFT JOIN oms_normal_print_locks npl ON npl.unit_id = u.id AND npl.status = 'LOCKED'
                      WHERE u.vendor_id = :vid
                        AND (
                            u.state = 'RESERVED'
                            OR (u.state = 'PICKED_AND_PACKED' AND u.normal_staged_at IS NOT NULL AND u.label_status = 'NONE')
                        )
-                       AND oi.shipping_type = 'NORMAL'
+                       AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL'
                        AND u.ordered_sku = :sku
                        AND npl.id IS NULL
                        {$kindFilter}
                      ORDER BY FIELD(u.state, 'PICKED_AND_PACKED', 'RESERVED'),
-                              FIELD(oi.normal_kind, 'COMMITMENT', 'NONE', 'CONSIGNMENT'), u.id ASC
+                              FIELD(COALESCE(oi.normal_kind, 'COMMITMENT'), 'COMMITMENT', 'NONE', 'CONSIGNMENT'), u.id ASC
                      LIMIT 1
                      FOR UPDATE"
                 );
@@ -624,12 +624,12 @@ class Phase4OpsService
                     $sibStmt = $this->db->prepare(
                         "SELECT u.id, u.ordered_sku, pv.size AS ord_size, pv.full_name AS ord_name
                          FROM oms_units u
-                         INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                         LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                          INNER JOIN product_variants pv ON pv.sku = u.ordered_sku
                          LEFT JOIN oms_normal_print_locks npl ON npl.unit_id = u.id AND npl.status = 'LOCKED'
                          WHERE u.vendor_id = :vid
                            AND u.state = 'RESERVED'
-                           AND oi.shipping_type = 'NORMAL'
+                           AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL'
                            AND pv.product_id = :pid
                            AND (pv.color_id <=> :cid)
                            AND u.ordered_sku <> :sku
@@ -1004,11 +1004,11 @@ class Phase4OpsService
             $sql = "
                 SELECT u.id, u.order_number, u.ordered_sku, u.shipped_sku, u.source_location_id, u.staging_location_id, u.label_serial
                 FROM oms_units u
-                INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                 WHERE u.vendor_id = :vid
                   AND u.state = 'PICKED_AND_PACKED'
                   AND u.label_status = 'ACTIVE'
-                  AND oi.shipping_type = 'NORMAL'
+                  AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL'
             ";
             $execParams = [':vid' => $vendorId];
             if (!empty($unitIds)) {
@@ -1016,11 +1016,11 @@ class Phase4OpsService
                 $stmt = $this->db->prepare(
                     "SELECT u.id, u.order_number, u.ordered_sku, u.shipped_sku, u.source_location_id, u.staging_location_id, u.label_serial
                      FROM oms_units u
-                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      WHERE u.vendor_id = ?
                        AND u.state = 'PICKED_AND_PACKED'
                        AND u.label_status = 'ACTIVE'
-                       AND oi.shipping_type = 'NORMAL'
+                       AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL'
                        AND u.id IN ({$ph})
                      FOR UPDATE"
                 );
@@ -1180,11 +1180,11 @@ class Phase4OpsService
                 $stmt = $this->db->prepare(
                     "SELECT u.id, u.order_number, u.ordered_sku, u.label_serial" . ($hasPickupDateCol ? ", oi.pickup_date" : ", NULL AS pickup_date") . "
                      FROM oms_units u
-                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      WHERE u.vendor_id = ?
                        AND u.state = 'PICKED_AND_PACKED'
                        AND u.label_status = 'ACTIVE'
-                       AND oi.shipping_type = 'NORMAL'
+                       AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL'
                        {$rtsFilter}
                        AND u.id IN ({$ph})
                      FOR UPDATE"
@@ -1205,11 +1205,11 @@ class Phase4OpsService
                 $stmt = $this->db->prepare(
                     "SELECT u.id, u.order_number, u.ordered_sku, u.label_serial" . ($hasPickupDateCol ? ", oi.pickup_date" : ", NULL AS pickup_date") . "
                      FROM oms_units u
-                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      WHERE u.vendor_id = :vid
                        AND u.state = 'PICKED_AND_PACKED'
                        AND u.label_status = 'ACTIVE'
-                       AND oi.shipping_type = 'NORMAL'
+                       AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL'
                        {$rtsFilter}
                        {$dateCond}
                      FOR UPDATE"
@@ -1526,7 +1526,7 @@ class Phase4OpsService
             ? ($hasOrdersTbl
                 ? "WHERE COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,''), NULLIF(o.snapp_delivery_type,''), 'EXPRESS') <> 'NORMAL'"
                 : "WHERE COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,''), 'EXPRESS') <> 'NORMAL'")
-            : "WHERE (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')";
+            : "WHERE (COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) IS NULL OR COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) <> 'NORMAL')";
 
         $crmSelect = $hasCrmUnitCols
             ? ", COALESCE(NULLIF(u.customer_mobile,''), mo.customer_mobile) AS customer_mobile,
@@ -2130,7 +2130,7 @@ class Phase4OpsService
                      FROM oms_units u
                      LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      WHERE u.order_number = :onum
-                       AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+                       AND (COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) IS NULL OR COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) <> 'NORMAL')
                        AND u.state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')"
                 );
                 $progStmt->execute([':onum' => $unit['order_number']]);
@@ -2311,7 +2311,7 @@ class Phase4OpsService
                  FROM oms_units u
                  LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                  WHERE u.order_number = :onum
-                   AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+                   AND (COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) IS NULL OR COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) <> 'NORMAL')
                    AND u.state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')"
             );
             $progStmt->execute([':onum' => $unit['order_number']]);
@@ -2380,7 +2380,7 @@ class Phase4OpsService
                      FROM oms_units u
                      LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      WHERE u.order_number = :onum
-                       AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+                       AND (COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) IS NULL OR COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) <> 'NORMAL')
                        AND u.state IN ('PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION')
                      ORDER BY u.id ASC
                      FOR UPDATE"
@@ -2699,7 +2699,7 @@ class Phase4OpsService
                  FROM oms_units u
                  LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                  WHERE u.order_number = :onum
-                   AND (oi.shipping_type IS NULL OR oi.shipping_type <> 'NORMAL')
+                   AND (COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) IS NULL OR COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) <> 'NORMAL')
                    AND u.state NOT IN ('CANCELLED_PRE_PICK','CANCELLED_POST_PICK_RESTOCKED_W1')
                  ORDER BY u.id ASC"
             );
@@ -5407,9 +5407,9 @@ class Phase4OpsService
         return OmsDb::transactional($this->db, function () use ($vendorId, $unitId, $barcode, $overrideLocId, $actorInfo, $actorId): array {
             if ($unitId !== null && $unitId > 0) {
                 $uStmt = $this->db->prepare(
-                    "SELECT u.*, oi.shipping_type, oi.normal_kind
+                    "SELECT u.*, COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) AS shipping_type, COALESCE(oi.normal_kind, 'COMMITMENT') AS normal_kind
                      FROM oms_units u
-                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      WHERE u.id = :uid FOR UPDATE"
                 );
                 $uStmt->execute([':uid' => $unitId]);
@@ -5427,15 +5427,15 @@ class Phase4OpsService
                 }
                 $scannedSku = $this->resolveBarcodeToVariant($barcode)['sku'];
                 $uStmt = $this->db->prepare(
-                    "SELECT u.*, oi.shipping_type, oi.normal_kind
+                    "SELECT u.*, COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) AS shipping_type, COALESCE(oi.normal_kind, 'COMMITMENT') AS normal_kind
                      FROM oms_units u
-                     INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                     LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                      WHERE u.vendor_id = :vid
                        AND u.state = 'RESERVED'
                        AND u.normal_staged_at IS NULL
-                       AND oi.shipping_type = 'NORMAL'
+                       AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL'
                        AND u.ordered_sku = :sku
-                     ORDER BY FIELD(oi.normal_kind, 'COMMITMENT', 'NONE', 'CONSIGNMENT'), u.id ASC
+                     ORDER BY FIELD(COALESCE(oi.normal_kind, 'COMMITMENT'), 'COMMITMENT', 'NONE', 'CONSIGNMENT'), u.id ASC
                      LIMIT 1 FOR UPDATE"
                 );
                 $uStmt->execute([':vid' => $vendorId, ':sku' => $scannedSku]);
@@ -5529,9 +5529,9 @@ class Phase4OpsService
 
         return OmsDb::transactional($this->db, function () use ($unitId, $requestedSerial, $skipPrintQueue, $actorInfo, $actorId): array {
             $uStmt = $this->db->prepare(
-                "SELECT u.*, oi.shipping_type, v.vendor_code, v.label AS vendor_label
+                "SELECT u.*, COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) AS shipping_type, v.vendor_code, v.label AS vendor_label
                  FROM oms_units u
-                 INNER JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                 LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
                  LEFT JOIN oms_vendors v ON v.id = u.vendor_id
                  WHERE u.id = :uid FOR UPDATE"
             );
