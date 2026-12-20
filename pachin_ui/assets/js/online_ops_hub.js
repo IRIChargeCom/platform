@@ -911,7 +911,7 @@
         }
     }
 
-    function switchStation(station) {
+    function switchStation(station, subtab) {
         const rbac = cfg.rbac || {};
         if (station === 'normal' && rbac.canStation1 === false) station = cfg.defaultStation || 'express';
         if (station === 'express' && rbac.canStation2 === false) station = cfg.defaultStation || 'normal';
@@ -923,15 +923,18 @@
         document.getElementById('stationExpress')?.classList.toggle('d-none', station !== 'express');
         document.getElementById('stationReturns')?.classList.toggle('d-none', station !== 'returns');
         document.getElementById('stationClaims')?.classList.toggle('d-none', station !== 'claims');
+        document.getElementById('stationCancellations')?.classList.toggle('d-none', station !== 'cancellations');
 
         const tabNorm = document.getElementById('tabBtnNormal');
         const tabExp = document.getElementById('tabBtnExpress');
         const tabRet = document.getElementById('tabBtnReturns');
         const tabClm = document.getElementById('tabBtnClaims');
+        const tabCnl = document.getElementById('tabBtnCancellations');
         if (tabNorm) tabNorm.className = station === 'normal' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
         if (tabExp) tabExp.className = station === 'express' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
         if (tabRet) tabRet.className = station === 'returns' ? 'btn btn-primary station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
         if (tabClm) tabClm.className = station === 'claims' ? 'btn btn-danger station-tab-btn' : 'btn btn-outline-primary station-tab-btn';
+        if (tabCnl) tabCnl.className = station === 'cancellations' ? 'btn btn-danger station-tab-btn position-relative' : 'btn btn-outline-danger station-tab-btn position-relative';
 
         if (station === 'normal' && rbac.canStation1 !== false) loadNormalQueue();
         if (station === 'express' && rbac.canStation2 !== false) loadExpressQueue();
@@ -940,6 +943,10 @@
             loadMultiChannelOrders();
         }
         if (station === 'claims' && rbac.canStation4 !== false) loadClaimsDashboard();
+        if (station === 'cancellations') {
+            if (subtab) state.cancelSubtab = subtab;
+            loadCancellations();
+        }
         setTimeout(focusActiveInput, 60);
     }
 
@@ -963,6 +970,33 @@
             setTxt('hdrDlqCount', c.dlq_count ?? 0);
             setTxt('hdrFbsReadyClaim', c.fbs_ready_for_claim_count ?? 0);
             setTxt('hdrFbsModeBadge', c.fbs_reconcile_mode === 'ACTIVE' ? 'عملیاتی فعال' : 'حالت گزارش');
+
+            const cnl = c.cancellations || data.cancellations || {};
+            const cnlTotal = Number(cnl.open_post_handover_total || 0);
+            const cnlUrgent = Number(cnl.express_new_urgent || 0);
+            setTxt('hdrCanceledAtSnapp', cnlTotal);
+            setTxt('hdrCancelExpress', Number(cnl.express_open || 0));
+            setTxt('hdrCancelNormal', Number(cnl.normal_open || 0));
+            setTxt('cancelCntExpress', Number(cnl.express_open || 0));
+            setTxt('cancelCntNormal', Number(cnl.normal_open || 0));
+            setTxt('cancelCntPre', Number(cnl.pre_handover_open || 0));
+            const tabBadge = document.getElementById('tabCancelBadge');
+            if (tabBadge) {
+                tabBadge.textContent = cnlTotal + Number(cnl.pre_handover_open || 0);
+                tabBadge.classList.toggle('d-none', (cnlTotal + Number(cnl.pre_handover_open || 0)) <= 0);
+            }
+            const cnlBanner = document.getElementById('urgentExpressCancelBanner');
+            if (cnlBanner) {
+                if (cnlUrgent > 0) {
+                    setTxt('urgentExpressCancelBannerText', `${cnlUrgent} سفارش اکسپرس پس از تحویل به پیک لغو شده — نیاز به تماس فوری با مشتری`);
+                    cnlBanner.classList.remove('d-none');
+                } else {
+                    cnlBanner.classList.add('d-none');
+                }
+            }
+            if (cnl.last_sync_at) {
+                setTxt('cancelLastSyncBadge', `آخرین استعلام: ${cnl.last_sync_at}`);
+            }
 
             state.urgentRecallItems = data.urgent_recall_items || [];
             const banner = document.getElementById('urgentRecallBanner');
@@ -1985,30 +2019,34 @@
             const progressBadge = tot > 1
                 ? `<span class="badge ${pck >= tot ? 'bg-success' : 'bg-warning text-dark'}">${toFa(tot)} قلم (${toFa(pck)}/${toFa(tot)} آماده)</span>`
                 : `<span class="badge bg-secondary-subtle text-dark border">۱ قلم</span>`;
-            const stBadge = r.state === 'HANDOVER_PENDING_VERIFICATION'
-                ? '<span class="badge bg-warning text-dark">در انتظار تایید POP</span>'
-                : (r.state === 'WITH_COURIER' ? '<span class="badge bg-success">تحویل پیک</span>'
-                    : (r.state === 'PICKED_AND_PACKED'
-                        ? (r.requires_pop ? '<span class="badge bg-warning-subtle text-dark border border-warning">در سبد ارسال — منتظر POP</span>' : '<span class="badge bg-info text-dark">آماده تحویل به پست/پیک</span>')
-                        : `<span class="badge bg-primary">${esc(r.channel_label || r.shipping_type)}</span>`));
+            const isCanceled = Boolean(r.is_canceled_by_snapp);
+            const stBadge = isCanceled
+                ? '<span class="badge bg-danger"><i class="bi bi-x-octagon-fill me-1"></i>لغوشده توسط اسنپ</span>'
+                : (r.state === 'HANDOVER_PENDING_VERIFICATION'
+                    ? '<span class="badge bg-warning text-dark">در انتظار تایید POP</span>'
+                    : (r.state === 'WITH_COURIER' ? '<span class="badge bg-success">تحویل پیک</span>'
+                        : (r.state === 'PICKED_AND_PACKED'
+                            ? (r.requires_pop ? '<span class="badge bg-warning-subtle text-dark border border-warning">در سبد ارسال — منتظر POP</span>' : '<span class="badge bg-info text-dark">آماده تحویل به پست/پیک</span>')
+                            : `<span class="badge bg-primary">${esc(r.channel_label || r.shipping_type)}</span>`)));
+            const strikeCls = isCanceled ? 'cancel-strike' : '';
             return `
-                <div class="list-group-item express-order-card-item ${isActive ? 'active' : ''}" onclick="OpsHub.selectExpressOrder(${r.unit_id})">
+                <div class="list-group-item express-order-card-item ${isCanceled ? 'is-canceled-order' : ''} ${isActive ? 'active' : ''}" onclick="OpsHub.selectExpressOrder(${r.unit_id})">
                     <div class="d-flex align-items-center gap-2">
                         ${thumbTag(r.image_url, 42)}
                         <div class="flex-grow-1">
                             <div class="d-flex justify-content-between align-items-center gap-1">
-                                <span class="fw-bold fs-6">${esc(r.customer_name || 'مشتری بی‌نام')}</span>
+                                <span class="fw-bold fs-6 ${strikeCls}">${esc(r.customer_name || 'مشتری بی‌نام')}</span>
                                 ${stBadge}
                             </div>
                             <div class="d-flex flex-wrap align-items-center gap-1 mt-1 small">
-                                <span class="font-monospace fw-bold">#${esc(r.order_number)}</span>
+                                <span class="font-monospace fw-bold ${strikeCls}">#${esc(r.order_number)}</span>
                                 <span class="badge bg-dark-subtle text-dark">${esc(r.channel_label || r.shipping_type)}</span>
                                 ${progressBadge}
                                 ${r.delivery_time ? `<span class="badge bg-warning-subtle text-dark border" title="${esc(r.delivery_time)}"><i class="bi bi-clock"></i> ${esc(fmtDeliveryTimeFa(r.delivery_time, r.delivery_time_display))}</span>` : ''}
-                                ${r.needs_snapp_confirm ? '<span class="badge bg-warning text-dark">نیاز به تایید اسنپ</span>' : ''}
+                                ${r.needs_snapp_confirm && !isCanceled ? '<span class="badge bg-warning text-dark">نیاز به تایید اسنپ</span>' : ''}
                             </div>
                             <div class="d-flex justify-content-between align-items-center mt-1 small text-muted">
-                                <span>${tot > 1 ? esc(r.model_name || r.full_name) + ` و ${toFa(tot - 1)} مورد` : `${esc(r.full_name || r.ordered_sku)} | سایز ${esc(r.size || '-')}`}</span>
+                                <span class="${strikeCls}">${tot > 1 ? esc(r.model_name || r.full_name) + ` و ${toFa(tot - 1)} مورد` : `${esc(r.full_name || r.ordered_sku)} | سایز ${esc(r.size || '-')}`}</span>
                                 ${state.expressSubtab === 'history' ? `
                                     <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" onclick="event.stopPropagation(); OpsHub.openMistakeModal(${r.unit_id})">
                                         اصلاح کالای ارسالی
@@ -2134,7 +2172,32 @@
         if (custHeading) {
             custHeading.textContent = o.customer_name || 'مشتری بی‌نام';
         }
-        document.getElementById('s2OrderNumberBadge').textContent = `#${o.order_number || activeUid}`;
+        const ordBadgeEl = document.getElementById('s2OrderNumberBadge');
+        ordBadgeEl.textContent = `#${o.order_number || activeUid}`;
+        const isOrderCanceled = Boolean(o.is_canceled_by_snapp);
+        ordBadgeEl.classList.toggle('s2-canceled-strike', isOrderCanceled);
+        ordBadgeEl.classList.toggle('text-danger', isOrderCanceled);
+        const cancelBanner = document.getElementById('s2CanceledAlertBanner');
+        if (cancelBanner) {
+            if (isOrderCanceled) {
+                const stageMap = {
+                    EXPRESS_POST_HANDOVER: 'اکسپرس پس از تحویل به پیک — نیاز به تماس فوری با مشتری',
+                    NORMAL_POST_HANDOVER: 'عادی پس از تحویل — نزد انبار اسنپ',
+                    PRE_HANDOVER: 'پیش از تحویل — تحویل مسدود شد',
+                };
+                const stText = stageMap[o.cancel_stage] || (o.cancel_stage || '');
+                document.getElementById('s2CanceledAlertText').textContent =
+                    `این سفارش توسط اسنپ لغو شده است${stText ? ' (' + stText + ')' : ''}`;
+                cancelBanner.classList.remove('d-none');
+            } else {
+                cancelBanner.classList.add('d-none');
+            }
+        }
+        const popInputEl = document.getElementById('s2PopInput');
+        const popSubmitEl = document.getElementById('s2PopSubmitBtn');
+        const blockPop = isOrderCanceled && o.cancel_stage === 'PRE_HANDOVER';
+        if (popInputEl) popInputEl.disabled = blockPop;
+        if (popSubmitEl) popSubmitEl.disabled = blockPop;
         document.getElementById('s2ShippingTypeBadge').textContent = o.channel_label || o.shipping_type || 'EXPRESS';
         document.getElementById('s2VendorBadge').textContent = o.vendor_label || o.vendor_code || (o.channel_label || '');
         document.getElementById('s2SourceLocBadge').textContent = `انبار: ${u.display_source_label || o.display_source_label || o.display_source_code || '-'}`;
@@ -3334,9 +3397,18 @@
     // =========================================================================
 
     document.addEventListener('DOMContentLoaded', () => {
+        const urlTab = new URLSearchParams(window.location.search).get('tab');
+        if (urlTab === 'cancellations') {
+            state.activeStation = 'cancellations';
+        }
         refreshHubSummary().then(() => switchStation(state.activeStation));
         setInterval(refreshHubSummary, 15000);
         initTooltips(document);
+        let cnlSearchTimer = null;
+        document.getElementById('cancelSearchInput')?.addEventListener('input', () => {
+            clearTimeout(cnlSearchTimer);
+            cnlSearchTimer = setTimeout(loadCancellations, 300);
+        });
 
         // Mobile input real-time ^09\d{9}$ validation bindings
         bindMobileInputValidation('mcCustomerMobile', 'mcCustomerMobileErr', true);
@@ -4512,9 +4584,305 @@
         }
     }
 
+    // =========================================================================
+    // SNAPPSHOP CANCELLATIONS TRACKING, ALERTS & FOLLOW-UP
+    // =========================================================================
+    const CANCEL_REASON_FA = {
+        COURIER_NO_SHOW: 'عدم تحویل/مراجعه پیک',
+        CUSTOMER_CHANGED_MIND: 'انصراف مشتری',
+        WRONG_ADDRESS_PHONE: 'آدرس/شماره اشتباه',
+        DELAY: 'تأخیر در ارسال',
+        SNAPP_SYSTEM_CANCEL: 'لغو سیستمی اسنپ',
+        OTHER: 'سایر موارد',
+    };
+    const CANCEL_STATUS_FA = {
+        NEW: '<span class="badge bg-danger">جدید — فوری</span>',
+        CALLED_WAITING_RETURN: '<span class="badge bg-warning text-dark">تماس گرفته شد</span>',
+        MOVED_TO_RETURNS: '<span class="badge bg-info text-dark">ارجاع به ایستگاه ۳</span>',
+        ESCALATED_TO_CLAIM: '<span class="badge bg-dark">ارجاع به خسارت</span>',
+        RESOLVED: '<span class="badge bg-success">مختومه</span>',
+    };
+    const CANCEL_UNIT_STATE_FA = {
+        TOMBSTONE: '<span class="badge bg-secondary-subtle text-dark border">خارج از صف OMS</span>',
+        LEGACY_PAST_PICKUP: '<span class="badge bg-warning-subtle text-dark border border-warning">سفارش قبلی (موعد تحویل گذشته)</span>',
+        RESERVED: '<span class="badge bg-primary-subtle text-primary border">رزروشده (برداشته نشده)</span>',
+        CANCELLED_PRE_PICK: '<span class="badge bg-primary-subtle text-primary border">رزروشده (برداشته نشده)</span>',
+        PICKED_AND_PACKED: '<span class="badge bg-warning-subtle text-dark border border-warning">در سبد کنارگذاری</span>',
+        PICKED_OR_RESERVED: '<span class="badge bg-warning-subtle text-dark border border-warning">در سبد / رزرو</span>',
+        CANCELLED_POST_PICK_RESTOCKED_W1: '<span class="badge bg-warning-subtle text-dark border border-warning">در سبد کنارگذاری</span>',
+        HANDOVER_PENDING_VERIFICATION: '<span class="badge bg-warning text-dark">در انتظار تایید POP</span>',
+        WITH_COURIER: '<span class="badge bg-danger-subtle text-danger border">تحویل پیک</span>',
+        IN_TRANSIT_TO_SNAPP: '<span class="badge bg-danger-subtle text-danger border">تحویل انبار اسنپ</span>',
+        AT_FBS: '<span class="badge bg-danger-subtle text-danger border">موجود در انبار اسنپ</span>',
+        DELIVERED: '<span class="badge bg-info-subtle text-dark border">تحویل‌شده</span>',
+    };
+
+    function setCancelSubtab(stage) {
+        state.cancelSubtab = stage;
+        const bExp = document.getElementById('cancelSubtabExpress');
+        const bNor = document.getElementById('cancelSubtabNormal');
+        const bPre = document.getElementById('cancelSubtabPre');
+        if (bExp) bExp.className = stage === 'EXPRESS_POST_HANDOVER' ? 'btn btn-danger fw-bold' : 'btn btn-outline-danger fw-bold';
+        if (bNor) bNor.className = stage === 'NORMAL_POST_HANDOVER' ? 'btn btn-warning text-dark fw-bold' : 'btn btn-outline-warning text-dark fw-bold';
+        if (bPre) bPre.className = stage === 'PRE_HANDOVER' ? 'btn btn-secondary fw-bold' : 'btn btn-outline-secondary fw-bold';
+        loadCancellations();
+    }
+
+    async function loadCancellations() {
+        const stage = state.cancelSubtab || 'EXPRESS_POST_HANDOVER';
+        const vendorSel = document.getElementById('cancelVendorFilter');
+        if (vendorSel && vendorSel.options.length <= 1 && Array.isArray(state.vendors)) {
+            state.vendors.forEach((v) => {
+                const opt = document.createElement('option');
+                opt.value = v.id;
+                opt.textContent = v.label || v.vendor_code;
+                vendorSel.appendChild(opt);
+            });
+        }
+        const vendorId = vendorSel?.value || 0;
+        const statusFilter = document.getElementById('cancelStatusFilter')?.value || '';
+        const search = document.getElementById('cancelSearchInput')?.value.trim() || '';
+
+        const thead = document.getElementById('cancelTableHead');
+        const tbody = document.getElementById('cancelTableBody');
+        if (!thead || !tbody) return;
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">در حال بارگذاری...</td></tr>';
+
+        try {
+            const qs = new URLSearchParams({
+                cancel_stage: stage,
+                vendor_id: vendorId,
+                followup_status: statusFilter,
+                search,
+            });
+            const res = await apiCall(`cancellations_ops.php?${qs.toString()}`);
+            const items = res.items || [];
+            const showPhone = (cfg.rbac || {}).showCustomerPhone !== false;
+
+            if (stage === 'EXPRESS_POST_HANDOVER') {
+                thead.innerHTML = '<tr><th>سفارش / پنل</th><th>کالا / سایز / SKU</th><th>مشتری و موبایل</th><th>پیک و زمان تحویل</th><th>زمان کنسلی</th><th>وضعیت و علت</th><th>عملیات</th></tr>';
+                tbody.innerHTML = items.length === 0
+                    ? '<tr><td colspan="7" class="text-center text-success py-4">موردی در این بخش وجود ندارد.</td></tr>'
+                    : items.map((it) => {
+                        const mobileHtml = it.customer_mobile_missing
+                            ? `<div class="text-warning small fw-bold"><i class="bi bi-exclamation-circle"></i> شماره ثبت نشده</div>` +
+                              (showPhone ? `<div class="input-group input-group-sm mt-1" style="max-width:170px;"><input type="tel" class="form-control form-control-sm" id="qmob_${it.id}" placeholder="09..."><button class="btn btn-outline-primary" type="button" onclick="OpsHub.saveCancelQuickMobile(${it.id}, '${esc(it.order_number)}', ${it.vendor_id})">ثبت</button></div>` : '')
+                            : (showPhone
+                                ? `<a href="tel:${esc(it.customer_mobile)}" class="fw-bold text-decoration-none font-monospace">${esc(it.customer_mobile)}</a> <button type="button" class="btn btn-link btn-sm p-0 ms-1" title="کپی شماره" onclick="navigator.clipboard.writeText('${esc(it.customer_mobile)}');"><i class="bi bi-clipboard"></i></button>`
+                                : '<span class="text-muted">محرمانه</span>');
+                        const reasonTxt = it.customer_reason_code ? `<div class="small text-muted mt-1">${esc(CANCEL_REASON_FA[it.customer_reason_code] || it.customer_reason_code)}</div>` : '';
+                        return `<tr>
+                            <td><div class="fw-bold font-monospace">${esc(it.order_number)}</div><span class="badge bg-light text-dark border">${esc(it.vendor_label || it.vendor_code)}</span></td>
+                            <td><div>${esc(it.product_title || it.sku || '-')}</div><small class="text-muted font-monospace">${esc(it.sku)} ${it.variant_size ? '| سایز ' + esc(it.variant_size) : ''} (×${it.canceled_qty})</small></td>
+                            <td><div>${esc(it.customer_name || '-')}</div>${mobileHtml}${it.address_area ? `<div class="small text-muted">${esc(it.address_area)}</div>` : ''}</td>
+                            <td><div>${esc(it.biker_name || '-')}</div><small class="text-muted">${esc(it.biker_phone || '')}</small><div class="small text-muted">${esc((it.handed_over_at || '').substring(0, 16))}</div></td>
+                            <td class="small">${esc((it.canceled_at || '').substring(0, 16))}</td>
+                            <td>${CANCEL_STATUS_FA[it.followup_status] || esc(it.followup_status)}${reasonTxt}${it.followup_note ? `<div class="small text-truncate" style="max-width:150px;" title="${esc(it.followup_note)}">${esc(it.followup_note)}</div>` : ''}</td>
+                            <td><div class="d-flex flex-column gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-primary py-0" onclick="OpsHub.openCancelFollowupModal(${it.id}, 'followup')">ثبت تماس و علت</button>
+                                <button type="button" class="btn btn-sm btn-outline-info py-0" onclick="OpsHub.cancelMoveToReturns(${it.id})">انتقال به ایستگاه ۳</button>
+                                ${it.followup_status !== 'RESOLVED' ? `<button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="OpsHub.openCancelFollowupModal(${it.id}, 'resolve')">مختومه</button>` : ''}
+                            </div></td>
+                        </tr>`;
+                    }).join('');
+            } else if (stage === 'NORMAL_POST_HANDOVER') {
+                thead.innerHTML = '<tr><th>سفارش / پنل</th><th>سریال لیبل اسنپ</th><th>کالا / سایز / SKU</th><th>خروج و کنسلی</th><th>روزهای سپری‌شده</th><th>وضعیت</th><th>عملیات</th></tr>';
+                tbody.innerHTML = items.length === 0
+                    ? '<tr><td colspan="7" class="text-center text-success py-4">موردی در این بخش وجود ندارد.</td></tr>'
+                    : items.map((it) => `<tr>
+                        <td><div class="fw-bold font-monospace">${esc(it.order_number)}</div><span class="badge bg-light text-dark border">${esc(it.vendor_label || it.vendor_code)}</span></td>
+                        <td class="font-monospace fw-bold">${esc(it.label_serial || '-')}</td>
+                        <td><div>${esc(it.product_title || it.sku || '-')}</div><small class="text-muted font-monospace">${esc(it.sku)} (×${it.canceled_qty})</small></td>
+                        <td class="small"><div>خروج: ${esc((it.handed_over_at || '-').substring(0, 16))}</div><div>کنسلی: ${esc((it.canceled_at || '').substring(0, 16))}</div></td>
+                        <td><span class="badge ${it.days_elapsed >= 7 ? 'bg-danger' : 'bg-secondary'}">${it.days_elapsed} روز</span></td>
+                        <td>${CANCEL_STATUS_FA[it.followup_status] || esc(it.followup_status)}${it.followup_note ? `<div class="small text-muted">${esc(it.followup_note)}</div>` : ''}</td>
+                        <td><div class="d-flex flex-column gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-info py-0" onclick="OpsHub.cancelMoveToReturns(${it.id})">انتقال به ایستگاه ۳</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="OpsHub.cancelEscalateToClaim(${it.id})">ارجاع به خسارت (ایستگاه ۴)</button>
+                            ${it.followup_status !== 'RESOLVED' ? `<button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="OpsHub.openCancelFollowupModal(${it.id}, 'resolve')">یادداشت / مختومه</button>` : ''}
+                        </div></td>
+                    </tr>`).join('');
+            } else {
+                thead.innerHTML = '<tr><th>سفارش / پنل</th><th>کالا / سایز / SKU</th><th>تعداد</th><th>وضعیت هنگام لغو</th><th>زمان کنسلی</th><th>وضعیت</th><th>عملیات</th></tr>';
+                tbody.innerHTML = items.length === 0
+                    ? '<tr><td colspan="7" class="text-center text-success py-4">موردی در این بخش وجود ندارد.</td></tr>'
+                    : items.map((it) => {
+                        const rawSt = String(it.unit_state_at_cancel || '').toUpperCase();
+                        const stateBadge = CANCEL_UNIT_STATE_FA[rawSt] || `<span class="badge bg-light text-dark border">${esc(rawSt || '-')}</span>`;
+                        const isNotPicked = ['TOMBSTONE', 'RESERVED', 'CANCELLED_PRE_PICK'].includes(rawSt);
+                        const ackBtnLabel = isNotPicked ? 'دیده شد / مختومه' : 'تایید بازگشت به قفسه';
+                        const custLine = it.customer_name ? `<div class="small text-muted">${esc(it.customer_name)}</div>` : '';
+                        return `<tr>
+                            <td><div class="fw-bold font-monospace">${esc(it.order_number)}</div><span class="badge bg-light text-dark border">${esc(it.vendor_label || it.vendor_code)}</span>${custLine}</td>
+                            <td><div>${esc(it.product_title || it.sku || '-')}</div><small class="text-muted font-monospace">${esc(it.sku || '')}${it.variant_size ? ' | سایز ' + esc(it.variant_size) : ''}</small></td>
+                            <td>${it.canceled_qty}</td>
+                            <td class="small">${stateBadge}</td>
+                            <td class="small">${esc((it.canceled_at || '').substring(0, 16))}</td>
+                            <td>${CANCEL_STATUS_FA[it.followup_status] || esc(it.followup_status)}</td>
+                            <td>${it.followup_status !== 'RESOLVED' ? `<button type="button" class="btn btn-sm btn-success fw-bold py-0" onclick="OpsHub.ackPreHandoverCancel(${it.id})">${ackBtnLabel}</button>` : '<span class="text-success small">تایید شده</span>'}</td>
+                        </tr>`;
+                    }).join('');
+            }
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">${esc(e.message)}</td></tr>`;
+        }
+    }
+
+    async function syncCancellationsNow() {
+        const btn = document.getElementById('btnCancelManualSync');
+        if (btn) btn.disabled = true;
+        try {
+            const vendorId = Number(document.getElementById('cancelVendorFilter')?.value || 0);
+            const res = await apiCall('cancellations_ops.php?action=sync_now', 'POST', { vendor_id: vendorId });
+            if (res.sandbox) {
+                showToast(res.message, 'warning');
+            } else if (res.cooldown) {
+                showToast(res.message, 'warning');
+            } else {
+                const enriched = Number(res.enriched_count || res.sku_enriched_count || 0);
+                const errCount = Array.isArray(res.errors) ? res.errors.length : 0;
+                const coolCount = Number(res.skipped_cooldown || 0);
+                const parts = [`هشدار جدید: ${res.alerts_created || 0}`];
+                if (enriched > 0) parts.push(`تکمیل SKU/اطلاعات: ${enriched}`);
+                if (coolCount > 0) parts.push(`ردشده (کول‌داون): ${coolCount}`);
+                if (errCount > 0) parts.push(`خطا: ${errCount} (${res.errors[0].error || ''})`);
+                if (res.has_more) parts.push('رویدادهای بیشتری باقی مانده');
+                showToast(`استعلام انجام شد — ${parts.join(' | ')}`, errCount > 0 ? 'warning' : 'success');
+                if (res.counts && res.counts.last_sync_at) {
+                    const lsEl = document.getElementById('cancelLastSyncBadge');
+                    if (lsEl) lsEl.textContent = `آخرین استعلام: ${res.counts.last_sync_at}`;
+                }
+            }
+            await refreshHubSummary();
+            await loadCancellations();
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    function openCancelFollowupModal(alertId, mode) {
+        document.getElementById('cfAlertId').value = alertId;
+        document.getElementById('cfMode').value = mode;
+        document.getElementById('cfNoteInput').value = '';
+        document.getElementById('cfReasonGroup').classList.toggle('d-none', mode === 'resolve');
+        document.getElementById('cfStatusGroup').classList.toggle('d-none', mode === 'resolve');
+        document.getElementById('cancelFollowupModalTitle').textContent = mode === 'resolve' ? 'مختومه کردن هشدار کنسلی' : 'ثبت تماس و علت کنسلی';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('cancelFollowupModal')).show();
+    }
+
+    async function submitCancelFollowup() {
+        const alertId = Number(document.getElementById('cfAlertId').value || 0);
+        const mode = document.getElementById('cfMode').value;
+        const note = document.getElementById('cfNoteInput').value.trim();
+        try {
+            if (mode === 'resolve') {
+                await apiCall('cancellations_ops.php?action=resolve', 'POST', { alert_id: alertId, followup_note: note });
+                showToast('هشدار کنسلی مختومه شد.');
+            } else {
+                await apiCall('cancellations_ops.php?action=log_followup', 'POST', {
+                    alert_id: alertId,
+                    customer_reason_code: document.getElementById('cfReasonSelect').value,
+                    followup_status: document.getElementById('cfStatusSelect').value,
+                    followup_note: note,
+                });
+                showToast('اطلاعات تماس و علت کنسلی ثبت شد.');
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('cancelFollowupModal')).hide();
+            await refreshHubSummary();
+            await loadCancellations();
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        }
+    }
+
+    async function cancelMoveToReturns(alertId) {
+        try {
+            await apiCall('cancellations_ops.php?action=move_to_returns', 'POST', { alert_id: alertId });
+            playDing();
+            showToast('کالا به صف انتظار مرجوعی (ایستگاه ۳) منتقل شد — موجودی W1 تغییر نکرد.');
+            await refreshHubSummary();
+            await loadCancellations();
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        }
+    }
+
+    async function cancelEscalateToClaim(alertId) {
+        try {
+            await apiCall('cancellations_ops.php?action=escalate_to_claim', 'POST', { alert_id: alertId });
+            playDing();
+            showToast('پرونده به صف خسارت اسنپ (ایستگاه ۴) ارجاع شد.');
+            await refreshHubSummary();
+            await loadCancellations();
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        }
+    }
+
+    async function ackPreHandoverCancel(alertId) {
+        try {
+            await apiCall('cancellations_ops.php?action=ack_pre_handover', 'POST', { alert_id: alertId });
+            playDing();
+            showToast('بازگشت کالا به قفسه تایید شد (بدون تغییر مضاعف موجودی).');
+            await refreshHubSummary();
+            await loadCancellations();
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        }
+    }
+
+    async function saveCancelQuickMobile(alertId, orderNumber, vendorId) {
+        const inp = document.getElementById(`qmob_${alertId}`);
+        const mobile = inp?.value.trim() || '';
+        try {
+            await apiCall('cancellations_ops.php?action=save_customer_mobile', 'POST', {
+                order_number: orderNumber,
+                vendor_id: vendorId,
+                customer_mobile: mobile,
+            });
+            playDing();
+            showToast('شماره موبایل مشتری در CRM ثبت شد.');
+            await loadCancellations();
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        }
+    }
+
+    async function sandboxSimulateCancel(type) {
+        try {
+            const action = type === 'normal' ? 'simulate_normal_cancel' : 'simulate_express_cancel';
+            const res = await apiCall(`sandbox_ops.php?action=${action}`, 'POST', {});
+            playDing();
+            showToast(res.message || 'شبیه‌سازی کنسلی انجام شد.', 'warning');
+            await refreshHubSummary();
+            switchStation('cancellations', type === 'normal' ? 'NORMAL_POST_HANDOVER' : 'EXPRESS_POST_HANDOVER');
+        } catch (e) {
+            playBuzzer();
+            showToast(e.message, 'danger');
+        }
+    }
+
     window.OpsHub = {
         sandboxSpawnOrder,
+        sandboxSimulateCancel,
         switchStation,
+        setCancelSubtab,
+        loadCancellations,
+        syncCancellationsNow,
+        openCancelFollowupModal,
+        submitCancelFollowup,
+        cancelMoveToReturns,
+        cancelEscalateToClaim,
+        ackPreHandoverCancel,
+        saveCancelQuickMobile,
         dismissFlash,
         openUrgentRecallModal,
         ackUrgentRecall,

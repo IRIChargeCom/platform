@@ -457,6 +457,11 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                 <i class="bi bi-arrow-clockwise"></i> بروزرسانی
             </button>
 
+            <a href="online_ops_hub.php?tab=cancellations" class="btn btn-sm btn-outline-danger fw-bold position-relative" id="odCancelAlertsLink" title="مشاهده کنسلی‌ها و پیگیری سفارش‌های لغوشده اسنپ">
+                <i class="bi bi-telephone-x-fill"></i> کنسلی‌ها
+                <span class="badge bg-danger ms-1 d-none" id="odCancelAlertBadge">0</span>
+            </a>
+
             <a href="online_ops_hub.php" class="btn btn-sm btn-outline-primary fw-bold">
                 <i class="bi bi-sliders2"></i> نمای پیشرفته (ایستگاه ۱ تا ۴)
             </a>

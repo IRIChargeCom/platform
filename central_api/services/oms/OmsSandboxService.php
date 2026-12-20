@@ -627,6 +627,169 @@ class OmsSandboxService
         return $vpi;
     }
 
+    /**
+     * Simulate a post-handover SnappShop cancellation strictly inside dafeir_oms_sandbox.
+     * Creates a unit (WITH_COURIER for EXPRESS or IN_TRANSIT_TO_SNAPP for NORMAL),
+     * mock CRM customer/courier rows for EXPRESS, and an open oms_cancellation_alerts row.
+     * NEVER touches live DB, W1 stock, or Berelian/Pezhvak accounting.
+     */
+    public function simulatePostHandoverCancel(PDO $sbDb, string $deliveryType = 'EXPRESS'): array
+    {
+        $this->assertSandboxDb($sbDb);
+        require_once __DIR__ . '/CancellationTrackingService.php';
+
+        $dt = strtoupper(trim($deliveryType)) === 'NORMAL' ? 'NORMAL' : 'EXPRESS';
+        $skus = $this->pickInStockSkus($sbDb, 3);
+        if (empty($skus)) {
+            throw new OmsValidationException('هیچ کالای دارای موجودی در محیط آموزش یافت نشد.');
+        }
+        $pick = $skus[array_rand($skus)];
+        $sku = (string) $pick['sku'];
+        $locId = (int) $pick['location_id'];
+
+        $vendorRow = $sbDb->query("SELECT id, vendor_code FROM oms_vendors WHERE is_active = 1 ORDER BY is_primary DESC, id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        $vendorId = (int) ($vendorRow['id'] ?? 1);
+        $sellerCode = (string) ($vendorRow['vendor_code'] ?? 'SIM');
+
+        $suffix = strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
+        $orderNumber = ($dt === 'NORMAL' ? 'SIM-CN-' : 'SIM-CE-') . $suffix;
+        $labelSerial = ($dt === 'NORMAL') ? ('SN-LBL-' . $suffix) : null;
+        $unitState = ($dt === 'NORMAL') ? 'IN_TRANSIT_TO_SNAPP' : 'WITH_COURIER';
+        $stage = ($dt === 'NORMAL') ? 'NORMAL_POST_HANDOVER' : 'EXPRESS_POST_HANDOVER';
+        $handedOverAt = date('Y-m-d H:i:s', time() - ($dt === 'NORMAL' ? 3 * 86400 : 2 * 3600));
+        $canceledAt = date('Y-m-d H:i:s');
+
+        $vpi = $this->ensureVpiForSku($sbDb, $vendorId, $pick);
+        $sbDb->prepare(
+            "INSERT INTO oms_snapp_order_items
+                (vendor_id, order_number, external_item_id, vendor_product_info_id, ordered_sku, item_origin, shipping_type, pop_enabled, qty, unit_price)
+             VALUES
+                (:vid, :onum, :eid, :vpi, :sku, 'VENDOR', :st, :pop, 1, :price)"
+        )->execute([
+            ':vid' => $vendorId,
+            ':onum' => $orderNumber,
+            ':eid' => 'ITEM-' . $suffix,
+            ':vpi' => $vpi,
+            ':sku' => $sku,
+            ':st' => $dt,
+            ':pop' => $dt === 'EXPRESS' ? 1 : 0,
+            ':price' => (int) ($pick['base_selling_price'] ?? 1500000),
+        ]);
+        $oiId = (int) $sbDb->lastInsertId();
+
+        $sampleNames = ['آقای تست حسنی', 'خانم تست جوادی', 'آقای تست سعیدی', 'خانم تست جوهری'];
+        $mockName = $sampleNames[array_rand($sampleNames)];
+        $mockCustomerName = ($dt === 'EXPRESS') ? $mockName : $mockName . ' (عادی)';
+
+        $sbDb->prepare(
+            "INSERT INTO oms_units
+                (channel, vendor_id, order_number, customer_name, order_item_id, ordered_sku, shipped_sku, source_location_id, current_location_id,
+                 label_serial, label_status, active_label_serial, state, condition_status, unit_cost, handed_over_at)
+             VALUES
+                ('SNAPP', :vid, :onum, :cname, :oiid, :sku, :sku2, :loc, :loc2,
+                 :lbl, :lst, :albl, :ust, 'UNKNOWN', :cost, :hdt)"
+        )->execute([
+            ':vid' => $vendorId,
+            ':onum' => $orderNumber,
+            ':cname' => $mockCustomerName,
+            ':oiid' => $oiId,
+            ':sku' => $sku,
+            ':sku2' => $sku,
+            ':loc' => $locId,
+            ':loc2' => $locId,
+            ':lbl' => $labelSerial,
+            ':lst' => $labelSerial ? 'ACTIVE' : 'NONE',
+            ':albl' => $labelSerial,
+            ':ust' => $unitState,
+            ':cost' => (int) ($pick['purchase_price'] ?? 800000),
+            ':hdt' => $handedOverAt,
+        ]);
+        $unitId = (int) $sbDb->lastInsertId();
+
+        // Mock CRM data ONLY inside sandbox DB for Express cancellation follow-up testing
+        if ($dt === 'EXPRESS') {
+            $mockPhone = '0912' . str_pad((string) random_int(1000000, 9999999), 7, '0', STR_PAD_LEFT);
+            $mockArea = 'سعادت‌آباد، میدان کاج';
+            $mockBiker = 'رضا احمدی (پیک تستی)';
+            $mockBikerPhone = '09351112233';
+
+            $sbDb->prepare(
+                "INSERT INTO snapp_customers (order_number, tracking_id, customer_name, customer_phone, address_area, biker_name, biker_phone, notes)
+                 VALUES (:onum, :tr, :cname, :cph, :area, :bname, :bph, 'رکورد آزمایشی محیط آموزش')"
+            )->execute([
+                ':onum' => $orderNumber,
+                ':tr' => 'TR-' . $suffix,
+                ':cname' => $mockName,
+                ':cph' => $mockPhone,
+                ':area' => $mockArea,
+                ':bname' => $mockBiker,
+                ':bph' => $mockBikerPhone,
+            ]);
+
+            $sbDb->prepare(
+                "INSERT INTO crm_customers (phone, full_name, city, province, address_area, channels_used, created_at, updated_at)
+                 VALUES (:ph, :fn, 'تهران', 'تهران', :area, 'snapp_shop', NOW(), NOW())
+                 ON DUPLICATE KEY UPDATE full_name = VALUES(full_name)"
+            )->execute([':ph' => $mockPhone, ':fn' => $mockName, ':area' => $mockArea]);
+            $custId = (int) $sbDb->query("SELECT id FROM crm_customers WHERE phone = " . $sbDb->quote($mockPhone) . " LIMIT 1")->fetchColumn();
+
+            $meta = json_encode([
+                'seller_code' => $sellerCode,
+                'biker_name' => $mockBiker,
+                'biker_phone' => $mockBikerPhone,
+                'delivered_at' => $handedOverAt,
+                'cancel_stage' => $stage,
+                'canceled_at' => $canceledAt,
+            ], JSON_UNESCAPED_UNICODE);
+
+            $sbDb->prepare(
+                "INSERT INTO crm_orders (customer_id, channel, order_number, tracking_code, total_price, items_summary, destination_address, status, meta_data, created_at)
+                 VALUES (:cid, 'snapp_shop', :onum, :tr, :price, :sum, :area, 'canceled', :meta, NOW())"
+            )->execute([
+                ':cid' => $custId,
+                ':onum' => $orderNumber,
+                ':tr' => 'TR-' . $suffix,
+                ':price' => (int) ($pick['base_selling_price'] ?? 1500000),
+                ':sum' => $pick['full_name'] ?? $sku,
+                ':area' => $mockArea,
+                ':meta' => $meta,
+            ]);
+        }
+
+        $tracker = new CancellationTrackingService($sbDb);
+        $alertRes = $tracker->recordAlert([
+            'vendor_id' => $vendorId,
+            'seller_code' => $sellerCode,
+            'order_number' => $orderNumber,
+            'delivery_type' => $dt,
+            'cancel_stage' => $stage,
+            'snapp_event_uuid' => 'sandbox:' . $stage . ':' . $orderNumber . ':' . bin2hex(random_bytes(3)),
+            'dedup_item_key' => 'oi:' . $oiId,
+            'event_source' => 'SANDBOX',
+            'sku' => $sku,
+            'order_item_id' => $oiId,
+            'canceled_qty' => 1,
+            'unit_ids' => [$unitId],
+            'label_serial' => $labelSerial,
+            'unit_state_at_cancel' => $unitState,
+            'handed_over_at' => $handedOverAt,
+            'canceled_at' => $canceledAt,
+            'followup_status' => 'NEW',
+        ]);
+
+        return [
+            'success' => true,
+            'order_number' => $orderNumber,
+            'unit_id' => $unitId,
+            'alert_id' => $alertRes['id'],
+            'cancel_stage' => $stage,
+            'sku' => $sku,
+            'message' => $dt === 'EXPRESS'
+                ? "کنسلی اکسپرس پس از تحویل ({$orderNumber}) با اطلاعات تماس و پیک تستی شبیه‌سازی شد."
+                : "کنسلی عادی پس از تحویل ({$orderNumber}) با لیبل {$labelSerial} شبیه‌سازی شد.",
+        ];
+    }
+
     private function assertSandboxDb(PDO $db): void
     {
         if (!OmsDb::isSandbox($db)) {

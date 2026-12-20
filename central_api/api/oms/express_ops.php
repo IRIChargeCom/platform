@@ -91,6 +91,23 @@ oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action,
             case 'approve_express':
                 return $svc->expressApproveOrder($body);
             case 'verify_pop':
+                $checkOrderNum = trim((string) ($body['order_number'] ?? ''));
+                if ($checkOrderNum === '' && !empty($body['unit_id'])) {
+                    $uOrdStmt = $db->prepare("SELECT order_number FROM oms_units WHERE id = :id LIMIT 1");
+                    $uOrdStmt->execute([':id' => (int) $body['unit_id']]);
+                    $checkOrderNum = trim((string) ($uOrdStmt->fetchColumn() ?: ''));
+                }
+                if ($checkOrderNum !== '') {
+                    require_once __DIR__ . '/../../services/oms/CancellationTrackingService.php';
+                    $openCancel = (new CancellationTrackingService($db))->getOpenCancelInfoForOrder($checkOrderNum);
+                    if ($openCancel) {
+                        throw new OmsDomainException(
+                            "این سفارش ({$checkOrderNum}) توسط اسنپ‌شاپ لغو شده است — تحویل به پیک مسدود شد. لطفاً کالا را به قفسه برگردانید.",
+                            409,
+                            'ORDER_CANCELED_BLOCKED'
+                        );
+                    }
+                }
                 return $svc->expressVerifyPop($body);
             case 'correct_mistake':
                 return $svc->expressCorrectMistake($body);

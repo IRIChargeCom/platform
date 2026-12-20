@@ -90,6 +90,27 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
         color: #0f172a;
         background-color: #ffffff;
     }
+    .express-order-card-item.is-canceled-order,
+    .list-group-item.express-order-card-item.is-canceled-order {
+        background-color: #fef2f2 !important;
+        border-right: 5px solid #dc2626 !important;
+    }
+    .express-order-card-item.is-canceled-order .cancel-strike {
+        text-decoration: line-through;
+        text-decoration-color: #dc2626;
+        text-decoration-thickness: 2px;
+        color: #991b1b;
+    }
+    .s2-canceled-strike {
+        text-decoration: line-through;
+        text-decoration-color: #dc2626;
+        text-decoration-thickness: 2px;
+    }
+    body.dark .express-order-card-item.is-canceled-order,
+    body.dark .list-group-item.express-order-card-item.is-canceled-order {
+        background-color: rgba(220, 38, 38, 0.16) !important;
+        border-right-color: #ef4444 !important;
+    }
     .express-order-card-item.active,
     .list-group-item.express-order-card-item.active {
         background-color: #dbeafe !important;
@@ -244,6 +265,14 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
             </div>
             <?php endif; ?>
 
+            <div class="ops-counter-pill" onclick="OpsHub.switchStation('cancellations')" title="کنسلی‌های نزد اسنپ و پیگیری سفارش‌های لغوشده">
+                <div class="small text-white-50">کنسلی‌های نزد اسنپ</div>
+                <div class="fw-bold fs-5 text-warning">
+                    <span id="hdrCanceledAtSnapp">0</span>
+                    <small class="fs-6 text-white-50 fw-normal">(E:<span id="hdrCancelExpress">0</span> | N:<span id="hdrCancelNormal">0</span>)</small>
+                </div>
+            </div>
+
             <?php if ($can_dlq): ?>
             <button type="button" class="btn btn-outline-warning fw-bold position-relative px-3 py-2" id="btnOpenDlqModal">
                 <i class="bi bi-bug-fill"></i> صف خطا (DLQ)
@@ -276,6 +305,22 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
     </div>
 </div>
 
+<!-- URGENT EXPRESS POST-HANDOVER CANCELLATION BANNER -->
+<div id="urgentExpressCancelBanner" class="urgent-recall-banner p-3 mb-3 d-none" onclick="OpsHub.switchStation('cancellations', 'EXPRESS_POST_HANDOVER')">
+    <div class="d-flex align-items-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <i class="bi bi-telephone-fill fs-2"></i>
+            <div>
+                <div class="fw-bold fs-5" id="urgentExpressCancelBannerText">
+                    0 سفارش اکسپرس پس از تحویل به پیک لغو شده — نیاز به تماس فوری با مشتری
+                </div>
+                <small class="text-white-50">برای مشاهده شماره موبایل مشتری، ثبت تماس و پیگیری کلیک کنید</small>
+            </div>
+        </div>
+        <span class="btn btn-light text-danger fw-bold px-3">پیگیری فوری</span>
+    </div>
+</div>
+
 <?php if ($is_sandbox_mode): ?>
 <div class="alert border-2 border-warning shadow-sm sticky-top mb-3 py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2" style="background:#fff7ed; color:#9a3412; border-color:#f97316 !important; z-index:1030;">
     <div class="fw-bold small">
@@ -295,6 +340,8 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
             </ul>
         </div>
         <button type="button" class="btn btn-sm btn-outline-dark fw-bold" id="sbBtnUnlock24h">باز کردن بارکد ۲۴ ساعته</button>
+        <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="OpsHub.sandboxSimulateCancel('express')" title="شبیه‌سازی سفارش اکسپرس تحویل‌داده‌شده به پیک و سپس لغوشده در اسنپ">شبیه‌سازی کنسلی اکسپرس</button>
+        <button type="button" class="btn btn-sm btn-outline-danger fw-bold" onclick="OpsHub.sandboxSimulateCancel('normal')" title="شبیه‌سازی سفارش عادی خارج‌شده (Gate Scan) و سپس لغوشده در اسنپ">شبیه‌سازی کنسلی عادی</button>
         <button type="button" class="btn btn-sm btn-outline-danger fw-bold" id="sbBtnInitReset">ریست محیط آموزش</button>
         <form method="POST" action="sandbox_toggle.php" class="d-inline">
             <input type="hidden" name="enable" value="0">
@@ -328,6 +375,10 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
         <i class="bi bi-shield-exclamation"></i> ایستگاه ۴: تطبیق و خسارت اسنپ
     </button>
     <?php endif; ?>
+    <button type="button" class="btn btn-outline-danger station-tab-btn position-relative" id="tabBtnCancellations" onclick="OpsHub.switchStation('cancellations')">
+        <i class="bi bi-x-octagon-fill"></i> کنسلی‌ها و پیگیری اسنپ
+        <span class="badge bg-danger ms-1 d-none" id="tabCancelBadge">0</span>
+    </button>
     </div>
     <div class="ms-auto d-flex align-items-center gap-2 oms-hub-actions">
         <?php if (!$is_sandbox_mode && $is_manager_user): ?>
@@ -565,6 +616,15 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                 </div>
 
                 <div class="card-body d-none" id="s2DetailState">
+                    <div id="s2CanceledAlertBanner" class="alert alert-danger border-2 border-danger d-none mb-3 py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="fw-bold">
+                            <i class="bi bi-x-octagon-fill me-1"></i>
+                            <span id="s2CanceledAlertText">این سفارش توسط اسنپ لغو شده است</span>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="OpsHub.switchStation('cancellations')">
+                            <i class="bi bi-telephone-x-fill"></i> مشاهده در تب کنسلی‌ها
+                        </button>
+                    </div>
                     <div class="row g-3 align-items-center mb-3">
                         <div class="col-md-4 text-center">
                             <img id="s2OrderPhoto" src="" alt="تصویر کالا" class="img-fluid rounded-3 border shadow-sm d-none" style="max-height: 170px; object-fit: contain;">
@@ -1069,6 +1129,103 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                 </thead>
                 <tbody id="s4DiscTableBody"></tbody>
             </table>
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================================
+     STATION 5: SNAPPSHOP CANCELLATIONS TRACKING, ALERTS & FOLLOW-UP
+     ========================================================================= -->
+<div id="stationCancellations" class="d-none">
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body py-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <h5 class="mb-0 fw-bold text-danger"><i class="bi bi-telephone-x-fill me-1"></i>کنسلی‌ها و پیگیری اسنپ</h5>
+                    <span class="badge bg-light text-dark border small" id="cancelLastSyncBadge">آخرین استعلام: ثبت نشده</span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <select id="cancelVendorFilter" class="form-select form-select-sm" style="width:auto; min-width:140px;" onchange="OpsHub.loadCancellations()">
+                        <option value="0">همه پنل‌ها</option>
+                    </select>
+                    <select id="cancelStatusFilter" class="form-select form-select-sm" style="width:auto; min-width:130px;" onchange="OpsHub.loadCancellations()">
+                        <option value="OPEN">فقط بازها</option>
+                        <option value="">همه وضعیت‌ها</option>
+                        <option value="NEW">جدید</option>
+                        <option value="CALLED_WAITING_RETURN">تماس گرفته‌شده</option>
+                        <option value="MOVED_TO_RETURNS">ارجاع به ایستگاه ۳</option>
+                        <option value="ESCALATED_TO_CLAIM">ارجاع به خسارت</option>
+                        <option value="RESOLVED">مختومه</option>
+                    </select>
+                    <input type="text" id="cancelSearchInput" class="form-control form-control-sm" style="width:210px;" placeholder="جستجو: سفارش / موبایل / SKU">
+                    <button type="button" class="btn btn-sm btn-primary fw-bold" id="btnCancelManualSync" onclick="OpsHub.syncCancellationsNow()">
+                        <i class="bi bi-arrow-repeat"></i> استعلام فوری کنسلی‌ها
+                    </button>
+                </div>
+            </div>
+
+            <div class="btn-group w-100 mb-3" role="group">
+                <button type="button" class="btn btn-danger fw-bold" id="cancelSubtabExpress" onclick="OpsHub.setCancelSubtab('EXPRESS_POST_HANDOVER')">
+                    اکسپرس پس از تحویل (تماس فوری) <span class="badge bg-light text-danger ms-1" id="cancelCntExpress">0</span>
+                </button>
+                <button type="button" class="btn btn-outline-warning text-dark fw-bold" id="cancelSubtabNormal" onclick="OpsHub.setCancelSubtab('NORMAL_POST_HANDOVER')">
+                    عادی پس از تحویل (نزد انبار اسنپ) <span class="badge bg-warning text-dark ms-1" id="cancelCntNormal">0</span>
+                </button>
+                <button type="button" class="btn btn-outline-secondary fw-bold" id="cancelSubtabPre" onclick="OpsHub.setCancelSubtab('PRE_HANDOVER')">
+                    پیش از تحویل (برداشتن از سبد) <span class="badge bg-secondary ms-1" id="cancelCntPre">0</span>
+                </button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small" id="cancelTable">
+                    <thead class="table-light" id="cancelTableHead"></thead>
+                    <tbody id="cancelTableBody">
+                        <tr><td colspan="7" class="text-center text-muted py-4">برای بارگذاری لیست کنسلی‌ها کلیک کنید...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Follow-up Modal for SnappShop Cancellations -->
+<div class="modal fade" id="cancelFollowupModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h6 class="modal-title fw-bold" id="cancelFollowupModalTitle">ثبت تماس و علت کنسلی</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="cfAlertId">
+                <input type="hidden" id="cfMode" value="followup">
+                <div class="mb-3" id="cfReasonGroup">
+                    <label class="form-label fw-bold small">علت کنسلی (اظهار مشتری)</label>
+                    <select id="cfReasonSelect" class="form-select">
+                        <option value="COURIER_NO_SHOW">عدم مراجعه / عدم تحویل توسط پیک</option>
+                        <option value="CUSTOMER_CHANGED_MIND">انصراف مشتری</option>
+                        <option value="WRONG_ADDRESS_PHONE">آدرس یا شماره اشتباه / عدم پاسخ</option>
+                        <option value="DELAY">تأخیر در ارسال</option>
+                        <option value="SNAPP_SYSTEM_CANCEL">لغو سیستمی اسنپ‌شاپ</option>
+                        <option value="OTHER">سایر موارد</option>
+                    </select>
+                </div>
+                <div class="mb-3" id="cfStatusGroup">
+                    <label class="form-label fw-bold small">وضعیت جدید پیگیری</label>
+                    <select id="cfStatusSelect" class="form-select">
+                        <option value="CALLED_WAITING_RETURN">تماس گرفته شد — منتظر بازگشت کالا</option>
+                        <option value="RESOLVED">مختومه کردن هشدار</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label fw-bold small">یادداشت پیگیری</label>
+                    <textarea id="cfNoteInput" class="form-control" rows="3" placeholder="خلاصه مکالمه با مشتری یا پیک..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">انصراف</button>
+                <button type="button" class="btn btn-primary btn-sm fw-bold" id="cfSubmitBtn" onclick="OpsHub.submitCancelFollowup()">ثبت</button>
+            </div>
         </div>
     </div>
 </div>

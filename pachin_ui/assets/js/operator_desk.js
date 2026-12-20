@@ -265,6 +265,12 @@
     async function loadAllData(silent = false) {
         try {
             const summary = await apiCall('hub_summary.php');
+            const cancelBadge = document.getElementById('odCancelAlertBadge');
+            if (cancelBadge && summary.cancellations) {
+                const cTotal = Number(summary.cancellations.open_post_handover_total || 0);
+                cancelBadge.textContent = cTotal;
+                cancelBadge.classList.toggle('d-none', cTotal <= 0);
+            }
             state.summaryCounts = summary.counts || {};
             state.hubSettings = summary.hub_settings || {};
             if (Array.isArray(summary.vendors)) state.vendors = summary.vendors;
@@ -351,6 +357,8 @@
                         needs_snapp_confirm: Boolean(order.needs_snapp_confirm),
                         snapp_status: order.snapp_status || '',
                         snapp_approved_at: order.snapp_approved_at || null,
+                        is_canceled_by_snapp: Boolean(order.is_canceled_by_snapp || u.is_canceled_by_snapp),
+                        cancel_stage: order.cancel_stage || u.cancel_stage || null,
                         created_at: order.created_at || u.created_at || '',
                         raw_order: order,
                         raw_unit: u,
@@ -411,6 +419,8 @@
                 biker_mobile: order.biker_mobile || '',
                 customer_mobile: order.customer_mobile || '',
                 customer_neighborhood: order.customer_neighborhood || '',
+                is_canceled_by_snapp: Boolean(order.is_canceled_by_snapp),
+                cancel_stage: order.cancel_stage || null,
                 state: order.state,
                 units,
                 raw_order: order,
@@ -586,25 +596,31 @@
                         ? `<span class="badge bg-warning text-dark">منتظر تایید اسنپ</span>`
                         : '';
                     const isUrgent = it.kind === 'express';
+                    const isCanceled = Boolean(it.is_canceled_by_snapp);
+                    const cancelStrikeStyle = isCanceled ? 'text-decoration:line-through; text-decoration-color:#dc2626; text-decoration-thickness:2px;' : '';
+                    const cancelBadge = isCanceled
+                        ? '<span class="badge bg-danger"><i class="bi bi-x-octagon-fill me-1"></i>لغوشده — تحویل مسدود</span>'
+                        : '';
                     return `
-                        <tr class="od-pick-row ${isUrgent ? 'od-row-urgent' : ''}" onclick="OperatorDesk.openPickModal(${it.unit_id}, '${it.kind}')">
+                        <tr class="od-pick-row ${isCanceled ? 'is-canceled table-danger' : (isUrgent ? 'od-row-urgent' : '')}" onclick="OperatorDesk.openPickModal(${it.unit_id}, '${it.kind}')">
                             <td>
                                 <div class="d-flex align-items-center gap-2">
                                     ${thumbHtml(it.image_url, 46)}
                                     <div>
-                                        <div class="fw-bold">${esc(it.product_name)}</div>
+                                        <div class="fw-bold" style="${cancelStrikeStyle}">${esc(it.product_name)}</div>
                                         <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
                                             <span class="badge bg-dark">سایز ${esc(it.size)}</span>
                                             ${rbac.showSalesSource !== false ? kindBadge : ''}
                                             ${delBadge}
                                             ${confirmBadge}
+                                            ${cancelBadge}
                                             <span class="small text-muted">${esc(it.customer_name)}</span>
                                         </div>
                                     </div>
                                 </div>
                             </td>
                             <td>
-                                <div class="fw-bold font-monospace">#${esc(it.order_number)}</div>
+                                <div class="fw-bold font-monospace" style="${cancelStrikeStyle}">#${esc(it.order_number)}</div>
                                 <div class="small font-monospace text-muted">${esc(it.barcode_tag)} · ${esc(it.sku)}</div>
                             </td>
                             <td>
@@ -653,28 +669,32 @@
                     const summaryTitle = tot > 1
                         ? `${esc(first.full_name || first.ordered_sku || '')} و ${toFa(tot - 1)} قلم دیگر`
                         : `${esc(first.full_name || first.ordered_sku || '')} (سایز ${esc(first.size || '-')})`;
-                    const statusBadge = ord.state === 'HANDOVER_PENDING_VERIFICATION'
-                        ? '<span class="badge bg-warning text-dark">در انتظار تایید شبکه اسنپ</span>'
-                        : (ord.requires_pop
-                            ? '<span class="badge bg-warning-subtle text-dark border border-warning">در انبار کنارگذاری — منتظر POP</span>'
-                            : '<span class="badge bg-success-subtle text-success border border-success-subtle">در انبار کنارگذاری — آماده تحویل به پست/پیک</span>');
+                    const isCanceledOrd = Boolean(ord.is_canceled_by_snapp);
+                    const ordStrikeStyle = isCanceledOrd ? 'text-decoration:line-through; text-decoration-color:#dc2626; text-decoration-thickness:2px;' : '';
+                    const statusBadge = isCanceledOrd
+                        ? '<span class="badge bg-danger"><i class="bi bi-x-octagon-fill me-1"></i>لغوشده — تحویل مسدود</span>'
+                        : (ord.state === 'HANDOVER_PENDING_VERIFICATION'
+                            ? '<span class="badge bg-warning text-dark">در انتظار تایید شبکه اسنپ</span>'
+                            : (ord.requires_pop
+                                ? '<span class="badge bg-warning-subtle text-dark border border-warning">در انبار کنارگذاری — منتظر POP</span>'
+                                : '<span class="badge bg-success-subtle text-success border border-success-subtle">در انبار کنارگذاری — آماده تحویل به پست/پیک</span>'));
                     const handoverBtnLabel = ord.requires_pop
                         ? '<i class="bi bi-bicycle me-1"></i> تحویل به پیک (POP)'
                         : '<i class="bi bi-box-arrow-up-right me-1"></i> تحویل به پست/پیک';
                     return `
-                        <tr class="od-pick-row" onclick="OperatorDesk.openHandoverModal('${esc(ord.order_number)}')">
+                        <tr class="od-pick-row ${isCanceledOrd ? 'is-canceled table-danger' : ''}" onclick="OperatorDesk.openHandoverModal('${esc(ord.order_number)}')">
                             <td>
                                 <div class="d-flex align-items-center gap-2">
                                     ${thumbHtml(first.image_url, 42)}
                                     <div>
-                                        <div class="fw-bold">${esc(ord.customer_name)}</div>
-                                        <div class="small font-monospace text-muted">#${esc(ord.order_number)}</div>
+                                        <div class="fw-bold" style="${ordStrikeStyle}">${esc(ord.customer_name)}</div>
+                                        <div class="small font-monospace text-muted" style="${ordStrikeStyle}">#${esc(ord.order_number)}</div>
                                         ${ord.delivery_time ? `<div class="small text-warning-emphasis fw-semibold" title="${esc(ord.delivery_time)}"><i class="bi bi-clock"></i> ${esc(fmtDeliveryTimeFa(ord.delivery_time, ord.delivery_time_display))}</div>` : ''}
                                     </div>
                                 </div>
                             </td>
                             <td>
-                                <div class="fw-semibold small">${summaryTitle}</div>
+                                <div class="fw-semibold small" style="${ordStrikeStyle}">${summaryTitle}</div>
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle">${toFa(tot)} قلم</span>
                             </td>
                             <td>
@@ -1109,10 +1129,16 @@
         const popWrap = document.getElementById('odHoPopFieldWrap');
         const submitBtn = document.getElementById('odHoFinalSubmitBtn');
         if (popWrap) popWrap.classList.toggle('d-none', !order.requires_pop);
+        const isOrderCanceledModal = Boolean(order.is_canceled_by_snapp);
+        const popInputEl = document.getElementById('odHoPopInput');
+        if (popInputEl) popInputEl.disabled = isOrderCanceledModal;
         if (submitBtn) {
-            submitBtn.innerHTML = order.requires_pop
-                ? '<i class="bi bi-check2-all fs-5 me-1"></i> ثبت نهایی POP و تحویل به پیک'
-                : '<i class="bi bi-box-arrow-up-right fs-5 me-1"></i> ثبت نهایی و تحویل به پست/پیک';
+            submitBtn.disabled = isOrderCanceledModal;
+            submitBtn.innerHTML = isOrderCanceledModal
+                ? '<i class="bi bi-x-octagon-fill fs-5 me-1"></i> لغوشده توسط اسنپ — تحویل مسدود'
+                : (order.requires_pop
+                    ? '<i class="bi bi-check2-all fs-5 me-1"></i> ثبت نهایی POP و تحویل به پیک'
+                    : '<i class="bi bi-box-arrow-up-right fs-5 me-1"></i> ثبت نهایی و تحویل به پست/پیک');
         }
 
         // Pre-fill Step 2 fields

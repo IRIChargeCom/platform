@@ -272,7 +272,7 @@ function crm_recalc_customer_totals(PDO $db, $customerId) {
     $customerId = intval($customerId);
     if ($customerId <= 0) return;
 
-    $stmtAgg = $db->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_price), 0) AS sum_price, MAX(created_at) AS last_dt FROM crm_orders WHERE customer_id = ?");
+    $stmtAgg = $db->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_price), 0) AS sum_price, MAX(created_at) AS last_dt FROM crm_orders WHERE customer_id = ? AND COALESCE(status, '') <> 'canceled'");
     $stmtAgg->execute([$customerId]);
     $agg = $stmtAgg->fetch();
 

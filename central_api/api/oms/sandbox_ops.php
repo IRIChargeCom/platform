@@ -31,6 +31,10 @@ oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action,
                 return $svc->spawnOrder($db, (string) ($body['type'] ?? 'express'));
             case 'unlock_staged_barcodes':
                 return $svc->unlockStagedBarcodes($db);
+            case 'simulate_express_cancel':
+                return $svc->simulatePostHandoverCancel($db, 'EXPRESS');
+            case 'simulate_normal_cancel':
+                return $svc->simulatePostHandoverCancel($db, 'NORMAL');
             default:
                 throw new OmsValidationException("عملیات شبیه‌ساز نامعتبر است: {$action}");
         }

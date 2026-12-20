@@ -80,6 +80,18 @@ class Phase4OpsService
                AND NOT EXISTS (SELECT 1 FROM oms_claims c WHERE c.unit_id = u.id AND c.status IN ('APPROVED','PAID','REJECTED','REVERSED_FOUND'))"
         )->fetchColumn();
         $vendors = $this->getActiveVendorsOrdered();
+        $cancelCounts = [
+            'open_post_handover_total' => 0,
+            'express_open' => 0,
+            'normal_open' => 0,
+            'express_new_urgent' => 0,
+            'pre_handover_open' => 0,
+            'last_sync_at' => null,
+        ];
+        if ($this->tableExists('oms_cancellation_alerts')) {
+            require_once __DIR__ . '/CancellationTrackingService.php';
+            $cancelCounts = (new CancellationTrackingService($this->db, $this->lifecycleService))->getSummaryCounts();
+        }
 
         return [
             'counts' => [
@@ -97,7 +109,9 @@ class Phase4OpsService
                 'fbs_open_discrepancies_count' => $fbsOpenDiscCount,
                 'fbs_ready_for_claim_count' => $fbsReadyClaimCount,
                 'fbs_reconcile_mode' => $fbsCfg['oms_fbs_reconcile_mode'],
+                'cancellations' => $cancelCounts,
             ],
+            'cancellations' => $cancelCounts,
             'urgent_recall_items' => $recallItems,
             'vendors' => $vendors,
             'sales_channels' => $this->listSalesChannels(true),
@@ -263,7 +277,7 @@ class Phase4OpsService
             $vpi,
             $variant['sku'],
             $snappInvId !== '' ? $snappInvId : null,
-            $title !== '' ? $title : $variant['full_name']
+            true
         );
         $replay = $this->eventProcessor->replayDeadLetter($rawEventId);
 
@@ -1792,6 +1806,68 @@ class Phase4OpsService
         }
 
         $historySliced = array_slice($history, 0, 60);
+
+        // Batch-enrich all returned Express groups with cancellation alert info (zero N+1)
+        $allOrderNums = [];
+        foreach ([$pending, $awaitingHandover, $historySliced] as $grpList) {
+            foreach ($grpList as $grp) {
+                $on = trim((string) ($grp['order_number'] ?? ''));
+                if ($on !== '') {
+                    $allOrderNums[$on] = true;
+                }
+            }
+        }
+        $cancelMap = [];
+        if (!empty($allOrderNums) && $this->tableExists('oms_cancellation_alerts')) {
+            $onList = array_keys($allOrderNums);
+            $ph = implode(',', array_fill(0, count($onList), '?'));
+            $cStmt = $this->db->prepare(
+                "SELECT order_number, cancel_stage, canceled_at, followup_status
+                 FROM oms_cancellation_alerts
+                 WHERE order_number IN ({$ph})
+                 ORDER BY id DESC"
+            );
+            $cStmt->execute($onList);
+            foreach ($cStmt->fetchAll(PDO::FETCH_ASSOC) as $cr) {
+                $on = (string) $cr['order_number'];
+                if (!isset($cancelMap[$on])) {
+                    $cancelMap[$on] = [
+                        'is_canceled_by_snapp' => true,
+                        'cancel_stage' => (string) $cr['cancel_stage'],
+                        'canceled_at' => $cr['canceled_at'],
+                        'cancel_followup_status' => (string) $cr['followup_status'],
+                    ];
+                }
+            }
+        }
+        $applyCancelMeta = static function (array &$grpList) use ($cancelMap): void {
+            foreach ($grpList as &$grp) {
+                $on = trim((string) ($grp['order_number'] ?? ''));
+                $meta = $cancelMap[$on] ?? [
+                    'is_canceled_by_snapp' => false,
+                    'cancel_stage' => null,
+                    'canceled_at' => null,
+                    'cancel_followup_status' => null,
+                ];
+                $grp['is_canceled_by_snapp'] = $meta['is_canceled_by_snapp'];
+                $grp['cancel_stage'] = $meta['cancel_stage'];
+                $grp['canceled_at'] = $meta['canceled_at'];
+                $grp['cancel_followup_status'] = $meta['cancel_followup_status'];
+                if (!empty($grp['units']) && is_array($grp['units'])) {
+                    foreach ($grp['units'] as &$u) {
+                        $u['is_canceled_by_snapp'] = $meta['is_canceled_by_snapp'];
+                        $u['cancel_stage'] = $meta['cancel_stage'];
+                        $u['canceled_at'] = $meta['canceled_at'];
+                        $u['cancel_followup_status'] = $meta['cancel_followup_status'];
+                    }
+                    unset($u);
+                }
+            }
+            unset($grp);
+        };
+        $applyCancelMeta($pending);
+        $applyCancelMeta($awaitingHandover);
+        $applyCancelMeta($historySliced);
 
         return [
             'pending' => $pending,
@@ -3574,6 +3650,13 @@ class Phase4OpsService
             'note' => $note,
         ]);
         $this->stampUnitActorAudit($unitId, $actorInfo);
+
+        // Safeguard (1b): Auto-resolve any open POST_HANDOVER cancellation alert upon physical return receipt
+        if ($this->tableExists('oms_cancellation_alerts')) {
+            require_once __DIR__ . '/CancellationTrackingService.php';
+            (new CancellationTrackingService($this->db, $this->lifecycleService))
+                ->autoResolveAlertsForReceivedUnit($unitId, $res['unit']['order_number'] ?? null, $actorId);
+        }
 
         $claim = null;
         if (empty($res['found_reversed']) && ($condition === 'DAMAGED' || $condition === 'QUARANTINE' || $wrongItemClaim)) {

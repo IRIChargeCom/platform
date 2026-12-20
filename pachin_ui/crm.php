@@ -520,6 +520,9 @@ function showCustomerProfile(customerId) {
 
             orders.forEach(o => {
                 const chBadge = channelBadgeMap[o.channel] || `<span class="badge bg-secondary">${o.channel}</span>`;
+                const cancelBadge = (o.status === 'canceled')
+                    ? ` <span class="badge bg-danger ms-1" title="${(o.meta && o.meta.cancel_stage) ? o.meta.cancel_stage : 'لغوشده'}">لغوشده</span>`
+                    : '';
                 const price = Number(o.total_price || 0).toLocaleString('fa-IR') + ' تومان';
                 const tracking = o.tracking_code ? `<span class="badge bg-light text-dark border font-monospace">${o.tracking_code}</span>` : '-';
                 
@@ -536,7 +539,7 @@ function showCustomerProfile(customerId) {
                 tbody.innerHTML += `
                     <tr>
                         <td>${chBadge}</td>
-                        <td class="fw-bold font-monospace text-primary">${o.order_number}</td>
+                        <td class="fw-bold font-monospace text-primary">${o.order_number}${cancelBadge}</td>
                         <td>${tracking}</td>
                         <td><small>${o.shipping_method || '-'}</small></td>
                         <td class="text-truncate" style="max-width: 250px;" title="${o.items_summary || ''}">${o.items_summary || '-'}</td>

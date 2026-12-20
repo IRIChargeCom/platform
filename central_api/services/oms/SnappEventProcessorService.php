@@ -414,6 +414,9 @@ class SnappEventProcessorService
                 }
                 $mapRow = $this->inbox->resolveVpiMapping($vendorId, $vpi);
                 if (!$mapRow) {
+                    $mapRow = $this->autoResolveAndUpsertVpi($vendorId, $vpi, $item);
+                }
+                if (!$mapRow) {
                     throw new OmsNotFoundException(
                         "Unmapped vendor_product_info_id '{$vpi}' for vendor_id={$vendorId} in order '{$orderNumber}'. Map VPI in oms_snapp_vpi_map and replay.",
                         ['vendor_id' => $vendorId, 'vendor_product_info_id' => $vpi, 'order_number' => $orderNumber]
@@ -433,7 +436,7 @@ class SnappEventProcessorService
             return $this->handleNewOrder($vendorId, $eventId, $orderNumber, $payload, $resolvedItems);
         }
         if ($eventType === 'CANCELLATION') {
-            return $this->handleCancellation($vendorId, $eventId, $orderNumber, $resolvedItems);
+            return $this->handleCancellation($vendorId, $eventId, $orderNumber, $resolvedItems, $payload);
         }
         if ($eventType === 'RETURN_REQUESTED') {
             return $this->handleReturnRequested($vendorId, $eventId, $orderNumber, $resolvedItems);
@@ -443,7 +446,7 @@ class SnappEventProcessorService
         }
         if ($eventType === 'CHANGE_STATUS') {
             $newStatus = strtoupper(trim((string) ($payload['new_status'] ?? $payload['status'] ?? $payload['order_status'] ?? '')));
-            return $this->handleChangeStatus($vendorId, $eventId, $orderNumber, $newStatus, $resolvedItems);
+            return $this->handleChangeStatus($vendorId, $eventId, $orderNumber, $newStatus, $resolvedItems, $payload);
         }
 
         return ['action' => 'IGNORED_EVENT_TYPE', 'event_type' => $eventType];
@@ -594,15 +597,24 @@ class SnappEventProcessorService
         ];
     }
 
-    private function handleCancellation(int $vendorId, string $eventId, string $orderNumber, array $resolvedItems): array
+    private function handleCancellation(int $vendorId, string $eventId, string $orderNumber, array $resolvedItems, array $payload = []): array
     {
         if ($orderNumber === '') {
             throw new OmsValidationException('order_number is required for CANCELLATION.');
         }
 
         if (empty($resolvedItems)) {
-            return $this->cancelOrderUnitsByOrderNumber($vendorId, $eventId, $orderNumber);
+            return $this->cancelOrderUnitsByOrderNumber($vendorId, $eventId, $orderNumber, $payload);
         }
+
+        require_once __DIR__ . '/CancellationTrackingService.php';
+        $cancelTracker = new CancellationTrackingService($this->db, $this->lifecycle);
+        $eventSource = strtoupper(trim((string) ($payload['event_source'] ?? 'EVENT_POLL')));
+        if (!in_array($eventSource, ['EVENT_POLL', 'WEBHOOK', 'EXPRESS_SAFETY_NET', 'MANUAL_SYNC', 'SANDBOX'], true)) {
+            $eventSource = 'EVENT_POLL';
+        }
+        $canceledAt = $payload['event_at'] ?? ($payload['occurred_at'] ?? date('Y-m-d H:i:s'));
+        $alertsCreated = 0;
 
         $results = [];
         $vendorLocs = $this->locations->ensureVendorLocations($vendorId);
@@ -682,27 +694,58 @@ class SnappEventProcessorService
                     'tombstone_qty' => $cancelQty,
                     'unit_ids' => $tombstoneUnitIds,
                 ];
+                $tAlert = $cancelTracker->recordAlert([
+                    'vendor_id' => $vendorId,
+                    'order_number' => $orderNumber,
+                    'delivery_type' => strtoupper(trim((string) ($payload['delivery_type'] ?? $payload['order']['delivery_type'] ?? 'EXPRESS'))) === 'NORMAL' ? 'NORMAL' : 'EXPRESS',
+                    'cancel_stage' => 'PRE_HANDOVER',
+                    'snapp_event_uuid' => $eventId,
+                    'dedup_item_key' => 'oi:' . $oiId,
+                    'event_source' => $eventSource,
+                    'sku' => $localSku,
+                    'order_item_id' => $oiId,
+                    'canceled_qty' => $cancelQty,
+                    'unit_ids' => $tombstoneUnitIds,
+                    'unit_state_at_cancel' => 'CANCELLED_PRE_PICK',
+                    'canceled_at' => $canceledAt,
+                ]);
+                if (!empty($tAlert['inserted']) && empty($tAlert['is_backfill'])) {
+                    $alertsCreated++;
+                }
                 continue;
             }
 
             $oiId = (int) $existingItem['id'];
+            $deliveryType = strtoupper(trim((string) ($existingItem['shipping_type'] ?? ($payload['delivery_type'] ?? 'EXPRESS')))) === 'NORMAL' ? 'NORMAL' : 'EXPRESS';
             $alreadyCancelledStates = ['CANCELLED_PRE_PICK', 'CANCELLED_POST_PICK_RESTOCKED_W1', 'RETURNED_TO_SNAPP'];
             $reservedUnits = [];
-            $otherActiveUnits = [];
+            $preHandoverActiveUnits = [];
+            $postHandoverActiveUnits = [];
             $alreadyCancelledCount = 0;
 
             foreach ($existingUnits as $u) {
+                $uStage = CancellationTrackingService::classifyStage(
+                    $deliveryType,
+                    $u['state'],
+                    $u['handed_over_at'] ?? null,
+                    isset($u['staging_location_id']) ? (int) $u['staging_location_id'] : null
+                );
                 if (in_array($u['state'], $alreadyCancelledStates, true)) {
                     $alreadyCancelledCount++;
                 } elseif ($u['state'] === 'RESERVED') {
                     $reservedUnits[] = $u;
-                } elseif (in_array($u['state'], ['PICKED_AND_PACKED', 'WITH_COURIER', 'IN_TRANSIT_TO_SNAPP', 'HANDOVER_PENDING_VERIFICATION'], true)) {
-                    $otherActiveUnits[] = $u;
+                } elseif ($uStage === 'PRE_HANDOVER' && in_array($u['state'], ['PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+                    $preHandoverActiveUnits[] = $u;
+                } elseif (in_array($u['state'], ['WITH_COURIER', 'IN_TRANSIT_TO_SNAPP', 'HANDOVER_PENDING_VERIFICATION', 'AT_FBS', 'FBS_SOLD', 'DELIVERED', 'RETURN_REQUESTED'], true)) {
+                    $postHandoverActiveUnits[] = $u;
                 }
             }
 
             $remainingToCancel = $cancelQty;
             $cancelledUnitIds = [];
+            $preHandoverAlertIds = [];
+            $postHandoverAlertIds = [];
+            $postHandoverSample = null;
 
             if ($remainingToCancel > 0 && !empty($reservedUnits)) {
                 $takeReserved = min($remainingToCancel, count($reservedUnits));
@@ -714,11 +757,13 @@ class SnappEventProcessorService
                     null,
                     'SYSTEM'
                 );
-                $cancelledUnitIds = array_merge($cancelledUnitIds, $relRes['released_unit_ids'] ?? []);
+                $relIds = $relRes['released_unit_ids'] ?? [];
+                $cancelledUnitIds = array_merge($cancelledUnitIds, $relIds);
+                $preHandoverAlertIds = array_merge($preHandoverAlertIds, $relIds);
                 $remainingToCancel -= $takeReserved;
             }
 
-            foreach ($otherActiveUnits as $u) {
+            foreach ($preHandoverActiveUnits as $u) {
                 if ($remainingToCancel <= 0) {
                     break;
                 }
@@ -727,11 +772,73 @@ class SnappEventProcessorService
                     $uid,
                     "snapp_cancel:{$vendorId}:{$eventId}:{$uid}",
                     null,
-                    'Snapp CANCELLATION event',
+                    'Snapp CANCELLATION event (pre-handover)',
                     'SYSTEM'
                 );
                 $cancelledUnitIds[] = $uid;
+                $preHandoverAlertIds[] = $uid;
                 $remainingToCancel--;
+            }
+
+            // Option (A): Hold post-handover units in their current state.
+            // NEVER increment W1 and NEVER alter Berelian/Pezhvak accounting.
+            // Safeguard (1a): Fire requires_urgent_fbs_recall immediately if substituted.
+            foreach ($postHandoverActiveUnits as $u) {
+                if ($remainingToCancel <= 0) {
+                    break;
+                }
+                $uid = (int) $u['id'];
+                $postHandoverAlertIds[] = $uid;
+                $postHandoverSample = $u;
+                if (($u['substitution_type'] ?? 'NONE') !== 'NONE' && (int) ($u['requires_urgent_fbs_recall'] ?? 0) === 0) {
+                    $this->db->prepare("UPDATE oms_units SET requires_urgent_fbs_recall = 1 WHERE id = :id")->execute([':id' => $uid]);
+                }
+                $remainingToCancel--;
+            }
+
+            if (!empty($preHandoverAlertIds)) {
+                $pa = $cancelTracker->recordAlert([
+                    'vendor_id' => $vendorId,
+                    'order_number' => $orderNumber,
+                    'delivery_type' => $deliveryType,
+                    'cancel_stage' => 'PRE_HANDOVER',
+                    'snapp_event_uuid' => $eventId,
+                    'dedup_item_key' => "oi:{$oiId}:pre",
+                    'event_source' => $eventSource,
+                    'sku' => $localSku,
+                    'order_item_id' => $oiId,
+                    'canceled_qty' => count($preHandoverAlertIds),
+                    'unit_ids' => $preHandoverAlertIds,
+                    'unit_state_at_cancel' => 'PICKED_OR_RESERVED',
+                    'canceled_at' => $canceledAt,
+                ]);
+                if (!empty($pa['inserted']) && empty($pa['is_backfill'])) {
+                    $alertsCreated++;
+                }
+            }
+
+            if (!empty($postHandoverAlertIds) && $postHandoverSample) {
+                $poStage = $deliveryType === 'NORMAL' ? 'NORMAL_POST_HANDOVER' : 'EXPRESS_POST_HANDOVER';
+                $poa = $cancelTracker->recordAlert([
+                    'vendor_id' => $vendorId,
+                    'order_number' => $orderNumber,
+                    'delivery_type' => $deliveryType,
+                    'cancel_stage' => $poStage,
+                    'snapp_event_uuid' => $eventId,
+                    'dedup_item_key' => "oi:{$oiId}:post",
+                    'event_source' => $eventSource,
+                    'sku' => $postHandoverSample['shipped_sku'] ?: $localSku,
+                    'order_item_id' => $oiId,
+                    'canceled_qty' => count($postHandoverAlertIds),
+                    'unit_ids' => $postHandoverAlertIds,
+                    'label_serial' => $postHandoverSample['label_serial'] ?? null,
+                    'unit_state_at_cancel' => $postHandoverSample['state'] ?? null,
+                    'handed_over_at' => $postHandoverSample['handed_over_at'] ?? null,
+                    'canceled_at' => $canceledAt,
+                ]);
+                if (!empty($poa['inserted']) && empty($poa['is_backfill'])) {
+                    $alertsCreated++;
+                }
             }
 
             $results[] = [
@@ -739,12 +846,14 @@ class SnappEventProcessorService
                 'ordered_sku' => $localSku,
                 'tombstone_created' => false,
                 'cancelled_unit_ids' => $cancelledUnitIds,
+                'post_handover_alert_unit_ids' => $postHandoverAlertIds,
                 'already_cancelled_count' => $alreadyCancelledCount,
             ];
         }
 
         return [
             'action' => 'CANCELLATION_PROCESSED',
+            'cancellation_alerts_created' => $alertsCreated,
             'items' => $results,
         ];
     }
@@ -817,7 +926,8 @@ class SnappEventProcessorService
         string $eventId,
         string $orderNumber,
         string $newStatus,
-        array $resolvedItems
+        array $resolvedItems,
+        array $payload = []
     ): array {
         if ($newStatus === 'DELIVERED') {
             $units = $this->lockOrderUnits($vendorId, $orderNumber, $resolvedItems);
@@ -834,7 +944,7 @@ class SnappEventProcessorService
         }
 
         if (in_array($newStatus, ['CANCELED', 'CANCELLED'], true)) {
-            return $this->cancelOrderUnitsByOrderNumber($vendorId, $eventId, $orderNumber);
+            return $this->cancelOrderUnitsByOrderNumber($vendorId, $eventId, $orderNumber, $payload);
         }
 
         if ($newStatus === 'RETURN_REQUESTED') {
@@ -848,20 +958,98 @@ class SnappEventProcessorService
         return ['action' => 'STATUS_RECORDED', 'new_status' => $newStatus];
     }
 
-    private function cancelOrderUnitsByOrderNumber(int $vendorId, string $eventId, string $orderNumber): array
+    private function cancelOrderUnitsByOrderNumber(int $vendorId, string $eventId, string $orderNumber, array $payload = []): array
     {
+        require_once __DIR__ . '/CancellationTrackingService.php';
+        $cancelTracker = new CancellationTrackingService($this->db, $this->lifecycle);
+        $eventSource = strtoupper(trim((string) ($payload['event_source'] ?? 'EVENT_POLL')));
+        if (!in_array($eventSource, ['EVENT_POLL', 'WEBHOOK', 'EXPRESS_SAFETY_NET', 'MANUAL_SYNC', 'SANDBOX'], true)) {
+            $eventSource = 'EVENT_POLL';
+        }
+        $canceledAt = $payload['event_at'] ?? ($payload['occurred_at'] ?? date('Y-m-d H:i:s'));
+
         $units = $this->lockOrderUnits($vendorId, $orderNumber, []);
         $cancelled = [];
+        $preUnits = [];
+        $postNormalUnits = [];
+        $postExpressUnits = [];
+        $alertsCreated = 0;
+
         foreach ($units as $u) {
-            if (in_array($u['state'], ['RESERVED', 'PICKED_AND_PACKED', 'WITH_COURIER', 'IN_TRANSIT_TO_SNAPP', 'HANDOVER_PENDING_VERIFICATION'], true)) {
-                $uid = (int) $u['id'];
-                $this->lifecycle->cancelUnit($uid, "snapp_order_cancel:{$vendorId}:{$eventId}:{$uid}", null, 'Snapp order cancellation', 'SYSTEM');
+            $uid = (int) $u['id'];
+            $dt = strtoupper(trim((string) ($u['shipping_type'] ?? ($payload['delivery_type'] ?? 'EXPRESS')))) === 'NORMAL' ? 'NORMAL' : 'EXPRESS';
+            if (!empty($u['order_item_id'])) {
+                $oiSt = $this->db->prepare("SELECT shipping_type FROM oms_snapp_order_items WHERE id = :id LIMIT 1");
+                $oiSt->execute([':id' => (int) $u['order_item_id']]);
+                $oiType = strtoupper(trim((string) ($oiSt->fetchColumn() ?: '')));
+                if ($oiType !== '') {
+                    $dt = ($oiType === 'NORMAL') ? 'NORMAL' : 'EXPRESS';
+                }
+            }
+            $stage = CancellationTrackingService::classifyStage(
+                $dt,
+                $u['state'],
+                $u['handed_over_at'] ?? null,
+                isset($u['staging_location_id']) ? (int) $u['staging_location_id'] : null
+            );
+
+            if ($stage === 'PRE_HANDOVER' && in_array($u['state'], ['RESERVED', 'PICKED_AND_PACKED', 'HANDOVER_PENDING_VERIFICATION'], true)) {
+                $this->lifecycle->cancelUnit($uid, "snapp_order_cancel:{$vendorId}:{$eventId}:{$uid}", null, 'Snapp order cancellation (pre-handover)', 'SYSTEM');
                 $cancelled[] = $uid;
+                $preUnits[] = $u;
+            } elseif (in_array($u['state'], ['WITH_COURIER', 'IN_TRANSIT_TO_SNAPP', 'HANDOVER_PENDING_VERIFICATION', 'AT_FBS', 'FBS_SOLD', 'DELIVERED', 'RETURN_REQUESTED'], true)) {
+                // Option (A): Hold unit in current state; never auto-increment W1 or touch Berelian/Pezhvak.
+                // Safeguard (1a): Immediate urgent recall flag if substituted.
+                if (($u['substitution_type'] ?? 'NONE') !== 'NONE' && (int) ($u['requires_urgent_fbs_recall'] ?? 0) === 0) {
+                    $this->db->prepare("UPDATE oms_units SET requires_urgent_fbs_recall = 1 WHERE id = :id")->execute([':id' => $uid]);
+                }
+                if ($stage === 'NORMAL_POST_HANDOVER') {
+                    $postNormalUnits[] = $u;
+                } else {
+                    $postExpressUnits[] = $u;
+                }
             }
         }
+
+        $recordGroup = function (array $grp, string $stage, string $dtype, string $keySuffix) use ($cancelTracker, $vendorId, $orderNumber, $eventId, $eventSource, $canceledAt, &$alertsCreated): void {
+            if (empty($grp)) {
+                return;
+            }
+            $first = $grp[0];
+            $rec = $cancelTracker->recordAlert([
+                'vendor_id' => $vendorId,
+                'order_number' => $orderNumber,
+                'delivery_type' => $dtype,
+                'cancel_stage' => $stage,
+                'snapp_event_uuid' => $eventId,
+                'dedup_item_key' => $keySuffix,
+                'event_source' => $eventSource,
+                'sku' => $first['shipped_sku'] ?: ($first['ordered_sku'] ?? null),
+                'canceled_qty' => count($grp),
+                'unit_ids' => array_map(fn($x) => (int) $x['id'], $grp),
+                'label_serial' => $first['label_serial'] ?? null,
+                'unit_state_at_cancel' => $first['state'] ?? null,
+                'handed_over_at' => $first['handed_over_at'] ?? null,
+                'canceled_at' => $canceledAt,
+            ]);
+            if (!empty($rec['inserted']) && empty($rec['is_backfill'])) {
+                $alertsCreated++;
+            }
+        };
+
+        $recordGroup($preUnits, 'PRE_HANDOVER', 'EXPRESS', 'ORDER:pre');
+        $recordGroup($postNormalUnits, 'NORMAL_POST_HANDOVER', 'NORMAL', 'ORDER:post_normal');
+        $recordGroup($postExpressUnits, 'EXPRESS_POST_HANDOVER', 'EXPRESS', 'ORDER:post_express');
+
+        if (empty($units)) {
+            $dtFallback = $cancelTracker->fetchOrderDeliveryType($vendorId, $orderNumber) ?? 'EXPRESS';
+            $recordGroup([['id' => 0, 'shipped_sku' => null, 'ordered_sku' => null, 'state' => 'TOMBSTONE', 'label_serial' => null, 'handed_over_at' => null]], 'PRE_HANDOVER', $dtFallback, 'ORDER:tombstone');
+        }
+
         return [
             'action' => empty($units) ? 'ORDER_TOMBSTONE_RECORDED' : 'ORDER_UNITS_CANCELLED',
             'cancelled_unit_ids' => $cancelled,
+            'cancellation_alerts_created' => $alertsCreated,
         ];
     }
 
@@ -1022,6 +1210,126 @@ class SnappEventProcessorService
             }
         }
         return '';
+    }
+
+    /**
+     * Automatic VPI self-healing resolution before sending an event to DLQ:
+     * 1) Event payload item['sku'] matched against product_variants.sku
+     * 2) Existing local mapping history (oms_snapp_order_items / wp_wsc_snappshop_mapping if present)
+     * 3) SnappShop API fallback: GET /vendors/{vendor_code}/products/{vpi}/details (skipped in Sandbox)
+     */
+    private function autoResolveAndUpsertVpi(int $vendorId, string $vpi, array $item): ?array
+    {
+        $vpi = trim($vpi);
+        if ($vendorId <= 0 || $vpi === '') {
+            return null;
+        }
+
+        $verifyLocalSku = function (?string $sku): ?string {
+            $s = trim((string) $sku);
+            if ($s === '') {
+                return null;
+            }
+            $st = $this->db->prepare("SELECT sku FROM product_variants WHERE sku = :sku LIMIT 1");
+            $st->execute([':sku' => $s]);
+            $found = $st->fetchColumn();
+            return $found ? (string) $found : null;
+        };
+
+        $resolvedSku = null;
+        $snappInvId = isset($item['inventory_product_id']) ? trim((string) $item['inventory_product_id']) : null;
+
+        // 1. Payload SKU
+        $resolvedSku = $verifyLocalSku($item['sku'] ?? null);
+
+        // 2. Existing local tables (oms_snapp_order_items or wp_wsc_snappshop_mapping if in same DB)
+        if ($resolvedSku === null) {
+            $oiSt = $this->db->prepare(
+                "SELECT ordered_sku FROM oms_snapp_order_items
+                 WHERE vendor_id = :vid AND vendor_product_info_id = :vpi
+                 ORDER BY id DESC LIMIT 1"
+            );
+            $oiSt->execute([':vid' => $vendorId, ':vpi' => $vpi]);
+            $resolvedSku = $verifyLocalSku($oiSt->fetchColumn() ?: null);
+        }
+
+        if ($resolvedSku === null) {
+            $tblChk = $this->db->prepare("SHOW TABLES LIKE 'wp_wsc_snappshop_mapping'");
+            $tblChk->execute();
+            if ($tblChk->fetchColumn()) {
+                try {
+                    $wmSt = $this->db->prepare(
+                        "SELECT local_sku FROM wp_wsc_snappshop_mapping
+                         WHERE vendor_product_info_id = :vpi OR snapp_product_number = :pnum
+                         LIMIT 1"
+                    );
+                    $wmSt->execute([':vpi' => $vpi, ':pnum' => (string) ($item['product_number'] ?? '')]);
+                    $resolvedSku = $verifyLocalSku($wmSt->fetchColumn() ?: null);
+                } catch (Throwable $ignore) {
+                }
+            }
+        }
+
+        // 3. SnappShop API fallback (V2.5.0 Section 2-2-2): GET /vendors/{vendor_code}/products/{vpi}/details
+        if ($resolvedSku === null && !OmsDb::isSandbox($this->db)) {
+            $vSt = $this->db->prepare("SELECT vendor_code FROM oms_vendors WHERE id = :id LIMIT 1");
+            $vSt->execute([':id' => $vendorId]);
+            $sellerCode = trim((string) ($vSt->fetchColumn() ?: ''));
+            $cfgFile = __DIR__ . '/../../../pachin_ui/snapp_config.json';
+            if ($sellerCode !== '' && is_file($cfgFile)) {
+                $cfg = json_decode((string) file_get_contents($cfgFile), true);
+                $panel = null;
+                foreach (($cfg['panels'] ?? []) as $p) {
+                    if (is_array($p) && strcasecmp(trim((string) ($p['seller_code'] ?? '')), $sellerCode) === 0) {
+                        $panel = $p;
+                        break;
+                    }
+                }
+                if ($panel && !empty($panel['token'])) {
+                    $ua = (string) ($panel['api_user_agent'] ?: 'SnappShop-Automation/2.5');
+                    $url = "https://apix.snappshop.ir/automation/v1/vendors/{$sellerCode}/products/" . urlencode($vpi) . '/details';
+                    $ch = curl_init($url);
+                    curl_setopt_array($ch, [
+                        CURLOPT_RETURNTRANSFER => true,
+                        CURLOPT_TIMEOUT => 10,
+                        CURLOPT_CONNECTTIMEOUT => 5,
+                        CURLOPT_HTTPHEADER => [
+                            'Authorization: Bearer ' . $panel['token'],
+                            'User-Agent: ' . $ua,
+                            'Accept: application/json',
+                        ],
+                    ]);
+                    $raw = curl_exec($ch);
+                    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                    curl_close($ch);
+                    if ($code >= 200 && $code < 300 && is_string($raw)) {
+                        $decoded = json_decode($raw, true);
+                        $pData = $decoded['data']['product'] ?? $decoded['data'] ?? $decoded;
+                        if (is_array($pData)) {
+                            $resolvedSku = $verifyLocalSku($pData['sku'] ?? ($pData['seller_sku'] ?? null));
+                            if ($resolvedSku === null) {
+                                $resolvedSku = $verifyLocalSku($pData['product_number'] ?? null);
+                            }
+                            if (!$snappInvId && !empty($pData['inventory_product_id'])) {
+                                $snappInvId = trim((string) $pData['inventory_product_id']);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if ($resolvedSku === null) {
+            return null;
+        }
+
+        return $this->inbox->upsertVpiMapping(
+            $vendorId,
+            $vpi,
+            $resolvedSku,
+            ($snappInvId !== null && $snappInvId !== '') ? $snappInvId : null,
+            true
+        );
     }
 
     private function omsUnitsHasColumn(string $col): bool

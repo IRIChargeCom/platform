@@ -208,10 +208,11 @@ class SnappInboxService
         string $vendorProductInfoId,
         string $localSku,
         ?string $snappInventoryProductId = null,
-        bool $isActive = true,
+        ?bool $isActive = true,
         ?int $lastApiStock = null,
         ?int $lastApiWarehouseStock = null
     ): array {
+        $isActive = ($isActive === null) ? true : (bool) $isActive;
         $vendorProductInfoId = trim($vendorProductInfoId);
         $localSku = trim($localSku);
         if ($vendorId <= 0 || $vendorProductInfoId === '' || $localSku === '') {
