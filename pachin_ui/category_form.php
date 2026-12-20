@@ -9,6 +9,8 @@ $category_id = $_GET['id'] ?? null;
 $category = [
     'id' => '', 
     'name' => '', 
+    'title_prefix' => '',
+    'short_prefix' => '',
     'parent_id' => null,
     'slug' => '',
     'sort_order' => 0,
@@ -68,6 +70,20 @@ try {
     foreach ($allTags as $t) {
         $type = !empty($t['tag_type']) ? $t['tag_type'] : 'other';
         $tagsByType[$type][] = $t;
+    }
+} catch (Exception $e) {}
+
+// دریافت لیست کدهای برند موجود جهت جلوگیری از تداخل category_code با برندها
+$existingBrandCodes = [];
+try {
+    $brandRes = api_get('/brands.php') ?? [];
+    if (is_array($brandRes)) {
+        foreach ($brandRes as $b) {
+            if (!empty($b['code'])) {
+                $existingBrandCodes[] = strtoupper(trim((string)$b['code']));
+            }
+        }
+        $existingBrandCodes = array_values(array_unique($existingBrandCodes));
     }
 } catch (Exception $e) {}
 
@@ -163,6 +179,26 @@ function renderParentOptions($categories, $currentId, $selectedParentId, $depth 
                                 <?php echo renderParentOptions($allCategories, $category['id'], $category['parent_id']); ?>
                             </select>
                             <div class="form-text">برای زیردسته‌ها (مثلاً «کیف ورزشی» زیرمجموعه «کیف») والد را مشخص کنید.</div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="title_prefix" class="form-label fw-bold">
+                                پیشوند سئویی نام محصول (<code>title_prefix</code>)
+                            </label>
+                            <input type="text" class="form-control" id="title_prefix" name="title_prefix" maxlength="100"
+                                   value="<?php echo htmlspecialchars($category['title_prefix'] ?? ''); ?>"
+                                   placeholder="مثال: کوله‌پشتی (نه کیف کوله‌پشتی)">
+                            <div class="form-text">در ابتدای نام کامل سایت و پاچین می‌آید. در صورت خالی بودن، از دسته والد به ارث می‌رسد.</div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="short_prefix" class="form-label fw-bold">
+                                پیشوند کوتاه برلیان (<code>short_prefix</code>)
+                            </label>
+                            <input type="text" class="form-control" id="short_prefix" name="short_prefix" maxlength="30"
+                                   value="<?php echo htmlspecialchars($category['short_prefix'] ?? ''); ?>"
+                                   placeholder="مثال: کیف، کوله، عروسک">
+                            <div class="form-text">پیشوند کوتاه یک‌کلمه‌ای مخصوص حسابداری برلیان (سقف ۵۰ کاراکتر). در صورت خالی بودن، از والد ارث‌بری می‌شود.</div>
                         </div>
 
                         <div class="col-md-6">
@@ -310,6 +346,17 @@ function renderParentOptions($categories, $currentId, $selectedParentId, $depth 
         <div class="tab-pane fade" id="tab-advanced">
             <div class="card shadow-sm border-0 mb-4">
                 <div class="card-body p-4">
+                    <div class="mb-3" id="category_code_group">
+                        <label for="category_code_input" class="form-label fw-bold">کد دسته‌بندی ریشه (<code>category_code</code>)</label>
+                        <input type="text" id="category_code_input" class="form-control text-start" dir="ltr"
+                               maxlength="5" pattern="[A-Z0-9]{1,5}" placeholder="مثال: BAG یا DOL"
+                               style="max-width: 220px; text-transform: uppercase;">
+                        <div id="category_code_feedback" class="invalid-feedback"></div>
+                        <div class="form-text">
+                            فقط برای <strong>دسته‌های ریشه (بدون والد)</strong> تعریف می‌شود. فقط حروف بزرگ انگلیسی و عدد (حداکثر ۵ کاراکتر) و نباید با هیچ کد برند موجود برابر باشد.
+                        </div>
+                    </div>
+
                     <div class="mb-4">
                         <label class="form-label fw-bold">قانون ساخت SKU</label>
                         <input type="text" id="sku_template_display" class="form-control mb-2" dir="ltr">
@@ -318,11 +365,11 @@ function renderParentOptions($categories, $currentId, $selectedParentId, $depth 
                             برای ساخت الگو، در کادر بالا کلیک کرده و از دکمه‌های زیر استفاده کنید.
                         </div>
                         <div class="btn-group flex-wrap" role="group">
+                            <button type="button" class="btn btn-outline-primary btn-sm sku-tag-btn" data-tag="{category_code}">کد دسته</button>
                             <button type="button" class="btn btn-outline-secondary btn-sm sku-tag-btn" data-tag="{brand_code}">کد برند</button>
                             <button type="button" class="btn btn-outline-secondary btn-sm sku-tag-btn" data-tag="{model_code}">کد مدل</button>
                             <button type="button" class="btn btn-outline-secondary btn-sm sku-tag-btn" data-tag="{color_code}">کد رنگ</button>
                             <button type="button" class="btn btn-outline-secondary btn-sm sku-tag-btn" data-tag="{size}">سایز</button>
-                            <button type="button" class="btn btn-outline-secondary btn-sm sku-tag-btn" data-tag="{product_id}">شناسه محصول</button>
                         </div>
                     </div>
 
@@ -370,14 +417,70 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- منطق سازنده SKU ---
+    const parentSelect = document.getElementById('parent_id');
+    const categoryCodeGroup = document.getElementById('category_code_group');
+    const categoryCodeInput = document.getElementById('category_code_input');
+    const categoryCodeFeedback = document.getElementById('category_code_feedback');
     const displayInput = document.getElementById('sku_template_display');
     const hiddenInput = document.getElementById('sku_format_rule_hidden');
     const tagButtons = document.querySelectorAll('.sku-tag-btn');
+    const categoryForm = document.getElementById('categoryForm');
+    const existingBrandCodes = <?php echo json_encode($existingBrandCodes, JSON_UNESCAPED_UNICODE); ?>;
+
+    function isRootCategory() {
+        return !parentSelect || !parentSelect.value;
+    }
+
+    function toggleCategoryCodeVisibility() {
+        if (!categoryCodeGroup || !categoryCodeInput) return;
+        const root = isRootCategory();
+        categoryCodeGroup.style.display = root ? '' : 'none';
+        if (!root) {
+            categoryCodeInput.classList.remove('is-invalid');
+            if (categoryCodeFeedback) categoryCodeFeedback.textContent = '';
+        }
+        updateHiddenInput();
+    }
+
+    function validateCategoryCode() {
+        if (!categoryCodeInput || !isRootCategory()) return true;
+        const raw = categoryCodeInput.value.trim().toUpperCase();
+        categoryCodeInput.value = raw;
+        if (raw === '') {
+            categoryCodeInput.classList.remove('is-invalid');
+            if (categoryCodeFeedback) categoryCodeFeedback.textContent = '';
+            return true;
+        }
+        if (!/^[A-Z0-9]{1,5}$/.test(raw)) {
+            categoryCodeInput.classList.add('is-invalid');
+            if (categoryCodeFeedback) categoryCodeFeedback.textContent = 'کد دسته باید فقط شامل حروف بزرگ انگلیسی و عدد (۱ تا ۵ کاراکتر) باشد.';
+            return false;
+        }
+        if (existingBrandCodes.includes(raw)) {
+            categoryCodeInput.classList.add('is-invalid');
+            if (categoryCodeFeedback) categoryCodeFeedback.textContent = `کد دسته «${raw}» با کد یک برند موجود تداخل دارد و ممکن است تشخیص SKU را مختل کند.`;
+            return false;
+        }
+        categoryCodeInput.classList.remove('is-invalid');
+        if (categoryCodeFeedback) categoryCodeFeedback.textContent = '';
+        return true;
+    }
 
     function updateHiddenInput() {
-        const template = displayInput.value;
-        if (template) {
-            hiddenInput.value = JSON.stringify({ template: template });
+        const template = displayInput.value.trim();
+        const catCode = (categoryCodeInput && isRootCategory())
+            ? categoryCodeInput.value.trim().toUpperCase()
+            : '';
+
+        if (template || catCode) {
+            const rule = {};
+            if (catCode) {
+                rule.category_code = catCode;
+            }
+            if (template) {
+                rule.template = template;
+            }
+            hiddenInput.value = JSON.stringify(rule);
         } else {
             hiddenInput.value = '';
         }
@@ -387,11 +490,41 @@ document.addEventListener('DOMContentLoaded', function() {
     if (initialRuleJson) {
         try {
             const initialRule = JSON.parse(initialRuleJson);
+            if (initialRule.category_code && categoryCodeInput) {
+                categoryCodeInput.value = String(initialRule.category_code).toUpperCase();
+            }
             if (initialRule.template) {
                 displayInput.value = initialRule.template;
-                updateHiddenInput();
             }
+            updateHiddenInput();
         } catch (e) {}
+    }
+
+    if (parentSelect) {
+        parentSelect.addEventListener('change', toggleCategoryCodeVisibility);
+    }
+    toggleCategoryCodeVisibility();
+
+    if (categoryCodeInput) {
+        categoryCodeInput.addEventListener('input', function() {
+            this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+            validateCategoryCode();
+            updateHiddenInput();
+        });
+    }
+
+    if (categoryForm) {
+        categoryForm.addEventListener('submit', function(e) {
+            updateHiddenInput();
+            if (!validateCategoryCode()) {
+                e.preventDefault();
+                const advTabBtn = document.getElementById('advanced-tab');
+                if (advTabBtn && typeof bootstrap !== 'undefined') {
+                    new bootstrap.Tab(advTabBtn).show();
+                }
+                categoryCodeInput.focus();
+            }
+        });
     }
 
     tagButtons.forEach(button => {

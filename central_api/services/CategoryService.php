@@ -14,12 +14,57 @@ require_once __DIR__ . '/../repositories/CategoryTagRepository.php';
 require_once __DIR__ . '/../models/Category.php';
 
 class CategoryService {
+    private PDO $db;
     private CategoryRepository $categoryRepository;
     private CategoryTagRepository $categoryTagRepository;
 
     public function __construct($db) {
+        $this->db = $db;
         $this->categoryRepository = new CategoryRepository($db);
         $this->categoryTagRepository = new CategoryTagRepository($db);
+    }
+
+    /**
+     * اعتبارسنجی JSON قانون SKU (به‌ویژه category_code روی دسته‌های ریشه و عدم تداخل با برندها)
+     *
+     * @return string|null پیام خطا یا null در صورت معتبر بودن
+     */
+    private function validateSkuFormatRule(?string $skuFormatRule, ?int $parentId, ?int $excludeCategoryId = null): ?string {
+        if ($skuFormatRule === null || trim($skuFormatRule) === '') {
+            return null;
+        }
+        $decoded = json_decode($skuFormatRule, true);
+        if (!is_array($decoded)) {
+            return "فرمت JSON قانون ساخت SKU نامعتبر است.";
+        }
+        if (isset($decoded['category_code']) && trim((string)$decoded['category_code']) !== '') {
+            $code = strtoupper(trim((string)$decoded['category_code']));
+            if ($parentId !== null && $parentId > 0) {
+                return "کد دسته‌بندی (category_code) فقط برای دسته‌های ریشه (بدون والد) مجاز است.";
+            }
+            if (!preg_match('/^[A-Z0-9]{1,5}$/', $code)) {
+                return "کد دسته‌بندی (category_code) باید فقط شامل حروف بزرگ انگلیسی و عدد (حداکثر ۵ کاراکتر) باشد.";
+            }
+            $stmtBrand = $this->db->prepare("SELECT COUNT(*) FROM brands WHERE UPPER(code) = :code");
+            $stmtBrand->execute([':code' => $code]);
+            if ((int)$stmtBrand->fetchColumn() > 0) {
+                return "کد دسته‌بندی '{$code}' با کد یکی از برندهای موجود تداخل دارد.";
+            }
+            $allCats = $this->categoryRepository->findAll(false);
+            foreach ($allCats as $cat) {
+                if ($excludeCategoryId !== null && (int)$cat['id'] === $excludeCategoryId) {
+                    continue;
+                }
+                if (empty($cat['sku_format_rule'])) {
+                    continue;
+                }
+                $otherRule = json_decode($cat['sku_format_rule'], true);
+                if (is_array($otherRule) && !empty($otherRule['category_code']) && strtoupper(trim((string)$otherRule['category_code'])) === $code) {
+                    return "کد دسته‌بندی '{$code}' قبلاً برای دسته '{$cat['name']}' ثبت شده است.";
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -113,9 +158,17 @@ class CategoryService {
             $parentId = (int)$data->parent_id;
         }
 
+        $skuFormatRule = $data->sku_format_rule ?? null;
+        $skuRuleError = $this->validateSkuFormatRule($skuFormatRule, $parentId, null);
+        if ($skuRuleError !== null) {
+            return ["error" => $skuRuleError];
+        }
+
         $category = new Category();
         $category->parent_id = $parentId;
         $category->name = trim($data->name);
+        $category->title_prefix = isset($data->title_prefix) && trim((string)$data->title_prefix) !== '' ? trim((string)$data->title_prefix) : null;
+        $category->short_prefix = isset($data->short_prefix) && trim((string)$data->short_prefix) !== '' ? trim((string)$data->short_prefix) : null;
         $category->slug = $slug;
         $category->sort_order = isset($data->sort_order) ? (int)$data->sort_order : 0;
         $category->is_active = isset($data->is_active) ? (int)$data->is_active : 1;
@@ -124,7 +177,7 @@ class CategoryService {
         $category->category_description = $data->category_description ?? null;
         $category->seo_noindex = isset($data->seo_noindex) ? (int)$data->seo_noindex : 0;
         $category->woo_category_id = isset($data->woo_category_id) ? (int)$data->woo_category_id : null;
-        $category->sku_format_rule = $data->sku_format_rule ?? null;
+        $category->sku_format_rule = $skuFormatRule;
         $category->shipping_matrix = $data->shipping_matrix ?? null;
 
         $created = $this->categoryRepository->create($category);
@@ -181,10 +234,22 @@ class CategoryService {
             }
         }
 
+        $skuFormatRule = property_exists($data, 'sku_format_rule') ? $data->sku_format_rule : $existing['sku_format_rule'];
+        $skuRuleError = $this->validateSkuFormatRule($skuFormatRule, $parentId, $id);
+        if ($skuRuleError !== null) {
+            return ["error" => $skuRuleError];
+        }
+
         $category = new Category();
         $category->id = $id;
         $category->parent_id = $parentId;
         $category->name = !empty($data->name) ? trim($data->name) : $existing['name'];
+        $category->title_prefix = property_exists($data, 'title_prefix')
+            ? (trim((string)$data->title_prefix) !== '' ? trim((string)$data->title_prefix) : null)
+            : ($existing['title_prefix'] ?? null);
+        $category->short_prefix = property_exists($data, 'short_prefix')
+            ? (trim((string)$data->short_prefix) !== '' ? trim((string)$data->short_prefix) : null)
+            : ($existing['short_prefix'] ?? null);
         $category->slug = $slug;
         $category->sort_order = isset($data->sort_order) ? (int)$data->sort_order : (int)$existing['sort_order'];
         $category->is_active = isset($data->is_active) ? (int)$data->is_active : (int)$existing['is_active'];
@@ -194,7 +259,7 @@ class CategoryService {
         $category->seo_noindex = isset($data->seo_noindex) ? (int)$data->seo_noindex : (int)$existing['seo_noindex'];
         $category->woo_category_id = property_exists($data, 'woo_category_id') ? $data->woo_category_id : $existing['woo_category_id'];
         $category->woo_synced_at = property_exists($data, 'woo_synced_at') ? $data->woo_synced_at : $existing['woo_synced_at'];
-        $category->sku_format_rule = property_exists($data, 'sku_format_rule') ? $data->sku_format_rule : $existing['sku_format_rule'];
+        $category->sku_format_rule = $skuFormatRule;
         $category->shipping_matrix = property_exists($data, 'shipping_matrix') ? $data->shipping_matrix : $existing['shipping_matrix'];
 
         $updated = $this->categoryRepository->update($category);

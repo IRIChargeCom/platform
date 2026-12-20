@@ -61,7 +61,7 @@ define('WOOCOMMERCE_WEBHOOK_SECRET', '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gh
 define('LOCAL_AGENT_API_KEY', 'Ag_3@!_K$y_L0c@l_@g3nt_2024'); // API Key for Local Agent
 define('GOOGLE_SHEET_IMPORTER_API_KEY', 'GS_Imp0rt3r_@pi_K$y_2024!'); // API Key for Google Sheet Importer
 if (!defined('UI_API_KEY')) {
-    define('UI_API_KEY', 'P@ch!n_U!_S3cr3t_K$y_2024'); // API Key for Pachin UI
+   define('UI_API_KEY', 'P@ch!n_U!_S3cr3t_K$y_2024'); // API Key for Pachin UI
 }
 define('WORDPRESS_PLUGIN_SECRET', 'AIzaSyB6Kj9gU165WY7myU5BxA7tbr-kVOQa1-AAIzaSyCuZR1q6N7_myI1he6sJw0uNjg3T_mNKnk'); //برای ووکامرس 
 //define('GEMINI_API_KEY', 'AIzaSyCuZR1q6N7_myI1he6sJw0uNjg3T_mNKnk'); // Gemini API Key for AI Descriptions pachin
@@ -139,4 +139,10 @@ define('EITAA_SUPPORT_CHAT_ID', '');
 define('RUBIKA_SUPPORT_CHAT_ID', '');
 
 // فعال‌سازی حالت دیباگ و گزارش‌گیری فرآیند پیام‌رسان‌ها (جهت فعال بودن true و برای کارکرد عادی بدون مصرف حجم دیسک false قرار دهید)
-define('MESSENGER_DEBUG', true);
+define('MESSENGER_DEBUG', true);
+
+// --- External Sync Dry-Run Mode (Berelian & WooCommerce Queue) ---
+// در سرور اصلی همیشه false بماند. برای محیط لوکال (XAMPP) می‌توانید در config.local.php مقدار true بگذارید.
+if (!defined('EXTERNAL_SYNC_DRY_RUN')) {
+    define('EXTERNAL_SYNC_DRY_RUN', false);
+}

@@ -6,16 +6,19 @@
 require_once __DIR__ . '/../repositories/BulkProductRepository.php';
 require_once __DIR__ . '/../repositories/ProductRepository.php';
 require_once __DIR__ . '/../models/BulkProduct.php';
+require_once __DIR__ . '/SkuGeneratorService.php';
 
 class BulkProductService {
     private PDO $db;
     private BulkProductRepository $bulkProductRepository;
     private ProductRepository $productRepository;
+    private SkuGeneratorService $skuGeneratorService;
 
     public function __construct($db) {
         $this->db = $db;
         $this->bulkProductRepository = new BulkProductRepository($db);
         $this->productRepository = new ProductRepository($db);
+        $this->skuGeneratorService = new SkuGeneratorService($db);
     }
 
     /**
@@ -119,15 +122,17 @@ class BulkProductService {
      * تولید خودکار SKU برای محصول عمده بر اساس فرمول دسته‌بندی
      */
     private function generateBulkSku(BulkProduct $bulk): string {
+        $categoryCode = '';
         $brandCode = 'BLK';
         $modelCode = '00';
+        $categoryId = (int)($bulk->category_id ?? 0);
         $ruleTemplate = '{brand_code}-{model_code}-{size}';
 
         try {
             if ($bulk->product_id > 0) {
                 // استخراج از محصول والد
                 $stmt = $this->db->prepare("
-                    SELECT b.code AS brand_code, m.code AS model_code, c.sku_format_rule
+                    SELECT p.category_id, b.code AS brand_code, m.code AS model_code, c.sku_format_rule
                     FROM products p
                     LEFT JOIN brands b ON p.brand_id = b.id
                     LEFT JOIN models m ON p.model_id = m.id
@@ -136,6 +141,9 @@ class BulkProductService {
                 ");
                 $stmt->execute([':pid' => $bulk->product_id]);
                 $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!empty($row['category_id'])) {
+                    $categoryId = (int)$row['category_id'];
+                }
             } elseif ($bulk->category_id > 0) {
                 // محصول عمده مستقل
                 $stmt = $this->db->prepare("
@@ -151,27 +159,42 @@ class BulkProductService {
             if (!empty($row)) {
                 if (!empty($row['brand_code'])) $brandCode = strtoupper($row['brand_code']);
                 if (!empty($row['model_code'])) $modelCode = strtoupper($row['model_code']);
-                if (!empty($row['sku_format_rule'])) {
-                    $decoded = json_decode($row['sku_format_rule'], true);
-                    if (is_array($decoded) && !empty($decoded['template'])) {
-                        $ruleTemplate = $decoded['template'];
-                    } else if (is_string($row['sku_format_rule'])) {
-                        $ruleTemplate = $row['sku_format_rule'];
+            }
+
+            // دریافت قانون با پشتیبانی از ارث‌بری از والد از طریق SkuGeneratorService
+            $rule = ($categoryId > 0) ? $this->skuGeneratorService->getRuleForCategory($categoryId) : null;
+            if (is_array($rule)) {
+                if (!empty($rule['category_code'])) {
+                    $categoryCode = strtoupper(trim((string)$rule['category_code']));
+                }
+                if (!empty($rule['template'])) {
+                    $ruleTemplate = (string)$rule['template'];
+                }
+            } elseif (!empty($row['sku_format_rule'])) {
+                $decoded = json_decode($row['sku_format_rule'], true);
+                if (is_array($decoded)) {
+                    if (!empty($decoded['category_code'])) {
+                        $categoryCode = strtoupper(trim((string)$decoded['category_code']));
                     }
+                    if (!empty($decoded['template'])) {
+                        $ruleTemplate = (string)$decoded['template'];
+                    }
+                } elseif (is_string($row['sku_format_rule'])) {
+                    $ruleTemplate = $row['sku_format_rule'];
                 }
             }
         } catch (Exception $e) {
             // fallback silently
         }
 
-        // جایگذاری در الگو
-        $sku = str_replace('{brand_code}', $brandCode, $ruleTemplate);
+        // جایگذاری در الگو مطابق SkuGeneratorService
+        $sku = str_replace('{category_code}', $categoryCode, $ruleTemplate);
+        $sku = str_replace('{brand_code}', $brandCode, $sku);
         $sku = str_replace('{model_code}', $modelCode, $sku);
         $sku = str_replace('{color_code}', 'BLK', $sku);
         $sku = str_replace('{size}', 'BULK', $sku);
-        
-        $sku = str_replace('--', '-', $sku);
-        $sku = trim($sku, '-');
+
+        $sku = $this->skuGeneratorService->normalizeAndValidateSku($sku);
 
         // اطمینان از قرار داشتن پسوند BULK
         if (strpos($sku, 'BULK') === false) {

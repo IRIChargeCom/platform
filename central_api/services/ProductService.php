@@ -21,6 +21,7 @@ require_once __DIR__ . '/../services/ColorService.php';
 require_once __DIR__ . '/../services/InventoryService.php';
 require_once __DIR__ . '/../services/AtpCalculator.php';
 require_once __DIR__ . '/../services/SkuGeneratorService.php';
+require_once __DIR__ . '/../services/ProductNameService.php';
 require_once __DIR__ . '/WooCommerceService.php';
 require_once __DIR__ . '/ActivityLogger.php';
 require_once __DIR__ . '/TelegramProductService.php';
@@ -46,6 +47,7 @@ class ProductService {
     private ProductVariantRepository $productVariantRepository;
     private WarehouseRepository $warehouseRepository;
     private SkuGeneratorService $skuGeneratorService;
+    private ProductNameService $productNameService;
     private ProductSyncQueueRepository $productSyncQueueRepository;
     private WooCommerceSyncQueueRepository $wooCommerceSyncQueueRepository;
     private CategoryMappingRepository $categoryMappingRepository;
@@ -69,6 +71,7 @@ class ProductService {
         $this->productVariantRepository = new ProductVariantRepository($db);
         $this->warehouseRepository = new WarehouseRepository($db);
         $this->skuGeneratorService = new SkuGeneratorService($db);
+        $this->productNameService = new ProductNameService($db);
         $this->productSyncQueueRepository = new ProductSyncQueueRepository($db);
         $this->wooCommerceSyncQueueRepository = new WooCommerceSyncQueueRepository($db);
         $this->categoryMappingRepository = new CategoryMappingRepository($db);
@@ -342,6 +345,22 @@ class ProductService {
             'sync_status' => !empty($data['ItemCode']) ? 'SYNCED' : ($variant['sync_status'] ?? 'NOT_APPLICABLE')
         ];
 
+        // Allow manual editing of full_name / accounting_name without altering legacy NULLs when omitted
+        if (array_key_exists('full_name', $data) && trim((string)$data['full_name']) !== '') {
+            $fields['full_name'] = trim((string)$data['full_name']);
+        }
+        if (array_key_exists('accounting_name', $data)) {
+            $rawAcc = trim((string)$data['accounting_name']);
+            if ($rawAcc === '') {
+                $fields['accounting_name'] = null;
+            } else {
+                if (mb_strlen($rawAcc, 'UTF-8') > ProductNameService::MAX_BERELIAN_LENGTH) {
+                    throw new InvalidArgumentException("نام برلیان نمی‌تواند بیش از ۵۰ کاراکتر باشد.");
+                }
+                $fields['accounting_name'] = ProductNameService::sanitizeAccountingName($rawAcc);
+            }
+        }
+
         if (!$this->productVariantRepository->updateForEditor($sku, $fields)) {
             throw new Exception("به‌روزرسانی متغیر انجام نشد.");
         }
@@ -422,6 +441,45 @@ class ProductService {
                         $syncStatus = 'SYNCED';
                     }
 
+                    // --- Dual Naming: SEO Full Name (WooCommerce/Pachin) + Berelian Accounting Name (<=50 chars) ---
+                    $isLegacyCat = $this->productNameService->isLegacyCategory($category_id);
+                    $providedFullName = isset($productData['full_name']) ? trim((string)$productData['full_name']) : '';
+                    $providedAccountingName = array_key_exists('accounting_name', $productData) && $productData['accounting_name'] !== null
+                        ? trim((string)$productData['accounting_name'])
+                        : '';
+
+                    $nameParams = [
+                        'category_id' => $category_id,
+                        'brand_id' => !empty($productData['brand_id']) ? (int)$productData['brand_id'] : null,
+                        'model_id' => !empty($productData['model_id']) ? (int)$productData['model_id'] : null,
+                        'color_id' => !empty($productData['color_id']) ? (int)$productData['color_id'] : null,
+                        'size' => (string)($productData['size'] ?? ''),
+                    ];
+                    if (isset($productData['brand_name'])) $nameParams['brand_name'] = $productData['brand_name'];
+                    if (isset($productData['brand_short_name'])) $nameParams['brand_short_name'] = $productData['brand_short_name'];
+                    if (isset($productData['show_in_title'])) $nameParams['show_in_title'] = (int)$productData['show_in_title'];
+                    if (isset($productData['model_name'])) $nameParams['model_name'] = $productData['model_name'];
+                    if (isset($productData['color_name'])) $nameParams['color_name'] = $productData['color_name'];
+                    if (isset($productData['extra_specs'])) $nameParams['extra_specs'] = $productData['extra_specs'];
+
+                    if ($providedFullName === '') {
+                        $seoFullName = $this->productNameService->buildSeoName($nameParams);
+                    } else {
+                        $seoFullName = $providedFullName;
+                    }
+
+                    if ($providedAccountingName !== '') {
+                        $accountingName = ProductNameService::sanitizeAccountingName($providedAccountingName);
+                    } elseif (!$isLegacyCat) {
+                        $accountingName = $this->productNameService->buildBerelianName($nameParams);
+                    } else {
+                        // خط قرمز: برای محصولات قدیمی در صورت عدم ارسال صریح نام برلیان، NULL بماند تا fallback شود
+                        $accountingName = null;
+                    }
+
+                    $productData['full_name'] = $seoFullName;
+                    $productData['accounting_name'] = $accountingName;
+
                     $variant = new ProductVariant();
                     $variant->sku = $productData['sku'];
                     $variant->ItemCode = !empty($productData['item_code']) ? (int)$productData['item_code'] : null;
@@ -429,7 +487,8 @@ class ProductService {
                     $variant->product_id = $productId;
                     $variant->color_id = (int)$productData['color_id'];
                     $variant->size = $productData['size'];
-                    $variant->full_name = $productData['full_name'];
+                    $variant->full_name = $seoFullName;
+                    $variant->accounting_name = $accountingName;
                     $variant->purchase_price = $purchasePrice;
                     $variant->base_selling_price = $sellingPrice;
                     $variant->wholesale_selling_price = (float)($productData['wholesale_selling_price'] ?? 0);
@@ -444,13 +503,22 @@ class ProductService {
                     $this->productVariantRepository->createOrUpdate($variant);
                     $createdSkus[] = ['sku' => $variant->sku];
 
+                    // Berelian queue: accounting_name ?: full_name (<=50 chars; legacy NULL falls back to full_name)
+                    $berelianPayload = (array)$productData;
+                    $berelianPayload['full_name'] = !empty($accountingName) ? $accountingName : $seoFullName;
+                    $berelianPayload['accounting_name'] = $accountingName;
+                    $berelianPayload['seo_name'] = $seoFullName;
+
                     if (empty($productData['item_code'])) {
-                        $this->productSyncQueueRepository->enqueueOrUpdateProduct($variant->sku, (array)$productData, 'PENDING_CREATE');
+                        $this->productSyncQueueRepository->enqueueOrUpdateProduct($variant->sku, $berelianPayload, 'PENDING_CREATE');
                     } else {
-                        $this->productSyncQueueRepository->enqueueOrUpdateProduct($variant->sku, (array)$productData, 'PENDING_UPDATE');
+                        $this->productSyncQueueRepository->enqueueOrUpdateProduct($variant->sku, $berelianPayload, 'PENDING_UPDATE');
                     }
 
-                    $this->wooCommerceSyncQueueRepository->enqueueProduct($variant->sku, (array)$productData);
+                    // WooCommerce queue: always keep full SEO name
+                    $wooPayload = (array)$productData;
+                    $wooPayload['full_name'] = $seoFullName;
+                    $this->wooCommerceSyncQueueRepository->enqueueProduct($variant->sku, $wooPayload);
 
                     if (isset($productData['initial_stock']) && is_numeric($productData['initial_stock']) && (int)$productData['initial_stock'] > 0) {
                         $initial_quantity = (int)$productData['initial_stock'];
@@ -510,8 +578,25 @@ class ProductService {
 
     private function parseSku(string $sku): array {
         $parts = explode('-', $sku);
-        if (count($parts) < 4) throw new InvalidArgumentException("فرمت SKU نامعتبر: " . $sku);
-        return ['brand_code' => $parts[0], 'model_code' => $parts[1], 'color_code' => $parts[2], 'size' => $parts[3]];
+        if (count($parts) < 4) {
+            throw new InvalidArgumentException("فرمت SKU نامعتبر: " . $sku);
+        }
+        if (count($parts) >= 5 && !$this->brandService->brandRepository->findByCode($parts[0]) && is_numeric($parts[2]) && is_numeric($parts[3])) {
+            return [
+                'category_code' => $parts[0],
+                'brand_code'    => $parts[1],
+                'model_code'    => $parts[2],
+                'color_code'    => $parts[3],
+                'size'          => implode('-', array_slice($parts, 4))
+            ];
+        }
+        return [
+            'category_code' => null,
+            'brand_code'    => $parts[0],
+            'model_code'    => $parts[1],
+            'color_code'    => $parts[2],
+            'size'          => implode('-', array_slice($parts, 3))
+        ];
     }
 
     private function findOrCreateBrandByCode(string $code, string $name, int $category_id): Brand {
@@ -773,7 +858,18 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
 
                 $parentName = 'Unknown Product';
                 if ($isVariable && isset($parentProduct['brand_name'], $parentProduct['model_name'])) {
-                    $parentName = $parentProduct['model_name'] . ' ' . $parentProduct['brand_name'];
+                    $parentCategoryId = isset($parentProduct['category_id']) ? (int)$parentProduct['category_id'] : 0;
+                    if ($parentCategoryId > 0 && !$this->productNameService->isLegacyCategory($parentCategoryId)) {
+                        $parentName = $this->productNameService->buildSeoName([
+                            'category_id' => $parentCategoryId,
+                            'brand_id' => (int)($parentProduct['brand_id'] ?? 0),
+                            'brand_name' => (string)$parentProduct['brand_name'],
+                            'model_name' => (string)$parentProduct['model_name'],
+                            'include_variant_attrs' => false,
+                        ]);
+                    } else {
+                        $parentName = $parentProduct['model_name'] . ' ' . $parentProduct['brand_name'];
+                    }
                 } elseif (isset($parentProduct['name'])) {
                     $parentName = $parentProduct['name'];
                 }
@@ -793,17 +889,6 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
 
                 $variantSkus = array_column($allVariants, 'sku');
                 $productTags = $this->_getProductTags($variantSkus);
-                
-                // ادغام تگ‌های فیلتر مجاز دسته‌بندی (شامل ارث‌بری شده از والد)
-                try {
-                    $catTags = $this->categoryTagService->getTagsForCategory($centralCategoryId, true);
-                    $catTagNames = array_column($catTags, 'tag_name');
-                    if (!empty($catTagNames)) {
-                        $productTags = array_values(array_unique(array_merge($productTags, $catTagNames)));
-                    }
-                } catch (Exception $tagEx) {
-                    error_log("Error fetching category tags for product {$parentProduct['id']}: " . $tagEx->getMessage());
-                }
 
                 if (!empty($productTags)) {
                     $productPayload['tags'] = array_map(function($tagName) {

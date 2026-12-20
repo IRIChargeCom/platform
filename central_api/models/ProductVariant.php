@@ -9,6 +9,7 @@ class ProductVariant {
     public ?int $color_id;
     public ?string $size;
     public string $full_name;
+    public ?string $accounting_name = null;
     public ?float $purchase_price;
     public ?float $base_selling_price;
     public ?float $wholesale_selling_price;

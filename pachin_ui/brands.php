@@ -84,7 +84,9 @@ function get_category_name($cat_id, $categories) {
                 <tr>
                     <th>شناسه</th>
                     <th>نام برند</th>
+                    <th>نام کوتاه (برلیان)</th>
                     <th>کد برند</th>
+                    <th>در عنوان سئو</th>
                     <th>دسته‌بندی</th>
                     <th>عملیات</th>
                 </tr>
@@ -96,7 +98,15 @@ function get_category_name($cat_id, $categories) {
                         <tr>
                             <td><?= htmlspecialchars($brand['id']); ?></td>
                             <td><strong><?= htmlspecialchars($brand['name']); ?></strong></td>
+                            <td><?= !empty($brand['short_name']) ? htmlspecialchars($brand['short_name']) : '<span class="text-muted small">-</span>'; ?></td>
                             <td><span class="badge bg-secondary"><?= htmlspecialchars($brand['code']); ?></span></td>
+                            <td>
+                                <?php if (!isset($brand['show_in_title']) || (int)$brand['show_in_title'] === 1): ?>
+                                    <span class="badge bg-success">بله</span>
+                                <?php else: ?>
+                                    <span class="badge bg-secondary">خیر</span>
+                                <?php endif; ?>
+                            </td>
                             <td>
                                 <?php if(isset($brand['category_id'])): ?>
                                     <span class="badge bg-info text-dark">
@@ -118,7 +128,7 @@ function get_category_name($cat_id, $categories) {
                     <?php endforeach; ?>
                 <?php else: ?>
                     <tr>
-                        <td colspan="5" class="text-center text-muted py-4">برندی یافت نشد.</td>
+                        <td colspan="7" class="text-center text-muted py-4">برندی یافت نشد.</td>
                     </tr>
                 <?php endif; ?>
             </tbody>

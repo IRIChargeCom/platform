@@ -16,12 +16,17 @@ $action = $_POST['action'] ?? '';
 $id = $_POST['id'] ?? null;
 $result = null;
 
+$shortName = isset($_POST['short_name']) && trim($_POST['short_name']) !== '' ? trim($_POST['short_name']) : null;
+$showInTitle = isset($_POST['show_in_title']) ? ((int)$_POST['show_in_title'] ? 1 : 0) : 1;
+
 switch ($action) {
     case 'create':
         $data = [
-            'name' => $_POST['name'],
-            'code' => $_POST['code'],
-            'category_id' => (int)$_POST['category_id']
+            'name' => trim($_POST['name'] ?? ''),
+            'short_name' => $shortName,
+            'code' => trim($_POST['code'] ?? ''),
+            'show_in_title' => $showInTitle,
+            'category_id' => (int)($_POST['category_id'] ?? 0)
         ];
         $result = call_api('POST', '/brands.php', $data);
         break;
@@ -29,9 +34,11 @@ switch ($action) {
     case 'edit':
         if ($id) {
             $data = [
-                'name' => $_POST['name'],
-                'code' => $_POST['code'],
-                'category_id' => (int)$_POST['category_id']
+                'name' => trim($_POST['name'] ?? ''),
+                'short_name' => $shortName,
+                'code' => trim($_POST['code'] ?? ''),
+                'show_in_title' => $showInTitle,
+                'category_id' => (int)($_POST['category_id'] ?? 0)
             ];
             $result = call_api('PUT', '/brands.php?id=' . $id, $data);
         }
@@ -49,7 +56,10 @@ if ($result && $result['status_code'] >= 200 && $result['status_code'] < 300) {
     $_SESSION['message'] = "عملیات با موفقیت انجام شد.";
     $_SESSION['message_type'] = "success";
 } else {
-    $error_message = $result['error'] ?? 'خطای نامشخص.';
+    $error_message = $result['body']['results'][0]['error']
+        ?? ($result['body']['error']
+        ?? ($result['body']['message']
+        ?? ($result['error'] ?? 'خطای نامشخص.')));
     $_SESSION['message'] = "خطا در انجام عملیات: " . htmlspecialchars($error_message);
     $_SESSION['message_type'] = "danger";
 }

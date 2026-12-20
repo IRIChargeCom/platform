@@ -15,7 +15,7 @@ class BrandRepository {
      */
     public function findById(int $id): ?array {
         // این متد برای گرفتن اطلاعات یک برند خاص از روی شناسه آن استفاده می‌شود
-        $query = "SELECT id, name, code, category_id FROM brands WHERE id = :id LIMIT 1";
+        $query = "SELECT id, name, short_name, code, show_in_title, category_id FROM brands WHERE id = :id LIMIT 1";
         $stmt = $this->conn->prepare($query);
         $stmt->bindParam(':id', $id, PDO::PARAM_INT);
         $stmt->execute();
@@ -28,7 +28,7 @@ class BrandRepository {
      * @return array
      */
     public function findAll(): array {
-        $query = "SELECT id, name, code, category_id FROM brands ORDER BY name ASC";
+        $query = "SELECT id, name, short_name, code, show_in_title, category_id FROM brands ORDER BY name ASC";
         $stmt = $this->conn->prepare($query);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -40,7 +40,7 @@ class BrandRepository {
      * @return array
      */
     public function findAllByCategory(int $category_id): array {
-        $query = "SELECT id, name, code, category_id FROM brands WHERE category_id = :category_id ORDER BY name ASC";
+        $query = "SELECT id, name, short_name, code, show_in_title, category_id FROM brands WHERE category_id = :category_id ORDER BY name ASC";
         $stmt = $this->conn->prepare($query);
         $stmt->bindParam(':category_id', $category_id, PDO::PARAM_INT);
         $stmt->execute();
@@ -53,7 +53,7 @@ class BrandRepository {
      * @return array|null
      */
     public function findByName(string $name): ?array {
-        $query = "SELECT id, name, code FROM brands WHERE name = :name LIMIT 1";
+        $query = "SELECT id, name, short_name, code, show_in_title, category_id FROM brands WHERE name = :name LIMIT 1";
         $stmt = $this->conn->prepare($query);
         $stmt->bindParam(':name', $name);
         $stmt->execute();
@@ -67,7 +67,7 @@ class BrandRepository {
      * @return array|null
      */
     public function findByCode(string $code): ?array {
-        $query = "SELECT id, name, code, category_id FROM brands WHERE code = :code LIMIT 1";
+        $query = "SELECT id, name, short_name, code, show_in_title, category_id FROM brands WHERE code = :code LIMIT 1";
         $stmt = $this->conn->prepare($query);
         $stmt->bindParam(':code', $code);
         $stmt->execute();
@@ -81,11 +81,16 @@ class BrandRepository {
      * @return Brand|null شیء برند ایجاد شده با id یا null در صورت شکست
      */
     public function create(Brand $brand): ?Brand {
-        $query = "INSERT INTO brands (name, code, category_id) VALUES (:name, :code, :category_id)";
+        $query = "INSERT INTO brands (name, short_name, code, show_in_title, category_id) VALUES (:name, :short_name, :code, :show_in_title, :category_id)";
         $stmt = $this->conn->prepare($query);
 
+        $shortName = ($brand->short_name !== null && trim($brand->short_name) !== '') ? trim($brand->short_name) : null;
+        $showInTitle = (int)$brand->show_in_title ? 1 : 0;
+
         $stmt->bindParam(':name', $brand->name);
+        $stmt->bindValue(':short_name', $shortName, $shortName !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
         $stmt->bindParam(':code', $brand->code);
+        $stmt->bindValue(':show_in_title', $showInTitle, PDO::PARAM_INT);
         $stmt->bindParam(':category_id', $brand->category_id, PDO::PARAM_INT);
 
         if ($stmt->execute()) {
@@ -101,12 +106,17 @@ class BrandRepository {
      * @return bool
      */
     public function update(Brand $brand): bool {
-        $query = "UPDATE brands SET name = :name, code = :code, category_id = :category_id WHERE id = :id";
+        $query = "UPDATE brands SET name = :name, short_name = :short_name, code = :code, show_in_title = :show_in_title, category_id = :category_id WHERE id = :id";
         $stmt = $this->conn->prepare($query);
+
+        $shortName = ($brand->short_name !== null && trim($brand->short_name) !== '') ? trim($brand->short_name) : null;
+        $showInTitle = (int)$brand->show_in_title ? 1 : 0;
 
         $stmt->bindParam(':id', $brand->id, PDO::PARAM_INT);
         $stmt->bindParam(':name', $brand->name);
+        $stmt->bindValue(':short_name', $shortName, $shortName !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
         $stmt->bindParam(':code', $brand->code);
+        $stmt->bindValue(':show_in_title', $showInTitle, PDO::PARAM_INT);
         $stmt->bindParam(':category_id', $brand->category_id, PDO::PARAM_INT);
 
         return $stmt->execute();

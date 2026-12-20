@@ -33,7 +33,7 @@ class ProductVariantRepository {
      */
     public function findPendingSyncProducts(int $limit = 100): array {
         $query = "SELECT 
-                        pv.sku, pv.ItemCode, pv.full_name, pv.size, 
+                        pv.sku, pv.ItemCode, pv.full_name, pv.accounting_name, pv.size, 
                         pv.sales_type, pv.pack_size, pv.sync_status, pv.default_accounting_warehouse_id,
                         pv.purchase_price, pv.base_selling_price, pv.wholesale_selling_price,
                         p.id as product_id, 
@@ -60,15 +60,16 @@ class ProductVariantRepository {
      */
     public function createOrUpdate(ProductVariant $variant): bool {
         $query = "INSERT INTO product_variants 
-                    (sku, ItemCode, product_id, color_id, size, full_name, purchase_price, base_selling_price, wholesale_selling_price, sales_type, gender, age_group, pack_size, sync_status, default_accounting_warehouse_id)
+                    (sku, ItemCode, product_id, color_id, size, full_name, accounting_name, purchase_price, base_selling_price, wholesale_selling_price, sales_type, gender, age_group, pack_size, sync_status, default_accounting_warehouse_id)
                   VALUES 
-                    (:sku, :ItemCode, :product_id, :color_id, :size, :full_name, :purchase_price, :base_selling_price, :wholesale_selling_price, :sales_type, :gender, :age_group, :pack_size, :sync_status, :default_accounting_warehouse_id)
+                    (:sku, :ItemCode, :product_id, :color_id, :size, :full_name, :accounting_name, :purchase_price, :base_selling_price, :wholesale_selling_price, :sales_type, :gender, :age_group, :pack_size, :sync_status, :default_accounting_warehouse_id)
                   ON DUPLICATE KEY UPDATE
                     ItemCode = VALUES(ItemCode),
                     product_id = VALUES(product_id),
                     color_id = VALUES(color_id),
                     size = VALUES(size),
                     full_name = VALUES(full_name),
+                    accounting_name = COALESCE(VALUES(accounting_name), accounting_name),
                     purchase_price = VALUES(purchase_price),
                     base_selling_price = VALUES(base_selling_price),
                     wholesale_selling_price = VALUES(wholesale_selling_price),
@@ -80,12 +81,16 @@ class ProductVariantRepository {
                     default_accounting_warehouse_id = VALUES(default_accounting_warehouse_id)";
 
         $stmt = $this->conn->prepare($query);
+        $accountingName = ($variant->accounting_name !== null && trim($variant->accounting_name) !== '')
+            ? trim($variant->accounting_name)
+            : null;
         $stmt->bindParam(':sku', $variant->sku);
         $stmt->bindParam(':ItemCode', $variant->ItemCode, PDO::PARAM_INT);
         $stmt->bindParam(':product_id', $variant->product_id, PDO::PARAM_INT);
         $stmt->bindParam(':color_id', $variant->color_id, PDO::PARAM_INT);
         $stmt->bindParam(':size', $variant->size);
         $stmt->bindParam(':full_name', $variant->full_name);
+        $stmt->bindValue(':accounting_name', $accountingName, $accountingName !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
         $stmt->bindParam(':purchase_price', $variant->purchase_price);
         $stmt->bindParam(':base_selling_price', $variant->base_selling_price);
         $stmt->bindParam(':wholesale_selling_price', $variant->wholesale_selling_price);
@@ -101,7 +106,7 @@ class ProductVariantRepository {
 
     public function findBySku(string $sku): array|false {
         $query = "SELECT 
-                        pv.sku, pv.ItemCode, pv.full_name, pv.size, 
+                        pv.sku, pv.ItemCode, pv.full_name, pv.accounting_name, pv.size, 
                         pv.sales_type, pv.pack_size, pv.sync_status, pv.default_accounting_warehouse_id,
                         pv.purchase_price, pv.base_selling_price, pv.wholesale_selling_price,
                         pv.woocommerce_product_id,
@@ -134,6 +139,14 @@ class ProductVariantRepository {
      * Identity fields (sku, product_id, color_id, size, full_name) are intentionally immutable here.
      */
     public function updateForEditor(string $sku, array $fields): bool {
+        $extraSet = '';
+        if (array_key_exists('full_name', $fields)) {
+            $extraSet .= ",\n                    full_name = :full_name";
+        }
+        if (array_key_exists('accounting_name', $fields)) {
+            $extraSet .= ",\n                    accounting_name = :accounting_name";
+        }
+
         $query = "UPDATE product_variants SET
                     ItemCode = :ItemCode,
                     purchase_price = :purchase_price,
@@ -145,7 +158,7 @@ class ProductVariantRepository {
                     pack_size = :pack_size,
                     default_accounting_warehouse_id = :default_accounting_warehouse_id,
                     secondary_accounting_warehouse_id = :secondary_accounting_warehouse_id,
-                    sync_status = :sync_status
+                    sync_status = :sync_status{$extraSet}
                   WHERE sku = :sku";
 
         $stmt = $this->conn->prepare($query);
@@ -160,6 +173,13 @@ class ProductVariantRepository {
         $stmt->bindValue(':default_accounting_warehouse_id', $fields['default_accounting_warehouse_id'], $fields['default_accounting_warehouse_id'] !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
         $stmt->bindValue(':secondary_accounting_warehouse_id', $fields['secondary_accounting_warehouse_id'], $fields['secondary_accounting_warehouse_id'] !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
         $stmt->bindValue(':sync_status', $fields['sync_status']);
+        if (array_key_exists('full_name', $fields)) {
+            $stmt->bindValue(':full_name', $fields['full_name']);
+        }
+        if (array_key_exists('accounting_name', $fields)) {
+            $accName = $fields['accounting_name'];
+            $stmt->bindValue(':accounting_name', $accName, $accName !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
+        }
         $stmt->bindValue(':sku', $sku);
 
         return $stmt->execute();
@@ -261,7 +281,7 @@ class ProductVariantRepository {
 
     public function search(array $filters, int $limit = 100, int $offset = 0, array $allowed_category_ids = []): array {
         $baseQuery = "SELECT 
-                        pv.sku, pv.ItemCode, pv.full_name, pv.size, 
+                        pv.sku, pv.ItemCode, pv.full_name, pv.accounting_name, pv.size, 
                         pv.sales_type, pv.pack_size, 
                         pv.purchase_price, pv.base_selling_price, pv.wholesale_selling_price,
                         pv.default_accounting_warehouse_id,
@@ -373,7 +393,7 @@ class ProductVariantRepository {
             $baseQuery .= " WHERE " . implode(" AND ", $whereClauses);
         }
 
-        $baseQuery .= " GROUP BY pv.sku, pv.ItemCode, pv.full_name, pv.size, pv.sales_type, pv.pack_size, pv.purchase_price, pv.base_selling_price, pv.wholesale_selling_price, pv.default_accounting_warehouse_id, pv.secondary_accounting_warehouse_id, pv.gender, pv.age_group, pv.updated_at, p.id, p.category_id, p.description, b.id, m.id, c.id, b.name, m.name, c.name ORDER BY pv.full_name ASC LIMIT :limit OFFSET :offset";
+        $baseQuery .= " GROUP BY pv.sku, pv.ItemCode, pv.full_name, pv.accounting_name, pv.size, pv.sales_type, pv.pack_size, pv.purchase_price, pv.base_selling_price, pv.wholesale_selling_price, pv.default_accounting_warehouse_id, pv.secondary_accounting_warehouse_id, pv.gender, pv.age_group, pv.updated_at, p.id, p.category_id, p.description, b.id, m.id, c.id, b.name, m.name, c.name ORDER BY pv.full_name ASC LIMIT :limit OFFSET :offset";
 
         $stmt = $this->conn->prepare($baseQuery);
         foreach ($params as $key => $val) {
@@ -410,7 +430,7 @@ class ProductVariantRepository {
 
     public function findByProductId(int $productId): array {
         $query = "SELECT 
-                        pv.sku, pv.ItemCode, pv.full_name, pv.size, 
+                        pv.sku, pv.ItemCode, pv.full_name, pv.accounting_name, pv.size, 
                         pv.sales_type, pv.pack_size, pv.sync_status, pv.default_accounting_warehouse_id,
                         pv.purchase_price, pv.base_selling_price, pv.wholesale_selling_price,
                         pv.woocommerce_product_id,

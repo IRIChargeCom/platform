@@ -27,6 +27,8 @@ function prepareCategoryData() {
 
     $data = [
         'name' => trim($_POST['name'] ?? ''),
+        'title_prefix' => isset($_POST['title_prefix']) && trim($_POST['title_prefix']) !== '' ? trim($_POST['title_prefix']) : null,
+        'short_prefix' => isset($_POST['short_prefix']) && trim($_POST['short_prefix']) !== '' ? trim($_POST['short_prefix']) : null,
         'parent_id' => $parentId,
         'slug' => !empty($_POST['slug']) ? trim($_POST['slug']) : null,
         'sort_order' => isset($_POST['sort_order']) ? (int)$_POST['sort_order'] : 0,

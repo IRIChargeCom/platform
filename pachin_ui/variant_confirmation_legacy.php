@@ -73,7 +73,8 @@ $has_secondary_warehouse = !empty($variants[0]['secondary_accounting_warehouse_i
                                 <th style="width: 40px;">
                                     <input type="checkbox" class="form-check-input" id="select_all_checkbox" checked>
                                 </th>
-                                <th>نام محصول</th>
+                                <th>نام کامل (سایت / پاچین)</th>
+                                <th style="min-width: 240px;">نام برلیان (حسابداری ≤۵۰)</th>
                                 <th>جنسیت</th>
                                 <th>رده سنی</th>
                                 <th>سایز</th>
@@ -95,7 +96,28 @@ $has_secondary_warehouse = !empty($variants[0]['secondary_accounting_warehouse_i
                                                value="<?php echo base64_encode(json_encode($variant)); ?>" 
                                                checked>
                                     </td>
-                                    <td class="fw-bold" data-label="نام محصول"><?php echo htmlspecialchars($variant['full_name']); ?></td>
+                                    <td data-label="نام کامل">
+                                        <input type="text"
+                                               class="form-control form-control-sm fw-bold full-name-input"
+                                               name="full_names[<?php echo $index; ?>]"
+                                               value="<?php echo htmlspecialchars($variant['full_name'] ?? ''); ?>">
+                                    </td>
+                                    <td data-label="نام برلیان">
+                                        <?php
+                                        $accVal = (string)($variant['accounting_name'] ?? '');
+                                        $accLen = mb_strlen($accVal, 'UTF-8');
+                                        $badgeCls = $accLen >= 50 ? 'bg-danger' : ($accLen >= 43 ? 'bg-warning text-dark' : 'bg-success');
+                                        ?>
+                                        <div class="input-group input-group-sm">
+                                            <input type="text"
+                                                   class="form-control accounting-name-input"
+                                                   name="accounting_names[<?php echo $index; ?>]"
+                                                   maxlength="50"
+                                                   value="<?php echo htmlspecialchars($accVal); ?>"
+                                                   placeholder="خالی = fallback به نام کامل">
+                                            <span class="input-group-text p-1"><span class="badge <?php echo $badgeCls; ?> acc-counter" dir="ltr"><?php echo $accLen; ?> / 50</span></span>
+                                        </div>
+                                    </td>
                                     <td class="text-center" data-label="جنسیت"><?php echo htmlspecialchars($variant['gender'] ?? '-'); ?></td>
                                     <td class="text-center" data-label="رده سنی"><?php echo htmlspecialchars($variant['age_group'] ?? '-'); ?></td>
                                     <td class="text-center" data-label="سایز"><span class="badge bg-secondary"><?php echo htmlspecialchars($variant['size']); ?></span></td>
@@ -218,6 +240,17 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
+    // Live 50-char counter for each Berelian accounting_name row
+    document.querySelectorAll('.accounting-name-input').forEach(input => {
+        input.addEventListener('input', function() {
+            const len = Array.from(this.value).length;
+            const badge = this.closest('.input-group')?.querySelector('.acc-counter');
+            if (!badge) return;
+            badge.textContent = `${len} / 50`;
+            badge.className = 'badge acc-counter ' + (len >= 50 ? 'bg-danger' : (len >= 43 ? 'bg-warning text-dark' : 'bg-success'));
+        });
+    });
+
     // --- AJAX Form Submission ---
     const confirmationForm = document.getElementById('confirmationForm');
     const submitBtn = confirmationForm.querySelector('button[type="submit"]');
@@ -242,21 +275,29 @@ document.addEventListener('DOMContentLoaded', function() {
             action: formData.get('action'),
             tag_ids: formData.getAll('tag_ids[]'),
             selected_variants: formData.getAll('selected_variants[]'),
+            full_names: {},
+            accounting_names: {},
             initial_stock_values: {},
             initial_stock_secondary_values: {}
         };
 
-        // Manually build the indexed arrays for stock to preserve keys
-        // Since FormData doesn't preserve 'name[index]' structure perfectly in getAll, we iterate.
+        // Manually build the indexed arrays for stock and editable names to preserve keys
         for (let [key, value] of formData.entries()) {
             if (key.startsWith('initial_stock_values[')) {
-                // Extract index: initial_stock_values[0] -> 0
                 const index = key.match(/\[(\d+)\]/)[1];
                 payload.initial_stock_values[index] = value;
             }
             if (key.startsWith('initial_stock_secondary_values[')) {
                 const index = key.match(/\[(\d+)\]/)[1];
                 payload.initial_stock_secondary_values[index] = value;
+            }
+            if (key.startsWith('full_names[')) {
+                const index = key.match(/\[(\d+)\]/)[1];
+                payload.full_names[index] = value;
+            }
+            if (key.startsWith('accounting_names[')) {
+                const index = key.match(/\[(\d+)\]/)[1];
+                payload.accounting_names[index] = value;
             }
         }
 

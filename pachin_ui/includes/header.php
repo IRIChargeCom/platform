@@ -619,6 +619,29 @@ if ($current_page !== 'login.php') {
 </head>
 <body class="animate__animated animate__fadeIn">
 <script>try{if(localStorage.getItem('darkMode')==='true'){document.body.classList.add('dark');}}catch(e){}</script>
+<?php
+// نمایش نوار هشدار در صورت فعال بودن EXTERNAL_SYNC_DRY_RUN در central_api
+$__isSyncDryRun = defined('EXTERNAL_SYNC_DRY_RUN') && EXTERNAL_SYNC_DRY_RUN === true;
+if (!$__isSyncDryRun) {
+    $__localCfgPath = __DIR__ . '/../../central_api/config/config.local.php';
+    $__mainCfgPath  = __DIR__ . '/../../central_api/config/config.php';
+    foreach ([$__localCfgPath, $__mainCfgPath] as $__cfgFile) {
+        if (is_file($__cfgFile)) {
+            $__cfgContent = @file_get_contents($__cfgFile);
+            if ($__cfgContent !== false && preg_match('/define\s*\(\s*[\'"]EXTERNAL_SYNC_DRY_RUN[\'"]\s*,\s*(true|false)\s*\)/i', $__cfgContent, $__m)) {
+                $__isSyncDryRun = (strtolower($__m[1]) === 'true');
+                break;
+            }
+        }
+    }
+}
+if ($__isSyncDryRun): ?>
+<div id="dryRunWarningBanner" class="w-100 text-center py-1 px-2 fw-bold"
+     style="background-color:#fff3cd;color:#664d03;border-bottom:1px solid #ffecb5;font-size:0.85rem;position:sticky;top:0;z-index:1060;">
+    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+    حالت تست فعال است (ارسال به برلیان و ووکامرس متوقف است)
+</div>
+<?php endif; ?>
 
 <?php
 // --- Menu items array (تنظیم شده با دسترسی‌های دقیق و پشتیبانی از Fallback) ---

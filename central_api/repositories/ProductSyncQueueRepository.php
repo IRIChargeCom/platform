@@ -1,5 +1,6 @@
 <?php
 // repositories/ProductSyncQueueRepository.php
+require_once __DIR__ . '/../includes/sync_dry_run.php';
 
 class ProductSyncQueueRepository {
     private $conn;
@@ -9,6 +10,16 @@ class ProductSyncQueueRepository {
     }
 
     public function enqueueProduct(string $sku, string $status, string $payload): bool {
+        if (is_external_sync_dry_run()) {
+            $decoded = json_decode($payload, true);
+            log_external_sync_dry_run(
+                'berelian',
+                $status,
+                $sku,
+                is_array($decoded) ? $decoded : ['raw_payload' => $payload]
+            );
+            return true;
+        }
         try {
             $query = "INSERT INTO product_sync_queue (sku, payload, status, created_at, updated_at) VALUES (:sku, :payload, :status, NOW(), NOW())";
             $stmt = $this->conn->prepare($query);
@@ -25,6 +36,10 @@ class ProductSyncQueueRepository {
     }
 
     public function enqueueOrUpdateProduct(string $sku, array $payload, string $status): bool {
+        if (is_external_sync_dry_run()) {
+            log_external_sync_dry_run('berelian', $status, $sku, $payload);
+            return true;
+        }
         try {
             $stmt = $this->conn->prepare(
                 "SELECT id FROM product_sync_queue

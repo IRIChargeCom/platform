@@ -19,6 +19,16 @@ class Category {
     public string $name;
 
     /**
+     * @var string|null پیشوند سئویی نام محصول (مثال: کوله‌پشتی)
+     */
+    public ?string $title_prefix = null;
+
+    /**
+     * @var string|null پیشوند کوتاه یک‌کلمه‌ای مخصوص حسابداری برلیان (مثال: کوله، کیف، عروسک)
+     */
+    public ?string $short_prefix = null;
+
+    /**
      * @var string|null آدرس URL تمیز دسته برای سئو (مثال: bags/sports-bags)
      */
     public ?string $slug = null;

@@ -180,6 +180,14 @@ try {
             'color_id' => !empty($data['color_id']) ? (int)$data['color_id'] : null,
             'size' => isset($data['size']) ? (string)$data['size'] : null,
 
+            // Variant-level editable names (sent only in variant scope)
+            ...($edit_scope === 'variant' ? [
+                'full_name' => isset($data['full_name']) ? trim((string)$data['full_name']) : null,
+                'accounting_name' => isset($data['accounting_name'])
+                    ? (trim((string)$data['accounting_name']) !== '' ? mb_substr(trim((string)$data['accounting_name']), 0, 50, 'UTF-8') : null)
+                    : null,
+            ] : []),
+
             // Variant-level data.
             'ItemCode' => !empty($data['ItemCode']) ? (int)$data['ItemCode'] : null,
             'purchase_price' => (float)($data['purchase_price'] ?? 0),
@@ -246,6 +254,15 @@ try {
                 // موجودی پشتیبان (اگر ستونش وجود داشت و ارسال شده بود)
                 if (isset($data['initial_stock_secondary_values'][$index])) {
                     $variant_data['initial_stock_secondary'] = (int)$data['initial_stock_secondary_values'][$index];
+                }
+
+                // ویرایش دستی نام کامل و نام برلیان توسط اپراتور در صفحه تایید
+                if (isset($data['full_names'][$index]) && trim((string)$data['full_names'][$index]) !== '') {
+                    $variant_data['full_name'] = trim((string)$data['full_names'][$index]);
+                }
+                if (isset($data['accounting_names'][$index])) {
+                    $rawAcc = trim((string)$data['accounting_names'][$index]);
+                    $variant_data['accounting_name'] = $rawAcc !== '' ? mb_substr($rawAcc, 0, 50, 'UTF-8') : null;
                 }
 
                 // توضیحات (اگر در داده‌های تایید شده نبود، از ورودی اصلی بگیر - هرچند معمولاً در variant_data هست)
@@ -318,12 +335,48 @@ try {
         $gender = $data['gender'] ?? '';
         $age_group = $data['age_group'] ?? '';
 
-        // دریافت نام‌ها
+        // دریافت نام‌ها و متادیتای نام‌گذاری (سئویی + برلیان)
         $brand_result = call_api('GET', '/brands.php?id=' . $brand_id);
         $brand_name = $brand_result['name'] ?? '';
+        $brand_short_name = $brand_result['short_name'] ?? '';
+        $show_in_title = isset($brand_result['show_in_title']) ? (int)$brand_result['show_in_title'] : 1;
 
         $model_result = call_api('GET', '/models.php?id=' . $model_id);
         $model_name = $model_result['name'] ?? '';
+
+        // ارث‌بری title_prefix و short_prefix از دسته یا والد
+        $cat_title_prefix = '';
+        $cat_short_prefix = '';
+        $is_legacy_cat = false;
+        if ($category_id) {
+            $cat_details = call_api('GET', '/categories.php?id=' . $category_id . '&details=1');
+            $chain = [];
+            if (!empty($cat_details['ancestors']) && is_array($cat_details['ancestors'])) {
+                $chain = $cat_details['ancestors'];
+            }
+            if (!empty($cat_details['category']) && is_array($cat_details['category'])) {
+                $chain[] = $cat_details['category'];
+            } elseif (is_array($cat_details) && isset($cat_details['id'])) {
+                $chain[] = $cat_details;
+            }
+            if (!empty($chain)) {
+                $root_cat_id = (int)($chain[0]['id'] ?? 0);
+                $is_legacy_cat = in_array($root_cat_id, [1, 2, 6], true);
+                for ($ci = count($chain) - 1; $ci >= 0; $ci--) {
+                    if ($cat_title_prefix === '' && !empty($chain[$ci]['title_prefix'])) {
+                        $cat_title_prefix = trim((string)$chain[$ci]['title_prefix']);
+                    }
+                    if ($cat_short_prefix === '' && !empty($chain[$ci]['short_prefix'])) {
+                        $cat_short_prefix = trim((string)$chain[$ci]['short_prefix']);
+                    }
+                }
+            }
+        }
+
+        $nameServiceFile = __DIR__ . '/../central_api/services/ProductNameService.php';
+        if (file_exists($nameServiceFile)) {
+            require_once $nameServiceFile;
+        }
 
         $all_colors_result = call_api('GET', '/colors.php', ['limit' => 500]);
         $all_colors = [];
@@ -339,10 +392,30 @@ try {
                 if (empty($size)) continue;
 
                 $color_name = $all_colors[(int)$color_id] ?? '';
-                $full_name = normalize_persian_chars(trim("{$brand_name} {$model_name} {$color_name} {$size}"));
+                if (class_exists('ProductNameService')) {
+                    $nameParams = [
+                        'title_prefix' => $cat_title_prefix,
+                        'short_prefix' => $cat_short_prefix,
+                        'brand_name' => $brand_name,
+                        'brand_short_name' => $brand_short_name,
+                        'show_in_title' => $show_in_title,
+                        'model_name' => $model_name,
+                        'color_name' => $color_name,
+                        'size' => $size,
+                        'is_legacy' => $is_legacy_cat,
+                    ];
+                    $full_name = ProductNameService::formatSeoName($nameParams);
+                    $accounting_name = ($is_legacy_cat && $cat_short_prefix === '')
+                        ? null
+                        : ProductNameService::formatBerelianName($nameParams);
+                } else {
+                    $full_name = normalize_persian_chars(trim("{$brand_name} {$model_name} {$color_name} {$size}"));
+                    $accounting_name = null;
+                }
 
                 $variants_to_confirm[] = [
                     'full_name' => $full_name,
+                    'accounting_name' => $accounting_name,
                     'brand_id' => $brand_id,
                     'model_id' => $model_id,
                     'category_id' => $category_id,
@@ -375,7 +448,10 @@ try {
     // حالت ۱: ایجاد یا ویرایش یک محصول ساده
     } else {
         $productData = [
-            'full_name' => $data['full_name'] ?? '',
+            'full_name' => trim((string)($data['full_name'] ?? '')),
+            'accounting_name' => isset($data['accounting_name']) && trim((string)$data['accounting_name']) !== ''
+                ? mb_substr(trim((string)$data['accounting_name']), 0, 50, 'UTF-8')
+                : null,
             'brand_id' => (int)($data['brand_id'] ?? 0),
             'model_id' => (int)($data['model_id'] ?? 0),
             'category_id' => !empty($data['category_id']) ? (int)$data['category_id'] : null,

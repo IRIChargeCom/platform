@@ -17,7 +17,7 @@ $variant_sku = $_GET['sku'] ?? null;
 // ساختار پیش‌فرض
 $variant = [
     'sku' => '', 'ItemCode' => '', 'product_id' => '', 'size' => '', 
-    'full_name' => '', 'purchase_price' => '0', 'base_selling_price' => '0', 'wholesale_selling_price' => '0', 
+    'full_name' => '', 'accounting_name' => '', 'purchase_price' => '0', 'base_selling_price' => '0', 'wholesale_selling_price' => '0', 
     'sales_type' => 'RETAIL', 'pack_size' => '1',
     'brand_id' => '', 'brand_name' => '', 'model_id' => '', 'model_name' => '', 
     'category_id' => '', 
@@ -218,7 +218,8 @@ if ($action === 'edit' && !empty($edit_variant_index)) {
     .selector-button{text-align:right!important;justify-content:space-between;display:flex!important;align-items:center; width: 100%;}
     .item-swatch-wrapper{display:inline-block;transition:opacity .3s ease,transform .2s ease}
     .item-swatch{margin:4px;border-radius:20px;font-size:.9rem;transition:all .2s ease-in-out;border-width:1px}
-    .item-swatch-wrapper.hidden{display: none !important;} 
+    .item-swatch-wrapper.hidden{display: none !important;}
+    .item-swatch-wrapper.hidden-by-category { display: none !important; }
     .btn-check:checked+.item-swatch{background-color:#0d6efd;color:#fff;border-color:#0d6efd;transform:scale(1.05);box-shadow:0 4px 12px rgba(13,110,253,.3)}
     .modal-header .form-control{flex-grow:1}
     .mode-card { transition: all 0.2s; border-width: 2px; cursor: pointer; }
@@ -700,10 +701,35 @@ if ($action === 'edit' && !empty($edit_variant_index)) {
                             </div>
                         </div>
 
-                        <!-- 7. نام کامل -->
-                        <div id="full_name_wrapper" class="mb-3 bg-light p-2 rounded">
-                            <label for="full_name" class="form-label small text-muted">نام کامل محصول (تولید خودکار)</label>
-                            <input type="text" class="form-control fw-bold" id="full_name" name="full_name" value="<?php echo htmlspecialchars($variant['full_name']); ?>" readonly>
+                        <!-- 7. نام کامل (سایت/پاچین) و نام برلیان (حسابداری) -->
+                        <div id="full_name_wrapper" class="mb-3 bg-light p-3 rounded border">
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label for="full_name" class="form-label small fw-bold mb-0">
+                                        <i class="bi bi-globe me-1 text-primary"></i>نام کامل محصول (سایت / پاچین)
+                                    </label>
+                                    <button type="button" id="btn_regen_full_name" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size: 0.72rem;">
+                                        <i class="bi bi-arrow-clockwise"></i> تولید خودکار
+                                    </button>
+                                </div>
+                                <input type="text" class="form-control fw-bold" id="full_name" name="full_name" value="<?php echo htmlspecialchars($variant['full_name']); ?>" placeholder="تولید خودکار و قابل ویرایش دستی...">
+                                <div class="form-text" style="font-size: 0.72rem;">بدون محدودیت طول — با پیشوند سئویی دسته، برند (در صورت فعال بودن) و مدل.</div>
+                            </div>
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label for="accounting_name" class="form-label small fw-bold mb-0">
+                                        <i class="bi bi-calculator me-1 text-success"></i>نام برلیان (حسابداری)
+                                    </label>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <button type="button" id="btn_regen_accounting_name" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size: 0.72rem;">
+                                            <i class="bi bi-arrow-clockwise"></i> تولید خودکار
+                                        </button>
+                                        <span id="accounting_name_counter" class="badge bg-success" dir="ltr">0 / 50</span>
+                                    </div>
+                                </div>
+                                <input type="text" class="form-control fw-bold" id="accounting_name" name="accounting_name" maxlength="50" value="<?php echo htmlspecialchars($variant['accounting_name'] ?? ''); ?>" placeholder="حداکثر ۵۰ کاراکتر (حفظ کامل رنگ و سایز)...">
+                                <div id="accounting_name_hint" class="form-text" style="font-size: 0.72rem;">در صورت خالی بودن برای دسته‌های قدیمی، همان نام کامل به برلیان ارسال می‌شود.</div>
+                            </div>
                         </div>
 
                         <!-- 8. تگ‌ها -->
@@ -942,10 +968,26 @@ render_modal('tagSelectorModal', 'انتخاب تگ', $all_tags, 'name', 'id', t
 <div id="toastContainer" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;"></div>
 
 <script>
+    <?php
+    $brands_meta_map = [];
+    if (is_array($brands)) {
+        foreach ($brands as $b) {
+            if (!is_array($b) || !isset($b['id'])) continue;
+            $brands_meta_map[(string)$b['id']] = [
+                'id' => (int)$b['id'],
+                'name' => (string)($b['name'] ?? ''),
+                'short_name' => (string)($b['short_name'] ?? ''),
+                'show_in_title' => isset($b['show_in_title']) ? (int)$b['show_in_title'] : 1,
+            ];
+        }
+    }
+    ?>
+    window._brandsMetaMap = <?php echo json_encode($brands_meta_map, JSON_UNESCAPED_UNICODE); ?>;
     window.variantFormConfig = {
         apiBaseUrl: '<?php echo API_BASE_URL; ?>',
         apiKey: '<?php echo UI_API_KEY; ?>',
         action: '<?php echo $action; ?>',
+        legacyRootCategoryIds: [1, 2, 6],
         initialState: {
             brand_id: '<?php echo $variant["brand_id"]; ?>',
             brand_name: '<?php echo $variant["brand_name"]; ?>',
@@ -956,6 +998,8 @@ render_modal('tagSelectorModal', 'انتخاب تگ', $all_tags, 'name', 'id', t
             color_name: '<?php echo $variant["color_name"]; ?>',
             color_ids: <?php echo json_encode(array_map('strval', $variant['color_ids'])); ?>,
             size: '<?php echo addslashes((string)($variant['size'] ?? '')); ?>',
+            full_name: <?php echo json_encode((string)($variant['full_name'] ?? ''), JSON_UNESCAPED_UNICODE); ?>,
+            accounting_name: <?php echo json_encode((string)($variant['accounting_name'] ?? ''), JSON_UNESCAPED_UNICODE); ?>,
             description: <?php echo json_encode((string)($variant['description'] ?? ''), JSON_UNESCAPED_UNICODE); ?>,
             purchase_price: <?php echo json_encode((float)($variant['purchase_price'] ?? 0)); ?>,
             base_selling_price: <?php echo json_encode((float)($variant['base_selling_price'] ?? 0)); ?>,
@@ -978,7 +1022,7 @@ render_modal('tagSelectorModal', 'انتخاب تگ', $all_tags, 'name', 'id', t
         }
     };
 </script>
-<script src="js/variant_form.js?v=1.2.3"></script>
+<script src="js/variant_form.js?v=1.3.0"></script>
 
 <script>
 /**
@@ -1078,6 +1122,9 @@ render_modal('tagSelectorModal', 'انتخاب تگ', $all_tags, 'name', 'id', t
      */
     function setFinalCategory(id, label) {
         catInput.value = String(id);
+        const found = findNode(id);
+        const rootId = found ? (found.parent ? found.parent.id : found.node.id) : id;
+        catInput.dataset.rootId = String(rootId);
         // Keep the main variant form state synchronized with the cascading selector.
         catInput.dispatchEvent(new Event('input', { bubbles: true }));
         catInput.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1111,8 +1158,9 @@ render_modal('tagSelectorModal', 'انتخاب تگ', $all_tags, 'name', 'id', t
             } else {
                 // دسته با فرزند → نمایش مرحله ۲
                 catInput.value = '';  // تا کاربر زیردسته را انتخاب کند
-                    catInput.dispatchEvent(new Event('input', { bubbles: true }));
-                    catInput.dispatchEvent(new Event('change', { bubbles: true }));
+                catInput.dataset.rootId = String(rootId);
+                catInput.dispatchEvent(new Event('input', { bubbles: true }));
+                catInput.dispatchEvent(new Event('change', { bubbles: true }));
                 summaryBox.classList.add('d-none');
                 renderLevel2(rootData.node, 0);
             }

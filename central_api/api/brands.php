@@ -142,8 +142,10 @@ try {
             foreach ($brands_to_process as $brand_data) {
                 if (!empty($brand_data->name) && !empty($brand_data->code) && isset($brand_data->category_id)) {
                     $brandToCreate = new Brand();
-                    $brandToCreate->name = $brand_data->name;
-                    $brandToCreate->code = $brand_data->code;
+                    $brandToCreate->name = trim((string)$brand_data->name);
+                    $brandToCreate->short_name = isset($brand_data->short_name) && trim((string)$brand_data->short_name) !== '' ? trim((string)$brand_data->short_name) : null;
+                    $brandToCreate->code = trim((string)$brand_data->code);
+                    $brandToCreate->show_in_title = isset($brand_data->show_in_title) ? ((int)$brand_data->show_in_title ? 1 : 0) : 1;
                     $brandToCreate->category_id = (int)$brand_data->category_id;
 
                     $result = $brandService->createBrand($brandToCreate);
@@ -181,10 +183,14 @@ try {
             }
             $data = json_decode(file_get_contents("php://input"));
             if (!empty($data->name) && !empty($data->code) && isset($data->category_id)) {
-                if ($brandService->updateBrand($id, $data)) {
+                $updateResult = $brandService->updateBrand($id, $data);
+                if ($updateResult === true) {
                     $logger->log('brand_update', "ویرایش برند ID {$id}: {$data->name}");
                     http_response_code(200);
                     echo json_encode(["message" => "برند با موفقیت به‌روزرسانی شد."]);
+                } elseif (is_array($updateResult) && isset($updateResult['error'])) {
+                    http_response_code(400);
+                    echo json_encode(["message" => $updateResult['error'], "error" => $updateResult['error']]);
                 } else {
                     http_response_code(503);
                     echo json_encode(["message" => "امکان به‌روزرسانی برند وجود ندارد."]);

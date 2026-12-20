@@ -676,6 +676,8 @@ class BulkPackService {
      * @return string
      */
     public function generatePackUid(string $prefix = '', ?int $productId = null, ?int $bulkProductId = null): string {
+        $categoryCode = '';
+        $categoryId = 0;
         $brandCode = '';
         $modelCode = '';
         $rule = '';
@@ -683,7 +685,7 @@ class BulkPackService {
         try {
             if ($productId > 0) {
                 $stmt = $this->db->prepare("
-                    SELECT b.code AS brand_code, b.name AS brand_name, 
+                    SELECT p.category_id, b.code AS brand_code, b.name AS brand_name, 
                            m.code AS model_code, m.name AS model_name,
                            c.sku_format_rule
                     FROM products p
@@ -696,7 +698,7 @@ class BulkPackService {
                 $row = $stmt->fetch(PDO::FETCH_ASSOC);
             } elseif ($bulkProductId > 0) {
                 $stmt = $this->db->prepare("
-                    SELECT b.code AS brand_code, b.name AS brand_name, 
+                    SELECT bp.category_id, b.code AS brand_code, b.name AS brand_name, 
                            NULL AS model_code, NULL AS model_name,
                            c.sku_format_rule
                     FROM bulk_products bp
@@ -709,6 +711,7 @@ class BulkPackService {
             }
 
             if (!empty($row)) {
+                $categoryId = !empty($row['category_id']) ? (int)$row['category_id'] : 0;
                 $brandCode = !empty($row['brand_code']) 
                     ? strtoupper($row['brand_code']) 
                     : strtoupper(substr($row['brand_name'] ?? 'BLK', 0, 3));
@@ -730,17 +733,28 @@ class BulkPackService {
         $datePart = date('Ymd');
         $random = strtoupper(substr(bin2hex(random_bytes(2)), 0, 3));
 
-        // Parse JSON rule if valid JSON
-        $decodedRule = json_decode($rule, true);
+        // Parse JSON rule (با پشتیبانی از ارث‌بری از والد و کلید template)
+        $decodedRule = null;
+        if ($categoryId > 0) {
+            require_once __DIR__ . '/SkuGeneratorService.php';
+            $skuGen = new SkuGeneratorService($this->db);
+            $decodedRule = $skuGen->getRuleForCategory($categoryId);
+        }
+        if (!is_array($decodedRule)) {
+            $decodedRule = json_decode($rule, true);
+        }
         if (is_array($decodedRule)) {
-            // It could be JSON. Fallback to extracting template
-            $ruleStr = $decodedRule['format'] ?? '{brand_code}-{model_code}-{size}';
+            $categoryCode = !empty($decodedRule['category_code']) ? strtoupper(trim((string)$decodedRule['category_code'])) : '';
+            $ruleStr = $decodedRule['template'] ?? '{brand_code}-{model_code}-{size}';
         } else {
-            $ruleStr = $rule; 
+            $ruleStr = $rule;
         }
 
-        // We only extract brand_code and model_code for LPN
+        // ساخت LPN با پشتیبانی از category_code (در صورت وجود در قانون دسته)
         $parts = [];
+        if ($categoryCode !== '' && strpos($ruleStr, '{category_code}') !== false) {
+            $parts[] = $categoryCode;
+        }
         if (!empty($brandCode) && $brandCode !== 'BLK') $parts[] = $brandCode;
         if (!empty($modelCode)) $parts[] = $modelCode;
         

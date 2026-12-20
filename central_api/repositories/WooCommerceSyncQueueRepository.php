@@ -1,5 +1,6 @@
 <?php
 // repositories/WooCommerceSyncQueueRepository.php
+require_once __DIR__ . '/../includes/sync_dry_run.php';
 
 class WooCommerceSyncQueueRepository {
     private PDO $conn;
@@ -15,6 +16,10 @@ class WooCommerceSyncQueueRepository {
      * @return bool
      */
     public function enqueueProduct(string $sku, array $payload): bool {
+        if (is_external_sync_dry_run()) {
+            log_external_sync_dry_run('woocommerce', 'ENQUEUE_PRODUCT', $sku, $payload);
+            return true;
+        }
         // To prevent duplicates, first check if a PENDING item with this SKU already exists.
         $checkQuery = "SELECT id FROM woocommerce_sync_queue WHERE sku = :sku AND status = 'PENDING'";
         $checkStmt = $this->conn->prepare($checkQuery);
@@ -41,6 +46,10 @@ class WooCommerceSyncQueueRepository {
      * @return bool
      */
     public function enqueueDelete(string $sku, int $wooId): bool {
+        if (is_external_sync_dry_run()) {
+            log_external_sync_dry_run('woocommerce', 'ENQUEUE_DELETE', $sku, ['action' => 'DELETE', 'woo_id' => $wooId]);
+            return true;
+        }
         $payload = json_encode(['action' => 'DELETE', 'woo_id' => $wooId]);
         $query = "INSERT INTO woocommerce_sync_queue (sku, payload, status) VALUES (:sku, :payload, 'PENDING')
                   ON DUPLICATE KEY UPDATE payload = VALUES(payload), status = 'PENDING', attempts = 0, last_error = NULL, updated_at = CURRENT_TIMESTAMP";

@@ -184,7 +184,9 @@ try {
                     // --- CLEAN PAYLOAD FOR LOCAL AGENT (ProductSyncRequest) ---
                     // Only keep fields the Local Agent actually uses to prevent noise and errors
                     $cleanPayload['sku'] = $payload['sku'] ?? $item['sku'];
-                    $cleanPayload['full_name'] = $payload['full_name'] ?? '';
+                    $cleanPayload['full_name'] = !empty($payload['accounting_name'])
+                        ? $payload['accounting_name']
+                        : ($payload['full_name'] ?? '');
                     $cleanPayload['item_code'] = $payload['item_code'] ?? null;
                     $cleanPayload['default_accounting_warehouse_id'] = $payload['default_accounting_warehouse_id'] ?? 1;
                     $cleanPayload['purchase_price'] = $payload['purchase_price'] ?? 0;

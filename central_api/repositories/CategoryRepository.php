@@ -148,12 +148,12 @@ class CategoryRepository {
      */
     public function create(Category $category): ?Category {
         $query = "INSERT INTO categories (
-                    parent_id, name, slug, sort_order, is_active,
+                    parent_id, name, title_prefix, short_prefix, slug, sort_order, is_active,
                     meta_title, meta_description, category_description,
                     seo_noindex, woo_category_id, woo_synced_at,
                     sku_format_rule, shipping_matrix
                   ) VALUES (
-                    :parent_id, :name, :slug, :sort_order, :is_active,
+                    :parent_id, :name, :title_prefix, :short_prefix, :slug, :sort_order, :is_active,
                     :meta_title, :meta_description, :category_description,
                     :seo_noindex, :woo_category_id, :woo_synced_at,
                     :sku_format_rule, :shipping_matrix
@@ -163,6 +163,8 @@ class CategoryRepository {
 
         $stmt->bindValue(':parent_id', $category->parent_id, $category->parent_id !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
         $stmt->bindValue(':name', $category->name);
+        $stmt->bindValue(':title_prefix', $category->title_prefix, $category->title_prefix !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
+        $stmt->bindValue(':short_prefix', $category->short_prefix, $category->short_prefix !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
         $stmt->bindValue(':slug', $category->slug);
         $stmt->bindValue(':sort_order', $category->sort_order, PDO::PARAM_INT);
         $stmt->bindValue(':is_active', $category->is_active, PDO::PARAM_INT);
@@ -189,6 +191,8 @@ class CategoryRepository {
         $query = "UPDATE categories SET 
                     parent_id = :parent_id,
                     name = :name,
+                    title_prefix = :title_prefix,
+                    short_prefix = :short_prefix,
                     slug = :slug,
                     sort_order = :sort_order,
                     is_active = :is_active,
@@ -207,6 +211,8 @@ class CategoryRepository {
         $stmt->bindValue(':id', $category->id, PDO::PARAM_INT);
         $stmt->bindValue(':parent_id', $category->parent_id, $category->parent_id !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
         $stmt->bindValue(':name', $category->name);
+        $stmt->bindValue(':title_prefix', $category->title_prefix, $category->title_prefix !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
+        $stmt->bindValue(':short_prefix', $category->short_prefix, $category->short_prefix !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
         $stmt->bindValue(':slug', $category->slug);
         $stmt->bindValue(':sort_order', $category->sort_order, PDO::PARAM_INT);
         $stmt->bindValue(':is_active', $category->is_active, PDO::PARAM_INT);

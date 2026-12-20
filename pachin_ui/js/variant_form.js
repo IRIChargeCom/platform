@@ -251,25 +251,290 @@
         }
 
         /**
-         * Automatically generates the full product name based on selected brand, model, color, and size.
-         * This is primarily for simple product mode.
+         * Live Dual Naming Engine (JS mirror of central_api/services/ProductNameService.php)
          */
-        function updateFullName() {
-            if (isVariableMode() || action === 'edit') return;
+        const MAX_BERELIAN_LEN = 50;
+        const LEGACY_ROOT_IDS = Array.isArray(window.variantFormConfig.legacyRootCategoryIds)
+            ? window.variantFormConfig.legacyRootCategoryIds.map(Number)
+            : [1, 2, 6];
+        let isFullNameManual = false;
+        let isAccountingNameManual = false;
+
+        function collapseSpacesJS(str) {
+            return String(str || '').replace(/\s+/g, ' ').trim();
+        }
+
+        function normalizeAccountingCharsJS(str) {
+            return String(str || '')
+                .replace(/ی/g, 'ي')
+                .replace(/ك/g, 'ک')
+                .replace(/٤/g, '۴')
+                .replace(/٥/g, '۵')
+                .replace(/٦/g, '۶')
+                .replace(/ة/g, 'ه')
+                .replace(/ـ/g, '');
+        }
+
+        function cleanSeoTextJS(str) {
+            if (!str) return '';
+            return collapseSpacesJS(
+                String(str)
+                    .replace(/ي/g, 'ی')
+                    .replace(/ك/g, 'ک')
+                    .replace(/ـ/g, '')
+                    .replace(/\u200C+/g, '\u200C')
+                    .replace(/\s*\u200C\s*/g, '\u200C')
+                    .replace(/^[\s\u200C]+|[\s\u200C]+$/g, '')
+            );
+        }
+
+        function cleanBerelianTokenJS(str, removeModelWord) {
+            if (!str) return '';
+            let s = String(str).replace(/\u200C+/g, ' ');
+            if (removeModelWord) {
+                s = s.replace(/(^|\s)مدل(\s|$)/g, ' ');
+            }
+            return collapseSpacesJS(normalizeAccountingCharsJS(s));
+        }
+
+        function normalizeCompareJS(str) {
+            return collapseSpacesJS(
+                String(str || '')
+                    .replace(/ي/g, 'ی')
+                    .replace(/ك/g, 'ک')
+                    .replace(/ئ/g, 'ی')
+                    .replace(/[آأإ]/g, 'ا')
+                    .replace(/ة/g, 'ه')
+                    .replace(/ـ/g, '')
+                    .replace(/\u200C/g, ' ')
+                    .toLowerCase()
+            );
+        }
+
+        function containsNormalizedJS(haystack, needle) {
+            const h = normalizeCompareJS(haystack);
+            const n = normalizeCompareJS(needle);
+            if (!h || !n) return false;
+            const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            if (new RegExp(`(^|\\s)${esc}(\\s|$)`).test(h)) return true;
+            const hNs = h.replace(/ /g, '');
+            const nNs = n.replace(/ /g, '');
+            return nNs.length >= 3 && hNs.startsWith(nNs);
+        }
+
+        function resolveCategoryNameMeta(categoryId) {
+            const targetId = Number.parseInt(categoryId, 10);
+            const res = { root_id: null, title_prefix: '', short_prefix: '', is_legacy: false };
+            if (!Number.isFinite(targetId) || targetId <= 0) return res;
+            const tree = Array.isArray(window._categoriesTree) ? window._categoriesTree : [];
+
+            function findChain(nodes, id, trail) {
+                for (const node of nodes) {
+                    const nextTrail = [...trail, node];
+                    if (Number.parseInt(node.id, 10) === id) return nextTrail;
+                    if (Array.isArray(node.children) && node.children.length > 0) {
+                        const found = findChain(node.children, id, nextTrail);
+                        if (found) return found;
+                    }
+                }
+                return null;
+            }
+
+            const chain = findChain(tree, targetId, []);
+            if (!chain || chain.length === 0) return res;
+            res.root_id = Number.parseInt(chain[0].id, 10);
+            res.is_legacy = LEGACY_ROOT_IDS.includes(res.root_id);
+            for (let i = chain.length - 1; i >= 0; i--) {
+                if (!res.title_prefix && chain[i].title_prefix && String(chain[i].title_prefix).trim()) {
+                    res.title_prefix = String(chain[i].title_prefix).trim();
+                }
+                if (!res.short_prefix && chain[i].short_prefix && String(chain[i].short_prefix).trim()) {
+                    res.short_prefix = String(chain[i].short_prefix).trim();
+                }
+            }
+            return res;
+        }
+
+        function computeSeoNameJS(catMeta, brandMeta, modelName, colorName, sizeVal) {
+            const titlePrefix = cleanSeoTextJS(catMeta.title_prefix);
+            const brandName = cleanSeoTextJS(brandMeta.name || state.brand_name);
+            const showInTitle = brandMeta.show_in_title !== undefined ? Number(brandMeta.show_in_title) : 1;
+            const model = cleanSeoTextJS(modelName);
+            const color = cleanSeoTextJS(colorName);
+            const size = cleanSeoTextJS(sizeVal);
+
+            if (catMeta.is_legacy && !titlePrefix) {
+                return collapseSpacesJS([brandName, model, color, size].filter(Boolean).join(' '));
+            }
+            const parts = [];
+            if (titlePrefix && !containsNormalizedJS(model, titlePrefix)) parts.push(titlePrefix);
+            if (showInTitle === 1 && brandName && !containsNormalizedJS(model, brandName)) parts.push(brandName);
+            if (model) {
+                const m = model.replace(/^مدل\s+/, '').trim();
+                if (m) parts.push('مدل ' + m);
+            }
+            if (color) parts.push(color);
+            if (size) parts.push(size);
+            return collapseSpacesJS(parts.join(' '));
+        }
+
+        function trimWordBoundaryJS(text, maxLen) {
+            if (maxLen <= 0) return '';
+            if (text.length <= maxLen) return text;
+            let slice = text.slice(0, maxLen);
+            const lastSp = slice.lastIndexOf(' ');
+            if (lastSp >= Math.floor(maxLen * 0.65)) {
+                slice = slice.slice(0, lastSp);
+            }
+            return slice.replace(/[\s\-_]+$/, '');
+        }
+
+        function computeBerelianNameJS(catMeta, brandMeta, modelName, colorName, sizeVal) {
+            const shortPrefix = cleanBerelianTokenJS(catMeta.short_prefix, false);
+            const showInTitle = brandMeta.show_in_title !== undefined ? Number(brandMeta.show_in_title) : 1;
+            const brandEff = showInTitle === 1
+                ? ((brandMeta.short_name && String(brandMeta.short_name).trim()) || brandMeta.name || state.brand_name || '')
+                : '';
+            const brandShort = cleanBerelianTokenJS(brandEff, false);
+            const model = cleanBerelianTokenJS(modelName, true);
+            const color = cleanBerelianTokenJS(colorName, false);
+            const size = cleanBerelianTokenJS(sizeVal, false);
+
+            const effPrefix = shortPrefix && !containsNormalizedJS(model, shortPrefix) ? shortPrefix : '';
+            const effBrand = brandShort && !containsNormalizedJS(model, brandShort) ? brandShort : '';
+            const tail = collapseSpacesJS([color, size].filter(Boolean).join(' '));
+            const join = arr => arr.map(collapseSpacesJS).filter(Boolean).join(' ');
+
+            let cand = join([effPrefix, effBrand, model, tail]);
+            if (cand.length <= MAX_BERELIAN_LEN) return cand;
+
+            cand = join([effBrand, model, tail]);
+            if (cand.length <= MAX_BERELIAN_LEN) return cand;
+
+            if (effBrand) {
+                const bw = effBrand.split(/\s+/);
+                if (bw.length > 1) {
+                    cand = join([bw[0], model, tail]);
+                    if (cand.length <= MAX_BERELIAN_LEN) return cand;
+                }
+            }
+
+            cand = join([model, tail]);
+            if (cand.length <= MAX_BERELIAN_LEN) return cand;
+
+            if (!tail) return model.slice(0, MAX_BERELIAN_LEN).trimEnd();
+            const avail = MAX_BERELIAN_LEN - tail.length - 1;
+            if (avail <= 0) return tail.slice(0, MAX_BERELIAN_LEN);
+            let final = join([trimWordBoundaryJS(model, avail), tail]);
+            if (final.length > MAX_BERELIAN_LEN) {
+                final = join([model.slice(0, avail).trimEnd(), tail]);
+            }
+            return final;
+        }
+
+        function updateAccountingNameCounter() {
+            const accInput = document.getElementById('accounting_name');
+            const counter = document.getElementById('accounting_name_counter');
+            if (!accInput || !counter) return;
+            const len = Array.from(accInput.value).length;
+            counter.textContent = `${len} / ${MAX_BERELIAN_LEN}`;
+            if (len >= MAX_BERELIAN_LEN) {
+                counter.className = 'badge bg-danger';
+            } else if (len >= 43) {
+                counter.className = 'badge bg-warning text-dark';
+            } else {
+                counter.className = 'badge bg-success';
+            }
+        }
+
+        /**
+         * Automatically generates both SEO full_name and Berelian accounting_name (<=50 chars).
+         */
+        function updateFullName(force = false) {
+            if (isVariableMode()) return;
+            if (action === 'edit' && !force) return;
 
             const sizeInput = document.getElementById('size');
             const sizeValue = sizeInput ? sizeInput.value.trim() : '';
+            const catEl = document.getElementById('category_id');
+            const currentCatId = state.category_id || (catEl ? catEl.value : '');
+            const catMeta = resolveCategoryNameMeta(currentCatId);
+            const brandMeta = (window._brandsMetaMap && state.brand_id && window._brandsMetaMap[String(state.brand_id)])
+                ? window._brandsMetaMap[String(state.brand_id)]
+                : { name: state.brand_name || '', short_name: '', show_in_title: 1 };
 
-            const nameParts = [state.brand_name, state.model_name, state.color_name, sizeValue].filter(part => part && part.trim() !== '...');
             const fullNameInput = document.getElementById('full_name');
-            if(fullNameInput) fullNameInput.value = nameParts.join(' ');
+            const accInput = document.getElementById('accounting_name');
+            const accHint = document.getElementById('accounting_name_hint');
+
+            if (fullNameInput && (force || !isFullNameManual)) {
+                fullNameInput.value = computeSeoNameJS(catMeta, brandMeta, state.model_name, state.color_name, sizeValue);
+            }
+
+            if (accInput && (force || !isAccountingNameManual)) {
+                if (catMeta.is_legacy && !catMeta.short_prefix) {
+                    accInput.value = '';
+                    if (accHint) accHint.textContent = 'دسته قدیمی (دمپایی/کفش/چکمه): در صورت خالی بودن، همان نام کامل بدون تغییر ارسال می‌شود.';
+                } else {
+                    accInput.value = computeBerelianNameJS(catMeta, brandMeta, state.model_name, state.color_name, sizeValue);
+                    if (accHint) accHint.textContent = 'سقف قطعی ۵۰ کاراکتر برلیان — اولویت حفظ رنگ و سایز در انتها.';
+                }
+            }
+            updateAccountingNameCounter();
         }
 
+        const fullNameInputEl = document.getElementById('full_name');
+        const accountingNameInputEl = document.getElementById('accounting_name');
+        if (fullNameInputEl) {
+            fullNameInputEl.addEventListener('input', () => { isFullNameManual = true; });
+        }
+        if (accountingNameInputEl) {
+            accountingNameInputEl.addEventListener('input', () => {
+                isAccountingNameManual = true;
+                updateAccountingNameCounter();
+            });
+        }
+        const btnRegenFull = document.getElementById('btn_regen_full_name');
+        if (btnRegenFull) {
+            btnRegenFull.addEventListener('click', () => {
+                isFullNameManual = false;
+                if (isEditMode && editScope === 'variant' && selectedEditVariant) {
+                    const catMeta = resolveCategoryNameMeta(state.category_id || editParentSnapshot.category_id);
+                    const brandMeta = (window._brandsMetaMap && state.brand_id && window._brandsMetaMap[String(state.brand_id)])
+                        ? window._brandsMetaMap[String(state.brand_id)]
+                        : { name: state.brand_name || '', short_name: '', show_in_title: 1 };
+                    fullNameInputEl.value = computeSeoNameJS(catMeta, brandMeta, state.model_name, selectedEditVariant.color_name || state.color_name, selectedEditVariant.size || '');
+                } else {
+                    updateFullName(false);
+                }
+            });
+        }
+        const btnRegenAcc = document.getElementById('btn_regen_accounting_name');
+        if (btnRegenAcc) {
+            btnRegenAcc.addEventListener('click', () => {
+                isAccountingNameManual = false;
+                if (isEditMode && editScope === 'variant' && selectedEditVariant) {
+                    const catMeta = resolveCategoryNameMeta(state.category_id || editParentSnapshot.category_id);
+                    const brandMeta = (window._brandsMetaMap && state.brand_id && window._brandsMetaMap[String(state.brand_id)])
+                        ? window._brandsMetaMap[String(state.brand_id)]
+                        : { name: state.brand_name || '', short_name: '', show_in_title: 1 };
+                    accountingNameInputEl.value = computeBerelianNameJS(catMeta, brandMeta, state.model_name, selectedEditVariant.color_name || state.color_name, selectedEditVariant.size || '');
+                    updateAccountingNameCounter();
+                } else {
+                    updateFullName(false);
+                }
+            });
+        }
+        updateAccountingNameCounter();
+
         // Event listeners to trigger full name updates
-        // Use named function or specific container to avoid global pollution if possible
-        document.body.onclick = (e) => setTimeout(updateFullName, 0);
+        document.body.onclick = (e) => {
+            if (e.target.closest('#full_name_wrapper')) return;
+            setTimeout(() => updateFullName(false), 0);
+        };
         document.body.oninput = (e) => {
-            if (e.target.closest('#variant_form')) updateFullName();
+            if (e.target.closest('#full_name_wrapper')) return;
+            if (e.target.closest('#variant_form')) updateFullName(false);
         };
 
         // --- SMART UTILITIES & HELPERS ---
@@ -767,6 +1032,7 @@
                 if (draft.category_id) {
                     state.category_id = draft.category_id;
                     filterBrandsByCategory(state.category_id);
+                    filterTagsByCategory(state.category_id, false);
                 }
                 if (draft.brand_id) {
                     state.brand_id = draft.brand_id;
@@ -979,7 +1245,7 @@
             const modelButton = document.getElementById('model_selector_button');
             if (modelButton) modelButton.disabled = true;
 
-            setEditFieldDisabled('#ItemCode, #pack_size, #sales_type, #purchase_price, #base_selling_price, #wholesale_selling_price, #profit_margin_percent', !variantMode);
+            setEditFieldDisabled('#ItemCode, #pack_size, #sales_type, #purchase_price, #base_selling_price, #wholesale_selling_price, #profit_margin_percent, #full_name, #accounting_name, #btn_regen_full_name, #btn_regen_accounting_name', !variantMode);
             setEditFieldDisabled('input[name="default_accounting_warehouse_id"], input[name="secondary_accounting_warehouse_id"], input[name="gender"], input[name="age_group"]', !variantMode);
             setEditFieldDisabled('input[name="edit_color_selector"], input[name="edit_size_selector"]', false);
 
@@ -1021,6 +1287,9 @@
             if (desc) desc.value = editParentSnapshot.description;
             const fullName = document.getElementById('full_name');
             if (fullName) fullName.value = initialState.full_name || '';
+            const accName = document.getElementById('accounting_name');
+            if (accName) accName.value = initialState.accounting_name || '';
+            updateAccountingNameCounter();
             const categoryRadio = Array.from(document.querySelectorAll('.edit-category-radio')).find(el => String(el.value) === String(editParentSnapshot.category_id));
             if (categoryRadio) categoryRadio.checked = true;
             const hiddenCategory = document.getElementById('category_id');
@@ -1081,6 +1350,11 @@
                 state.model_id = editParentSnapshot.model_id;
                 state.model_name = editParentSnapshot.model_name;
                 document.getElementById('full_name').value = variantData.full_name || '';
+                const accNameEl = document.getElementById('accounting_name');
+                if (accNameEl) accNameEl.value = variantData.accounting_name || '';
+                isFullNameManual = true;
+                isAccountingNameManual = true;
+                updateAccountingNameCounter();
                 if (document.getElementById('color_id')) document.getElementById('color_id').value = state.color_id;
                 setEditFieldValuesFromVariant(variantData);
                 updateUI();
@@ -1214,6 +1488,8 @@
                 // Variant identity is validated server-side and cannot be changed here.
                 color_id: scope === 'variant' ? String(selectedEditVariant.color_id) : String(initialState.color_id || ''),
                 size: scope === 'variant' ? String(selectedEditVariant.size) : String(initialState.size || ''),
+                full_name: scope === 'variant' ? getField('full_name') : '',
+                accounting_name: scope === 'variant' ? getField('accounting_name') : '',
 
                 ItemCode: getField('ItemCode'),
                 purchase_price: getField('purchase_price'),
@@ -1612,8 +1888,32 @@
             el.addEventListener('change', (e) => {
                 state.category_id = e.target.value;
                 filterBrandsByCategory(state.category_id);
+                filterTagsByCategory(state.category_id, true);
             });
         });
+
+        function findRootInCategoryTree(nodes, targetId, currentRootId = null) {
+            for (const node of nodes || []) {
+                const nodeId = Number.parseInt(node.id, 10);
+                const rootId = currentRootId ?? nodeId;
+                if (nodeId === targetId) return String(rootId);
+                if (Array.isArray(node.children) && node.children.length > 0) {
+                    const found = findRootInCategoryTree(node.children, targetId, rootId);
+                    if (found) return found;
+                }
+            }
+            return null;
+        }
+        function getRootCategoryId(categoryId) {
+            const targetId = Number.parseInt(categoryId, 10);
+            if (Number.isFinite(targetId)) {
+                const fromTree = findRootInCategoryTree(window._categoriesTree || [], targetId);
+                if (fromTree) return fromTree;
+            }
+            const catEl = document.getElementById('category_id');
+            if (catEl && catEl.dataset.rootId) return String(catEl.dataset.rootId);
+            return categoryId ? String(categoryId) : '';
+        }
 
         /**
          * Filters the brand list in the modal based on the selected category ID.
@@ -1624,30 +1924,19 @@
             const brandModal = document.getElementById('brandSelectorModal');
             if (!brandModal) return;
 
+            const rootCatId = getRootCategoryId(categoryId);
             const wrappers = brandModal.querySelectorAll('.item-swatch-wrapper');
-            let hasVisible = false;
 
             wrappers.forEach(wrapper => {
                 const itemCatId = wrapper.getAttribute('data-category-id');
-                // Show if no category is selected (show all) OR if category matches
-                // NOTE: Based on user requirement, we might want to HIDE all if no category is selected,
-                // but usually "show all" is a better fallback. However, user said "brands of each category should be separated".
-                // So if a category IS selected, strictly filter.
-                
-                if (!categoryId || categoryId === '' || !itemCatId || itemCatId == categoryId) {
-                    wrapper.classList.remove('hidden-by-category');
-                    wrapper.style.display = 'inline-block'; // Restore display
-                    hasVisible = true;
-                } else {
-                    wrapper.classList.add('hidden-by-category');
-                    wrapper.style.display = 'none'; // Hide
-                }
+                const isMatch = !rootCatId || !itemCatId || String(itemCatId) === String(rootCatId);
+                wrapper.classList.toggle('hidden-by-category', !isMatch);
             });
             
             // If the currently selected brand is now hidden, clear the selection
             if (state.brand_id) {
                 const selectedBrandWrapper = brandModal.querySelector(`#item_brandSelectorModal_${state.brand_id}`)?.closest('.item-swatch-wrapper');
-                if (selectedBrandWrapper && selectedBrandWrapper.style.display === 'none') {
+                if (selectedBrandWrapper && selectedBrandWrapper.classList.contains('hidden-by-category')) {
                     // Reset brand and model
                     state.brand_id = '';
                     state.brand_name = '';
@@ -1655,6 +1944,70 @@
                     state.model_name = '';
                     updateUI();
                 }
+            }
+        }
+
+        let tagFilterReqSeq = 0;
+        async function filterTagsByCategory(categoryId, pruneSelection = true) {
+            const targetCatId = categoryId || getRootCategoryId(categoryId);
+            const modalBody = document.getElementById('tagSelectorModal_body');
+            const wrappers = document.querySelectorAll('#tagSelectorModal .item-swatch-wrapper');
+            if (!modalBody) return;
+
+            const prevNotice = document.getElementById('tag_filter_empty_notice');
+            if (prevNotice) prevNotice.remove();
+
+            if (!targetCatId) {
+                wrappers.forEach(w => w.classList.remove('hidden-by-category'));
+                return;
+            }
+
+            const reqId = ++tagFilterReqSeq;
+            try {
+                const res = await fetch(
+                    `${apiBaseUrl.replace(/\/+$/, '')}/category_tags.php?category_id=${encodeURIComponent(targetCatId)}`,
+                    { headers: { 'X-Api-Key': apiKey } }
+                );
+                if (reqId !== tagFilterReqSeq) return;
+                if (!res.ok) return;
+
+                const rows = await res.json();
+                if (reqId !== tagFilterReqSeq) return;
+
+                const allowedIds = new Set((Array.isArray(rows) ? rows : []).map(r => String(r.tag_id)));
+
+                wrappers.forEach(wrapper => {
+                    const input = wrapper.querySelector('.btn-check');
+                    const tagId = input ? String(input.value) : '';
+                    wrapper.classList.toggle('hidden-by-category', !allowedIds.has(tagId));
+                });
+
+                if (allowedIds.size === 0) {
+                    const notice = document.createElement('div');
+                    notice.id = 'tag_filter_empty_notice';
+                    notice.className = 'alert alert-warning py-2 px-3 small d-flex justify-content-between align-items-center mb-2';
+                    notice.innerHTML = '<span>تگی برای این دستهبندی تعریف نشده است.</span><button type="button" class="btn btn-sm btn-outline-dark" id="btn_show_all_tags_fallback">نمایش همه تگها</button>';
+                    modalBody.prepend(notice);
+                    const fallbackBtn = document.getElementById('btn_show_all_tags_fallback');
+                    if (fallbackBtn) {
+                        fallbackBtn.onclick = () => {
+                            wrappers.forEach(w => w.classList.remove('hidden-by-category'));
+                        };
+                    }
+                }
+
+                if (pruneSelection && !isEditMode && allowedIds.size > 0) {
+                    let changed = false;
+                    for (const id of Array.from(state.tag_ids)) {
+                        if (!allowedIds.has(String(id))) {
+                            state.tag_ids.delete(id);
+                            changed = true;
+                        }
+                    }
+                    if (changed) updateUI();
+                }
+            } catch (e) {
+                console.error('Error filtering tags by category:', e);
             }
         }
         
@@ -1782,6 +2135,7 @@
 
         // Apply initial filtering based on state
         filterBrandsByCategory(state.category_id);
+        filterTagsByCategory(isEditMode ? (state.category_id || initialState.edit_category_root_id) : state.category_id, false);
 
         // --- Create New Model Logic ---
         const btnCreateModel = document.getElementById('btn_create_model');
