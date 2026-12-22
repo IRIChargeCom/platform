@@ -84,6 +84,11 @@ class Category {
     public ?string $shipping_matrix = null;
 
     /**
+     * @var string|null اسکیمای تنظیمات فرم محصول به صورت JSON (قابل ارث‌بری)
+     */
+    public ?string $form_schema = null;
+
+    /**
      * @var array|null لیست زیرمجموعه‌ها (فرزندان) در ساختار درختی
      */
     public ?array $children = null;

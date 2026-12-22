@@ -113,6 +113,7 @@ class ProductVariantRepository {
                         pv.gender, pv.age_group,
                         p.id as product_id, 
                         p.description,
+                        p.custom_specs,
                         b.id as brand_id, b.name as brand_name, 
                         m.id as model_id, m.name as model_name, 
                         c.id as color_id, c.name as color_name,
@@ -295,6 +296,7 @@ class ProductVariantRepository {
                         b.id as brand_id, b.name as brand_name, 
                         m.id as model_id, m.name as model_name, 
                         c.id as color_id, c.name as color_name,
+                        p.custom_specs,
                         CONCAT('[', GROUP_CONCAT(DISTINCT JSON_OBJECT('warehouse_id', i.warehouse_id, 'warehouse_name', w.name, 'quantity', i.quantity)), ']') as inventory
                      FROM 
                         product_variants pv
@@ -404,7 +406,7 @@ class ProductVariantRepository {
             $baseQuery .= " WHERE " . implode(" AND ", $whereClauses);
         }
 
-        $baseQuery .= " GROUP BY pv.sku, pv.ItemCode, pv.full_name, pv.accounting_name, pv.size, pv.sales_type, pv.pack_size, pv.purchase_price, pv.base_selling_price, pv.wholesale_selling_price, pv.default_accounting_warehouse_id, pv.secondary_accounting_warehouse_id, pv.gender, pv.age_group, pv.updated_at, p.id, p.category_id, p.description, b.id, m.id, c.id, b.name, m.name, c.name ORDER BY pv.full_name ASC LIMIT :limit OFFSET :offset";
+        $baseQuery .= " GROUP BY pv.sku, pv.ItemCode, pv.full_name, pv.accounting_name, pv.size, pv.sales_type, pv.pack_size, pv.purchase_price, pv.base_selling_price, pv.wholesale_selling_price, pv.default_accounting_warehouse_id, pv.secondary_accounting_warehouse_id, pv.gender, pv.age_group, pv.updated_at, p.id, p.category_id, p.description, p.custom_specs, b.id, m.id, c.id, b.name, m.name, c.name ORDER BY pv.full_name ASC LIMIT :limit OFFSET :offset";
 
         $stmt = $this->conn->prepare($baseQuery);
         foreach ($params as $key => $val) {
@@ -448,6 +450,7 @@ class ProductVariantRepository {
                         pv.gender, pv.age_group,
                         p.id as product_id, 
                         p.description,
+                        p.custom_specs,
                         b.id as brand_id, b.name as brand_name, 
                         m.id as model_id, m.name as model_name, 
                         c.id as color_id, c.name as color_name,

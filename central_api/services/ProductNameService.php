@@ -124,6 +124,12 @@ class ProductNameService {
         return self::formatBerelianName($params);
     }
 
+    public const HIDDEN_TITLE_SIZES = ['OS'];
+
+    private static function isHiddenTitleSize(string $size): bool {
+        return in_array(strtoupper(trim($size)), self::HIDDEN_TITLE_SIZES, true);
+    }
+
     /**
      * نسخه استاتیک و بدون وابستگی به دیتابیس برای ساخت نام سئویی (قابل استفاده در API و UI)
      */
@@ -134,6 +140,9 @@ class ProductNameService {
         $modelName = self::cleanSeoText((string)($params['model_name'] ?? ''));
         $colorName = self::cleanSeoText((string)($params['color_name'] ?? ''));
         $size = self::cleanSeoText((string)($params['size'] ?? ''));
+        if (self::isHiddenTitleSize($size)) {
+            $size = '';
+        }
         $extraSpecs = self::cleanSeoText((string)($params['extra_specs'] ?? ''));
         $isLegacy = !empty($params['is_legacy']);
         $includeVariantAttrs = array_key_exists('include_variant_attrs', $params)
@@ -219,6 +228,9 @@ class ProductNameService {
         $model = self::cleanBerelianToken((string)($params['model_name'] ?? ''), $normalizeChars, true);
         $color = self::cleanBerelianToken((string)($params['color_name'] ?? ''), $normalizeChars, false);
         $size = self::cleanBerelianToken((string)($params['size'] ?? ''), $normalizeChars, false);
+        if (self::isHiddenTitleSize($size)) {
+            $size = '';
+        }
 
         // جلوگیری از تکرار پیشوند دسته در ابتدای نام برند
         $cleanedBrandShort = $brandShort;

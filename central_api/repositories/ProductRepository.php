@@ -67,7 +67,7 @@ class ProductRepository {
      * @param string|null $description
      * @return int The ID of the found or created product.
      */
-    public function findOrCreate(int $brand_id, int $model_id, int $category_id, string $sales_type, bool $is_variable, ?string $description = null): int {
+    public function findOrCreate(int $brand_id, int $model_id, int $category_id, string $sales_type, bool $is_variable, ?string $description = null, ?string $customSpecs = null): int {
         // --- DEBUG LOGGING ---
         $logDir = __DIR__ . '/../../logs';
         if (!is_dir($logDir)) mkdir($logDir, 0755, true);
@@ -105,6 +105,14 @@ class ProductRepository {
                 $updateDescStmt->execute();
             }
 
+            // If custom_specs is provided, update it
+            if ($customSpecs !== null) {
+                $updateSpecsStmt = $this->conn->prepare("UPDATE products SET custom_specs = :custom_specs WHERE id = :id");
+                $updateSpecsStmt->bindValue(':custom_specs', $customSpecs, PDO::PARAM_STR);
+                $updateSpecsStmt->bindValue(':id', $productId, PDO::PARAM_INT);
+                $updateSpecsStmt->execute();
+            }
+
             // If the product group exists but is not marked as variable, and the new flag is true, promote it.
             if ($is_variable && !$row['is_variable']) {
                 $updateQuery = "UPDATE products SET is_variable = 1 WHERE id = :id";
@@ -118,13 +126,14 @@ class ProductRepository {
 
         // If not found, create it
         file_put_contents($logFile, "  -> NOT FOUND. Creating new product...\n", FILE_APPEND);
-        $query_insert = "INSERT INTO products (brand_id, model_id, category_id, is_variable, description) VALUES (:brand_id, :model_id, :category_id, :is_variable, :description)";
+        $query_insert = "INSERT INTO products (brand_id, model_id, category_id, is_variable, description, custom_specs) VALUES (:brand_id, :model_id, :category_id, :is_variable, :description, :custom_specs)";
         $stmt_insert = $this->conn->prepare($query_insert);
         $stmt_insert->bindParam(':brand_id', $brand_id, PDO::PARAM_INT);
         $stmt_insert->bindParam(':model_id', $model_id, PDO::PARAM_INT);
         $stmt_insert->bindParam(':category_id', $category_id, PDO::PARAM_INT);
         $stmt_insert->bindParam(':is_variable', $is_variable, PDO::PARAM_BOOL);
         $stmt_insert->bindParam(':description', $description); // Bind null if empty
+        $stmt_insert->bindValue(':custom_specs', $customSpecs, $customSpecs !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
         
         if ($stmt_insert->execute()) {
             $newId = (int)$this->conn->lastInsertId();
@@ -206,7 +215,21 @@ class ProductRepository {
      * Update only Parent-level fields from the Product Editor.
      * Brand and Model are intentionally not accepted here because changing either can alter SKU identity.
      */
-    public function updateProductForEditor(int $id, int $categoryId, ?string $description): bool {
+    public function updateProductForEditor(int $id, int $categoryId, ?string $description, ?string $customSpecs = null, bool $updateCustomSpecs = false): bool {
+        if ($updateCustomSpecs) {
+            $query = "UPDATE products
+                      SET category_id = :category_id,
+                          description = :description,
+                          custom_specs = :custom_specs
+                      WHERE id = :id";
+            $stmt = $this->conn->prepare($query);
+            $stmt->bindValue(':category_id', $categoryId, PDO::PARAM_INT);
+            $stmt->bindValue(':description', $description, $description !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
+            $stmt->bindValue(':custom_specs', $customSpecs, $customSpecs !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
+            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+            return $stmt->execute();
+        }
+
         $query = "UPDATE products
                   SET category_id = :category_id,
                       description = :description

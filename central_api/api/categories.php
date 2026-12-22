@@ -93,8 +93,13 @@ try {
     switch ($method) {
         case 'GET':
             if ($id) {
+                $withSchema = isset($_GET['schema']) && (int)$_GET['schema'] === 1;
                 $withDetails = isset($_GET['details']) && (int)$_GET['details'] === 1;
-                $result = $withDetails ? $service->getCategoryDetails($id) : $service->getCategoryById($id);
+                if ($withSchema) {
+                    $result = $service->resolveEffectiveFormSchema($id);
+                } else {
+                    $result = $withDetails ? $service->getCategoryDetails($id) : $service->getCategoryById($id);
+                }
                 if ($result) {
                     http_response_code(200);
                     echo json_encode($result);

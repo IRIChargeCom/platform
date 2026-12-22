@@ -135,6 +135,147 @@ class CategoryService {
      * - تگ‌های فیلتر اختصاصی و ارث‌بری شده از دسته‌های والد
      * - تعداد محصولات موجود
      */
+    /**
+     * تنظیمات پیش‌فرض و نسخه‌دار فرم محصول (سازگاری کامل با دسته‌های قدیمی با form_schema = NULL)
+     */
+    public function getDefaultFormSchema(): array {
+        return [
+            'schema_version' => 1,
+            'default_product_mode' => 'variable', // 'variable' | 'simple'
+            'size' => [
+                'mode' => 'required', // 'required' | 'optional' | 'none'
+                'label' => 'سایز',
+                'placeholder' => 'مثلا: 40*41*42 یا 40,41,42',
+                'presets' => []
+            ],
+            'gender' => [
+                'enabled' => true,
+                'selection' => 'single', // 'single' | 'multi'
+                'required' => false,
+                'default' => '',
+                'options' => ['آقایان', 'بانوان', 'اسپورت']
+            ],
+            'age_group' => [
+                'enabled' => true,
+                'selection' => 'single', // 'single' | 'multi'
+                'required' => false,
+                'default' => '',
+                'options' => ['بزرگسال', 'نوجوان', 'بچه گانه', 'نوپا']
+            ],
+            'pricing' => [
+                'default_profit_margin' => 80
+            ],
+            'facet_groups' => [],
+            'custom_fields' => []
+        ];
+    }
+
+    /**
+     * نرمال‌سازی مقدار form_schema دریافتی (رشته JSON یا آرایه/آبجکت -> رشته JSON یا null)
+     */
+    private function normalizeFormSchemaInput(mixed $raw): ?string {
+        if ($raw === null) return null;
+        if (is_array($raw) || is_object($raw)) {
+            $encoded = json_encode($raw, JSON_UNESCAPED_UNICODE);
+            return $encoded !== false ? $encoded : null;
+        }
+        $trimmed = trim((string)$raw);
+        return $trimmed === '' ? null : $trimmed;
+    }
+
+    /**
+     * اعتبارسنجی ساختار JSON فرم‌ساز دسته‌بندی
+     */
+    private function validateFormSchema(?string $formSchema): ?string {
+        if ($formSchema === null || trim($formSchema) === '') {
+            return null;
+        }
+        $decoded = json_decode($formSchema, true);
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) {
+            return "ساختار JSON تنظیمات فرم محصول (form_schema) نامعتبر است.";
+        }
+        if (isset($decoded['default_product_mode']) && !in_array($decoded['default_product_mode'], ['variable', 'simple'], true)) {
+            return "مقدار default_product_mode فقط می‌تواند variable یا simple باشد.";
+        }
+        if (isset($decoded['size']['mode']) && !in_array($decoded['size']['mode'], ['required', 'optional', 'none'], true)) {
+            return "مقدار size.mode فقط می‌تواند required، optional یا none باشد.";
+        }
+        foreach (['gender', 'age_group'] as $fieldKey) {
+            if (isset($decoded[$fieldKey]['selection']) && !in_array($decoded[$fieldKey]['selection'], ['single', 'multi'], true)) {
+                return "مقدار {$fieldKey}.selection فقط می‌تواند single یا multi باشد.";
+            }
+        }
+        if (isset($decoded['custom_fields']) && is_array($decoded['custom_fields'])) {
+            foreach ($decoded['custom_fields'] as $cf) {
+                if (isset($cf['type']) && !in_array($cf['type'], ['text', 'number', 'select', 'multiselect'], true)) {
+                    return "نوع فیلد اختصاصی ({$cf['type']}) نامعتبر است.";
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * ادغام عمیق بخش‌های اسکیمای فرم (آرایه‌های ترتیبی مانند options/presets/custom_fields جایگزین می‌شوند)
+     */
+    private function mergeFormSchemaArrays(array $base, array $override): array {
+        foreach ($override as $key => $value) {
+            if (is_array($value) && isset($base[$key]) && is_array($base[$key])) {
+                $isAssocOverride = array_keys($value) !== range(0, count($value) - 1);
+                $isAssocBase = array_keys($base[$key]) !== range(0, count($base[$key]) - 1);
+                if ($isAssocOverride && $isAssocBase) {
+                    $base[$key] = $this->mergeFormSchemaArrays($base[$key], $value);
+                } else {
+                    $base[$key] = $value;
+                }
+            } else {
+                $base[$key] = $value;
+            }
+        }
+        return $base;
+    }
+
+    /**
+     * محاسبه اسکیمای موثر فرم محصول با ارث‌بری از ریشه تا دسته هدف
+     */
+    public function resolveEffectiveFormSchema(int $categoryId): ?array {
+        $target = $this->categoryRepository->findById($categoryId);
+        if (!$target) {
+            return null;
+        }
+
+        $effective = $this->getDefaultFormSchema();
+        $ancestors = $this->categoryRepository->getAncestors($categoryId);
+        $chain = array_merge($ancestors, [$target]);
+
+        $sourceId = null;
+        foreach ($chain as $node) {
+            $raw = $node['form_schema'] ?? null;
+            if (!is_string($raw) || trim($raw) === '') continue;
+            $decoded = json_decode($raw, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                $effective = $this->mergeFormSchemaArrays($effective, $decoded);
+                $sourceId = (int)$node['id'];
+            }
+        }
+
+        $ownRaw = $target['form_schema'] ?? null;
+        $ownDecoded = null;
+        if (is_string($ownRaw) && trim($ownRaw) !== '') {
+            $tmp = json_decode($ownRaw, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($tmp)) {
+                $ownDecoded = $tmp;
+            }
+        }
+
+        return [
+            'schema' => $effective,
+            'is_inherited' => ($ownDecoded === null),
+            'source_category_id' => $sourceId,
+            'own_form_schema' => $ownDecoded
+        ];
+    }
+
     public function getCategoryDetails(int $id) {
         $category = $this->categoryRepository->findById($id);
         if (!$category) {
@@ -169,7 +310,8 @@ class CategoryService {
             "tags" => $tags,
             "tags_grouped" => $groupedTags,
             "product_count_direct" => $directProductCount,
-            "product_count_total" => $totalProductCount
+            "product_count_total" => $totalProductCount,
+            "form_schema_effective" => $this->resolveEffectiveFormSchema($id)
         ];
     }
 
@@ -203,6 +345,12 @@ class CategoryService {
             return ["error" => $skuRuleError];
         }
 
+        $formSchema = $this->normalizeFormSchemaInput(property_exists($data, 'form_schema') ? $data->form_schema : null);
+        $formSchemaError = $this->validateFormSchema($formSchema);
+        if ($formSchemaError !== null) {
+            return ["error" => $formSchemaError];
+        }
+
         $category = new Category();
         $category->parent_id = $parentId;
         $category->name = trim($data->name);
@@ -218,6 +366,7 @@ class CategoryService {
         $category->woo_category_id = isset($data->woo_category_id) ? (int)$data->woo_category_id : null;
         $category->sku_format_rule = $skuFormatRule;
         $category->shipping_matrix = $data->shipping_matrix ?? null;
+        $category->form_schema = $formSchema;
 
         $created = $this->categoryRepository->create($category);
 
@@ -279,6 +428,14 @@ class CategoryService {
             return ["error" => $skuRuleError];
         }
 
+        $formSchema = property_exists($data, 'form_schema')
+            ? $this->normalizeFormSchemaInput($data->form_schema)
+            : ($existing['form_schema'] ?? null);
+        $formSchemaError = $this->validateFormSchema($formSchema);
+        if ($formSchemaError !== null) {
+            return ["error" => $formSchemaError];
+        }
+
         $category = new Category();
         $category->id = $id;
         $category->parent_id = $parentId;
@@ -300,6 +457,7 @@ class CategoryService {
         $category->woo_synced_at = property_exists($data, 'woo_synced_at') ? $data->woo_synced_at : $existing['woo_synced_at'];
         $category->sku_format_rule = $skuFormatRule;
         $category->shipping_matrix = property_exists($data, 'shipping_matrix') ? $data->shipping_matrix : $existing['shipping_matrix'];
+        $category->form_schema = $formSchema;
 
         $updated = $this->categoryRepository->update($category);
 

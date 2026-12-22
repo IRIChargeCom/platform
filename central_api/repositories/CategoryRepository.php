@@ -151,12 +151,12 @@ class CategoryRepository {
                     parent_id, name, title_prefix, short_prefix, slug, sort_order, is_active,
                     meta_title, meta_description, category_description,
                     seo_noindex, woo_category_id, woo_synced_at,
-                    sku_format_rule, shipping_matrix
+                    sku_format_rule, shipping_matrix, form_schema
                   ) VALUES (
                     :parent_id, :name, :title_prefix, :short_prefix, :slug, :sort_order, :is_active,
                     :meta_title, :meta_description, :category_description,
                     :seo_noindex, :woo_category_id, :woo_synced_at,
-                    :sku_format_rule, :shipping_matrix
+                    :sku_format_rule, :shipping_matrix, :form_schema
                   )";
 
         $stmt = $this->conn->prepare($query);
@@ -176,6 +176,7 @@ class CategoryRepository {
         $stmt->bindValue(':woo_synced_at', $category->woo_synced_at);
         $stmt->bindValue(':sku_format_rule', $category->sku_format_rule);
         $stmt->bindValue(':shipping_matrix', $category->shipping_matrix);
+        $stmt->bindValue(':form_schema', $category->form_schema, $category->form_schema !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
 
         if ($stmt->execute()) {
             $category->id = (int)$this->conn->lastInsertId();
@@ -203,7 +204,8 @@ class CategoryRepository {
                     woo_category_id = :woo_category_id,
                     woo_synced_at = :woo_synced_at,
                     sku_format_rule = :sku_format_rule,
-                    shipping_matrix = :shipping_matrix
+                    shipping_matrix = :shipping_matrix,
+                    form_schema = :form_schema
                   WHERE id = :id";
 
         $stmt = $this->conn->prepare($query);
@@ -224,6 +226,7 @@ class CategoryRepository {
         $stmt->bindValue(':woo_synced_at', $category->woo_synced_at);
         $stmt->bindValue(':sku_format_rule', $category->sku_format_rule);
         $stmt->bindValue(':shipping_matrix', $category->shipping_matrix);
+        $stmt->bindValue(':form_schema', $category->form_schema, $category->form_schema !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
 
         return $stmt->execute();
     }

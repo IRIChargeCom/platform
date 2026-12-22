@@ -237,6 +237,50 @@ class ProductService {
      * Update a Parent Product from the Product Editor.
      * Brand and Model are immutable. Category may only move inside the current root category.
      */
+    private function normalizeCustomSpecs(mixed $raw): ?string {
+        if ($raw === null) return null;
+        $arr = null;
+        if (is_string($raw)) {
+            $trimmed = trim($raw);
+            if ($trimmed === '') return null;
+            $decoded = json_decode($trimmed, true);
+            if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) return null;
+            $arr = $decoded;
+        } elseif (is_array($raw) || is_object($raw)) {
+            $arr = (array)$raw;
+        } else {
+            return null;
+        }
+        $clean = [];
+        foreach ($arr as $k => $v) {
+            $key = trim((string)$k);
+            if ($key === '') continue;
+            if (is_array($v)) {
+                $filtered = array_values(array_unique(array_filter(array_map(fn($x) => trim((string)$x), $v), fn($x) => $x !== '')));
+                if (!empty($filtered)) $clean[$key] = $filtered;
+            } else {
+                $val = trim((string)$v);
+                if ($val !== '') $clean[$key] = $val;
+            }
+        }
+        if (empty($clean)) return null;
+        $encoded = json_encode($clean, JSON_UNESCAPED_UNICODE);
+        return $encoded !== false ? $encoded : null;
+    }
+
+    private function normalizeMultiValueField(mixed $raw): ?string {
+        if ($raw === null) return null;
+        if (is_array($raw)) {
+            $items = array_values(array_unique(array_filter(array_map(fn($x) => trim((string)$x), $raw), fn($x) => $x !== '')));
+            return !empty($items) ? implode(', ', $items) : null;
+        }
+        $str = trim((string)$raw);
+        if ($str === '') return null;
+        $parts = preg_split('/[,،]+/u', $str) ?: [];
+        $items = array_values(array_unique(array_filter(array_map('trim', $parts), fn($x) => $x !== '')));
+        return !empty($items) ? implode(', ', $items) : null;
+    }
+
     public function updateParentForEditor(array $data): array {
         $productId = (int)($data['parent_product_id'] ?? 0);
         $referenceSku = trim((string)($data['reference_sku'] ?? ''));
@@ -278,10 +322,15 @@ class ProductService {
             ? (string)$data['description']
             : ($parent['description'] ?? '');
 
+        $hasCustomSpecs = array_key_exists('custom_specs', $data);
+        $customSpecs = $hasCustomSpecs ? $this->normalizeCustomSpecs($data['custom_specs']) : null;
+
         if (!$this->productRepository->updateProductForEditor(
             $productId,
             $newCategoryId,
-            $description
+            $description,
+            $customSpecs,
+            $hasCustomSpecs
         )) {
             throw new Exception("به‌روزرسانی اطلاعات والد انجام نشد.");
         }
@@ -343,8 +392,8 @@ class ProductService {
             'base_selling_price' => $sellingPrice,
             'wholesale_selling_price' => (float)($data['wholesale_selling_price'] ?? $variant['wholesale_selling_price'] ?? 0),
             'sales_type' => $data['sales_type'] ?? ($variant['sales_type'] ?? 'RETAIL'),
-            'gender' => $data['gender'] ?? ($variant['gender'] ?? null),
-            'age_group' => $data['age_group'] ?? ($variant['age_group'] ?? null),
+            'gender' => array_key_exists('gender', $data) ? $this->normalizeMultiValueField($data['gender']) : ($variant['gender'] ?? null),
+            'age_group' => array_key_exists('age_group', $data) ? $this->normalizeMultiValueField($data['age_group']) : ($variant['age_group'] ?? null),
             'pack_size' => max(1, (int)($data['pack_size'] ?? $variant['pack_size'] ?? 1)),
             'default_accounting_warehouse_id' => !empty($data['default_accounting_warehouse_id'])
                 ? (int)$data['default_accounting_warehouse_id']
@@ -441,7 +490,8 @@ class ProductService {
                         $category_id,
                         $productData['sales_type'] ?? 'RETAIL',
                         (bool)($productData['is_variable'] ?? false),
-                        $productData['description'] ?? null
+                        $productData['description'] ?? null,
+                        isset($productData['custom_specs']) ? $this->normalizeCustomSpecs($productData['custom_specs']) : null
                     );
                     
                     $syncStatus = 'NOT_APPLICABLE';
@@ -503,8 +553,8 @@ class ProductService {
                     $variant->base_selling_price = $sellingPrice;
                     $variant->wholesale_selling_price = (float)($productData['wholesale_selling_price'] ?? 0);
                     $variant->sales_type = $productData['sales_type'] ?? 'RETAIL';
-                    $variant->gender = $productData['gender'] ?? null;
-                    $variant->age_group = $productData['age_group'] ?? null;
+                    $variant->gender = $this->normalizeMultiValueField($productData['gender'] ?? null);
+                    $variant->age_group = $this->normalizeMultiValueField($productData['age_group'] ?? null);
                     $variant->pack_size = (int)($productData['pack_size'] ?? 1);
                     $variant->initial_stock = (int)($productData['initial_stock'] ?? 0);
                     $variant->default_accounting_warehouse_id = !empty($productData['default_accounting_warehouse_id']) ? (int)$productData['default_accounting_warehouse_id'] : null;
@@ -1140,6 +1190,9 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
             $options = [];
             foreach ($allVariants as $variant) {
                 if (!empty($variant[$key])) {
+                    if ($key === 'size' && empty($variationAttributeNames) && strtoupper(trim((string)$variant[$key])) === 'OS') {
+                        continue;
+                    }
                     $options[] = $variant[$key];
                 }
             }
