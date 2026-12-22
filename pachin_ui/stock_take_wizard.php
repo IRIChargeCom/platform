@@ -7,8 +7,10 @@ require_once 'includes/header.php';
 require_once 'api_client.php';
 
 // Fetch initial data (categories, warehouses, colors)
-$categories_result = api_get('/categories.php');
-$categories = is_array($categories_result) ? $categories_result : [];
+$categories_result = api_get('/categories.php', ['tree' => 1]);
+$categories_tree = is_array($categories_result) && isset($categories_result['data'])
+    ? $categories_result['data']
+    : (is_array($categories_result) ? $categories_result : []);
 
 $warehouses_result = api_get('/warehouses.php');
 $warehouses = is_array($warehouses_result) && isset($warehouses_result['data']) ? $warehouses_result['data'] : (is_array($warehouses_result) ? $warehouses_result : []);
@@ -97,12 +99,19 @@ body { padding-bottom: 170px; } /* Prevent content from hiding behind sticky bar
                 </div>
 
                 <div class="mb-4">
-                    <label class="form-label text-muted fw-bold">گروه کالا / دسته‌بندی</label>
-                    <select class="form-select form-select-lg" id="categorySelect">
+                    <label class="form-label text-muted fw-bold">دسته‌بندی اصلی</label>
+                    <select class="form-select form-select-lg" id="parentCategorySelect">
                         <option value="">-- همه دسته‌ها --</option>
-                        <?php foreach($categories as $cat): ?>
-                            <option value="<?= $cat['id'] ?>"><?= htmlspecialchars($cat['name']) ?></option>
+                        <?php foreach($categories_tree as $cat): ?>
+                            <option value="<?= (int)$cat['id'] ?>"><?= htmlspecialchars($cat['name']) ?></option>
                         <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="mb-4 d-none" id="subcategoryWrapper">
+                    <label class="form-label text-muted fw-bold">زیردسته (اختیاری)</label>
+                    <select class="form-select form-select-lg" id="subcategorySelect" disabled>
+                        <option value="">-- همه زیردسته‌ها --</option>
                     </select>
                 </div>
 
@@ -322,17 +331,91 @@ let currentStep = 1;
 let masterList = {}; 
 
 const colorMapping = {
-    <?php foreach($colors as $c): ?>
-    "<?= htmlspecialchars($c['code'] ?? '') ?>": "<?= htmlspecialchars($c['hex_code'] ?? '') ?>",
+    <?php foreach($colors as $c):
+        $normCode = isset($c['code']) && $c['code'] !== '' ? (string)(int)$c['code'] : '';
+        if ($normCode === '') continue;
+    ?>
+    "<?= htmlspecialchars($normCode) ?>": "<?= htmlspecialchars($c['hex_code'] ?? '') ?>",
     <?php endforeach; ?>
 };
+const colorMappingById = {
+    <?php foreach($colors as $c):
+        if (empty($c['id'])) continue;
+        $normCode = isset($c['code']) && $c['code'] !== '' ? (string)(int)$c['code'] : '';
+    ?>
+    "<?= (int)$c['id'] ?>": { code: "<?= htmlspecialchars($normCode) ?>", hex: "<?= htmlspecialchars($c['hex_code'] ?? '') ?>" },
+    <?php endforeach; ?>
+};
+
+const categoriesTree = <?= json_encode($categories_tree, JSON_UNESCAPED_UNICODE) ?>;
 
 // Temporary list for the currently viewed model in Step 2
 let currentActiveVariants = []; 
 let currentWarehouseId = 2;
 
 // --- UI Elements ---
-const categorySelect = document.getElementById('categorySelect');
+const parentCategorySelect = document.getElementById('parentCategorySelect');
+const subcategorySelect = document.getElementById('subcategorySelect');
+const subcategoryWrapper = document.getElementById('subcategoryWrapper');
+
+function flattenCategoryChildren(children, depth = 0) {
+    let out = [];
+    if (!Array.isArray(children)) return out;
+    children.forEach(ch => {
+        const prefix = depth > 0 ? '↳ '.repeat(depth) : '';
+        out.push({ id: String(ch.id), name: ch.name, label: prefix + ch.name });
+        if (Array.isArray(ch.children) && ch.children.length > 0) {
+            out = out.concat(flattenCategoryChildren(ch.children, depth + 1));
+        }
+    });
+    return out;
+}
+
+function populateSubcategories() {
+    const parentId = parentCategorySelect.value;
+    subcategorySelect.innerHTML = '<option value="">-- همه زیردسته‌ها --</option>';
+    if (!parentId) {
+        subcategorySelect.disabled = true;
+        subcategoryWrapper.classList.add('d-none');
+        return;
+    }
+    const rootNode = categoriesTree.find(c => String(c.id) === String(parentId));
+    const flatChildren = rootNode && Array.isArray(rootNode.children) ? flattenCategoryChildren(rootNode.children) : [];
+    if (flatChildren.length === 0) {
+        subcategorySelect.disabled = true;
+        subcategoryWrapper.classList.add('d-none');
+        return;
+    }
+    flatChildren.forEach(ch => {
+        const opt = document.createElement('option');
+        opt.value = ch.id;
+        opt.textContent = ch.label;
+        opt.dataset.rawName = ch.name;
+        subcategorySelect.appendChild(opt);
+    });
+    subcategorySelect.disabled = false;
+    subcategoryWrapper.classList.remove('d-none');
+}
+
+function getSelectedCategoryId() {
+    return (subcategorySelect && !subcategorySelect.disabled && subcategorySelect.value)
+        ? subcategorySelect.value
+        : (parentCategorySelect ? parentCategorySelect.value : '');
+}
+
+function getSelectedCategoryLabel() {
+    const pVal = parentCategorySelect ? parentCategorySelect.value : '';
+    if (!pVal) return 'همه دسته‌ها';
+    const pLabel = parentCategorySelect.options[parentCategorySelect.selectedIndex]?.text || '';
+    if (subcategorySelect && !subcategorySelect.disabled && subcategorySelect.value) {
+        const sOpt = subcategorySelect.options[subcategorySelect.selectedIndex];
+        const sLabel = (sOpt?.dataset?.rawName || sOpt?.text || '').trim();
+        return `${pLabel} / ${sLabel}`;
+    }
+    return pLabel;
+}
+
+parentCategorySelect.addEventListener('change', populateSubcategories);
 const modelSearchInput = document.getElementById('modelSearchInput');
 const selectedModelIdInput = document.getElementById('selectedModelId');
 const selectedBrandIdInput = document.getElementById('selectedBrandId'); // Added
@@ -367,7 +450,7 @@ let searchTimeout = null;
 modelSearchInput.addEventListener('input', function() {
     clearTimeout(searchTimeout);
     const term = this.value.trim();
-    const categoryId = categorySelect.value;
+    const categoryId = getSelectedCategoryId();
     
     // Invalidate prev selection if typing
     selectedModelIdInput.value = '';
@@ -479,6 +562,10 @@ btnGoToStep3.addEventListener('click', async function() {
                     sku: p.sku,
                     full_name: p.full_name,
                     size: p.size || '-',
+                    color_id: p.color_id || null,
+                    color_code: p.color_code !== undefined ? p.color_code : null,
+                    color_name: p.color_name || null,
+                    color_hex: p.color_hex || null,
                     purchase_price: p.purchase_price,
                     system_qty: 0, 
                     physical_qty: existing ? existing.physical_qty : null
@@ -544,18 +631,32 @@ function renderVariants() {
         else if (p.physical_qty !== null && p.physical_qty === p.system_qty) cardClass += " counted";
 
         let cardStyle = "";
-        const skuParts = p.sku.split('-');
-        if (skuParts.length >= 3) {
-            // Remove leading zeros to match database integer codes
-            const cCode = parseInt(skuParts[2], 10).toString();
-            if(colorMapping[cCode]) {
-               let hex = colorMapping[cCode];
-               if(/^#[0-9A-F]{3}$/i.test(hex)) {
-                   hex = '#' + hex[1]+hex[1]+hex[2]+hex[2]+hex[3]+hex[3];
-               }
-               if(/^#[0-9A-F]{6}$/i.test(hex) && hex.toLowerCase() !== '#ffffff') {
-                   cardStyle = `style="background-color: ${hex}15; border-left-color: ${hex} !important;"`;
-               }
+        let hex = p.color_hex || "";
+        if (!hex && p.color_code !== undefined && p.color_code !== null && String(p.color_code).trim() !== '') {
+            const cCode = String(parseInt(p.color_code, 10));
+            if (colorMapping[cCode]) hex = colorMapping[cCode];
+        }
+        if (!hex && p.color_id && colorMappingById[String(p.color_id)]) {
+            hex = colorMappingById[String(p.color_id)].hex || "";
+        }
+        if (!hex && p.sku) {
+            const skuParts = p.sku.split('-');
+            let cCode = "";
+            if (skuParts.length >= 5) {
+                const parsed = parseInt(skuParts[skuParts.length - 2], 10);
+                if (!isNaN(parsed)) cCode = String(parsed);
+            } else if (skuParts.length >= 3) {
+                const parsed = parseInt(skuParts[2], 10);
+                if (!isNaN(parsed)) cCode = String(parsed);
+            }
+            if (cCode && colorMapping[cCode]) hex = colorMapping[cCode];
+        }
+        if (hex) {
+            if (/^#[0-9A-F]{3}$/i.test(hex)) {
+                hex = '#' + hex[1]+hex[1]+hex[2]+hex[2]+hex[3]+hex[3];
+            }
+            if (/^#[0-9A-F]{6}$/i.test(hex) && hex.toLowerCase() !== '#ffffff') {
+                cardStyle = `style="background-color: ${hex}15; border-left-color: ${hex} !important;"`;
             }
         }
 
@@ -650,7 +751,7 @@ window.goToStep = function(stepNumber) {
         // Coming into Step 2, lock Warehouse/Category and show them in info box
         currentWarehouseId = warehouseSelect.value;
         const whName = warehouseSelect.options[warehouseSelect.selectedIndex].text;
-        const catName = categorySelect.options[categorySelect.selectedIndex].text || 'همه دسته‌ها';
+        const catName = getSelectedCategoryLabel();
         
         document.getElementById('lblCurrentWarehouse').textContent = whName;
         document.getElementById('lblCurrentCategory').textContent = catName;

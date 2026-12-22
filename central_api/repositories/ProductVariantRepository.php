@@ -357,7 +357,18 @@ class ProductVariantRepository {
             $whereClauses[] = "pv.sales_type = :sales_type";
             $params[':sales_type'] = $filters['sales_type'];
         }
-        if (!empty($filters['category_id'])) {
+        if (!empty($filters['category_ids']) && is_array($filters['category_ids'])) {
+            $catIds = array_values(array_unique(array_filter(array_map('intval', $filters['category_ids']), fn($id) => $id > 0)));
+            if (!empty($catIds)) {
+                $catPlaceholders = [];
+                foreach ($catIds as $idx => $cid) {
+                    $pKey = ":cat_$idx";
+                    $catPlaceholders[] = $pKey;
+                    $params[$pKey] = $cid;
+                }
+                $whereClauses[] = "p.category_id IN (" . implode(',', $catPlaceholders) . ")";
+            }
+        } elseif (!empty($filters['category_id'])) {
             $whereClauses[] = "p.category_id = :category_id";
             $params[':category_id'] = (int)$filters['category_id'];
         }

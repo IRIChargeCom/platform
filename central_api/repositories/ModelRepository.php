@@ -198,7 +198,7 @@ class ModelRepository {
      * @param int|null $category_id شناسه دسته‌بندی (اختیاری)
      * @return array
      */
-    public function search(string $term, ?int $brand_id = null, ?int $category_id = null): array {
+    public function search(string $term, ?int $brand_id = null, int|array|null $category_id = null): array {
         // نرمال‌سازی سمت دیتابیس: تبدیل همه ی/ک های عربی به فارسی برای مقایسه
         // این کار باعث می‌شود جستجو مستقل از نوع ذخیره‌سازی کار کند
         $query = "SELECT m.id, m.brand_id, m.name, m.code 
@@ -209,7 +209,17 @@ class ModelRepository {
         if ($brand_id) {
             $query .= " AND m.brand_id = :brand_id";
         }
-        if ($category_id) {
+        $categoryIds = [];
+        if (is_array($category_id)) {
+            $categoryIds = array_values(array_unique(array_filter(array_map('intval', $category_id), fn($id) => $id > 0)));
+            if (!empty($categoryIds)) {
+                $placeholders = [];
+                foreach ($categoryIds as $idx => $cid) {
+                    $placeholders[] = ":cat_id_$idx";
+                }
+                $query .= " AND b.category_id IN (" . implode(',', $placeholders) . ")";
+            }
+        } elseif ($category_id) {
             $query .= " AND b.category_id = :category_id";
         }
         
@@ -226,7 +236,11 @@ class ModelRepository {
         if ($brand_id) {
             $stmt->bindParam(':brand_id', $brand_id, PDO::PARAM_INT);
         }
-        if ($category_id) {
+        if (!empty($categoryIds)) {
+            foreach ($categoryIds as $idx => $cid) {
+                $stmt->bindValue(":cat_id_$idx", $cid, PDO::PARAM_INT);
+            }
+        } elseif ($category_id && !is_array($category_id)) {
             $stmt->bindParam(':category_id', $category_id, PDO::PARAM_INT);
         }
         

@@ -114,7 +114,7 @@ class PriceUpdaterService {
 
         if (empty($whereClauses)) {
              if ($isDryRun) {
-                $selectSql = "SELECT pv.sku, pv.product_id, pv.full_name, pv.purchase_price, pv.base_selling_price, pv.size FROM product_variants pv ORDER BY pv.sku DESC LIMIT 50";
+                $selectSql = "SELECT pv.sku, pv.product_id, pv.full_name, pv.purchase_price, pv.base_selling_price, pv.size, pv.color_id, c.code AS color_code, c.name AS color_name, c.hex_code AS color_hex FROM product_variants pv LEFT JOIN colors c ON pv.color_id = c.id ORDER BY pv.sku DESC LIMIT 50";
                 $stmt = $this->db->query($selectSql);
                 $res = $stmt->fetchAll(PDO::FETCH_ASSOC);
                 return ["success" => true, "mode" => "preview", "count" => count($res), "products" => $res];
@@ -126,8 +126,9 @@ class PriceUpdaterService {
         // --- 3. Execute ---
         if (!$isDryRun) $this->db->beginTransaction();
         try {
-            $selectSql = "SELECT pv.sku, pv.product_id, pv.full_name, pv.purchase_price, pv.base_selling_price, pv.wholesale_selling_price, pv.size, pv.age_group, pv.sales_type, pv.color_id, pv.gender, pv.pack_size, pv.ItemCode, pv.sync_status 
+            $selectSql = "SELECT pv.sku, pv.product_id, pv.full_name, pv.purchase_price, pv.base_selling_price, pv.wholesale_selling_price, pv.size, pv.age_group, pv.sales_type, pv.color_id, c.code AS color_code, c.name AS color_name, c.hex_code AS color_hex, pv.gender, pv.pack_size, pv.ItemCode, pv.sync_status 
                           FROM product_variants pv 
+                          LEFT JOIN colors c ON pv.color_id = c.id
                           WHERE " . implode(" AND ", $whereClauses);
 
             // LOGGING

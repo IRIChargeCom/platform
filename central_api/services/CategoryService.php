@@ -89,6 +89,45 @@ class CategoryService {
     }
 
     /**
+     * دریافت شناسه یک دسته‌بندی به همراه تمام زیردسته‌های آن
+     */
+    public function getCategoryIdsWithDescendants(int $categoryId): array {
+        if ($categoryId <= 0) {
+            return [];
+        }
+        $descendants = $this->categoryRepository->getDescendantIds($categoryId);
+        return array_values(array_unique(array_map('intval', array_merge([$categoryId], $descendants))));
+    }
+
+    /**
+     * گسترش لیست شناسه‌های دسته‌بندی (مثلا برای RBAC) شامل تمام زیردسته‌ها
+     */
+    public function expandCategoryIdsWithDescendants(array $categoryIds): array {
+        $expanded = [];
+        foreach ($categoryIds as $id) {
+            $id = (int)$id;
+            if ($id <= 0) continue;
+            $expanded[] = $id;
+            $descendants = $this->categoryRepository->getDescendantIds($id);
+            foreach ($descendants as $dId) {
+                $expanded[] = (int)$dId;
+            }
+        }
+        return array_values(array_unique($expanded));
+    }
+
+    /**
+     * دریافت شناسه‌های تمام اجداد یک دسته‌بندی (از ریشه تا والد مستقیم)
+     */
+    public function getAncestorIds(int $categoryId): array {
+        if ($categoryId <= 0) {
+            return [];
+        }
+        $ancestors = $this->categoryRepository->getAncestors($categoryId);
+        return array_values(array_unique(array_map(fn($a) => (int)$a['id'], $ancestors)));
+    }
+
+    /**
      * دریافت اطلاعات تفصیلی یک دسته‌بندی شامل:
      * - اطلاعات اصلی دسته
      * - مسیر اجداد (Breadcrumb)

@@ -3,12 +3,15 @@
 
 require_once __DIR__ . '/../repositories/ModelRepository.php';
 require_once __DIR__ . '/../models/Model.php';
+require_once __DIR__ . '/CategoryService.php';
 
 class ModelService {
     private ModelRepository $modelRepository;
+    private CategoryService $categoryService;
 
     public function __construct($db) {
         $this->modelRepository = new ModelRepository($db);
+        $this->categoryService = new CategoryService($db);
     }
 
     /**
@@ -105,7 +108,11 @@ class ModelService {
      * @return array
      */
     public function searchModels(string $term, ?int $brandId = null, ?int $categoryId = null): array {
-        return $this->modelRepository->search($term, $brandId, $categoryId);
+        $categoryFilter = $categoryId;
+        if ($categoryId !== null && $categoryId > 0) {
+            $categoryFilter = $this->categoryService->getCategoryIdsWithDescendants($categoryId);
+        }
+        return $this->modelRepository->search($term, $brandId, $categoryFilter);
     }
 }
 ?>

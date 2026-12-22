@@ -14,6 +14,7 @@ require_once __DIR__ . '/../repositories/CategoryMappingRepository.php';
 require_once __DIR__ . '/../repositories/AttributeMappingRepository.php';
 require_once __DIR__ . '/../repositories/CategoryRepository.php';
 require_once __DIR__ . '/../services/CategoryTagService.php';
+require_once __DIR__ . '/../services/CategoryService.php';
 require_once __DIR__ . '/../services/WooCategorySyncLogger.php';
 require_once __DIR__ . '/../services/BrandService.php';
 require_once __DIR__ . '/../services/ModelService.php';
@@ -53,6 +54,7 @@ class ProductService {
     private CategoryMappingRepository $categoryMappingRepository;
     private AttributeMappingRepository $attributeMappingRepository;
     private CategoryRepository $categoryRepository;
+    private CategoryService $categoryService;
     private CategoryTagService $categoryTagService;
     private WooCategorySyncLogger $wooCategoryLogger;
     private TelegramProductService $telegramService;
@@ -77,6 +79,7 @@ class ProductService {
         $this->categoryMappingRepository = new CategoryMappingRepository($db);
         $this->attributeMappingRepository = new AttributeMappingRepository($db);
         $this->categoryRepository = new CategoryRepository($db);
+        $this->categoryService = new CategoryService($db);
         $this->categoryTagService = new CategoryTagService($db);
         $this->wooCategoryLogger = new WooCategorySyncLogger($db);
         $this->telegramService = new TelegramProductService($db);
@@ -203,6 +206,13 @@ class ProductService {
     }
 
     public function searchProducts(array $filters, int $limit = 100, int $offset = 0, array $allowed_category_ids = []): array {
+        if (!empty($filters['category_id'])) {
+            $filters['category_ids'] = $this->categoryService->getCategoryIdsWithDescendants((int)$filters['category_id']);
+            unset($filters['category_id']);
+        }
+        if (!empty($allowed_category_ids)) {
+            $allowed_category_ids = $this->categoryService->expandCategoryIdsWithDescendants($allowed_category_ids);
+        }
         $rows = $this->productVariantRepository->search($filters, $limit, $offset, $allowed_category_ids);
         foreach ($rows as &$row) {
             $invRows = [];
