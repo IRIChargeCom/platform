@@ -61,6 +61,7 @@ class ProductService {
     private $queueRepository; // Alias
     private $logger;
 	private $wooCommerceService;
+    private ?array $wooGlobalAttributesCache = null;
 
 
     public function __construct($db) {
@@ -947,8 +948,53 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
                     $productPayload['categories'] = [['id' => (int)$resolvedCategory['woo_category_id']]];
                 }
 
+                // Resolve effective category form_schema and parent custom_specs
+                $schemaResolved = $centralCategoryId > 0 ? $this->categoryService->resolveEffectiveFormSchema($centralCategoryId) : null;
+                $effectiveSchema = (is_array($schemaResolved) && isset($schemaResolved['schema']) && is_array($schemaResolved['schema']))
+                    ? $schemaResolved['schema']
+                    : [];
+                $customSpecs = [];
+                if (!empty($parentProduct['custom_specs'])) {
+                    $decodedSpecs = is_string($parentProduct['custom_specs'])
+                        ? json_decode($parentProduct['custom_specs'], true)
+                        : $parentProduct['custom_specs'];
+                    if (is_array($decodedSpecs)) {
+                        $customSpecs = $decodedSpecs;
+                    }
+                }
+
                 $variantSkus = array_column($allVariants, 'sku');
-                $productTags = $this->_getProductTags($variantSkus);
+                $tagRecords = $this->_getProductTagRecords($variantSkus, (int)$parentProduct['id']);
+                $facetGroupsCfg = (isset($effectiveSchema['facet_groups']) && is_array($effectiveSchema['facet_groups']))
+                    ? $effectiveSchema['facet_groups']
+                    : [];
+                $productTags = [];
+                $facetAttributes = [];
+                foreach ($tagRecords as $rec) {
+                    $tagName = trim((string)($rec['name'] ?? ''));
+                    if ($tagName === '') continue;
+                    $type = trim((string)($rec['tag_type'] ?? ''));
+                    $facetCfg = ($type !== '' && isset($facetGroupsCfg[$type])) ? $facetGroupsCfg[$type] : null;
+                    $routeAsAttr = ($facetCfg !== null && !empty($facetCfg['enabled']) && ($facetCfg['woo_sync_as'] ?? '') === 'attribute');
+
+                    // Variation protection: never pollute pa_color / pa_size on variable products
+                    if ($routeAsAttr && $isVariable && ($type === 'color' || $type === 'size')) {
+                        $routeAsAttr = false;
+                    }
+
+                    if ($routeAsAttr) {
+                        if (!isset($facetAttributes[$type])) {
+                            $facetAttributes[$type] = [];
+                        }
+                        if (!in_array($tagName, $facetAttributes[$type], true)) {
+                            $facetAttributes[$type][] = $tagName;
+                        }
+                    } else {
+                        if (!in_array($tagName, $productTags, true)) {
+                            $productTags[] = $tagName;
+                        }
+                    }
+                }
 
                 if (!empty($productTags)) {
                     $productPayload['tags'] = array_map(function($tagName) {
@@ -959,7 +1005,15 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
                 if ($isVariable) {
                     $variationAttributeNames = ['رنگ', 'سایز'];
                     
-                    $productPayload['attributes'] = $this->_prepareWooAttributes($allVariants, $attributeMap, $variationAttributeNames);
+                    $productPayload['attributes'] = $this->_prepareWooAttributes(
+                        $allVariants,
+                        $attributeMap,
+                        $variationAttributeNames,
+                        $wooService,
+                        $effectiveSchema,
+                        $customSpecs,
+                        $facetAttributes
+                    );
                     $productPayload['variations_payload'] = $this->_prepareWooVariationsPayload($allVariants, $attributeMap, $variationAttributeNames);
 
                 } else { 
@@ -969,7 +1023,15 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
                     $totalStock = max(0, (int)$atp['online_atp']);
                     $productPayload['manage_stock'] = true;
                     $productPayload['stock_quantity'] = $totalStock;
-                    $productPayload['attributes'] = $this->_prepareWooAttributes([$variant], $attributeMap, []);
+                    $productPayload['attributes'] = $this->_prepareWooAttributes(
+                        [$variant],
+                        $attributeMap,
+                        [],
+                        $wooService,
+                        $effectiveSchema,
+                        $customSpecs,
+                        $facetAttributes
+                    );
                     $productPayload['meta_data'] = [
                         [
                             'key'   => '_wholesale_price',
@@ -1053,6 +1115,36 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
                             }
                             
                             $productPayload['tags'] = $mergedTags;
+
+                            // 4. Smart Attribute Merging (preserve manual WordPress attributes)
+                            $existingAttrs = $currentWooProduct['attributes'] ?? [];
+                            $centralAttrs = $productPayload['attributes'] ?? [];
+                            $centralIds = [];
+                            $centralNames = [];
+                            foreach ($centralAttrs as $ca) {
+                                if (!empty($ca['id']) && (int)$ca['id'] > 0) {
+                                    $centralIds[(int)$ca['id']] = true;
+                                }
+                                if (!empty($ca['name'])) {
+                                    $centralNames[mb_strtolower(trim((string)$ca['name']))] = true;
+                                }
+                            }
+                            foreach ($existingAttrs as $ea) {
+                                $eaId = !empty($ea['id']) ? (int)$ea['id'] : 0;
+                                $eaName = mb_strtolower(trim((string)($ea['name'] ?? '')));
+                                $isManagedByCentral = ($eaId > 0 && isset($centralIds[$eaId])) || ($eaName !== '' && isset($centralNames[$eaName]));
+                                if (!$isManagedByCentral) {
+                                    $centralAttrs[] = [
+                                        'id' => $eaId,
+                                        'name' => $ea['name'] ?? '',
+                                        'position' => $ea['position'] ?? count($centralAttrs),
+                                        'visible' => $ea['visible'] ?? true,
+                                        'variation' => $ea['variation'] ?? false,
+                                        'options' => $ea['options'] ?? []
+                                    ];
+                                }
+                            }
+                            $productPayload['attributes'] = $centralAttrs;
 
                         } else {
                             // Rare case: Woo ID exists in DB but not found in API. 
@@ -1180,7 +1272,56 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
         return ['processed' => $processedCount, 'success' => $successCount, 'failed' => $failedCount, 'errors' => $errors];
     }
 
-    private function _prepareWooAttributes(array $allVariants, array $attributeMap, array $variationAttributeNames): array {
+    private function _parseMultiAttributeValues(string $rawValue, bool $expandSportGender = false): array {
+        $parts = preg_split('/[,،]+/u', $rawValue) ?: [];
+        $result = [];
+        $hasSport = false;
+        foreach ($parts as $p) {
+            $trimmed = trim($p);
+            if ($trimmed === '') continue;
+            $result[] = $trimmed;
+            if ($expandSportGender) {
+                $lower = mb_strtolower($trimmed);
+                if ($trimmed === 'اسپورت' || $lower === 'unisex' || $trimmed === 'یونیسکس') {
+                    $hasSport = true;
+                }
+            }
+        }
+        if ($expandSportGender && $hasSport) {
+            $result[] = 'آقایان';
+            $result[] = 'بانوان';
+            $result[] = 'اسپورت';
+        }
+        return array_values(array_unique($result));
+    }
+
+    private function _mergeWooAttributeEntry(array &$definedAttributes, string $key, array $attrData): void {
+        if (isset($definedAttributes[$key])) {
+            $mergedOptions = array_values(array_unique(array_merge(
+                $definedAttributes[$key]['options'] ?? [],
+                $attrData['options'] ?? []
+            )));
+            $definedAttributes[$key]['options'] = $mergedOptions;
+            if (!empty($attrData['variation'])) {
+                $definedAttributes[$key]['variation'] = true;
+            }
+            if (empty($definedAttributes[$key]['id']) && !empty($attrData['id'])) {
+                $definedAttributes[$key]['id'] = $attrData['id'];
+            }
+        } else {
+            $definedAttributes[$key] = $attrData;
+        }
+    }
+
+    private function _prepareWooAttributes(
+        array $allVariants,
+        array $attributeMap,
+        array $variationAttributeNames,
+        ?WooCommerceService $wooService = null,
+        array $effectiveSchema = [],
+        array $customSpecs = [],
+        array $facetAttributes = []
+    ): array {
         $wooAttributes = [];
         $definedAttributes = [];
 
@@ -1193,7 +1334,13 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
                     if ($key === 'size' && empty($variationAttributeNames) && strtoupper(trim((string)$variant[$key])) === 'OS') {
                         continue;
                     }
-                    $options[] = $variant[$key];
+                    if ($key === 'gender') {
+                        $options = array_merge($options, $this->_parseMultiAttributeValues((string)$variant[$key], true));
+                    } elseif ($key === 'age_group') {
+                        $options = array_merge($options, $this->_parseMultiAttributeValues((string)$variant[$key], false));
+                    } else {
+                        $options[] = $variant[$key];
+                    }
                 }
             }
 
@@ -1233,8 +1380,95 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
                     $attrData['id'] = $attrId;
                 }
                 
-                $definedAttributes[$wooName] = $attrData;
+                $this->_mergeWooAttributeEntry($definedAttributes, $wooName, $attrData);
             }
+        }
+
+        // Dynamic parent custom_specs from category form_schema
+        $customFieldDefs = [];
+        if (!empty($effectiveSchema['custom_fields']) && is_array($effectiveSchema['custom_fields'])) {
+            foreach ($effectiveSchema['custom_fields'] as $cf) {
+                if (!empty($cf['key'])) {
+                    $customFieldDefs[(string)$cf['key']] = $cf;
+                }
+            }
+        }
+
+        foreach ($customSpecs as $specKey => $specVal) {
+            $values = [];
+            if (is_array($specVal)) {
+                foreach ($specVal as $sv) {
+                    $t = trim((string)$sv);
+                    if ($t !== '') $values[] = $t;
+                }
+            } else {
+                $t = trim((string)$specVal);
+                if ($t !== '') $values[] = $t;
+            }
+            $values = array_values(array_unique($values));
+            if (empty($values)) continue;
+
+            $fieldDef = $customFieldDefs[(string)$specKey] ?? [];
+            $label = trim((string)($fieldDef['label'] ?? $specKey));
+            $isFilterable = !empty($fieldDef['filterable']);
+
+            if ($isFilterable && $wooService !== null) {
+                $resolved = $this->_resolveOrCreateWooGlobalAttribute($wooService, (string)$specKey, $label, $attributeMap);
+                if ($resolved !== null) {
+                    $this->_mergeWooAttributeEntry($definedAttributes, $resolved['name'], [
+                        'id'        => (int)$resolved['id'],
+                        'name'      => $resolved['name'],
+                        'options'   => $values,
+                        'visible'   => true,
+                        'variation' => false
+                    ]);
+                    continue;
+                }
+            }
+
+            $this->_mergeWooAttributeEntry($definedAttributes, $label, [
+                'name'      => $label,
+                'options'   => $values,
+                'visible'   => true,
+                'variation' => false
+            ]);
+        }
+
+        // Facet group tags routed as attributes
+        $facetLabels = [
+            'material' => 'جنس',
+            'usage'    => 'کاربرد',
+            'style'    => 'سبک و مدل',
+            'season'   => 'فصل',
+            'gender'   => 'جنسیت',
+            'size'     => 'اندازه',
+            'color'    => 'رنگ',
+            'brand'    => 'برند',
+            'other'    => 'سایر ویژگی‌ها'
+        ];
+        foreach ($facetAttributes as $facetType => $facetValues) {
+            $cleanValues = array_values(array_unique(array_filter(array_map(fn($v) => trim((string)$v), (array)$facetValues), fn($v) => $v !== '')));
+            if (empty($cleanValues)) continue;
+            $label = $facetLabels[$facetType] ?? $facetType;
+            if ($wooService !== null) {
+                $resolved = $this->_resolveOrCreateWooGlobalAttribute($wooService, (string)$facetType, $label, $attributeMap);
+                if ($resolved !== null) {
+                    $this->_mergeWooAttributeEntry($definedAttributes, $resolved['name'], [
+                        'id'        => (int)$resolved['id'],
+                        'name'      => $resolved['name'],
+                        'options'   => $cleanValues,
+                        'visible'   => true,
+                        'variation' => false
+                    ]);
+                    continue;
+                }
+            }
+            $this->_mergeWooAttributeEntry($definedAttributes, $label, [
+                'name'      => $label,
+                'options'   => $cleanValues,
+                'visible'   => true,
+                'variation' => false
+            ]);
         }
 
         foreach ($definedAttributes as $attr) {
@@ -1422,6 +1656,110 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
      * Checks if target global attributes (pa_color and pa_size) exist in WooCommerce,
      * and automatically creates them via WC API if they do not exist.
      */
+    private function _populateWooGlobalAttributesCache(array $existingAttributes): void {
+        $bySlug = [];
+        $byName = [];
+        foreach ($existingAttributes as $attr) {
+            if (!is_array($attr) || empty($attr['id'])) continue;
+            $slug = mb_strtolower(trim((string)($attr['slug'] ?? '')));
+            $normSlug = preg_replace('/^pa_/', '', $slug);
+            $name = mb_strtolower(trim((string)($attr['name'] ?? '')));
+            $entry = [
+                'id' => (int)$attr['id'],
+                'name' => $slug !== '' ? $slug : ('pa_' . $normSlug),
+                'raw_name' => $attr['name'] ?? ''
+            ];
+            if ($slug !== '') $bySlug[$slug] = $entry;
+            if ($normSlug !== '') $bySlug[$normSlug] = $entry;
+            if ($name !== '') $byName[$name] = $entry;
+        }
+        $this->wooGlobalAttributesCache = ['by_slug' => $bySlug, 'by_name' => $byName];
+    }
+
+    private function _resolveOrCreateWooGlobalAttribute(WooCommerceService $wooService, string $rawKey, string $label, array $attributeMap = []): ?array {
+        $coreMap = [
+            'color'     => ['id' => 1, 'name' => 'pa_color'],
+            'brand'     => ['id' => 2, 'name' => 'pa_brand'],
+            'size'      => ['id' => 3, 'name' => 'pa_size'],
+            'gender'    => ['id' => 4, 'name' => 'pa_gender'],
+            'age_group' => ['id' => 5, 'name' => 'pa_range'],
+            'range'     => ['id' => 5, 'name' => 'pa_range'],
+            'model'     => ['id' => 7, 'name' => 'pa_model']
+        ];
+
+        $normSlug = strtolower(trim($rawKey));
+        $normSlug = preg_replace('/^pa_/', '', $normSlug);
+        $normSlug = preg_replace('/[^a-z0-9_]/', '_', $normSlug);
+        $normSlug = trim(preg_replace('/_+/', '_', $normSlug), '_');
+        if (strlen($normSlug) > 25) {
+            $normSlug = rtrim(substr($normSlug, 0, 25), '_');
+        }
+
+        if (isset($coreMap[$normSlug])) {
+            return $coreMap[$normSlug];
+        }
+
+        if ($this->wooGlobalAttributesCache === null) {
+            try {
+                $existing = $wooService->makeApiCall('/products/attributes', 'GET');
+                $this->_populateWooGlobalAttributesCache(is_array($existing) ? $existing : []);
+            } catch (Throwable $e) {
+                error_log("Failed loading WooCommerce global attributes cache: " . $e->getMessage());
+                $this->wooGlobalAttributesCache = ['by_slug' => [], 'by_name' => []];
+            }
+        }
+
+        $bySlug = &$this->wooGlobalAttributesCache['by_slug'];
+        $byName = &$this->wooGlobalAttributesCache['by_name'];
+
+        if ($normSlug !== '' && isset($bySlug[$normSlug])) {
+            return ['id' => $bySlug[$normSlug]['id'], 'name' => $bySlug[$normSlug]['name']];
+        }
+        if ($normSlug !== '' && isset($bySlug['pa_' . $normSlug])) {
+            return ['id' => $bySlug['pa_' . $normSlug]['id'], 'name' => $bySlug['pa_' . $normSlug]['name']];
+        }
+
+        $normLabel = mb_strtolower(trim($label));
+        if ($normLabel !== '' && isset($byName[$normLabel])) {
+            return ['id' => $byName[$normLabel]['id'], 'name' => $byName[$normLabel]['name']];
+        }
+
+        if (!empty($attributeMap[$label])) {
+            $mappedName = mb_strtolower(trim((string)$attributeMap[$label]));
+            if ($mappedName !== '' && isset($byName[$mappedName])) {
+                return ['id' => $byName[$mappedName]['id'], 'name' => $byName[$mappedName]['name']];
+            }
+        }
+
+        if ($normSlug === '') {
+            return null;
+        }
+
+        try {
+            $response = $wooService->makeApiCall('/products/attributes', 'POST', [
+                'name' => $label,
+                'slug' => $normSlug,
+                'type' => 'select',
+                'order_by' => 'menu_order',
+                'has_archives' => false
+            ]);
+            if (is_array($response) && !empty($response['id'])) {
+                $createdSlug = !empty($response['slug']) ? (string)$response['slug'] : ('pa_' . $normSlug);
+                $entry = ['id' => (int)$response['id'], 'name' => $createdSlug, 'raw_name' => $label];
+                $bySlug[$normSlug] = $entry;
+                $bySlug[mb_strtolower($createdSlug)] = $entry;
+                if ($normLabel !== '') $byName[$normLabel] = $entry;
+                error_log("Auto-registered WooCommerce global attribute '{$createdSlug}' ({$label}) ID={$entry['id']}.");
+                return ['id' => $entry['id'], 'name' => $entry['name']];
+            }
+            error_log("Failed to auto-register WooCommerce global attribute '{$normSlug}' ({$label}). Falling back to local attribute.");
+        } catch (Throwable $e) {
+            error_log("Exception auto-registering WooCommerce global attribute '{$normSlug}': " . $e->getMessage());
+        }
+
+        return null;
+    }
+
     private function _ensureWooGlobalAttributesExist(WooCommerceService $wooService): void {
         static $checked = false;
         if ($checked) {
@@ -1443,6 +1781,7 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
             $existingAttributes = $wooService->makeApiCall('/products/attributes', 'GET');
             
             if (is_array($existingAttributes)) {
+                $this->_populateWooGlobalAttributesCache($existingAttributes);
                 $existingSlugs = array_column($existingAttributes, 'slug');
 
                 foreach ($targetAttributes as $slug => $data) {
@@ -1470,21 +1809,37 @@ $attributeMap = array_column($attributeMappings, 'woocommerce_attribute_name', '
         $checked = true;
     }
 
-    private function _getProductTags(array $skus): array {
-        if (empty($skus)) {
+    private function _getProductTagRecords(array $skus, int $parentProductId = 0): array {
+        $conditions = [];
+        $params = [];
+
+        if (!empty($skus)) {
+            $placeholders = implode(',', array_fill(0, count($skus), '?'));
+            $conditions[] = "(tg.taggable_type = 'variant' AND tg.taggable_id IN ($placeholders))";
+            foreach ($skus as $sku) {
+                $params[] = (string)$sku;
+            }
+        }
+        if ($parentProductId > 0) {
+            $conditions[] = "(tg.taggable_type = 'product' AND tg.taggable_id = ?)";
+            $params[] = (string)$parentProductId;
+        }
+        if (empty($conditions)) {
             return [];
         }
 
-        $placeholders = implode(',', array_fill(0, count($skus), '?'));
-        
-        $query = "SELECT DISTINCT t.name 
+        $query = "SELECT DISTINCT t.name, t.tag_type
                   FROM tags t
                   JOIN taggables tg ON t.id = tg.tag_id
-                  WHERE tg.taggable_type = 'variant' 
-                  AND tg.taggable_id IN ($placeholders)";
+                  WHERE " . implode(' OR ', $conditions);
         $stmt = $this->db->prepare($query);
-        $stmt->execute($skus);
-        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function _getProductTags(array $skus): array {
+        $records = $this->_getProductTagRecords($skus, 0);
+        return array_values(array_unique(array_filter(array_column($records, 'name'))));
     }
 
     /**
