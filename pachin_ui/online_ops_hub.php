@@ -413,6 +413,7 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
      STATION 1: NORMAL HANDOVER + BIXOLON PRINT-CONFIRMED COMMIT
      ========================================================================= -->
 <div id="stationNormal" class="station-pane">
+    <div id="s1PanelTabsStrip" class="d-flex flex-wrap gap-2 mb-3"></div>
     <div class="card shadow-sm mb-3 border-0">
         <div class="card-body">
             <div class="row g-3 align-items-end">
@@ -1689,10 +1690,18 @@ $is_sandbox_mode = !empty($_SESSION['oms_sandbox_mode']);
                     </div>
                 </div>
                 <div class="alert alert-info py-2 small" id="s1RtsPreviewSummary">در حال محاسبه اقلام بسته‌بندی‌شده...</div>
+                <div class="alert alert-warning py-2 small d-none" id="s1RtsPartialWarning"></div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="s1RtsSubmitSnappApi">
+                    <label class="form-check-label small fw-bold" for="s1RtsSubmitSnappApi">
+                        هم‌زمان درخواست RTS را در API اسنپ‌شاپ برای <strong>همین پنل و تاریخ</strong> ثبت کن (هشدار: شامل کل تعهدات آن روز پنل است)
+                    </label>
+                </div>
                 <div class="table-responsive" style="max-height: 250px;">
                     <table class="table table-sm align-middle mb-0">
                         <thead class="table-light">
                             <tr>
+                                <th style="width:36px;"><input type="checkbox" class="form-check-input" id="s1RtsSelectAll" checked></th>
                                 <th>سفارش / SKU</th>
                                 <th>کالا</th>
                                 <th>سریال لیبل</th>

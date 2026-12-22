@@ -759,9 +759,90 @@ switch ($action) {
                 error_log("Snapp CRM DB Error: " . $e->getMessage());
             }
 
+            // همگام‌سازی ایمن و idempotent وضعیت سفارش اکسپرس در OMS (بدون کسر مجدد موجودی یا ثبت سند تکراری)
+            $omsSyncedCount = 0;
+            try {
+                if (!empty($orderNumber)) {
+                    $omsDb = get_snapp_db();
+                    $omsDb->beginTransaction();
+                    $cleanOrdNum = preg_replace('/\D+/', '', (string)$orderNumber) ?: (string)$orderNumber;
+                    $findStmt = $omsDb->prepare(
+                        "SELECT id, vendor_id, order_number, snapp_order_number, state, source_location_id, staging_location_id, shipped_sku, ordered_sku
+                         FROM oms_units
+                         WHERE (snapp_order_number = :snum OR order_number = :onum)
+                           AND COALESCE(NULLIF(shipping_type,''), 'EXPRESS') <> 'NORMAL'
+                           AND state IN ('PICKED_AND_PACKED','HANDOVER_PENDING_VERIFICATION')
+                         FOR UPDATE"
+                    );
+                    $findStmt->execute([':snum' => $cleanOrdNum, ':onum' => $cleanOrdNum]);
+                    $matchedUnits = $findStmt->fetchAll(PDO::FETCH_ASSOC);
+
+                    foreach ($matchedUnits as $mu) {
+                        $muId = (int)$mu['id'];
+                        $muVendorId = (int)($mu['vendor_id'] ?? 0);
+                        $rtLocStmt = $omsDb->prepare("SELECT id FROM oms_locations WHERE location_type = 'RETURN_TRANSIT' AND vendor_id = :vid LIMIT 1");
+                        $rtLocStmt->execute([':vid' => $muVendorId]);
+                        $rtLocId = (int)($rtLocStmt->fetchColumn() ?: 0);
+
+                        if (!empty($mu['staging_location_id'])) {
+                            $stgKey = "stg_out_pop:u{$muId}:legacy_snapp_{$cleanOrdNum}";
+                            $chkStg = $omsDb->prepare("SELECT id FROM staging_warehouse_movements WHERE idempotency_key = :k LIMIT 1");
+                            $chkStg->execute([':k' => $stgKey]);
+                            if (!$chkStg->fetchColumn()) {
+                                $omsDb->prepare(
+                                    "INSERT INTO staging_warehouse_movements
+                                        (staging_location_id, source_location_id, unit_id, order_number, flow_type, sku, product_name, quantity, movement_type, actor_id, actor_username, note, idempotency_key)
+                                     VALUES
+                                        (:stg_loc, :src_loc, :uid, :ord, 'EXPRESS', :sku, :pname, 1, 'STAGING_OUT_HANDOVER', :aid, :auname, :note, :ikey)"
+                                )->execute([
+                                    ':stg_loc' => (int)$mu['staging_location_id'],
+                                    ':src_loc' => !empty($mu['source_location_id']) ? (int)$mu['source_location_id'] : null,
+                                    ':uid'     => $muId,
+                                    ':ord'     => (string)($mu['order_number'] ?? $cleanOrdNum),
+                                    ':sku'     => (string)($mu['shipped_sku'] ?: $mu['ordered_sku']),
+                                    ':pname'   => (string)($mu['shipped_sku'] ?: $mu['ordered_sku']),
+                                    ':aid'     => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+                                    ':auname'  => (string)($_SESSION['username'] ?? 'snapp_ui'),
+                                    ':note'    => "همگام‌سازی خودکار خروج پیک از snapp.php (POP {$code})",
+                                    ':ikey'    => $stgKey,
+                                ]);
+                            }
+                        }
+
+                        $updSql = $rtLocId > 0
+                            ? "UPDATE oms_units SET state = 'WITH_COURIER', current_location_id = :rt, staging_location_id = NULL, handed_over_at = COALESCE(handed_over_at, NOW()), snapp_status = 'delivered' WHERE id = :uid"
+                            : "UPDATE oms_units SET state = 'WITH_COURIER', staging_location_id = NULL, handed_over_at = COALESCE(handed_over_at, NOW()), snapp_status = 'delivered' WHERE id = :uid";
+                        $updParams = $rtLocId > 0 ? [':rt' => $rtLocId, ':uid' => $muId] : [':uid' => $muId];
+                        $omsDb->prepare($updSql)->execute($updParams);
+
+                        $omsDb->prepare(
+                            "INSERT INTO oms_unit_state_logs
+                                (unit_id, from_state, to_state, trigger_source, ref_id, actor_id, actor_username, actor_source, note)
+                             VALUES
+                                (:uid, :fst, 'WITH_COURIER', 'MANAGER_ACTION', :ref, :aid, :auname, 'PACHIN', :note)"
+                        )->execute([
+                            ':uid'    => $muId,
+                            ':fst'    => (string)$mu['state'],
+                            ':ref'    => "LEGACY_SNAPP_POP:{$cleanOrdNum}",
+                            ':aid'    => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+                            ':auname' => (string)($_SESSION['username'] ?? 'snapp_ui'),
+                            ':note'   => "تحویل به پیک از تب اکسپرس snapp.php (POP {$code}) — همگام‌سازی بدون کسر مجدد موجودی",
+                        ]);
+                        $omsSyncedCount++;
+                    }
+                    $omsDb->commit();
+                }
+            } catch (Exception $e) {
+                if (isset($omsDb) && $omsDb->inTransaction()) {
+                    $omsDb->rollBack();
+                }
+                error_log("Snapp OMS Sync Error: " . $e->getMessage());
+            }
+
             echo json_encode([
                 'success' => true,
-                'message' => 'تحویل به پیک با موفقیت در اسنپ‌شاپ تایید و در بانک مشتریان ذخیره شد.',
+                'oms_synced_units' => $omsSyncedCount,
+                'message' => 'تحویل به پیک با موفقیت در اسنپ‌شاپ تایید و در بانک مشتریان ذخیره شد.' . ($omsSyncedCount > 0 ? " ({$omsSyncedCount} واحد در OMS همگام شد)" : ''),
                 'data' => $result['data']
             ]);
         } else {

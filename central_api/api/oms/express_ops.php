@@ -9,7 +9,7 @@ if ($action === '' && isset($body['action'])) {
     $action = strtolower(trim((string) $body['action']));
 }
 
-$notifyFastPush = in_array($action, ['scan', 'correct_mistake'], true);
+$notifyFastPush = in_array($action, ['scan', 'correct_mistake', 'undo_pick'], true);
 
 oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action, $body): array {
     $svc = new Phase4OpsService($db);
@@ -111,6 +111,8 @@ oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action,
                 return $svc->expressVerifyPop($body);
             case 'correct_mistake':
                 return $svc->expressCorrectMistake($body);
+            case 'undo_pick':
+                return $svc->undoPickAndStage($body);
             case 'update_crm':
                 return $svc->updateOrderCustomerCrm($body);
             default:

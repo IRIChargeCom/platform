@@ -895,7 +895,19 @@ class CancellationTrackingService
 
             $pagination = is_array($body['meta']['pagination'] ?? null) ? $body['meta']['pagination'] : [];
             $nextCursor = (string) ($pagination['next_cursor'] ?? $body['meta']['next_cursor'] ?? $body['data']['next_cursor'] ?? $body['next_cursor'] ?? '');
-            $hasMore = !empty($pagination['has_more'] ?? $body['meta']['has_more'] ?? $body['data']['has_more'] ?? $body['has_more'] ?? false);
+            if ($nextCursor === '') {
+                $nextLink = (string) ($pagination['links']['next'] ?? $body['links']['next'] ?? '');
+                if ($nextLink !== '') {
+                    $qStr = (string) (parse_url($nextLink, PHP_URL_QUERY) ?? '');
+                    if ($qStr !== '') {
+                        parse_str($qStr, $qArr);
+                        if (!empty($qArr['cursor'])) {
+                            $nextCursor = (string) $qArr['cursor'];
+                        }
+                    }
+                }
+            }
+            $hasMore = !empty($pagination['has_more'] ?? $body['meta']['has_more'] ?? $body['data']['has_more'] ?? $body['has_more'] ?? ($nextCursor !== ''));
 
             if ($nextCursor !== '') {
                 $cursor = $nextCursor;
@@ -969,6 +981,80 @@ class CancellationTrackingService
                 $this->db->prepare("UPDATE oms_snapp_poll_cursors SET last_express_sync_at = NOW() WHERE vendor_id = :vid")
                     ->execute([':vid' => $vendorId]);
             }
+        }
+
+        // 2.5 Normal Order Detail Verification (NEVER treats empty GET /orders/normal as canceled!)
+        $normalDetailAlerts = 0;
+        if (!$rateLimited) {
+            $nStmt = $this->db->prepare(
+                "SELECT u.id, u.order_number, u.snapp_order_number, u.ordered_sku, u.state, u.label_serial, u.handed_over_at, u.staging_location_id
+                 FROM oms_units u
+                 LEFT JOIN oms_snapp_order_items oi ON oi.id = u.order_item_id
+                 WHERE u.vendor_id = :vid
+                   AND COALESCE(NULLIF(oi.shipping_type,''), NULLIF(u.shipping_type,'')) = 'NORMAL'
+                   AND u.state IN ('RESERVED','PICKED_AND_PACKED')
+                   AND u.handed_over_at IS NULL
+                   AND COALESCE(u.snapp_status, '') NOT IN ('canceled','cancelled','nfc','auto_nfc')
+                   AND COALESCE(u.snapp_order_number, '') <> ''
+                 LIMIT 25"
+            );
+            $nStmt->execute([':vid' => $vendorId]);
+            $checkedNormOrders = [];
+            foreach ($nStmt->fetchAll(PDO::FETCH_ASSOC) as $nu) {
+                $snappOrdNum = preg_replace('/\D+/', '', (string) ($nu['snapp_order_number'] ?? ''));
+                if ($snappOrdNum === '' || isset($checkedNormOrders[$snappOrdNum])) {
+                    continue;
+                }
+                $checkedNormOrders[$snappOrdNum] = true;
+                $dUrl = self::SNAPPSHOP_API_BASE . "/vendors/{$sellerCode}/orders/" . rawurlencode($snappOrdNum);
+                $dResp = $this->snappGetJson($dUrl, $token, $userAgent);
+                if ($dResp['http_code'] === 429) {
+                    $rateLimited = true;
+                    break;
+                }
+                if ($dResp['http_code'] < 200 || $dResp['http_code'] >= 300 || !is_array($dResp['data']['data'] ?? null)) {
+                    continue;
+                }
+                $od = $dResp['data']['data'];
+                $oStatus = strtoupper(trim((string) ($od['order_status'] ?? '')));
+                $dItems = is_array($od['items'] ?? null) ? $od['items'] : [];
+                $skuCanceled = false;
+                foreach ($dItems as $di) {
+                    $diSku = trim((string) ($di['sku'] ?? ''));
+                    $diStatus = strtoupper(trim((string) ($di['item_status'] ?? '')));
+                    $diQty = (int) ($di['quantity'] ?? 1);
+                    $diCQty = (int) ($di['canceled_quantity'] ?? 0);
+                    if ($diSku !== '' && strcasecmp($diSku, (string) $nu['ordered_sku']) === 0) {
+                        if (in_array($diStatus, ['CANCELED', 'CANCELLED'], true) || ($diQty > 0 && $diCQty >= $diQty)) {
+                            $skuCanceled = true;
+                        }
+                    }
+                }
+                if (in_array($oStatus, ['CANCELED', 'CANCELLED'], true) || $skuCanceled) {
+                    $this->db->prepare("UPDATE oms_units SET snapp_status = 'canceled' WHERE id = :id AND handed_over_at IS NULL")
+                        ->execute([':id' => (int) $nu['id']]);
+                    $recN = $this->recordAlert([
+                        'vendor_id' => $vendorId,
+                        'seller_code' => $sellerCode,
+                        'order_number' => $snappOrdNum,
+                        'delivery_type' => 'NORMAL',
+                        'cancel_stage' => 'PRE_HANDOVER',
+                        'snapp_event_uuid' => "safety:normal:{$snappOrdNum}:sku:" . $nu['ordered_sku'],
+                        'dedup_item_key' => 'sku:' . $nu['ordered_sku'],
+                        'event_source' => 'EVENT_POLL',
+                        'sku' => $nu['ordered_sku'],
+                        'canceled_qty' => 1,
+                        'unit_ids' => [(int) $nu['id']],
+                        'label_serial' => $nu['label_serial'] ?? null,
+                        'unit_state_at_cancel' => $nu['state'] ?? null,
+                        'canceled_at' => date('Y-m-d H:i:s'),
+                    ]);
+                    if (!empty($recN['inserted']) && empty($recN['is_backfill'])) {
+                        $normalDetailAlerts++;
+                    }
+                }
+            }
+            $alertsCreated += $normalDetailAlerts;
         }
 
         // 3. Order History Safety-Net (NORMAL + EXPRESS) — catches canceled orders missed by /orders/events
@@ -1149,7 +1235,19 @@ class CancellationTrackingService
 
             $pagination = is_array($body['meta']['pagination'] ?? null) ? $body['meta']['pagination'] : [];
             $nextCursor = (string) ($pagination['next_cursor'] ?? $body['meta']['next_cursor'] ?? $body['data']['next_cursor'] ?? $body['next_cursor'] ?? '');
-            $hasMore = !empty($pagination['has_more'] ?? $body['meta']['has_more'] ?? $body['data']['has_more'] ?? $body['has_more'] ?? false);
+            if ($nextCursor === '') {
+                $nextLink = (string) ($pagination['links']['next'] ?? $body['links']['next'] ?? '');
+                if ($nextLink !== '') {
+                    $qStr = (string) (parse_url($nextLink, PHP_URL_QUERY) ?? '');
+                    if ($qStr !== '') {
+                        parse_str($qStr, $qArr);
+                        if (!empty($qArr['cursor'])) {
+                            $nextCursor = (string) $qArr['cursor'];
+                        }
+                    }
+                }
+            }
+            $hasMore = !empty($pagination['has_more'] ?? $body['meta']['has_more'] ?? $body['data']['has_more'] ?? $body['has_more'] ?? ($nextCursor !== ''));
             if (!$hasMore || $nextCursor === '') {
                 break;
             }

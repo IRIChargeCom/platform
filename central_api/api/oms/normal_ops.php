@@ -9,7 +9,7 @@ if ($action === '' && isset($body['action'])) {
     $action = strtolower(trim((string) $body['action']));
 }
 
-$notifyFastPush = in_array($action, ['confirm_print', 'batch_handover', 'stage_item', 'print_staged', 'gate_scan'], true);
+$notifyFastPush = in_array($action, ['confirm_print', 'batch_handover', 'stage_item', 'print_staged', 'gate_scan', 'undo_pick'], true);
 
 oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action, $body): array {
     $rbac->requirePermission('oms_station_1', [], 'شما مجوز دسترسی به ایستگاه ۱ (Normal) را ندارید.');
@@ -20,6 +20,9 @@ oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action,
     if ($method === 'GET') {
         if ($action === 'print_status') {
             return $svc->normalCheckPrintStatus((string) ($_GET['print_token'] ?? ''));
+        }
+        if ($action === 'panels_summary') {
+            return $svc->getNormalAllPanelsSummary();
         }
         $vendorId = (int) ($_GET['vendor_id'] ?? 1);
         return $svc->getNormalQueue($vendorId);
@@ -61,6 +64,12 @@ oms_handle_endpoint(function (PDO $db, RbacContext $rbac) use ($method, $action,
                 return $svc->normalReprintLabel($body);
             case 'create_rts_shipment':
                 return $svc->normalCreateRtsShipment($body);
+            case 'detach_rts_unit':
+                return $svc->detachUnitFromRtsShipment($body);
+            case 'cancel_rts_shipment':
+                return $svc->cancelDraftRtsShipment($body);
+            case 'undo_pick':
+                return $svc->undoPickAndStage($body);
             case 'gate_scan':
                 return $svc->normalGateScan($body);
             case 'batch_handover':

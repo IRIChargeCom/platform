@@ -708,6 +708,11 @@
                                             <i class="bi bi-check2-circle"></i> تایید اسنپ
                                         </button>
                                     ` : ''}
+                                    ${(!isCanceledOrd && ord.state === 'PICKED_AND_PACKED' && tot === 1) ? `
+                                        <button type="button" class="btn btn-sm btn-outline-danger fw-bold" onclick="event.stopPropagation(); OperatorDesk.undoPickUnit(${first.unit_id || ord.unit_id})" title="بازگشت به نیازمند کنارگذاری">
+                                            <i class="bi bi-arrow-counterclockwise"></i> بازگشت
+                                        </button>
+                                    ` : ''}
                                     <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="event.stopPropagation(); OperatorDesk.openHandoverModal('${esc(ord.order_number)}')">
                                         ${handoverBtnLabel}
                                     </button>
@@ -2530,6 +2535,26 @@
         state.pollTimer = setInterval(() => loadAllData(true), 12000);
     });
 
+    async function undoPickUnit(unitId) {
+        if (!confirm('آیا از بازگشت این کالا به لیست «نیازمند کنارگذاری» (Undo) و برگشت موجودی انبار کنارگذاری مطمئن هستید؟')) {
+            return;
+        }
+        try {
+            await apiCall('express_ops.php?action=undo_pick', 'POST', {
+                unit_id: Number(unitId),
+                reason: 'کنارگذاری اشتباهی در میز کار اپراتور',
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            playDing();
+            showToast('کالا با موفقیت به لیست «نیازمند کنارگذاری» بازگردانده شد.', 'success');
+            await loadAllData(true);
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
     window.OperatorDesk = {
         switchMainTab,
         filterPickScope,
@@ -2541,6 +2566,7 @@
         openHandoverSubBox,
         printOrderByUnit,
         approveExpressOrder,
+        undoPickUnit,
         loadAllData,
     };
 })();

@@ -1291,7 +1291,47 @@
     // STATION 1: NORMAL HANDOVER + BIXOLON PRINT-CONFIRMED COMMIT
     // =========================================================================
 
+    let s1AutoSelectedVendor = false;
+
+    async function loadNormalPanelsSummary() {
+        const strip = document.getElementById('s1PanelTabsStrip');
+        try {
+            const data = await apiCall('normal_ops.php?action=panels_summary');
+            const panels = data.panels || [];
+            const sel = document.getElementById('s1VendorSelect');
+            if (!s1AutoSelectedVendor && sel && data.recommended_vendor_id) {
+                sel.value = String(data.recommended_vendor_id);
+                s1AutoSelectedVendor = true;
+            }
+            const curVid = Number(sel?.value || 0);
+            if (strip) {
+                strip.innerHTML = panels.map((p) => {
+                    const active = Number(p.vendor_id) === curVid;
+                    return `
+                        <button type="button" class="btn btn-sm ${active ? 'btn-primary' : 'btn-outline-secondary'} fw-bold d-flex align-items-center gap-2 px-3 py-2"
+                                onclick="OpsHub.switchNormalPanel(${p.vendor_id})">
+                            <span>${esc(p.label)}</span>
+                            <code class="${active ? 'text-light' : 'text-muted'} small">${esc(p.vendor_code)}</code>
+                            ${p.ready_count > 0 ? `<span class="badge bg-success">${p.ready_count} آماده RTS</span>` : ''}
+                            ${p.staged_count > 0 ? `<span class="badge bg-warning text-dark">${p.staged_count} کنارگذاری</span>` : ''}
+                            ${p.due_count > 0 ? `<span class="badge bg-danger">${p.due_count} انتظار</span>` : ''}
+                            ${p.active_rts_count > 0 ? `<span class="badge bg-info text-dark">${p.active_rts_count} محموله باز</span>` : ''}
+                        </button>
+                    `;
+                }).join('');
+            }
+        } catch (e) {}
+    }
+
+    async function switchNormalPanel(vendorId) {
+        const sel = document.getElementById('s1VendorSelect');
+        if (sel) sel.value = String(vendorId);
+        s1AutoSelectedVendor = true;
+        await loadNormalQueue();
+    }
+
     async function loadNormalQueue() {
+        await loadNormalPanelsSummary();
         const vendorId = document.getElementById('s1VendorSelect')?.value || 1;
         try {
             const data = await apiCall(`normal_ops.php?action=queue&vendor_id=${encodeURIComponent(vendorId)}`);
@@ -1387,6 +1427,9 @@
                                 <button type="button" class="btn btn-xs btn-success fw-bold text-nowrap" onclick="OpsHub.printStagedNormalUnit(${r.unit_id})" data-bs-toggle="tooltip" title="چاپ لیبل BIXOLON و ثبت آماده ارسال">
                                     <i class="bi bi-printer-fill"></i> چاپ لیبل
                                 </button>
+                                <button type="button" class="btn btn-xs btn-outline-danger fw-bold text-nowrap" onclick="OpsHub.undoPickUnit(${r.unit_id})" data-bs-toggle="tooltip" title="بازگشت به نیازمند کنارگذاری (Undo)">
+                                    <i class="bi bi-arrow-counterclockwise"></i> بازگشت
+                                </button>
                             </div>
                         </td>
                     </tr>
@@ -1411,7 +1454,7 @@
                     </td>
                     <td>
                         <span class="badge bg-dark font-monospace">${esc(r.label_serial || '-')}</span>
-                        ${r.rts_shipment_id ? `<div class="small text-success fw-bold mt-1">محموله RTS #${r.rts_shipment_id}</div>` : ''}
+                        ${r.rts_shipment_id ? `<div class="small text-success fw-bold mt-1">محموله RTS #${r.rts_shipment_id} <button type="button" class="btn btn-link btn-sm p-0 text-danger small ms-1" onclick="event.stopPropagation(); OpsHub.detachRtsUnit(${r.rts_shipment_id}, ${r.unit_id})" title="خروج از محموله پیش‌نویس">خروج</button></div>` : ''}
                         ${r.dispatched_at ? `<div class="small text-primary">خروج ثبت شد</div>` : ''}
                     </td>
                     <td><span class="badge bg-secondary">${esc(r.source_location_code || '-')}</span></td>
@@ -1705,6 +1748,31 @@
         return isoLocalDate(isTomorrow ? 1 : 0);
     }
 
+    function getSelectedRtsUnitIds() {
+        return Array.from(document.querySelectorAll('.s1-rts-unit-chk:checked')).map((el) => parseInt(el.value, 10)).filter((n) => n > 0);
+    }
+
+    function updateRtsSelectionUi() {
+        const allChks = Array.from(document.querySelectorAll('.s1-rts-unit-chk'));
+        const checkedChks = allChks.filter((c) => c.checked);
+        const selAll = document.getElementById('s1RtsSelectAll');
+        if (selAll) selAll.checked = allChks.length > 0 && checkedChks.length === allChks.length;
+        const confirmBtn = document.getElementById('s1BtnConfirmRtsCreate');
+        if (confirmBtn) confirmBtn.disabled = checkedChks.length === 0;
+        const warnEl = document.getElementById('s1RtsPartialWarning');
+        const totalPendingForPanel = (state.normalQueue?.commitment_due || []).length + (state.normalQueue?.staged_units || []).length;
+        if (warnEl) {
+            if (checkedChks.length < allChks.length || totalPendingForPanel > 0) {
+                warnEl.classList.remove('d-none');
+                warnEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i><strong>محموله‌سازی جزئی:</strong> ${checkedChks.length} از ${allChks.length} کالای آماده‌شده انتخاب شده` +
+                    (totalPendingForPanel > 0 ? ` (و ${totalPendingForPanel} قلم دیگر از این پنل هنوز آماده نیست).` : '.') +
+                    ` محموله محلی فقط برای اقلام انتخاب‌شده ساخته می‌شود.`;
+            } else {
+                warnEl.classList.add('d-none');
+            }
+        }
+    }
+
     function renderRtsDatePreview() {
         const pickedDate = getSelectedRtsPickupDate();
         const packed = state.normalQueue?.packed_units || [];
@@ -1714,23 +1782,34 @@
 
         const sumEl = document.getElementById('s1RtsPreviewSummary');
         const tbody = document.getElementById('s1RtsPreviewUnitsBody');
+        const curVendorId = Number(document.getElementById('s1VendorSelect')?.value || 0);
+        const curVendor = state.vendors.find((v) => Number(v.id) === curVendorId);
         if (sumEl) {
-            sumEl.textContent = `تعداد ${targetUnits.length} قلم بسته‌بندی‌شده برای تاریخ تحویل ${fmtShamsiDate(pickedDate)} آماده ثبت محموله است.`;
+            sumEl.textContent = `پنل: ${curVendor ? `${curVendor.label} (${curVendor.vendor_code})` : curVendorId} — تعداد ${targetUnits.length} قلم بسته‌بندی‌شده برای تاریخ تحویل ${fmtShamsiDate(pickedDate)} آماده انتخاب جهت ثبت محموله است.`;
         }
         if (tbody) {
             tbody.innerHTML = targetUnits.length === 0
-                ? '<tr><td colspan="4" class="text-center text-muted py-3">کالای لیبل‌خورده‌ای بدون محموله یافت نشد.</td></tr>'
+                ? '<tr><td colspan="5" class="text-center text-muted py-3">کالای لیبل‌خورده‌ای بدون محموله یافت نشد.</td></tr>'
                 : targetUnits.map((u) => `
                     <tr>
+                        <td><input type="checkbox" class="form-check-input s1-rts-unit-chk" value="${u.unit_id}" checked></td>
                         <td><span class="fw-bold font-monospace">${esc(u.order_number)}</span><div class="small text-muted">${esc(u.ordered_sku)}</div></td>
                         <td class="small">${esc(u.full_name || u.ordered_sku)} (سایز ${esc(u.size || '-')})</td>
                         <td><span class="badge bg-dark font-monospace">${esc(u.label_serial || '-')}</span></td>
                         <td><span class="badge bg-light text-dark border">${esc(fmtShamsiDate(u.pickup_date || pickedDate))}</span></td>
                     </tr>
                 `).join('');
+            tbody.querySelectorAll('.s1-rts-unit-chk').forEach((chk) => chk.addEventListener('change', updateRtsSelectionUi));
         }
-        const confirmBtn = document.getElementById('s1BtnConfirmRtsCreate');
-        if (confirmBtn) confirmBtn.disabled = targetUnits.length === 0;
+        const selAll = document.getElementById('s1RtsSelectAll');
+        if (selAll) {
+            selAll.checked = targetUnits.length > 0;
+            selAll.onchange = () => {
+                document.querySelectorAll('.s1-rts-unit-chk').forEach((c) => { c.checked = selAll.checked; });
+                updateRtsSelectionUi();
+            };
+        }
+        updateRtsSelectionUi();
         return targetUnits;
     }
 
@@ -1740,41 +1819,63 @@
         document.getElementById('s1RtsTodayLabel').textContent = fmtShamsiDate(todayStr);
         document.getElementById('s1RtsTomorrowLabel').textContent = fmtShamsiDate(tomorrowStr);
         document.getElementById('s1RtsDateToday').checked = true;
+        const apiChk = document.getElementById('s1RtsSubmitSnappApi');
+        if (apiChk) apiChk.checked = false;
         renderRtsDatePreview();
         bootstrap.Modal.getOrCreateInstance(document.getElementById('s1RtsCreateModal')).show();
     }
 
     async function confirmRtsCreate() {
         const vendorId = parseInt(document.getElementById('s1VendorSelect').value, 10);
+        const vendorObj = state.vendors.find((v) => Number(v.id) === vendorId);
         const pickupDate = getSelectedRtsPickupDate();
         const vehicleType = document.getElementById('s1RtsVehicleType').value || 'motorcycle';
-        const targetUnits = renderRtsDatePreview();
-        if (targetUnits.length === 0) return;
+        const selectedUnitIds = getSelectedRtsUnitIds();
+        if (selectedUnitIds.length === 0) {
+            showToast('لطفاً حداقل یک کالا را برای ساخت محموله انتخاب کنید.', 'warning');
+            return;
+        }
+        const callSnappRts = Boolean(document.getElementById('s1RtsSubmitSnappApi')?.checked);
+        const totalPendingForPanel = (state.normalQueue?.commitment_due || []).length + (state.normalQueue?.staged_units || []).length;
+        const totalUnassigned = (state.normalQueue?.packed_units || []).filter((u) => !u.rts_shipment_id && u.label_status === 'ACTIVE').length;
+        if (callSnappRts && (selectedUnitIds.length < totalUnassigned || totalPendingForPanel > 0)) {
+            if (!confirm(`توجه: درخواست RTS اسنپ برای کل تعهدات امروز پنل «${vendorObj?.label || vendorId}» ثبت می‌شود و برخی اقلام این پنل هنوز در این محموله نیستند.\nآیا ادامه می‌دهید؟`)) {
+                return;
+            }
+        }
 
         const btn = document.getElementById('s1BtnConfirmRtsCreate');
         btn.disabled = true;
         try {
-            let snappResp = { mode: isSandboxMode ? 'SANDBOX_MOCK' : 'LOCAL_OMS', pickup_date: pickupDate, vehicle_type: vehicleType };
-            if (!isSandboxMode) {
+            let snappResp = { mode: isSandboxMode ? 'SANDBOX_MOCK' : 'LOCAL_OMS', pickup_date: pickupDate, vehicle_type: vehicleType, vendor_code: vendorObj?.vendor_code || '' };
+            if (!isSandboxMode && callSnappRts && vendorObj?.vendor_code) {
                 try {
-                    const vendorObj = state.vendors.find((v) => Number(v.id) === vendorId);
                     const fd = new URLSearchParams();
-                    fd.set('action', 'get_normal_commitments');
-                    if (vendorObj?.vendor_code) fd.set('panel_id', vendorObj.vendor_code);
-                    fd.set('days', '2');
+                    fd.set('action', 'request_normal_rts');
+                    fd.set('panel_id', vendorObj.vendor_code);
+                    fd.set('pickup_time', pickupDate);
+                    fd.set('vehicle_type', vehicleType);
                     const snappRes = await fetch('snapp_action.php', { method: 'POST', body: fd });
                     const snappJson = await snappRes.json().catch(() => null);
                     if (snappJson && snappJson.success) {
-                        snappResp = { ...snappResp, commitments_checked: true, total: (snappJson.rows || []).length };
+                        snappResp = { ...snappResp, snapp_rts_submitted: true, response: snappJson };
+                    } else if (Number(snappJson?.status_code) === 422) {
+                        snappResp = { ...snappResp, snapp_rts_already_exists: true, status_code: 422, message: snappJson?.message || 'درخواست RTS قبلاً برای این تاریخ ثبت شده است' };
+                        showToast('توجه: درخواست RTS در اسنپ قبلاً ثبت شده (422)؛ ساخت محموله محلی ادامه می‌یابد.', 'warning');
+                    } else {
+                        snappResp = { ...snappResp, snapp_rts_error: snappJson?.message || 'خطا در ارتباط با اسنپ' };
+                        showToast('هشدار RTS اسنپ: ' + (snappJson?.message || 'ناموفق') + ' — محموله محلی ثبت می‌شود.', 'warning');
                     }
-                } catch (e) {}
+                } catch (e) {
+                    snappResp = { ...snappResp, snapp_rts_error: e.message };
+                }
             }
 
             const res = await apiCall('normal_ops.php?action=create_rts_shipment', 'POST', {
                 vendor_id: vendorId,
                 pickup_date: pickupDate,
                 vehicle_type: vehicleType,
-                unit_ids: targetUnits.map((u) => u.unit_id),
+                unit_ids: selectedUnitIds,
                 snapp_response: snappResp,
                 actor_id: currentUserId,
                 actor_username: currentUsername,
@@ -1789,6 +1890,64 @@
             showToast(err.message, 'danger');
         } finally {
             btn.disabled = false;
+        }
+    }
+
+    async function detachRtsUnit(shipmentId, unitId) {
+        if (!confirm(`کالای واحد U-${unitId} از محموله پیش‌نویس #${shipmentId} خارج شود؟`)) return;
+        try {
+            await apiCall('normal_ops.php?action=detach_rts_unit', 'POST', {
+                rts_shipment_id: shipmentId,
+                unit_id: unitId,
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            showToast('کالا از محموله خارج شد و برای محموله‌سازی جزئی آماده است.');
+            await refreshHubSummary();
+            await loadNormalQueue();
+            if (document.getElementById('s1GateScanModal')?.classList.contains('show')) {
+                renderGateShipmentDetails();
+            }
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function cancelDraftRtsShipment(shipmentId) {
+        if (!confirm(`محموله پیش‌نویس #${shipmentId} بازنشانی/لغو شود؟ اقلام تحویل‌نشده آزاد می‌شوند.`)) return;
+        try {
+            const res = await apiCall('normal_ops.php?action=cancel_rts_shipment', 'POST', {
+                rts_shipment_id: shipmentId,
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            showToast(`محموله به‌روزرسانی شد (${res.detached_count} قلم آزاد شد).`);
+            await refreshHubSummary();
+            await loadNormalQueue();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
+        }
+    }
+
+    async function undoPickUnit(unitId) {
+        const reason = prompt('دلیل بازگشت این کالا به مرحله «نیازمند کنارگذاری»:', 'کنارگذاری اشتباهی');
+        if (reason === null) return;
+        if (!confirm('آیا از بازگشت این کالا به مرحله قبل (و برگشت موجودی + انبار کنارگذاری) مطمئن هستید؟')) return;
+        try {
+            await apiCall('normal_ops.php?action=undo_pick', 'POST', {
+                unit_id: unitId,
+                reason: reason || 'کنارگذاری اشتباهی',
+                actor_id: currentUserId,
+                actor_username: currentUsername,
+            });
+            showToast('کالا با موفقیت به لیست «نیازمند کنارگذاری» بازگردانده شد.');
+            await refreshHubSummary();
+            await loadNormalQueue();
+        } catch (err) {
+            playBuzzer();
+            showToast(err.message, 'danger');
         }
     }
 
@@ -1835,8 +1994,15 @@
         bar.textContent = `${scannedCount} / ${totalCount}`;
 
         document.getElementById('s1GateShipmentMeta').innerHTML = `
-            <div>کد: <strong class="font-monospace">${esc(sh.shipment_code)}</strong></div>
-            <div>خودرو: <strong>${sh.vehicle_type === 'pickup_truck' ? 'وانت' : 'موتور'}</strong> | تاریخ: <strong>${esc(fmtShamsiDate(sh.pickup_date))}</strong></div>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <div>کد: <strong class="font-monospace">${esc(sh.shipment_code)}</strong></div>
+                    <div>خودرو: <strong>${sh.vehicle_type === 'pickup_truck' ? 'وانت' : 'موتور'}</strong> | تاریخ: <strong>${esc(fmtShamsiDate(sh.pickup_date))}</strong></div>
+                </div>
+                <button type="button" class="btn btn-xs btn-outline-danger fw-bold" onclick="OpsHub.cancelDraftRtsShipment(${sh.id})">
+                    <i class="bi bi-x-circle"></i> آزادسازی اقلام تحویل‌نشده محموله
+                </button>
+            </div>
         `;
 
         const tbody = document.getElementById('s1GateUnitsBody');
@@ -1858,9 +2024,14 @@
                     </td>
                     <td>
                         ${!done ? `
-                            <button type="button" class="btn btn-xs btn-outline-warning text-dark fw-bold" onclick="OpsHub.openGateManualConfirm(${u.unit_id}, '${esc(u.label_serial || '')}', '${esc(u.order_number || '')}')">
-                                تایید دستی (مخدوش)
-                            </button>
+                            <div class="d-inline-flex gap-1">
+                                <button type="button" class="btn btn-xs btn-outline-warning text-dark fw-bold" onclick="OpsHub.openGateManualConfirm(${u.unit_id}, '${esc(u.label_serial || '')}', '${esc(u.order_number || '')}')">
+                                    تایید دستی (مخدوش)
+                                </button>
+                                <button type="button" class="btn btn-xs btn-outline-danger fw-bold" onclick="OpsHub.detachRtsUnit(${sh.id}, ${u.unit_id})">
+                                    خروج از محموله
+                                </button>
+                            </div>
                         ` : '<span class="text-success small fw-bold">ثبت شد</span>'}
                     </td>
                 </tr>
@@ -4890,6 +5061,7 @@
         mapAndReplayDlq,
         replayDlqOnly,
         selectNormalUnit,
+        switchNormalPanel,
         stageNormalUnit,
         printStagedNormalUnit,
         confirmNormalPrintLock,
@@ -4898,6 +5070,9 @@
         reprintNormalLabel,
         printPackedWebLabel,
         openRtsCreateModal,
+        detachRtsUnit,
+        cancelDraftRtsShipment,
+        undoPickUnit,
         openGateScanModal,
         openGateManualConfirm,
         setExpressSubtab,

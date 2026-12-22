@@ -275,6 +275,9 @@ $can_view_customers = $is_admin || in_array('snapp_view_customers', $user_permis
                     <span class="badge bg-white text-success small">الزامی</span>
                 </div>
                 <div class="mobile-card-body">
+                    <div class="alert alert-warning py-2 px-2 small mb-3">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>میز کار اصلی تحویل پیک <a href="operator_desk.php" class="fw-bold text-dark text-decoration-underline">operator_desk.php</a> است.
+                    </div>
                     <form id="mobile-verify-form" onsubmit="submitDeliveryCode(event, true)">
                         
                         <!-- کد تحویل پیک ۶ رقمی -->
@@ -548,6 +551,10 @@ $can_view_customers = $is_admin || in_array('snapp_view_customers', $user_permis
 
                     <!-- Handover Verification Box (Visible when order is loaded) -->
                     <div id="handover-action-box" class="p-3 border rounded-3 bg-light d-none">
+                        <div class="alert alert-warning py-2 px-3 small mb-3 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                            <span><i class="bi bi-exclamation-triangle-fill me-1"></i><strong>توصیه:</strong> برای تحویل سفارش اکسپرس از میز کار اصلی اپراتور استفاده کنید تا تمام وضعیت‌های انبار و کنارگذاری همزمان ثبت شود.</span>
+                            <a href="operator_desk.php" class="btn btn-sm btn-warning fw-bold text-dark py-0 px-2">رفتن به میز کار اپراتور</a>
+                        </div>
                         <div class="d-flex align-items-center justify-content-between mb-3">
                             <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill">
                                 <i class="bi bi-check2-circle"></i> مرسوله آماده تحویل

@@ -640,6 +640,187 @@ class UnitLifecycleService
     }
 
     /**
+     * Transactional Undo for a mistakenly picked & staged unit (PICKED_AND_PACKED -> RESERVED).
+     * Strictly refused if handed over, attached to an RTS shipment, canceled/finalized, or payable already settled.
+     */
+    public function undoPickAndStage(
+        int $unitId,
+        ?int $actorId = null,
+        ?string $actorUsername = null,
+        string $reason = 'لغو کنارگذاری اشتباهی توسط اپراتور',
+        string $actorSource = 'PACHIN'
+    ): array {
+        if ($unitId <= 0) {
+            throw new OmsValidationException('شناسه واحد (unit_id) الزامی است.');
+        }
+        $cleanReason = trim($reason) !== '' ? trim($reason) : 'لغو کنارگذاری اشتباهی توسط اپراتور';
+
+        return OmsDb::transactional($this->db, function () use ($unitId, $actorId, $actorUsername, $cleanReason, $actorSource): array {
+            $unit = $this->lockUnit($unitId);
+
+            if ($unit['state'] !== 'PICKED_AND_PACKED') {
+                throw new InvalidStateTransitionException(
+                    "بازگشت مرحله فقط برای کالای کنارگذاشته‌شده (PICKED_AND_PACKED) مجاز است (وضعیت فعلی: {$unit['state']}).",
+                    ['unit_id' => $unitId, 'state' => $unit['state']]
+                );
+            }
+            if (!empty($unit['handed_over_at'])) {
+                throw new OmsDomainException('این کالا قبلاً تحویل پیک/راننده شده و قابل بازگشت نیست.', 409, 'UNDO_BLOCKED_HANDED_OVER');
+            }
+            if (!empty($unit['rts_shipment_id'])) {
+                throw new OmsDomainException('این کالا داخل یک محموله RTS ثبت شده است؛ ابتدا آن را از محموله خارج کنید.', 409, 'UNDO_BLOCKED_IN_RTS');
+            }
+
+            // Reject if a linked Pezhvak payable is already settled/batched in Berelian
+            $pStmt = $this->db->prepare("SELECT * FROM oms_pezhvak_payables WHERE unit_id = :uid FOR UPDATE");
+            $pStmt->execute([':uid' => $unitId]);
+            $payables = $pStmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($payables as $pRow) {
+                if (!empty($pRow['berelian_batch_id']) || $pRow['status'] === 'SETTLED') {
+                    throw new OmsDomainException('بدهی پژواک این واحد قبلاً تسویه یا وارد دسته برلیان شده و قابل بازگشت نیست.', 409, 'UNDO_BLOCKED_PAYABLE_SETTLED');
+                }
+            }
+
+            $orderedSku = (string) $unit['ordered_sku'];
+            $shippedSku = (string) ($unit['shipped_sku'] ?: $orderedSku);
+            $sourceLocId = !empty($unit['source_location_id']) ? (int) $unit['source_location_id'] : 0;
+            if ($sourceLocId <= 0) {
+                throw new OmsDomainException('انبار مبدا این واحد مشخص نیست؛ بازگشت موجودی ممکن نشد.', 409, 'UNDO_MISSING_SOURCE_LOC');
+            }
+
+            $skusToLock = array_values(array_unique([$orderedSku, $shippedSku]));
+            OmsDb::lockSkusAndBalances($this->db, $skusToLock, [$sourceLocId]);
+
+            $undoToken = 'undo_pick:u' . $unitId . ':' . date('YmdHis') . ':' . substr(bin2hex(random_bytes(3)), 0, 6);
+
+            // 1. Reverse physical stock deduction via append-only LedgerService (+1 back to source_location_id)
+            $movement = $this->ledgerService->move(
+                $shippedSku,
+                null,
+                $sourceLocId,
+                1,
+                'MANUAL_AUDIT_ADJUST',
+                $undoToken,
+                $unitId,
+                null,
+                'PICK_UNDO',
+                $unit['order_number'] ?? (string) $unitId,
+                $actorId,
+                "برگشت کنارگذاری اشتباهی (Undo): {$cleanReason}",
+                $actorSource,
+                false
+            );
+
+            // 2. Record staging reversal movement & clear staging columns
+            if (!empty($unit['staging_location_id'])) {
+                $stType = strtoupper(trim((string) ($unit['shipping_type'] ?? '')));
+                $flowType = ($stType === 'NORMAL') ? 'NORMAL' : (($stType === 'FBM') ? 'FBM' : (!empty($unit['manual_order_id']) ? 'MANUAL' : 'EXPRESS'));
+                $stgSvc = new StagingWarehouseService($this->db);
+                $stgSvc->recordStagingOut([
+                    'unit_id'            => $unitId,
+                    'movement_type'      => StagingWarehouseService::MOVEMENT_MANUAL_OUT,
+                    'flow_type'          => $flowType,
+                    'sku'                => $shippedSku,
+                    'source_location_id' => $sourceLocId,
+                    'order_number'       => $unit['order_number'] ?? null,
+                    'actor_id'           => $actorId,
+                    'actor_username'     => $actorUsername,
+                    'note'               => "بازگشت از کنارگذاری به نیازمند جمع‌آوری (Undo): {$cleanReason}",
+                    'idempotency_key'    => "stg_undo:{$undoToken}",
+                ]);
+            }
+
+            // 3. Restore oms_reservations to ACTIVE (or reactivate for ordered_sku)
+            $resId = !empty($unit['reservation_id']) ? (int) $unit['reservation_id'] : 0;
+            if ($resId > 0) {
+                $rStmt = $this->db->prepare("SELECT * FROM oms_reservations WHERE id = :id FOR UPDATE");
+                $rStmt->execute([':id' => $resId]);
+                $resRow = $rStmt->fetch(PDO::FETCH_ASSOC);
+                if ($resRow && in_array($resRow['status'], ['CONSUMED', 'RELEASED'], true)) {
+                    $this->db->prepare("UPDATE oms_reservations SET status = 'ACTIVE' WHERE id = :id")
+                        ->execute([':id' => $resId]);
+                }
+            }
+
+            // 4. Reverse any open/unsettled Pezhvak payable row
+            foreach ($payables as $pRow) {
+                if ($pRow['status'] === 'OPEN' && empty($pRow['berelian_batch_id'])) {
+                    $this->db->prepare(
+                        "UPDATE oms_pezhvak_payables
+                         SET status = 'REVERSED_BY_AGREEMENT',
+                             return_fee_refunded = 1,
+                             settled_at = NOW(),
+                             settled_by_user_id = :aid,
+                             settlement_note = :note
+                         WHERE id = :id AND status = 'OPEN'"
+                    )->execute([
+                        ':aid'  => $actorId,
+                        ':note' => "ابطال خودکار بابت بازگشت کنارگذاری (Undo): {$cleanReason}",
+                        ':id'   => (int) $pRow['id'],
+                    ]);
+                    if (class_exists('PezhvakSettlementService')) {
+                        PezhvakSettlementService::syncPayableRowToLedger($this->db, (int) $pRow['id']);
+                    }
+                }
+            }
+
+            // 5. Void any active label on this unit
+            $voidedLabel = null;
+            if (($unit['label_status'] ?? 'NONE') === 'ACTIVE') {
+                $voidedLabel = $unit['label_serial'];
+            }
+
+            // 6. Reset oms_units back to RESERVED
+            $resetSets = [
+                "state = 'RESERVED'",
+                "shipped_sku = NULL",
+                "substitution_type = 'NONE'",
+                "substitution_note = NULL",
+                "current_location_id = :src_loc",
+                "staging_location_id = NULL",
+                "staged_at = NULL",
+                "label_status = IF(label_status = 'ACTIVE', 'VOID', label_status)",
+                "active_label_serial = NULL",
+            ];
+            if ($this->hasColumn('oms_units', 'normal_staged_at')) {
+                $resetSets[] = "normal_staged_at = NULL";
+            }
+            if ($this->hasColumn('oms_units', 'normal_staged_by')) {
+                $resetSets[] = "normal_staged_by = NULL";
+            }
+            if ($this->hasColumn('oms_units', 'basket_checked_at')) {
+                $resetSets[] = "basket_checked_at = NULL";
+            }
+            if ($this->hasColumn('oms_units', 'basket_checked_by')) {
+                $resetSets[] = "basket_checked_by = NULL";
+            }
+            $this->db->prepare("UPDATE oms_units SET " . implode(', ', $resetSets) . " WHERE id = :uid")
+                ->execute([':src_loc' => $sourceLocId, ':uid' => $unitId]);
+
+            if (!empty($unit['manual_order_id'])) {
+                $this->db->prepare("UPDATE oms_manual_order_items SET shipped_sku = NULL WHERE unit_id = :uid")
+                    ->execute([':uid' => $unitId]);
+            }
+
+            // 7. Log transition in oms_unit_state_logs
+            $logNote = "بازگشت یک مرحله به عقب (Undo) — دلیل: {$cleanReason}" . ($actorUsername ? " | کاربر: {$actorUsername}" : '') . ($voidedLabel ? " | لیبل ابطال‌شده: {$voidedLabel}" : '');
+            $this->logStateTransition($unitId, 'PICKED_AND_PACKED', 'RESERVED', 'MANAGER_ACTION', $undoToken, $actorId, $actorSource, $logNote);
+
+            // 8. Push updated stock via outbox
+            foreach ($skusToLock as $s) {
+                $this->outboxService->syncSkuPushTargets($s, true, OutboxService::PRIORITY_HIGH);
+            }
+
+            return [
+                'unit' => $this->getUnit($unitId),
+                'movement' => $movement,
+                'voided_label' => $voidedLabel,
+                'undo_ref' => $undoToken,
+            ];
+        });
+    }
+
+    /**
      * Hand over unit to courier (Express/FBM/SBS/HEAVY/NEXT_DAY) or Normal hub batch (IN_TRANSIT_TO_SNAPP).
      */
     public function handoverUnit(array $params): array
