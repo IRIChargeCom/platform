@@ -162,6 +162,43 @@ try {
             throw new Exception("شناسه والد یا SKU مرجع ارسال نشده است.");
         }
 
+        $normalizeMulti = function($val) {
+            if (is_array($val)) {
+                $clean = array_values(array_unique(array_filter(array_map(fn($x) => trim((string)$x), $val), fn($x) => $x !== '')));
+                return !empty($clean) ? implode(', ', $clean) : null;
+            }
+            $s = trim((string)$val);
+            if ($s === '') return null;
+            $parts = preg_split('/[,،]+/u', $s) ?: [];
+            $clean = array_values(array_unique(array_filter(array_map('trim', $parts), fn($x) => $x !== '')));
+            return !empty($clean) ? implode(', ', $clean) : null;
+        };
+        $normalizeCustomSpecs = function($val) {
+            if ($val === null) return null;
+            if (is_string($val)) {
+                $t = trim($val);
+                if ($t === '') return null;
+                $dec = json_decode($t, true);
+                if (json_last_error() !== JSON_ERROR_NONE || !is_array($dec)) return null;
+                $val = $dec;
+            }
+            if (!is_array($val)) return null;
+            $clean = [];
+            foreach ($val as $k => $v) {
+                $key = trim((string)$k);
+                if ($key === '') continue;
+                if (is_array($v)) {
+                    $items = array_values(array_unique(array_filter(array_map(fn($x) => trim((string)$x), $v), fn($x) => $x !== '')));
+                    if (!empty($items)) $clean[$key] = $items;
+                } else {
+                    $s = trim((string)$v);
+                    if ($s !== '') $clean[$key] = $s;
+                }
+            }
+            return !empty($clean) ? $clean : null;
+        };
+        $custom_specs = array_key_exists('custom_specs', $data) ? $normalizeCustomSpecs($data['custom_specs']) : null;
+
         $productData = [
             'edit_scope' => $edit_scope,
             'parent_product_id' => $parent_product_id,
@@ -174,6 +211,7 @@ try {
             // Parent-level data. Variant scope ignores these on the server.
             'category_id' => !empty($data['category_id']) ? (int)$data['category_id'] : null,
             'description' => (string)($data['description'] ?? ''),
+            ...($edit_scope === 'parent' ? ['custom_specs' => $custom_specs] : []),
 
             // Variant identity, also sent for server-side consistency checks.
             'sku' => trim((string)($data['sku'] ?? $reference_sku)),
@@ -193,8 +231,8 @@ try {
             'purchase_price' => (float)($data['purchase_price'] ?? 0),
             'base_selling_price' => (float)($data['base_selling_price'] ?? 0),
             'sales_type' => $data['sales_type'] ?? 'RETAIL',
-            'gender' => $data['gender'] ?? null,
-            'age_group' => $data['age_group'] ?? null,
+            'gender' => $normalizeMulti($data['gender'] ?? null),
+            'age_group' => $normalizeMulti($data['age_group'] ?? null),
             'pack_size' => max(1, (int)($data['pack_size'] ?? 1)),
             'default_accounting_warehouse_id' => !empty($data['default_accounting_warehouse_id'])
                 ? (int)$data['default_accounting_warehouse_id'] : null,
@@ -325,14 +363,30 @@ try {
         }
 
         if (empty($sizes)) {
-            throw new Exception("هیچ سایز معتبری وارد نشده است. لطفاً حداقل یک سایز مشخص کنید.");
+            $sizes = ['OS'];
         }
         
         $brand_id = (int)$data['brand_id'];
         $model_id = (int)$data['model_id'];
         $category_id = !empty($data['category_id']) ? (int)$data['category_id'] : null;
         $is_truly_variable = isset($data['is_truly_variable']) ? 1 : 0;
-        $gender = $data['gender'] ?? '';
+        $gender = is_array($data['gender'] ?? null)
+            ? implode(', ', array_values(array_unique(array_filter(array_map('trim', $data['gender'])))))
+            : (string)($data['gender'] ?? '');
+        $age_group_raw = $data['age_group'] ?? '';
+        $age_group_norm = is_array($age_group_raw)
+            ? implode(', ', array_values(array_unique(array_filter(array_map('trim', $age_group_raw)))))
+            : (string)$age_group_raw;
+        $var_custom_specs = null;
+        if (isset($data['custom_specs'])) {
+            $rawCs = $data['custom_specs'];
+            if (is_string($rawCs) && trim($rawCs) !== '') {
+                $dec = json_decode($rawCs, true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($dec) && !empty($dec)) $var_custom_specs = $dec;
+            } elseif (is_array($rawCs) && !empty($rawCs)) {
+                $var_custom_specs = $rawCs;
+            }
+        }
         $age_group = $data['age_group'] ?? '';
 
         // دریافت نام‌ها و متادیتای نام‌گذاری (سئویی + برلیان)
@@ -422,8 +476,9 @@ try {
                     'color_id' => (int)$color_id,
                     'size' => $size,
                     'gender' => $gender,
-                    'age_group' => $age_group,
+                    'age_group' => $age_group_norm !== '' ? $age_group_norm : $age_group,
                     'description' => $description, // Added description
+                    'custom_specs' => $var_custom_specs,
                     'is_variable' => $is_truly_variable,
                     'item_code' => !empty($data['ItemCode']) ? (int)$data['ItemCode'] : null,
                     'purchase_price' => (float)($data['purchase_price'] ?? 0),
@@ -456,10 +511,23 @@ try {
             'model_id' => (int)($data['model_id'] ?? 0),
             'category_id' => !empty($data['category_id']) ? (int)$data['category_id'] : null,
             'color_id' => (int)($data['color_id'] ?? 0),
-            'size' => $data['size'] ?? '',
-            'gender' => $data['gender'] ?? '',
-            'age_group' => $data['age_group'] ?? '',
+            'size' => trim((string)($data['size'] ?? '')) !== '' ? trim((string)$data['size']) : 'OS',
+            'gender' => is_array($data['gender'] ?? null)
+                ? implode(', ', array_values(array_unique(array_filter(array_map('trim', $data['gender'])))))
+                : ($data['gender'] ?? ''),
+            'age_group' => is_array($data['age_group'] ?? null)
+                ? implode(', ', array_values(array_unique(array_filter(array_map('trim', $data['age_group'])))))
+                : ($data['age_group'] ?? ''),
             'description' => $description, // Added description
+            'custom_specs' => (function() use ($data) {
+                if (!isset($data['custom_specs'])) return null;
+                $rawCs = $data['custom_specs'];
+                if (is_string($rawCs) && trim($rawCs) !== '') {
+                    $dec = json_decode($rawCs, true);
+                    return (json_last_error() === JSON_ERROR_NONE && is_array($dec) && !empty($dec)) ? $dec : null;
+                }
+                return (is_array($rawCs) && !empty($rawCs)) ? $rawCs : null;
+            })(),
             'initial_stock' => (int)($data['initial_stock'] ?? 0),
             'initial_stock_secondary' => (int)($data['initial_stock_2'] ?? 0),
             'item_code' => !empty($data['ItemCode']) ? (int)$data['ItemCode'] : null,

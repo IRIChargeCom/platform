@@ -109,6 +109,9 @@ foreach ($flatCategories as $fc) {
                                                 <span class="fw-bold text-dark <?= $isChild ? 'fs-6' : 'fs-5' ?>">
                                                     <?= htmlspecialchars($cat['name']); ?>
                                                 </span>
+                                                <?php if (!empty($cat['form_schema'])): ?>
+                                                    <span class="badge bg-info-subtle text-info border ms-1" title="دارای تنظیمات اختصاصی فرم محصول"><i class="bi bi-ui-checks-grid"></i> فرم اختصاصی</span>
+                                                <?php endif; ?>
                                                 <?php if (!empty($cat['meta_title'])): ?>
                                                     <small class="text-muted d-block" style="font-size: 0.78rem;">
                                                         <?= htmlspecialchars($cat['meta_title']); ?>

@@ -24,7 +24,7 @@ $variant = [
     'color_id' => '', 'color_name' => '', 'color_ids' => [], 'tag_ids' => [],
     'default_accounting_warehouse_id' => '', 'default_accounting_warehouse_name' => '',
     'secondary_accounting_warehouse_id' => '', 'secondary_accounting_warehouse_name' => '',
-    'gender' => '', 'age_group' => '', 'description' => ''
+    'gender' => '', 'age_group' => '', 'description' => '', 'custom_specs' => ''
 ];
 
 // مقداردهی اولیه آرایه‌ها
@@ -629,9 +629,10 @@ if ($action === 'edit' && !empty($edit_variant_index)) {
                                 </button>
                             </div>
                             <!-- 5. سایز (ساده) -->
-                            <div class="mb-3">
-                                <label for="size" class="form-label small fw-bold">سایز</label>
+                            <div class="mb-3" id="size_section_simple">
+                                <label for="size" id="lbl_size_simple" class="form-label small fw-bold">سایز</label>
                                 <input type="text" class="form-control" id="size" name="size" placeholder="مثلا: 41" value="<?php echo htmlspecialchars($variant['size']); ?>">
+                                <div id="size_presets_simple" class="mt-1 d-flex flex-wrap gap-1 align-items-center"></div>
                                 <div id="parent_sizes_simple_hint" class="mt-1 d-flex flex-wrap gap-1 align-items-center"></div>
                             </div>
                         </div>
@@ -648,20 +649,24 @@ if ($action === 'edit' && !empty($edit_variant_index)) {
                                 </button>
                             </div>
                             <!-- 5. سایز (متغیر) -->
-                            <div class="mb-3">
+                            <div class="mb-3" id="size_section_variable">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <label for="sizes" class="form-label small fw-bold mb-0">
+                                    <label for="sizes" id="lbl_size_variable" class="form-label small fw-bold mb-0">
                                         <i class="bi bi-rulers me-1 text-primary"></i>سایزها (جداشده با ستاره * ، نقطه . ، کاما یا فاصله)
                                     </label>
                                     <span id="sizes_count_badge" class="badge bg-success-subtle text-success border border-success-subtle d-none">0 سایز</span>
                                 </div>
                                 <input type="text" class="form-control" id="sizes" name="sizes" placeholder="مثلا: 40*41*42 یا 40.41.42 یا 40,41,42 یا 40 41 42" autocomplete="off">
+                                <div id="size_presets_variable" class="mt-1 d-flex flex-wrap gap-1 align-items-center"></div>
                                 <div id="sizes_live_preview" class="mt-1 d-flex flex-wrap gap-1 align-items-center"></div>
                                 <div id="parent_sizes_multi_hint" class="mt-1 d-flex flex-wrap gap-1 align-items-center"></div>
-                                <small class="text-muted d-block mt-1" style="font-size: 0.76rem;">
+                                <small id="size_optional_hint" class="text-muted d-block mt-1" style="font-size: 0.76rem;">
                                     <i class="bi bi-info-circle me-1"></i>برای راحتی در تایپ، می‌توانید از کلیدهای <b>ستاره (*)</b> یا <b>نقطه (.)</b> یا <b>کاما</b> و <b>فاصله</b> استفاده کنید.
                                 </small>
                             </div>
+                        </div>
+                        <div id="size_auto_os_notice" class="d-none alert alert-light border py-2 px-3 small mb-3">
+                            <i class="bi bi-check-circle text-success me-1"></i>این دسته‌بندی تک‌سایز است — شناسه سایز (OS) به صورت خودکار ثبت می‌شود.
                         </div>
 
 
@@ -669,30 +674,32 @@ if ($action === 'edit' && !empty($edit_variant_index)) {
 
                         <!-- 6. جنسیت و رده سنی -->
                         <div class="row mb-3">
-                            <div class="col-6">
+                            <div class="col-6" id="gender_section_wrapper">
                                 <label class="form-label small fw-bold">جنسیت</label>
-                                <div class="btn-group w-100" role="group">
+                                <div class="btn-group w-100 flex-wrap" role="group" id="gender_options_container">
                                     <?php
                                     $gender_options = ['آقایان', 'بانوان', 'اسپورت'];
-                                    $current_gender = $variant['gender'] ?? '';
+                                    $current_gender_raw = (string)($variant['gender'] ?? '');
+                                    $current_genders = array_values(array_filter(array_map('trim', preg_split('/[,،]+/u', $current_gender_raw) ?: [])));
                                     foreach ($gender_options as $index => $opt) {
                                         $id = 'gender_' . $index;
-                                        $checked = ($current_gender === $opt) ? 'checked' : '';
+                                        $checked = in_array($opt, $current_genders, true) ? 'checked' : '';
                                         echo "<input type=\"radio\" class=\"btn-check\" name=\"gender\" id=\"$id\" value=\"$opt\" autocomplete=\"off\" $checked>";
                                         echo "<label class=\"btn btn-outline-secondary btn-sm\" for=\"$id\">$opt</label>";
                                     }
                                     ?>
                                 </div>
                             </div>
-                            <div class="col-6">
+                            <div class="col-6" id="age_group_section_wrapper">
                                 <label class="form-label small fw-bold">رده سنی</label>
-                                <div class="btn-group w-100" role="group">
+                                <div class="btn-group w-100 flex-wrap" role="group" id="age_group_options_container">
                                     <?php
                                     $age_options = ['بزرگسال', 'نوجوان', 'بچه گانه', 'نوپا'];
-                                    $current_age = $variant['age_group'] ?? '';
+                                    $current_age_raw = (string)($variant['age_group'] ?? '');
+                                    $current_ages = array_values(array_filter(array_map('trim', preg_split('/[,،]+/u', $current_age_raw) ?: [])));
                                     foreach ($age_options as $index => $opt) {
                                         $id = 'age_' . $index;
-                                        $checked = ($current_age === $opt) ? 'checked' : '';
+                                        $checked = in_array($opt, $current_ages, true) ? 'checked' : '';
                                         echo "<input type=\"radio\" class=\"btn-check\" name=\"age_group\" id=\"$id\" value=\"$opt\" autocomplete=\"off\" $checked>";
                                         echo "<label class=\"btn btn-outline-secondary btn-sm\" for=\"$id\">$opt</label>";
                                     }
@@ -730,6 +737,17 @@ if ($action === 'edit' && !empty($edit_variant_index)) {
                                 <input type="text" class="form-control fw-bold" id="accounting_name" name="accounting_name" maxlength="50" value="<?php echo htmlspecialchars($variant['accounting_name'] ?? ''); ?>" placeholder="حداکثر ۵۰ کاراکتر (حفظ کامل رنگ و سایز)...">
                                 <div id="accounting_name_hint" class="form-text" style="font-size: 0.72rem;">در صورت خالی بودن برای دسته‌های قدیمی، همان نام کامل به برلیان ارسال می‌شود.</div>
                             </div>
+                        </div>
+
+                        <!-- ویژگی‌های پویا و فیلدهای اختصاصی دسته -->
+                        <div id="dynamic_facets_section" class="d-none mb-3">
+                            <div id="dynamic_facets_container"></div>
+                        </div>
+
+                        <div id="dynamic_custom_fields_section" class="d-none mb-3 p-3 border rounded bg-light">
+                            <h6 class="small fw-bold text-primary mb-3"><i class="bi bi-ui-checks-grid me-1"></i>مشخصات تخصصی دسته‌بندی</h6>
+                            <div id="dynamic_custom_fields_container" class="row g-3"></div>
+                            <input type="hidden" id="custom_specs_json" name="custom_specs" value="">
                         </div>
 
                         <!-- 8. تگ‌ها -->
@@ -1005,6 +1023,17 @@ render_modal('tagSelectorModal', 'انتخاب تگ', $all_tags, 'name', 'id', t
             full_name: <?php echo json_encode((string)($variant['full_name'] ?? ''), JSON_UNESCAPED_UNICODE); ?>,
             accounting_name: <?php echo json_encode((string)($variant['accounting_name'] ?? ''), JSON_UNESCAPED_UNICODE); ?>,
             description: <?php echo json_encode((string)($variant['description'] ?? ''), JSON_UNESCAPED_UNICODE); ?>,
+            custom_specs: <?php
+                $rawCsInit = $variant['custom_specs'] ?? '';
+                if (is_string($rawCsInit) && trim($rawCsInit) !== '') {
+                    $decCsInit = json_decode($rawCsInit, true);
+                    echo json_encode(is_array($decCsInit) ? $decCsInit : new stdClass(), JSON_UNESCAPED_UNICODE);
+                } elseif (is_array($rawCsInit)) {
+                    echo json_encode($rawCsInit, JSON_UNESCAPED_UNICODE);
+                } else {
+                    echo '{}';
+                }
+            ?>,
             purchase_price: <?php echo json_encode((float)($variant['purchase_price'] ?? 0)); ?>,
             base_selling_price: <?php echo json_encode((float)($variant['base_selling_price'] ?? 0)); ?>,
             wholesale_selling_price: <?php echo json_encode((float)($variant['wholesale_selling_price'] ?? 0)); ?>,

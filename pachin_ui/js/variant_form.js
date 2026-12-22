@@ -1497,8 +1497,9 @@
                 base_selling_price: getField('base_selling_price'),
                 wholesale_selling_price: getField('wholesale_selling_price'),
                 sales_type: getField('sales_type') || 'RETAIL',
-                gender: getChecked('gender') || String(selectedEditVariant?.gender ?? initialState.gender ?? ''),
-                age_group: getChecked('age_group') || String(selectedEditVariant?.age_group ?? initialState.age_group ?? ''),
+                gender: getCheckedValuesCsv('gender') || String(selectedEditVariant?.gender ?? initialState.gender ?? ''),
+                age_group: getCheckedValuesCsv('age_group') || String(selectedEditVariant?.age_group ?? initialState.age_group ?? ''),
+                custom_specs: document.getElementById('custom_specs_json')?.value || '',
                 pack_size: getField('pack_size') || String(selectedEditVariant?.pack_size ?? initialState.pack_size ?? 1),
                 default_accounting_warehouse_id: getChecked('default_accounting_warehouse_id') || String(selectedEditVariant?.default_accounting_warehouse_id ?? initialState.default_accounting_warehouse_id ?? ''),
                 secondary_accounting_warehouse_id: getChecked('secondary_accounting_warehouse_id') || String(selectedEditVariant?.secondary_accounting_warehouse_id ?? initialState.secondary_accounting_warehouse_id ?? ''),
@@ -1602,8 +1603,12 @@
                     const sizesInput = document.getElementById('sizes');
                     const parsedSizes = parseSizes(sizesInput ? sizesInput.value : '');
                     if (parsedSizes.length === 0) {
-                        showToast('لطفاً حداقل یک سایز معتبر وارد کنید.', 'warning');
-                        return;
+                        if (state.sizeMode === 'none' || state.sizeMode === 'optional') {
+                            if (sizesInput) sizesInput.value = 'OS';
+                        } else {
+                            showToast('لطفاً حداقل یک سایز معتبر وارد کنید.', 'warning');
+                            return;
+                        }
                     }
                 } else {
                     if (!state.color_id) {
@@ -1612,8 +1617,35 @@
                     }
                     const sizeInput = document.getElementById('size');
                     if (!sizeInput || !sizeInput.value.trim()) {
-                        showToast('لطفاً سایز محصول را وارد کنید.', 'warning');
-                        return;
+                        if (state.sizeMode === 'none' || state.sizeMode === 'optional') {
+                            if (sizeInput) sizeInput.value = 'OS';
+                        } else {
+                            showToast('لطفاً سایز محصول را وارد کنید.', 'warning');
+                            return;
+                        }
+                    }
+                }
+
+                // Dynamic required validation for gender, age_group, custom_fields
+                const actSchema = state.activeSchema || {};
+                if (actSchema.gender && actSchema.gender.enabled !== false && actSchema.gender.required && !getCheckedValuesCsv('gender')) {
+                    showToast('لطفاً جنسیت محصول را انتخاب کنید.', 'warning');
+                    return;
+                }
+                if (actSchema.age_group && actSchema.age_group.enabled !== false && actSchema.age_group.required && !getCheckedValuesCsv('age_group')) {
+                    showToast('لطفاً رده سنی محصول را انتخاب کنید.', 'warning');
+                    return;
+                }
+                if (Array.isArray(actSchema.custom_fields)) {
+                    for (const cf of actSchema.custom_fields) {
+                        if (cf.required && cf.key) {
+                            const v = state.custom_specs[cf.key];
+                            const hasVal = Array.isArray(v) ? v.length > 0 : (v !== undefined && v !== null && String(v).trim() !== '');
+                            if (!hasVal) {
+                                showToast(`لطفاً فیلد الزامی «${cf.label || cf.key}» را تکمیل کنید.`, 'warning');
+                                return;
+                            }
+                        }
                     }
                 }
 
@@ -1642,6 +1674,10 @@
 
                 // Explicitly add complex state data (arrays/sets)
                 plainFormData['tag_ids'] = Array.from(state.tag_ids);
+                plainFormData['gender'] = getCheckedValuesCsv('gender');
+                plainFormData['age_group'] = getCheckedValuesCsv('age_group');
+                syncCustomSpecsHidden();
+                plainFormData['custom_specs'] = document.getElementById('custom_specs_json')?.value || '';
                 
                 if (isVariableMode()) {
                     plainFormData['color_ids'] = Array.from(state.color_ids);
@@ -1891,6 +1927,7 @@
                 filterBrandsByCategory(state.category_id);
                 filterTagsByCategory(state.category_id, true);
                 filterColorsByCategory(state.category_id);
+                loadAndApplyCategorySchema(state.category_id);
             });
         });
 
@@ -1973,6 +2010,374 @@
                 const isMatch = isGlobal || isChecked || allowedIds.some(id => activeChain.has(id));
                 wrapper.classList.toggle('hidden-by-category', !isMatch);
             });
+        }
+
+        const categoryDetailsCache = new Map();
+        state.sizeMode = 'required';
+        state.activeSchema = null;
+        state.custom_specs = (initialState.custom_specs && typeof initialState.custom_specs === 'object' && !Array.isArray(initialState.custom_specs))
+            ? { ...initialState.custom_specs }
+            : {};
+        let userTouchedProfitMargin = false;
+        let userTouchedProductMode = false;
+        const profitMarginInputEl = document.getElementById('profit_margin_percent');
+        if (profitMarginInputEl) profitMarginInputEl.addEventListener('input', () => { userTouchedProfitMargin = true; });
+        document.querySelectorAll('input[name="product_mode"]').forEach(r => r.addEventListener('change', (ev) => {
+            if (ev.isTrusted) userTouchedProductMode = true;
+        }));
+
+        function splitMultiCsv(val) {
+            if (Array.isArray(val)) return val.map(x => String(x).trim()).filter(Boolean);
+            return String(val || '').split(/[,،]+/).map(s => s.trim()).filter(Boolean);
+        }
+
+        function getCheckedValuesCsv(name) {
+            const checked = Array.from(document.querySelectorAll(`input[name="${name}"]:checked, input[name="${name}[]"]:checked`));
+            return Array.from(new Set(checked.map(el => String(el.value).trim()).filter(Boolean))).join(', ');
+        }
+
+        function syncCustomSpecsHidden() {
+            const hidden = document.getElementById('custom_specs_json');
+            if (!hidden) return;
+            const clean = {};
+            Object.entries(state.custom_specs || {}).forEach(([k, v]) => {
+                if (Array.isArray(v)) {
+                    const arr = v.map(x => String(x).trim()).filter(Boolean);
+                    if (arr.length > 0) clean[k] = arr;
+                } else if (v !== null && v !== undefined && String(v).trim() !== '') {
+                    clean[k] = String(v).trim();
+                }
+            });
+            hidden.value = Object.keys(clean).length > 0 ? JSON.stringify(clean) : '';
+        }
+
+        function renderDynamicChoiceGroup(containerId, wrapperId, fieldName, idPrefix, cfg, fallbackOpts, currentRaw) {
+            const wrapper = document.getElementById(wrapperId);
+            const container = document.getElementById(containerId);
+            if (!wrapper || !container) return;
+
+            const enabled = cfg ? cfg.enabled !== false : true;
+            wrapper.classList.toggle('d-none', !enabled);
+            if (!enabled) return;
+
+            const selection = (cfg && cfg.selection === 'multi') ? 'multi' : 'single';
+            const inputType = selection === 'multi' ? 'checkbox' : 'radio';
+            const inputName = selection === 'multi' ? `${fieldName}[]` : fieldName;
+            const options = (cfg && Array.isArray(cfg.options) && cfg.options.length > 0) ? cfg.options : fallbackOpts;
+
+            const existingSelected = new Set(splitMultiCsv(getCheckedValuesCsv(fieldName) || currentRaw));
+            if (existingSelected.size === 0 && !isEditMode && cfg && cfg.default) {
+                splitMultiCsv(cfg.default).forEach(v => existingSelected.add(v));
+            }
+
+            container.innerHTML = '';
+            options.forEach((opt, idx) => {
+                const id = `${idPrefix}_${idx}`;
+                const input = document.createElement('input');
+                input.type = inputType;
+                input.className = 'btn-check';
+                input.name = inputName;
+                input.id = id;
+                input.value = opt;
+                input.autocomplete = 'off';
+                input.checked = existingSelected.has(String(opt));
+
+                const label = document.createElement('label');
+                label.className = 'btn btn-outline-secondary btn-sm';
+                label.htmlFor = id;
+                label.textContent = opt;
+
+                container.appendChild(input);
+                container.appendChild(label);
+            });
+        }
+
+        function renderSizePresets(containerId, presets, isVariable) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            container.innerHTML = '';
+            if (!Array.isArray(presets) || presets.length === 0) return;
+            presets.forEach(p => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn btn-sm btn-outline-primary py-0 px-2';
+                btn.style.fontSize = '0.75rem';
+                btn.textContent = p;
+                btn.onclick = () => {
+                    if (isVariable) {
+                        const sizesInput = document.getElementById('sizes');
+                        if (!sizesInput) return;
+                        const cur = parseSizes(sizesInput.value);
+                        if (cur.includes(p)) {
+                            const next = cur.filter(x => x !== p);
+                            sizesInput.value = next.join('*');
+                        } else {
+                            cur.push(p);
+                            sizesInput.value = cur.join('*');
+                        }
+                        sizesInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    } else {
+                        const sizeInput = document.getElementById('size');
+                        if (!sizeInput) return;
+                        sizeInput.value = p;
+                        sizeInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function renderInlineFacetGroups(facetGroups, tagsGrouped) {
+            const section = document.getElementById('dynamic_facets_section');
+            const container = document.getElementById('dynamic_facets_container');
+            if (!section || !container) return;
+            container.innerHTML = '';
+            let renderedCount = 0;
+
+            const fgLabels = {
+                material: 'جنس',
+                usage: 'کاربرد',
+                style: 'استایل',
+                season: 'فصل',
+                gender: 'جنسیت',
+                size: 'سایز',
+                other: 'سایر'
+            };
+
+            if (facetGroups && typeof facetGroups === 'object') {
+                Object.entries(facetGroups).forEach(([groupKey, cfg]) => {
+                    if (!cfg || !cfg.enabled) return;
+                    const groupTags = tagsGrouped && Array.isArray(tagsGrouped[groupKey]) ? tagsGrouped[groupKey] : [];
+                    if (groupTags.length === 0) return;
+
+                    renderedCount++;
+                    const isMulti = cfg.selection !== 'single';
+                    const card = document.createElement('div');
+                    card.className = 'mb-2 p-2 border rounded bg-white';
+                    const title = document.createElement('div');
+                    title.className = 'small fw-bold text-secondary mb-2';
+                    title.textContent = fgLabels[groupKey] || groupKey;
+                    card.appendChild(title);
+
+                    const wrap = document.createElement('div');
+                    wrap.className = 'd-flex flex-wrap gap-1';
+                    groupTags.forEach(tag => {
+                        const tid = String(tag.tag_id);
+                        const btnId = `dyn_facet_${groupKey}_${tid}`;
+                        const inp = document.createElement('input');
+                        inp.type = isMulti ? 'checkbox' : 'radio';
+                        inp.className = 'btn-check';
+                        inp.id = btnId;
+                        inp.name = isMulti ? `dyn_facet_${groupKey}[]` : `dyn_facet_${groupKey}`;
+                        inp.value = tid;
+                        inp.checked = state.tag_ids.has(tid);
+                        inp.addEventListener('change', () => {
+                            if (!isMulti) {
+                                groupTags.forEach(gt => {
+                                    const gtid = String(gt.tag_id);
+                                    if (gtid !== tid) {
+                                        state.tag_ids.delete(gtid);
+                                        const mChk = document.querySelector(`#item_tagSelectorModal_${gtid}`);
+                                        if (mChk) mChk.checked = false;
+                                    }
+                                });
+                            }
+                            if (inp.checked) state.tag_ids.add(tid);
+                            else state.tag_ids.delete(tid);
+                            const modalChk = document.querySelector(`#item_tagSelectorModal_${tid}`);
+                            if (modalChk) modalChk.checked = inp.checked;
+                            updateUI();
+                        });
+                        const lbl = document.createElement('label');
+                        lbl.className = 'btn btn-outline-primary btn-sm py-0 px-2';
+                        lbl.htmlFor = btnId;
+                        lbl.textContent = tag.tag_name;
+                        wrap.appendChild(inp);
+                        wrap.appendChild(lbl);
+                    });
+                    card.appendChild(wrap);
+                    container.appendChild(card);
+                });
+            }
+            section.classList.toggle('d-none', renderedCount === 0);
+        }
+
+        function renderDynamicCustomFields(customFields) {
+            const section = document.getElementById('dynamic_custom_fields_section');
+            const container = document.getElementById('dynamic_custom_fields_container');
+            if (!section || !container) return;
+            container.innerHTML = '';
+
+            if (!Array.isArray(customFields) || customFields.length === 0) {
+                section.classList.add('d-none');
+                syncCustomSpecsHidden();
+                return;
+            }
+            section.classList.remove('d-none');
+
+            const isLocked = isEditMode && editScope === 'variant';
+
+            customFields.forEach((field, fIdx) => {
+                const key = String(field.key || '').trim();
+                const labelText = String(field.label || key).trim();
+                if (!key) return;
+
+                const col = document.createElement('div');
+                col.className = (field.type === 'select' || field.type === 'multiselect') ? 'col-12' : 'col-md-6';
+
+                const lbl = document.createElement('label');
+                lbl.className = 'form-label small fw-bold mb-1';
+                lbl.innerHTML = `${labelText}${field.required ? ' <span class="text-danger">*</span>' : ''}`;
+                col.appendChild(lbl);
+
+                const savedVal = state.custom_specs[key];
+
+                if (field.type === 'select' || field.type === 'multiselect') {
+                    const isMulti = field.type === 'multiselect';
+                    const wrap = document.createElement('div');
+                    wrap.className = 'd-flex flex-wrap gap-1';
+                    const selectedSet = new Set(splitMultiCsv(savedVal));
+                    (Array.isArray(field.options) ? field.options : []).forEach((opt, oIdx) => {
+                        const cid = `cf_${fIdx}_${oIdx}`;
+                        const inp = document.createElement('input');
+                        inp.type = isMulti ? 'checkbox' : 'radio';
+                        inp.className = 'btn-check';
+                        inp.id = cid;
+                        inp.name = isMulti ? `cf_${key}[]` : `cf_${key}`;
+                        inp.value = opt;
+                        inp.disabled = isLocked;
+                        inp.checked = selectedSet.has(String(opt));
+                        inp.addEventListener('change', () => {
+                            if (isMulti) {
+                                const vals = Array.from(wrap.querySelectorAll('input:checked')).map(el => el.value);
+                                if (vals.length > 0) state.custom_specs[key] = vals;
+                                else delete state.custom_specs[key];
+                            } else {
+                                if (inp.checked) state.custom_specs[key] = opt;
+                            }
+                            syncCustomSpecsHidden();
+                        });
+                        const optLbl = document.createElement('label');
+                        optLbl.className = 'btn btn-outline-secondary btn-sm';
+                        optLbl.htmlFor = cid;
+                        optLbl.textContent = opt;
+                        wrap.appendChild(inp);
+                        wrap.appendChild(optLbl);
+                    });
+                    col.appendChild(wrap);
+                } else {
+                    const inp = document.createElement('input');
+                    inp.type = field.type === 'number' ? 'number' : 'text';
+                    inp.className = 'form-control form-control-sm';
+                    inp.value = (savedVal !== undefined && savedVal !== null) ? String(savedVal) : '';
+                    inp.disabled = isLocked;
+                    inp.addEventListener('input', () => {
+                        if (inp.value.trim() !== '') state.custom_specs[key] = inp.value.trim();
+                        else delete state.custom_specs[key];
+                        syncCustomSpecsHidden();
+                    });
+                    col.appendChild(inp);
+                }
+
+                container.appendChild(col);
+            });
+            syncCustomSpecsHidden();
+        }
+
+        async function loadAndApplyCategorySchema(categoryId) {
+            const catEl = document.getElementById('category_id');
+            const targetId = categoryId || (catEl ? (catEl.value || catEl.dataset.rootId) : '');
+            if (!targetId) {
+                state.activeSchema = null;
+                state.sizeMode = 'required';
+                renderDynamicCustomFields([]);
+                renderInlineFacetGroups({}, {});
+                return;
+            }
+
+            let details = categoryDetailsCache.get(String(targetId));
+            if (!details) {
+                try {
+                    const res = await fetch(`${apiBaseUrl.replace(/\/+$/, '')}/categories.php?id=${encodeURIComponent(targetId)}&details=1`, {
+                        headers: { 'X-Api-Key': apiKey }
+                    });
+                    if (!res.ok) return;
+                    details = await res.json();
+                    categoryDetailsCache.set(String(targetId), details);
+                } catch (err) {
+                    console.error('Failed to load category schema:', err);
+                    return;
+                }
+            }
+
+            const schema = (details && details.form_schema_effective && details.form_schema_effective.schema) ? details.form_schema_effective.schema : {};
+            const tagsGrouped = (details && details.tags_grouped) ? details.tags_grouped : {};
+            state.activeSchema = schema;
+
+            // a) Default Product Mode (create only)
+            if (!isEditMode && !userTouchedProductMode && schema.default_product_mode) {
+                const modeRadio = document.getElementById(schema.default_product_mode === 'simple' ? 'mode_simple' : 'mode_variable');
+                if (modeRadio && !modeRadio.checked) {
+                    modeRadio.checked = true;
+                    modeRadio.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            }
+
+            // b) Size Section
+            const sizeCfg = schema.size || {};
+            const prevMode = state.sizeMode;
+            state.sizeMode = sizeCfg.mode || 'required';
+            const sizeSimpleSec = document.getElementById('size_section_simple');
+            const sizeVarSec = document.getElementById('size_section_variable');
+            const autoOsNotice = document.getElementById('size_auto_os_notice');
+            const lblSimple = document.getElementById('lbl_size_simple');
+            const lblVar = document.getElementById('lbl_size_variable');
+            const sizeInp = document.getElementById('size');
+            const sizesInp = document.getElementById('sizes');
+            const optHint = document.getElementById('size_optional_hint');
+
+            if (lblSimple) lblSimple.textContent = sizeCfg.label || 'سایز';
+            if (lblVar) lblVar.innerHTML = `<i class="bi bi-rulers me-1 text-primary"></i>${sizeCfg.label || 'سایزها'} (جداشده با * ، . ، کاما یا فاصله)`;
+            if (sizeInp && sizeCfg.placeholder) sizeInp.placeholder = sizeCfg.placeholder;
+            if (sizesInp && sizeCfg.placeholder) sizesInp.placeholder = sizeCfg.placeholder;
+
+            renderSizePresets('size_presets_simple', sizeCfg.presets || [], false);
+            renderSizePresets('size_presets_variable', sizeCfg.presets || [], true);
+
+            if (state.sizeMode === 'none') {
+                if (sizeSimpleSec) sizeSimpleSec.classList.add('d-none');
+                if (sizeVarSec) sizeVarSec.classList.add('d-none');
+                if (autoOsNotice) autoOsNotice.classList.remove('d-none');
+                if (sizeInp) sizeInp.value = 'OS';
+                if (sizesInp) sizesInp.value = 'OS';
+            } else {
+                if (sizeSimpleSec) sizeSimpleSec.classList.remove('d-none');
+                if (sizeVarSec) sizeVarSec.classList.remove('d-none');
+                if (autoOsNotice) autoOsNotice.classList.add('d-none');
+                if (prevMode === 'none') {
+                    if (sizeInp && sizeInp.value === 'OS') sizeInp.value = '';
+                    if (sizesInp && sizesInp.value === 'OS') sizesInp.value = '';
+                }
+                if (optHint) {
+                    optHint.innerHTML = state.sizeMode === 'optional'
+                        ? '<i class="bi bi-info-circle me-1"></i>اختیاری — در صورت خالی ماندن، تک‌سایز (OS) ثبت می‌شود.'
+                        : '<i class="bi bi-info-circle me-1"></i>برای راحتی در تایپ، می‌توانید از کلیدهای <b>ستاره (*)</b> یا <b>نقطه (.)</b> یا <b>کاما</b> و <b>فاصله</b> استفاده کنید.';
+                }
+            }
+
+            // c) Gender & Age Group
+            renderDynamicChoiceGroup('gender_options_container', 'gender_section_wrapper', 'gender', 'gender', schema.gender, ['آقایان', 'بانوان', 'اسپورت'], initialState.gender || '');
+            renderDynamicChoiceGroup('age_group_options_container', 'age_group_section_wrapper', 'age_group', 'age', schema.age_group, ['بزرگسال', 'نوجوان', 'بچه گانه', 'نوپا'], initialState.age_group || '');
+
+            // d) Default Profit Margin
+            if (!isEditMode && !userTouchedProfitMargin && profitMarginInputEl && schema.pricing && schema.pricing.default_profit_margin !== undefined) {
+                profitMarginInputEl.value = schema.pricing.default_profit_margin;
+                profitMarginInputEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
+            // e) Inline Facet Groups & f) Dynamic Custom Fields
+            renderInlineFacetGroups(schema.facet_groups || {}, tagsGrouped);
+            renderDynamicCustomFields(schema.custom_fields || []);
         }
 
         const colorSelectorModalEl = document.getElementById('colorSelectorModal');
@@ -2205,6 +2610,7 @@
         filterBrandsByCategory(state.category_id);
         filterTagsByCategory(isEditMode ? (state.category_id || initialState.edit_category_root_id) : state.category_id, false);
         filterColorsByCategory(isEditMode ? (state.category_id || initialState.edit_category_root_id) : state.category_id);
+        loadAndApplyCategorySchema(isEditMode ? (state.category_id || initialState.edit_category_root_id) : state.category_id);
 
         // --- Create New Model Logic ---
         const btnCreateModel = document.getElementById('btn_create_model');

@@ -955,7 +955,7 @@ function renderSizeGrid(cCode) {
             <button class="size-btn ${statusClass}" id="${btnId}" 
                 onmousedown="startPress('${p.sku}', false)" onmouseup="endPress('${p.sku}', false)" onmouseleave="cancelPress(false)"
                 ontouchstart="startPress('${p.sku}', true);" ontouchend="endPress('${p.sku}', true);" ontouchcancel="cancelPress(true)">
-                <span>${p.size === '-' ? 'تک سایز' : p.size}</span>
+                <span>${(!p.size || p.size === '-' || String(p.size).trim().toUpperCase() === 'OS') ? 'تک‌سایز' : p.size}</span>
             </button>
             <div class="long-press-hint">نگه دارید -1</div>
             <div class="edit-qty-icon" onclick="openNumpad('${p.sku}')"><i class="bi bi-pencil-square"></i></div>

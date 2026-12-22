@@ -120,7 +120,7 @@ $has_secondary_warehouse = !empty($variants[0]['secondary_accounting_warehouse_i
                                     </td>
                                     <td class="text-center" data-label="جنسیت"><?php echo htmlspecialchars($variant['gender'] ?? '-'); ?></td>
                                     <td class="text-center" data-label="رده سنی"><?php echo htmlspecialchars($variant['age_group'] ?? '-'); ?></td>
-                                    <td class="text-center" data-label="سایز"><span class="badge bg-secondary"><?php echo htmlspecialchars($variant['size']); ?></span></td>
+                                    <td class="text-center" data-label="سایز"><span class="badge bg-secondary"><?php echo strtoupper(trim((string)($variant['size'] ?? ''))) === 'OS' ? 'تک‌سایز' : htmlspecialchars($variant['size']); ?></span></td>
                                     <td class="text-center" data-label="قیمت خرید"><?php echo number_format($variant['purchase_price']); ?></td>
                                     <td class="text-center" data-label="قیمت فروش"><?php echo number_format($variant['base_selling_price']); ?></td>
                                     

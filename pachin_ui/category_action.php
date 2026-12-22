@@ -39,7 +39,8 @@ function prepareCategoryData() {
         'seo_noindex' => isset($_POST['seo_noindex']) ? (int)$_POST['seo_noindex'] : 0,
         'tag_ids' => $tagIds,
         'sku_format_rule' => $_POST['sku_format_rule'] ?? null,
-        'shipping_matrix' => $_POST['shipping_matrix'] ?? null
+        'shipping_matrix' => $_POST['shipping_matrix'] ?? null,
+        'form_schema' => (isset($_POST['form_schema']) && trim((string)$_POST['form_schema']) !== '') ? trim((string)$_POST['form_schema']) : null
     ];
     return $data;
 }
