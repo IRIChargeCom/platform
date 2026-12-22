@@ -28,32 +28,51 @@ if ($negative_stock) {
 }
 
 try {
+    // RBAC: Check Allowed Categories BEFORE calling API
+    $user_allowed_cats = $_SESSION['user_allowed_categories'] ?? [];
+    if (!empty($user_allowed_cats)) {
+        $filters['allowed_cats'] = implode(',', $user_allowed_cats);
+    }
+
     // --- ۲. فراخوانی API برای دریافت نتایج ---
     $variants = api_get('/variants.php', $filters) ?? [];
 
     // --- ۳. دریافت لیست برندها برای فیلتر ---
     $brands = api_get('/brands.php') ?? [];
     
-    // --- ۴. دریافت لیست دسته‌بندی‌ها برای فیلتر ---
-    $categories = api_get('/categories.php') ?? [];
-
-    // RBAC: Check Allowed Categories
-    // $_SESSION['user_role'] is slug. We need the full role object to get allowed_categories? 
-    // We stored 'user_permissions' in session, but did we store 'allowed_categories'?
-    // Let's check login.php update. I stored `permissions` but maybe I should have stored `allowed_categories` too.
-    // I missed storing `allowed_categories` in `login.php`! I only stored permissions.
-    // I need to update `login.php` first to store `allowed_categories` in session.
-    // But wait, `api/users.php` login action doesn't return `allowed_categories` yet.
-    // I need to update `api/users.php` login action as well.
-    
-    // For now, let's assume I fix login flow.
-    $user_allowed_cats = $_SESSION['user_allowed_categories'] ?? [];
-    if (!empty($user_allowed_cats)) {
-        $filters['allowed_cats'] = implode(',', $user_allowed_cats);
-    }
+    // --- ۴. دریافت لیست درختی دسته‌بندی‌ها برای فیلتر ---
+    $categories_res = api_get('/categories.php', ['tree' => 1]) ?? [];
+    $categories_tree = is_array($categories_res) && isset($categories_res['data'])
+        ? $categories_res['data']
+        : (is_array($categories_res) ? $categories_res : []);
 
 } catch (Exception $e) {
     $error_message = "خطا در دریافت اطلاعات: " . $e->getMessage();
+}
+
+// Resolve initial root/subcategory selection for ?category_id=X backward compatibility
+$selected_parent_cat_id = '';
+$selected_sub_cat_id = '';
+$initial_cat_id = !empty($_GET['category_id']) ? (int)$_GET['category_id'] : 0;
+if ($initial_cat_id > 0 && !empty($categories_tree)) {
+    $findInTree = function($nodes, $targetId) use (&$findInTree) {
+        foreach ($nodes as $n) {
+            if ((int)$n['id'] === $targetId) return true;
+            if (!empty($n['children']) && $findInTree($n['children'], $targetId)) return true;
+        }
+        return false;
+    };
+    foreach ($categories_tree as $root) {
+        if ((int)$root['id'] === $initial_cat_id) {
+            $selected_parent_cat_id = (string)$root['id'];
+            break;
+        }
+        if (!empty($root['children']) && $findInTree($root['children'], $initial_cat_id)) {
+            $selected_parent_cat_id = (string)$root['id'];
+            $selected_sub_cat_id = (string)$initial_cat_id;
+            break;
+        }
+    }
 }
 
 // Permissions
@@ -72,7 +91,7 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
 
 <!-- دکمه افزودن محصول جدید، نمایش موجودی منفی و چاپ لیست -->
 <div class="mb-4 d-flex gap-2 align-items-center flex-wrap">
-    <a href="variant_form_legacy.php?action=create" class="btn btn-primary">افزودن محصول جدید</a>
+    <a href="variant_form.php?action=create" class="btn btn-primary">افزودن محصول جدید</a>
     <button type="button" id="btnShowNegativeStock" class="btn <?= $negative_stock ? 'btn-danger' : 'btn-outline-danger' ?>">
         <i class="bi bi-exclamation-octagon"></i> نمایش موجودی منفی (صف کار هوشمند)
     </button>
@@ -91,16 +110,20 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
                     <input type="text" id="search" class="form-control" name="search" value="<?= htmlspecialchars($_GET['search'] ?? ''); ?>" placeholder="نام، SKU، ...">
                 </div>
                 <div class="col-md-2">
-                    <label for="category_id" class="form-label">دسته‌بندی</label>
-                    <select id="category_id" name="category_id" class="form-select">
+                    <label for="parent_category_id" class="form-label">دسته‌بندی</label>
+                    <select id="parent_category_id" name="category_id" class="form-select">
                         <option value="">همه دسته‌ها</option>
-                        <?php foreach ($categories as $cat) {
-                            // Filter dropdown based on allowed categories too
+                        <?php foreach ($categories_tree as $cat) {
                             if (!empty($user_allowed_cats) && !in_array($cat['id'], $user_allowed_cats)) continue;
-                            
-                            $selected = ($cat['id'] == ($_GET['category_id'] ?? '')) ? 'selected' : '';
-                            echo "<option value='{$cat['id']}' {$selected}>" . htmlspecialchars($cat['name']) . "</option>";
+                            $selected = ((string)$cat['id'] === $selected_parent_cat_id) ? 'selected' : '';
+                            echo "<option value='" . (int)$cat['id'] . "' {$selected}>" . htmlspecialchars($cat['name']) . "</option>";
                         } ?>
+                    </select>
+                </div>
+                <div class="col-md-2" id="subcategoryFilterCol" style="display:none;">
+                    <label for="subcategory_id" class="form-label">زیردسته</label>
+                    <select id="subcategory_id" class="form-select" disabled>
+                        <option value="">همه زیردسته‌ها</option>
                     </select>
                 </div>
                 <div class="col-md-2">
@@ -227,8 +250,16 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
                             <td data-label="موجودی">
                                 <?php 
                                 $inventory_data = json_decode($variant['inventory'], true);
-                                if (is_array($inventory_data) && !empty($inventory_data) && $inventory_data[0] != null) {
-                                    foreach($inventory_data as $inv) {
+                                $valid_inventory = [];
+                                if (is_array($inventory_data)) {
+                                    foreach ($inventory_data as $inv) {
+                                        if (is_array($inv) && isset($inv['warehouse_id']) && $inv['warehouse_id'] !== null && $inv['warehouse_id'] !== '' && isset($inv['quantity']) && $inv['quantity'] !== null) {
+                                            $valid_inventory[] = $inv;
+                                        }
+                                    }
+                                }
+                                if (!empty($valid_inventory)) {
+                                    foreach($valid_inventory as $inv) {
                                         $warehouse_display = !empty($inv['warehouse_name']) 
                                             ? htmlspecialchars($inv['warehouse_name']) 
                                             : 'انبار ' . htmlspecialchars($inv['warehouse_id']);
@@ -237,7 +268,7 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
                                         echo "<div class='d-flex justify-content-between align-items-center mb-1 gap-2'><small class='text-muted'>$warehouse_display</small> <span class='badge $badge_class rounded-pill'>$qty</span></div>";
                                     }
                                 } else {
-                                    echo "<span class='badge bg-secondary'>نامشخص</span>";
+                                    echo "<span class='badge bg-secondary'>بدون موجودی</span>";
                                 }
                                 ?>
                             </td>
@@ -249,7 +280,7 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
                             <?php endif; ?>
                             <td data-label="عملیات">
                                 <div class="d-flex gap-1">
-                                    <a href="variant_form_legacy.php?action=edit&sku=<?= htmlspecialchars($variant['sku']); ?>" class="btn btn-sm btn-outline-warning flex-grow-1"><i class="bi bi-pencil-square"></i> ویرایش</a>
+                                    <a href="variant_form.php?action=edit&sku=<?= htmlspecialchars($variant['sku']); ?>" class="btn btn-sm btn-outline-warning flex-grow-1"><i class="bi bi-pencil-square"></i> ویرایش</a>
                                     <?php
                                         $hasItemCode = !empty($variant['ItemCode']) ? 'true' : 'false';
                                     ?>
@@ -391,7 +422,61 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
         // Live Search Elements
         const searchInput = document.getElementById('search');
         const brandSelect = document.getElementById('brand_id');
-        const catSelect = document.getElementById('category_id');
+        const categoriesTree = <?= json_encode($categories_tree, JSON_UNESCAPED_UNICODE) ?>;
+        const initialSubCategoryId = <?= json_encode($selected_sub_cat_id) ?>;
+        const parentCatSelect = document.getElementById('parent_category_id');
+        const subCatSelect = document.getElementById('subcategory_id');
+        const subcategoryFilterCol = document.getElementById('subcategoryFilterCol');
+        const catSelect = parentCatSelect;
+
+        function flattenCategoryChildren(children, depth = 0) {
+            let out = [];
+            if (!Array.isArray(children)) return out;
+            children.forEach(ch => {
+                const prefix = depth > 0 ? '↳ '.repeat(depth) : '';
+                out.push({ id: String(ch.id), label: prefix + ch.name });
+                if (Array.isArray(ch.children) && ch.children.length > 0) {
+                    out = out.concat(flattenCategoryChildren(ch.children, depth + 1));
+                }
+            });
+            return out;
+        }
+
+        function populateSubcategories(preselectId = '') {
+            if (!parentCatSelect || !subCatSelect) return;
+            const parentId = parentCatSelect.value;
+            subCatSelect.innerHTML = '<option value="">همه زیردسته‌ها</option>';
+            if (!parentId) {
+                subCatSelect.disabled = true;
+                if (subcategoryFilterCol) subcategoryFilterCol.style.display = 'none';
+                return;
+            }
+            const rootNode = categoriesTree.find(c => String(c.id) === String(parentId));
+            const flatChildren = rootNode && Array.isArray(rootNode.children) ? flattenCategoryChildren(rootNode.children) : [];
+            if (flatChildren.length === 0) {
+                subCatSelect.disabled = true;
+                if (subcategoryFilterCol) subcategoryFilterCol.style.display = 'none';
+                return;
+            }
+            flatChildren.forEach(ch => {
+                const opt = document.createElement('option');
+                opt.value = ch.id;
+                opt.textContent = ch.label;
+                if (preselectId && String(preselectId) === ch.id) opt.selected = true;
+                subCatSelect.appendChild(opt);
+            });
+            subCatSelect.disabled = false;
+            if (subcategoryFilterCol) subcategoryFilterCol.style.display = '';
+        }
+
+        function getEffectiveCategoryId() {
+            if (subCatSelect && !subCatSelect.disabled && subCatSelect.value) {
+                return subCatSelect.value;
+            }
+            return parentCatSelect ? parentCatSelect.value : '';
+        }
+
+        populateSubcategories(initialSubCategoryId);
         const typeSelect = document.getElementById('sales_type');
         const tableBody = document.getElementById('products-table-body');
         let debounceTimer;
@@ -580,7 +665,8 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
             const params = new URLSearchParams();
             if (searchInput.value) params.append('search', searchInput.value);
             if (brandSelect.value) params.append('brand_id', brandSelect.value);
-            if (catSelect.value) params.append('category_id', catSelect.value);
+            const effectiveCat = getEffectiveCategoryId();
+            if (effectiveCat) params.append('category_id', effectiveCat);
 
             negWorkbenchBody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm"></span> در حال تحلیل موجودی منفی و سایزهای هم‌مدل...</td></tr>';
 
@@ -692,7 +778,7 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
 
             const query = searchInput.value;
             const brand = brandSelect.value;
-            const cat = catSelect.value;
+            const cat = getEffectiveCategoryId();
             const type = typeSelect.value;
 
             // Show loading state
@@ -786,8 +872,11 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
         function getTotalInventory(variant) {
             try {
                 const invData = typeof variant.inventory === 'string' ? JSON.parse(variant.inventory) : variant.inventory;
-                if (Array.isArray(invData) && invData.length > 0 && invData[0] !== null) {
-                    return invData.reduce((sum, inv) => sum + parseInt(inv.quantity || 0), 0);
+                if (Array.isArray(invData)) {
+                    const valid = invData.filter(inv => inv && inv.warehouse_id !== null && inv.warehouse_id !== '' && inv.quantity !== null);
+                    if (valid.length > 0) {
+                        return valid.reduce((sum, inv) => sum + (parseInt(inv.quantity, 10) || 0), 0);
+                    }
                 }
             } catch(e) {}
             return 0;
@@ -825,17 +914,20 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
             let html = '';
             variants.forEach(variant => {
                 // Inventory Rendering Logic
-                let inventoryHtml = "<span class='badge bg-secondary'>نامشخص</span>";
+                let inventoryHtml = "<span class='badge bg-secondary'>بدون موجودی</span>";
                 try {
                     const invData = typeof variant.inventory === 'string' ? JSON.parse(variant.inventory) : variant.inventory;
-                    if (Array.isArray(invData) && invData.length > 0 && invData[0] !== null) {
-                        inventoryHtml = '';
-                        invData.forEach(inv => {
-                            const whName = inv.warehouse_name || `انبار ${inv.warehouse_id}`;
-                            const qty = parseInt(inv.quantity);
-                            const badgeClass = qty > 0 ? 'bg-success' : 'bg-danger';
-                            inventoryHtml += `<div class='d-flex justify-content-between align-items-center mb-1 gap-2'><small class='text-muted'>${whName}</small> <span class='badge ${badgeClass} rounded-pill'>${qty}</span></div>`;
-                        });
+                    if (Array.isArray(invData)) {
+                        const valid = invData.filter(inv => inv && inv.warehouse_id !== null && inv.warehouse_id !== '' && inv.quantity !== null);
+                        if (valid.length > 0) {
+                            inventoryHtml = '';
+                            valid.forEach(inv => {
+                                const whName = inv.warehouse_name || `انبار ${inv.warehouse_id}`;
+                                const qty = parseInt(inv.quantity, 10) || 0;
+                                const badgeClass = qty > 0 ? 'bg-success' : 'bg-danger';
+                                inventoryHtml += `<div class='d-flex justify-content-between align-items-center mb-1 gap-2'><small class='text-muted'>${whName}</small> <span class='badge ${badgeClass} rounded-pill'>${qty}</span></div>`;
+                            });
+                        }
                     }
                 } catch(e) { console.error(e); }
 
@@ -866,7 +958,7 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
                         ${sellingPriceHtml}
                         <td data-label="عملیات">
                             <div class="d-flex gap-1">
-                                <a href="variant_form_legacy.php?action=edit&sku=${variant.sku}" class="btn btn-sm btn-outline-warning flex-grow-1"><i class="bi bi-pencil-square"></i> ویرایش</a>
+                                <a href="variant_form.php?action=edit&sku=${variant.sku}" class="btn btn-sm btn-outline-warning flex-grow-1"><i class="bi bi-pencil-square"></i> ویرایش</a>
                                 <button type="button" class="btn btn-sm btn-outline-danger delete-btn" data-sku="${variant.sku}" data-has-item-code="${hasItemCode}"><i class="bi bi-trash"></i></button>
                             </div>
                         </td>
@@ -894,7 +986,8 @@ $can_view_purchase_price = $show_prices && ($is_eff_admin || in_array('view_purc
         // --- Attach Listeners ---
         if(searchInput) searchInput.addEventListener('input', handleInput);
         if(brandSelect) brandSelect.addEventListener('change', fetchProducts);
-        if(catSelect) catSelect.addEventListener('change', fetchProducts);
+        if(parentCatSelect) parentCatSelect.addEventListener('change', () => { populateSubcategories(''); fetchProducts(); });
+        if(subCatSelect) subCatSelect.addEventListener('change', fetchProducts);
         if(typeSelect) typeSelect.addEventListener('change', fetchProducts);
 
         // Negative stock toggle button listener

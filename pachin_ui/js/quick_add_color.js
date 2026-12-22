@@ -96,25 +96,94 @@
 
         // --- STEP 1: LAZY SELECTION (Category -> Brand -> Model) ---
 
-        // 1. Category Selection
+        // 1. Category Selection (2-step: Root -> optional Subcategory)
+        const subcategorySection = document.getElementById('subcategorySection');
+        const subcategoryContainer = document.getElementById('subcategoryContainer');
+        let selectedRootCategoryId = null;
+        let selectedCategoryChainIds = new Set();
+
+        function flattenQuickChildren(children, depth = 0) {
+            let out = [];
+            if (!Array.isArray(children)) return out;
+            children.forEach(ch => {
+                const prefix = depth > 0 ? '↳ '.repeat(depth) : '';
+                out.push({ id: String(ch.id), name: ch.name, label: prefix + ch.name });
+                if (Array.isArray(ch.children) && ch.children.length > 0) {
+                    out = out.concat(flattenQuickChildren(ch.children, depth + 1));
+                }
+            });
+            return out;
+        }
+
+        function resetSubordinateSelections() {
+            state.brandId = null;
+            state.brandName = '';
+            state.modelId = null;
+            state.modelName = '';
+            modelSection.style.display = 'none';
+            modelContainer.innerHTML = '';
+        }
+
         document.querySelectorAll('.category-pill').forEach(pill => {
             pill.addEventListener('click', () => {
                 document.querySelectorAll('.category-pill').forEach(p => p.classList.remove('active'));
                 pill.classList.add('active');
 
-                state.categoryId = pill.dataset.id;
-                state.categoryName = pill.querySelector('span').textContent.trim();
+                const rootId = String(pill.dataset.id);
+                const rootName = pill.querySelector('span').textContent.trim();
+                selectedRootCategoryId = rootId;
+                state.categoryId = rootId;
+                state.categoryName = rootName;
+                selectedCategoryChainIds = new Set([rootId]);
 
-                // Reset subordinate selections
-                state.brandId = null;
-                state.brandName = '';
-                state.modelId = null;
-                state.modelName = '';
-                modelSection.style.display = 'none';
-                modelContainer.innerHTML = '';
+                resetSubordinateSelections();
 
-                // Fetch brands for category
-                fetchBrandsForCategory(state.categoryId);
+                const tree = Array.isArray(window._quickCategoriesTree) ? window._quickCategoriesTree : [];
+                const rootNode = tree.find(c => String(c.id) === rootId);
+                const flatChildren = rootNode && Array.isArray(rootNode.children) ? flattenQuickChildren(rootNode.children) : [];
+
+                if (subcategorySection && subcategoryContainer) {
+                    subcategoryContainer.innerHTML = '';
+                    if (flatChildren.length > 0) {
+                        const allPill = document.createElement('div');
+                        allPill.className = 'selection-pill subcat-pill active';
+                        allPill.dataset.id = '';
+                        allPill.innerHTML = '<span>همه زیردسته‌ها</span>';
+                        allPill.onclick = () => {
+                            subcategoryContainer.querySelectorAll('.subcat-pill').forEach(sp => sp.classList.remove('active'));
+                            allPill.classList.add('active');
+                            state.categoryId = rootId;
+                            state.categoryName = rootName;
+                            selectedCategoryChainIds = new Set([rootId]);
+                            resetSubordinateSelections();
+                            fetchBrandsForCategory(rootId);
+                        };
+                        subcategoryContainer.appendChild(allPill);
+
+                        flatChildren.forEach(ch => {
+                            const sp = document.createElement('div');
+                            sp.className = 'selection-pill subcat-pill';
+                            sp.dataset.id = ch.id;
+                            sp.innerHTML = `<span>${ch.label}</span>`;
+                            sp.onclick = () => {
+                                subcategoryContainer.querySelectorAll('.subcat-pill').forEach(el => el.classList.remove('active'));
+                                sp.classList.add('active');
+                                state.categoryId = ch.id;
+                                state.categoryName = `${rootName} / ${ch.name}`;
+                                selectedCategoryChainIds = new Set([rootId, ch.id]);
+                                resetSubordinateSelections();
+                                fetchBrandsForCategory(ch.id);
+                            };
+                            subcategoryContainer.appendChild(sp);
+                        });
+                        subcategorySection.style.display = 'block';
+                    } else {
+                        subcategorySection.style.display = 'none';
+                    }
+                }
+
+                // Fetch brands for root category
+                fetchBrandsForCategory(rootId);
             });
         });
 
@@ -299,6 +368,30 @@
                     updateLivePreview();
                 };
             });
+
+            filterQuickColorsByCategory();
+        }
+
+        function filterQuickColorsByCategory() {
+            const q = colorSearchInput ? colorSearchInput.value.trim().toLowerCase() : '';
+            document.querySelectorAll('.color-card-pick').forEach(card => {
+                const id = String(card.dataset.id);
+                const isUsed = state.usedColorIds.has(id);
+                let allowedIds = [];
+                try {
+                    const raw = card.getAttribute('data-category-ids');
+                    const parsed = raw ? JSON.parse(raw) : [];
+                    if (Array.isArray(parsed)) allowedIds = parsed.map(String);
+                } catch (e) {
+                    allowedIds = [];
+                }
+                const isGlobal = allowedIds.length === 0;
+                const matchesCat = selectedCategoryChainIds.size === 0 || isGlobal || isUsed || allowedIds.some(cid => selectedCategoryChainIds.has(cid));
+                card.dataset.hiddenByCategory = matchesCat ? '0' : '1';
+                card.classList.toggle('d-none', !matchesCat);
+                const name = (card.dataset.name || '').toLowerCase();
+                card.style.display = (matchesCat && name.includes(q)) ? 'flex' : 'none';
+            });
         }
 
         // Live Color Palette Filter
@@ -306,8 +399,9 @@
             colorSearchInput.addEventListener('input', (e) => {
                 const q = e.target.value.trim().toLowerCase();
                 document.querySelectorAll('.color-card-pick').forEach(c => {
+                    const hiddenByCat = c.dataset.hiddenByCategory === '1';
                     const name = (c.dataset.name || '').toLowerCase();
-                    c.style.display = name.includes(q) ? 'flex' : 'none';
+                    c.style.display = (!hiddenByCat && name.includes(q)) ? 'flex' : 'none';
                 });
             });
         }

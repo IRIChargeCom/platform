@@ -11,7 +11,7 @@ unset($_SESSION['variants_for_confirmation']);
 unset($_SESSION['tags_for_confirmation']);
 
 if (empty($variants)) {
-    echo "<div class='container mt-5'><div class='alert alert-warning shadow-sm'>هیچ محصولی برای تایید یافت نشد. لطفاً از فرم ایجاد محصول شروع کنید.</div><a href='variant_form_legacy.php' class='btn btn-primary'>بازگشت به فرم</a></div>";
+    echo "<div class='container mt-5'><div class='alert alert-warning shadow-sm'>هیچ محصولی برای تایید یافت نشد. لطفاً از فرم ایجاد محصول شروع کنید.</div><a href='variant_form.php' class='btn btn-primary'>بازگشت به فرم</a></div>";
     require_once 'includes/footer.php';
     exit();
 }
@@ -160,7 +160,7 @@ $has_secondary_warehouse = !empty($variants[0]['secondary_accounting_warehouse_i
                 <hr class="my-4">
 
                 <div class="d-flex justify-content-between align-items-center">
-                    <a href="variant_form_legacy.php?action=create" class="btn btn-outline-secondary">
+                    <a href="variant_form.php?action=create" class="btn btn-outline-secondary">
                         <i class="bi bi-arrow-right me-2"></i>بازگشت و اصلاح
                     </a>
                     <button type="submit" class="btn btn-success btn-lg px-5 shadow">

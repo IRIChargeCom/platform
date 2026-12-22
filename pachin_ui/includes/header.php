@@ -659,7 +659,7 @@ $menu_items = [
         'permission' => 'product_search'
     ],
     [
-        'href' => 'variant_form_legacy.php', 
+        'href' => 'variant_form.php', 
         'icon' => 'bi-plus-circle-dotted', 
         'title' => 'ایجاد محصول', 
         'permission' => 'product_create'
@@ -1042,7 +1042,7 @@ function render_menu($items, $current_page, $user_permissions, $user_role_slug) 
         <i class="bi bi-box-seam"></i>
         <span>محصولات</span>
     </a>
-    <a href="variant_form_legacy.php" class="mobile-nav-item">
+    <a href="variant_form.php" class="mobile-nav-item">
         <div class="mobile-fab">
             <i class="bi bi-plus-lg"></i>
         </div>

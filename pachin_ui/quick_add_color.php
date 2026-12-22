@@ -14,12 +14,15 @@ require_once 'config.php';
 require_once 'api_client.php';
 
 // دریافت اولیه فقط دسته‌بندی‌ها و رنگ‌ها (برند و مدل تنبل لود می‌شوند)
-$categories = [];
+$categories_tree = [];
 $colors = [];
 $error_msg = null;
 
 try {
-    $categories = api_get('/categories.php') ?? [];
+    $cats_res = api_get('/categories.php', ['tree' => 1]) ?? [];
+    $categories_tree = is_array($cats_res) && isset($cats_res['data'])
+        ? $cats_res['data']
+        : (is_array($cats_res) ? $cats_res : []);
     $colors_data = api_get('/colors.php', ['limit' => 500]);
     $colors = $colors_data['data'] ?? [];
 } catch (Exception $e) {
@@ -129,7 +132,7 @@ try {
             <p class="text-muted small mb-0">انتخاب سریع والد (دسته‌بندی، برند و مدل) و ثبت رنگ‌های تازه بدون نیاز به پر کردن دوباره قیمت‌ها، سایزها و انبار</p>
         </div>
         <div class="d-flex gap-2">
-            <a href="variant_form_legacy.php" class="btn btn-outline-secondary btn-sm">
+            <a href="variant_form.php" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-plus-circle me-1"></i>فرم کامل محصول
             </a>
             <a href="products.php" class="btn btn-outline-primary btn-sm">
@@ -205,18 +208,30 @@ try {
                 <span class="badge bg-primary rounded-pill me-1">الف</span> ۱. دسته‌بندی محصول را انتخاب کنید:
             </label>
             <div class="d-flex flex-wrap gap-2" id="categoryContainer">
-                <?php if (!empty($categories)): ?>
-                    <?php foreach ($categories as $cat): ?>
-                        <div class="selection-pill category-pill" data-id="<?= htmlspecialchars($cat['id']) ?>">
+                <?php if (!empty($categories_tree)): ?>
+                    <?php foreach ($categories_tree as $cat): ?>
+                        <div class="selection-pill category-pill" data-id="<?= htmlspecialchars($cat['id']) ?>" data-has-children="<?= !empty($cat['children']) ? '1' : '0' ?>">
                             <i class="bi bi-folder2-open text-primary"></i>
                             <span><?= htmlspecialchars($cat['name']) ?></span>
+                            <?php if (!empty($cat['children'])): ?>
+                                <i class="bi bi-chevron-left small text-muted ms-1"></i>
+                            <?php endif; ?>
                         </div>
                     <?php endforeach; ?>
                 <?php else: ?>
                     <div class="text-muted small">دسته‌بندی‌ای یافت نشد.</div>
                 <?php endif; ?>
             </div>
+            <div class="mt-3" id="subcategorySection" style="display: none;">
+                <label class="form-label fw-bold small text-secondary mb-2">
+                    <i class="bi bi-diagram-3 text-primary me-1"></i>زیردسته (اختیاری):
+                </label>
+                <div class="d-flex flex-wrap gap-2" id="subcategoryContainer"></div>
+            </div>
         </div>
+        <script>
+            window._quickCategoriesTree = <?= json_encode($categories_tree, JSON_UNESCAPED_UNICODE) ?>;
+        </script>
 
         <!-- ۲. انتخاب برند (تنبل لود) -->
         <div class="mb-4" id="brandSection" style="display: none;">
@@ -287,8 +302,9 @@ try {
                             $hex = $col['hex_code'] ?? '#cccccc';
                             $colId = $col['id'];
                             $colName = htmlspecialchars($col['name']);
+                            $colCatIds = htmlspecialchars(json_encode(array_values(array_map('intval', $col['category_ids'] ?? []))));
                             ?>
-                            <div class="color-card-pick" data-id="<?= $colId ?>" data-name="<?= $colName ?>" data-hex="<?= htmlspecialchars($hex) ?>">
+                            <div class="color-card-pick" data-id="<?= $colId ?>" data-name="<?= $colName ?>" data-hex="<?= htmlspecialchars($hex) ?>" data-category-ids='<?= $colCatIds ?>'>
                                 <div class="color-swatch-box" style="background-color: <?= htmlspecialchars($hex) ?>;"></div>
                                 <span class="small fw-bold"><?= $colName ?></span>
                                 <span class="color-status-slot"></span>

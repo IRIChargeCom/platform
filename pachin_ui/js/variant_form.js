@@ -1033,6 +1033,7 @@
                     state.category_id = draft.category_id;
                     filterBrandsByCategory(state.category_id);
                     filterTagsByCategory(state.category_id, false);
+                    filterColorsByCategory(state.category_id);
                 }
                 if (draft.brand_id) {
                     state.brand_id = draft.brand_id;
@@ -1889,6 +1890,7 @@
                 state.category_id = e.target.value;
                 filterBrandsByCategory(state.category_id);
                 filterTagsByCategory(state.category_id, true);
+                filterColorsByCategory(state.category_id);
             });
         });
 
@@ -1913,6 +1915,72 @@
             const catEl = document.getElementById('category_id');
             if (catEl && catEl.dataset.rootId) return String(catEl.dataset.rootId);
             return categoryId ? String(categoryId) : '';
+        }
+
+        function getCategoryAncestorChain(categoryId) {
+            const chain = new Set();
+            const catEl = document.getElementById('category_id');
+            const effectiveId = categoryId || (catEl ? (catEl.value || catEl.dataset.rootId) : '');
+            if (effectiveId && !isNaN(Number(effectiveId))) chain.add(Number(effectiveId));
+            if (catEl && catEl.dataset && catEl.dataset.rootId && !isNaN(Number(catEl.dataset.rootId))) {
+                chain.add(Number(catEl.dataset.rootId));
+            }
+            const rootId = getRootCategoryId(effectiveId);
+            if (rootId && !isNaN(Number(rootId))) chain.add(Number(rootId));
+
+            const tree = Array.isArray(window._categoriesTree) ? window._categoriesTree : [];
+            const walk = (nodes, target, path) => {
+                for (const n of nodes) {
+                    const nextPath = path.concat([Number(n.id)]);
+                    if (Number(n.id) === Number(target)) return nextPath;
+                    if (Array.isArray(n.children) && n.children.length > 0) {
+                        const found = walk(n.children, target, nextPath);
+                        if (found) return found;
+                    }
+                }
+                return null;
+            };
+            if (effectiveId && tree.length > 0) {
+                const fullPath = walk(tree, effectiveId, []);
+                if (fullPath) fullPath.forEach(id => chain.add(Number(id)));
+            }
+            return chain;
+        }
+
+        function filterColorsByCategory(categoryId) {
+            const modalBody = document.getElementById('colorSelectorModal_body');
+            if (!modalBody) return;
+            const wrappers = modalBody.querySelectorAll('.item-swatch-wrapper');
+            const activeChain = getCategoryAncestorChain(categoryId);
+
+            if (activeChain.size === 0) {
+                wrappers.forEach(w => w.classList.remove('hidden-by-category'));
+                return;
+            }
+
+            wrappers.forEach(wrapper => {
+                const input = wrapper.querySelector('.btn-check');
+                const isChecked = input ? input.checked : false;
+                let allowedIds = [];
+                try {
+                    const raw = wrapper.getAttribute('data-category-ids');
+                    const parsed = raw ? JSON.parse(raw) : [];
+                    if (Array.isArray(parsed)) allowedIds = parsed.map(Number).filter(n => !isNaN(n) && n > 0);
+                } catch (e) {
+                    allowedIds = [];
+                }
+                const isGlobal = allowedIds.length === 0;
+                const isMatch = isGlobal || isChecked || allowedIds.some(id => activeChain.has(id));
+                wrapper.classList.toggle('hidden-by-category', !isMatch);
+            });
+        }
+
+        const colorSelectorModalEl = document.getElementById('colorSelectorModal');
+        if (colorSelectorModalEl) {
+            colorSelectorModalEl.addEventListener('show.bs.modal', () => {
+                const catEl = document.getElementById('category_id');
+                filterColorsByCategory(state.category_id || (catEl ? (catEl.value || catEl.dataset.rootId) : ''));
+            });
         }
 
         /**
@@ -2136,6 +2204,7 @@
         // Apply initial filtering based on state
         filterBrandsByCategory(state.category_id);
         filterTagsByCategory(isEditMode ? (state.category_id || initialState.edit_category_root_id) : state.category_id, false);
+        filterColorsByCategory(isEditMode ? (state.category_id || initialState.edit_category_root_id) : state.category_id);
 
         // --- Create New Model Logic ---
         const btnCreateModel = document.getElementById('btn_create_model');
