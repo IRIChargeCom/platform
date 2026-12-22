@@ -143,7 +143,17 @@ if (!class_exists('PachinCentralIntegration')) {
             }
 
             // error_log("PCI Debug: Cache MISS. Calling API for $sku...");
-            $response = wp_remote_get(self::VARIANTS_API_URL . '?sku=' . $sku, ['timeout' => 6, 'sslverify' => false]);
+            $response = wp_remote_get(
+                self::VARIANTS_API_URL . '?sku=' . rawurlencode($sku),
+                [
+                    'timeout'   => 6,
+                    'sslverify' => false,
+                    'headers'   => [
+                        'Accept'    => 'application/json',
+                        'X-Api-Key' => self::SECRET_KEY,
+                    ],
+                ]
+            );
             
             // 1. Connection Error
             if (is_wp_error($response)) {
@@ -248,6 +258,36 @@ if (!class_exists('PachinCentralIntegration')) {
                 return;
             }
 
+            $raw_status = strtolower(str_replace('wc-', '', (string)$order->get_status()));
+            $is_snapp = ($order->get_meta('_is_snapp_order') === 'yes');
+            $is_basalam = (strpos($raw_status, 'bslm-') === 0);
+            $basalam_invoice_id = null;
+
+            global $wpdb;
+            $basalam_table = $wpdb->prefix . 'sync_basalam_payments';
+            if (!$is_snapp && $wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $basalam_table)) === $basalam_table) {
+                $basalam_invoice_id = $wpdb->get_var($wpdb->prepare("SELECT invoice_id FROM {$basalam_table} WHERE order_id = %d LIMIT 1", $order->get_id()));
+                if ($basalam_invoice_id) {
+                    $is_basalam = true;
+                }
+            }
+
+            // لایه ۱ محافظ: جلوگیری از ارسال سفارش‌های پرداخت‌نشده وب‌سایت به new_order.php (و جلوگیری از بلاک شدن ۳۰ ثانیه‌ای در checkout)
+            if (!$is_snapp && !$is_basalam) {
+                $already_synced = ($order->get_meta('_pachin_synced') === 'yes');
+                $paid_statuses = ['processing', 'completed'];
+                $cancel_statuses = ['cancelled', 'failed', 'refunded'];
+
+                if (in_array($raw_status, $paid_statuses, true)) {
+                    // مجاز: سفارش پرداخت‌شده / تاییدشده
+                } elseif (in_array($raw_status, $cancel_statuses, true) && $already_synced) {
+                    // مجاز: فقط اگر قبلاً به پاچین ارسال شده باشد
+                } else {
+                    // رد کردن pending, pending-payment, checkout-draft, on-hold و لغو سفارش‌های ارسال‌نشده
+                    return;
+                }
+            }
+
             // اگر سفارش اسنپ است و تاریخ ثبت آن قبل از تاریخ شروع همگام‌سازی است، از ارسال آن به حسابداری جلوگیری کن
             if ($order->get_meta('_is_snapp_order') === 'yes') {
                 $wsc_settings = get_option('wsc_settings', []);
@@ -280,15 +320,10 @@ if (!class_exists('PachinCentralIntegration')) {
             }
 
             if (empty($snapp_order_number)) {
-                global $wpdb;
-                $basalam_table = $wpdb->prefix . 'sync_basalam_payments';
-                if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $basalam_table)) === $basalam_table) {
-                    $basalam_invoice_id = $wpdb->get_var($wpdb->prepare("SELECT invoice_id FROM {$basalam_table} WHERE order_id = %d LIMIT 1", $order->get_id()));
-                    if ($basalam_invoice_id) {
-                        $snapp_order_number = 'باسلام: ' . $basalam_invoice_id;
-                        if (empty($snapp_buyer_name)) {
-                            $snapp_buyer_name = trim($order->get_billing_first_name() . ' ' . $order->get_billing_last_name());
-                        }
+                if (!empty($basalam_invoice_id)) {
+                    $snapp_order_number = 'باسلام: ' . $basalam_invoice_id;
+                    if (empty($snapp_buyer_name)) {
+                        $snapp_buyer_name = trim($order->get_billing_first_name() . ' ' . $order->get_billing_last_name());
                     }
                 }
             } else {
@@ -339,12 +374,20 @@ if (!class_exists('PachinCentralIntegration')) {
                 ],
             ];
 
-            wp_remote_post(self::NEW_ORDER_API_URL, [
+            $resp = wp_remote_post(self::NEW_ORDER_API_URL, [
                 'body'    => json_encode($payload),
                 'headers' => ['Content-Type' => 'application/json', 'X-Pachin-Secret' => self::SECRET_KEY],
-                'timeout' => 30,
+                'timeout' => 15,
                 'sslverify' => false,
             ]);
+
+            if (!is_wp_error($resp)) {
+                $code = (int)wp_remote_retrieve_response_code($resp);
+                if ($code >= 200 && $code < 300 && $order->get_meta('_pachin_synced') !== 'yes') {
+                    $order->update_meta_data('_pachin_synced', 'yes');
+                    $order->save_meta_data();
+                }
+            }
         }
 
         /**

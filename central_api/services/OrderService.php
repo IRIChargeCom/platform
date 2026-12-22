@@ -29,8 +29,18 @@ class OrderService {
     private ?bool $dailyBerelianActiveCache = null;
 
     // وضعیت‌هایی که در آن‌ها موجودی باید کسر (رزرو) شده باشد
+    // (وضعیت‌های پرداخت‌نشده وب‌سایت: pending, pending-payment, on-hold, checkout-draft عمداً حذف شده‌اند)
     private const STOCK_REDUCING_STATUSES = [
-        'processing', 'completed', 'on-hold', 'pending', 'pending-payment',
+        'processing', 'completed',
+        'bslm-wait-vendor', 'bslm-preparation', 'bslm-shipping', 'bslm-completed', // Basalam
+        'pasaj-pending', 'pasaj-processing', 'pasaj-shipped', 'pasaj-completed', // Pasaj
+        'snapp-pending', 'snapp-shipped', // SnappShop
+        'tap30-pending', 'tap30-shipped'  // Tap30Shop
+    ];
+
+    // وضعیت‌های عملیاتی مجاز برای چاپ فیش حرارتی و ارسال اعلان سفارش جدید
+    private const PRINT_AND_NOTIFY_STATUSES = [
+        'processing', 'completed',
         'bslm-wait-vendor', 'bslm-preparation', 'bslm-shipping', 'bslm-completed', // Basalam
         'pasaj-pending', 'pasaj-processing', 'pasaj-shipped', 'pasaj-completed', // Pasaj
         'snapp-pending', 'snapp-shipped', // SnappShop
@@ -261,8 +271,11 @@ class OrderService {
                 $this->db->exec('RELEASE SAVEPOINT ord_webhook_sp');
             }
             
+            // --- لایه ۲ محافظ: چاپ فیش و ارسال اعلان فقط برای وضعیت‌های تاییدشده/پرداخت‌شده یا مارکت‌پلیس ---
+            $isOperationalForPrintAndNotify = in_array($order->current_status, self::PRINT_AND_NOTIFY_STATUSES, true);
+
             // --- شلیک اعلان سفارش جدید به پیام‌رسان‌ها ---
-            if (!OmsDb::isSandbox($this->db)) {
+            if ($isOperationalForPrintAndNotify && !OmsDb::isSandbox($this->db)) {
                 try {
                     require_once __DIR__ . '/OrderNotificationService.php';
                     $notifier = new OrderNotificationService($this->db);
@@ -277,7 +290,7 @@ class OrderService {
             // تاریخ اضافه شدن: 1404/12/08
             // هدف: ارسال خودکار فاکتور آماده‌سازی و تحویل به مامور محلی
             // ---------------------------------------------------------------
-            if (!in_array($order->current_status, self::STOCK_RESTORING_STATUSES, true)) {
+            if ($isOperationalForPrintAndNotify) {
                 try {
                     require_once __DIR__ . '/../repositories/OrderPrintQueueRepository.php';
                     $printQueueRepo = new OrderPrintQueueRepository($this->db);
