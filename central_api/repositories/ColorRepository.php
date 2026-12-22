@@ -12,21 +12,45 @@ class ColorRepository {
      * تمام رنگ‌ها را از دیتابیس می‌خواند
      * @return array
      */
-    public function findAll(string $search = '', int $limit = 10, int $offset = 0): array {
+    public function findAll(string $search = '', int $limit = 10, int $offset = 0, ?array $effectiveCategoryIds = null): array {
         $query = "SELECT id, name, code, hex_code FROM colors";
+        $where = [];
         $params = [];
 
         if (!empty($search)) {
-            $query .= " WHERE name LIKE :search OR code LIKE :search";
+            $where[] = "(name LIKE :search OR code LIKE :search)";
             $params[':search'] = "%$search%";
+        }
+
+        if ($effectiveCategoryIds !== null) {
+            $catIds = array_values(array_unique(array_filter(array_map('intval', $effectiveCategoryIds), fn($id) => $id > 0)));
+            if (!empty($catIds)) {
+                $catPlaceholders = [];
+                foreach ($catIds as $idx => $cid) {
+                    $ph = ":eff_cat_$idx";
+                    $catPlaceholders[] = $ph;
+                    $params[$ph] = $cid;
+                }
+                $where[] = "(NOT EXISTS (SELECT 1 FROM category_colors cc_any WHERE cc_any.color_id = colors.id) OR EXISTS (SELECT 1 FROM category_colors cc_match WHERE cc_match.color_id = colors.id AND cc_match.category_id IN (" . implode(',', $catPlaceholders) . ")))";
+            } else {
+                $where[] = "NOT EXISTS (SELECT 1 FROM category_colors cc_any WHERE cc_any.color_id = colors.id)";
+            }
+        }
+
+        if (!empty($where)) {
+            $query .= " WHERE " . implode(' AND ', $where);
         }
 
         $query .= " ORDER BY name ASC LIMIT :limit OFFSET :offset";
         
         $stmt = $this->conn->prepare($query);
 
-        foreach ($params as $key => &$val) {
-            $stmt->bindParam($key, $val);
+        foreach ($params as $key => $val) {
+            if (is_int($val)) {
+                $stmt->bindValue($key, $val, PDO::PARAM_INT);
+            } else {
+                $stmt->bindValue($key, $val);
+            }
         }
 
         $stmt->bindParam(':limit', $limit, PDO::PARAM_INT);
@@ -37,23 +61,48 @@ class ColorRepository {
     }
 
     /**
-     * تعداد کل رنگ‌ها را (با قابلیت فیلتر جستجو) شمارش می‌کند
+     * تعداد کل رنگ‌ها را (با قابلیت فیلتر جستجو و دسته‌بندی) شمارش می‌کند
      * @param string $search
+     * @param int[]|null $effectiveCategoryIds
      * @return int
      */
-    public function countAll(string $search = ''): int {
+    public function countAll(string $search = '', ?array $effectiveCategoryIds = null): int {
         $query = "SELECT COUNT(id) FROM colors";
+        $where = [];
         $params = [];
 
         if (!empty($search)) {
-            $query .= " WHERE name LIKE :search OR code LIKE :search";
+            $where[] = "(name LIKE :search OR code LIKE :search)";
             $params[':search'] = "%$search%";
+        }
+
+        if ($effectiveCategoryIds !== null) {
+            $catIds = array_values(array_unique(array_filter(array_map('intval', $effectiveCategoryIds), fn($id) => $id > 0)));
+            if (!empty($catIds)) {
+                $catPlaceholders = [];
+                foreach ($catIds as $idx => $cid) {
+                    $ph = ":eff_cat_$idx";
+                    $catPlaceholders[] = $ph;
+                    $params[$ph] = $cid;
+                }
+                $where[] = "(NOT EXISTS (SELECT 1 FROM category_colors cc_any WHERE cc_any.color_id = colors.id) OR EXISTS (SELECT 1 FROM category_colors cc_match WHERE cc_match.color_id = colors.id AND cc_match.category_id IN (" . implode(',', $catPlaceholders) . ")))";
+            } else {
+                $where[] = "NOT EXISTS (SELECT 1 FROM category_colors cc_any WHERE cc_any.color_id = colors.id)";
+            }
+        }
+
+        if (!empty($where)) {
+            $query .= " WHERE " . implode(' AND ', $where);
         }
 
         $stmt = $this->conn->prepare($query);
 
-        foreach ($params as $key => &$val) {
-            $stmt->bindParam($key, $val);
+        foreach ($params as $key => $val) {
+            if (is_int($val)) {
+                $stmt->bindValue($key, $val, PDO::PARAM_INT);
+            } else {
+                $stmt->bindValue($key, $val);
+            }
         }
 
         $stmt->execute();

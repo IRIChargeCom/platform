@@ -105,7 +105,8 @@ try {
                 $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 20;
                 $offset = ($page - 1) * $limit;
 
-                $result = $colorService->getAllColors($search, $limit, $offset);
+                $categoryId = (isset($_GET['category_id']) && (int)$_GET['category_id'] > 0) ? (int)$_GET['category_id'] : null;
+                $result = $colorService->getAllColors($search, $limit, $offset, $categoryId);
                 
                 $total_pages = ceil($result['total'] / $limit);
 
@@ -140,7 +141,8 @@ try {
                         $colorToCreate->hex_code = $color_data->hex_code;
                     }
 
-                    $result = $colorService->createColor($colorToCreate);
+                    $categoryIds = (isset($color_data->category_ids) && is_array($color_data->category_ids)) ? array_values(array_map('intval', $color_data->category_ids)) : [];
+                    $result = $colorService->createColor($colorToCreate, $categoryIds);
                     $results[] = $result;
 
                     if ($result instanceof Color) {

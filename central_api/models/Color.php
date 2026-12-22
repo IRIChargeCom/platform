@@ -24,6 +24,11 @@ class Color {
      * @var string|null کد رنگ هگزادسیمال (مثال: #000000)
      */
     public ?string $hex_code = null;
+
+    /**
+     * @var int[]|null شناسه‌های دسته‌بندی مجاز (خالی = عمومی)
+     */
+    public ?array $category_ids = [];
 }
 ?>
 

@@ -16,13 +16,18 @@ $action = $_POST['action'] ?? '';
 $id = $_POST['id'] ?? null;
 $result = null;
 
+$category_ids = (isset($_POST['category_ids']) && is_array($_POST['category_ids']))
+    ? array_values(array_map('intval', $_POST['category_ids']))
+    : [];
+
 switch ($action) {
     case 'create':
         $code = !empty($_POST['code']) ? (int)$_POST['code'] : 0; // 0 means auto-generate
         $data = [
             'name' => $_POST['name'],
             'code' => $code,
-            'hex_code' => $_POST['hex_code'] ?? null
+            'hex_code' => $_POST['hex_code'] ?? null,
+            'category_ids' => $category_ids
         ];
         $result = call_api('POST', '/colors.php', $data);
         break;
@@ -32,7 +37,8 @@ switch ($action) {
             $data = [
                 'name' => $_POST['name'],
                 'code' => (int)$_POST['code'],
-                'hex_code' => $_POST['hex_code'] ?? null
+                'hex_code' => $_POST['hex_code'] ?? null,
+                'category_ids' => $category_ids
             ];
             $result = call_api('PUT', '/colors.php?id=' . $id, $data);
         }
